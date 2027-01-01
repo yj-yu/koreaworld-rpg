@@ -31,6 +31,7 @@ PACKED = {"Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade nor
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Cloud water": {"Here":"float3", "Relative":"float3", "Current":"float3", "Fine":"float"},
     "Jamsil lens": {"Module":"float2", "Eye":"float3", "Day":"float3", "Light":"float3",
                     "Coated":"float", "OriginalRough":"float"},
     "Lantern optic": {"Chart":"float2", "Section":"float2", "Eye":"float3", "Day":"float3",
@@ -258,6 +259,7 @@ def expressions(header=HEADER):
         text = text.replace(directive, header.with_name(name).read_text(encoding="utf-8"))
     text += header.with_name("KoopBeaconFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopJamsilLenses.h").read_text(encoding="utf-8")
+    text += header.with_name("KoopCloudMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopJamsilFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopTowerLightMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopRosterSkin.h").read_text(encoding="utf-8")
@@ -277,7 +279,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)
@@ -292,6 +294,8 @@ def expressions(header=HEADER):
             ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
+        if name == "Cloud water":
+            resources = "Texture3D<float4> Cells; SamplerState CellsSampler;"
         if name == "Supporter atlas":
             resources = "Texture2D Sheet; SamplerState SheetSampler;"
         if name in ("Sports motion", "Sports normals", "Sports body", "Sports facing"):

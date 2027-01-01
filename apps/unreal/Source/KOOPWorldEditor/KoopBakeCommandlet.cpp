@@ -29,6 +29,8 @@
 #include "KoopBeaconDrum.h"
 #include "KoopGalleryRail.h"
 #include "KoopCoastalLods.h"
+#include "KoopCloudMaterial.h"
+#include "KoopCloudAssets.h"
 #include "KoopBeaconFinish.h"
 #include "KoopJamsilLenses.h"
 #include "KoopJamsilFinish.h"
@@ -69,6 +71,30 @@ bool SaveGenerated(UObject* Asset)
     Opt.TopLevelFlags = RF_Public | RF_Standalone;
     Opt.SaveFlags = SAVE_NoError;
     return UPackage::SavePackage(Package, Asset, *Filename, Opt);
+}
+
+bool BakeClouds()
+{
+    const FString Volume=KoopClouds::VolumeName(),Material=KoopClouds::MaterialName();
+    const FString Path=ContentRoot+Volume,Graph=ContentRoot+Material;
+    UVolumeTexture* Field=nullptr;
+    if (FPackageName::DoesPackageExist(Path))
+        Field=LoadObject<UVolumeTexture>(nullptr,*(Path+TEXT(".")+Volume));
+    else
+    {
+        Field=NewObject<UVolumeTexture>(CreatePackage(*Path),*Volume,RF_Public|RF_Standalone);
+        KoopClouds::Fill(Field);
+        FAssetCompilingManager::Get().FinishAllCompilation();
+        if (!SaveGenerated(Field)) return false;
+    }
+    if (!Field) return false;
+    if (FPackageName::DoesPackageExist(Graph))
+        return LoadObject<UMaterial>(nullptr,*(Graph+TEXT(".")+Material))!=nullptr;
+    auto* M=NewObject<UMaterial>(CreatePackage(*Graph),*Material,RF_Public|RF_Standalone);
+    KoopClouds::Paint(M,Field);
+    FAssetCompilingManager::Get().FinishAllCompilation();
+    UE_LOG(LogTemp,Display,TEXT("KOOP_CLOUDS %s %s"),*Volume,*Material);
+    return SaveGenerated(M);
 }
 
 bool IsDigest(const FString& Text, int32 N)
@@ -1069,7 +1095,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         Weather->SetStringField(TEXT("material"),TEXT("weather"));
         Weather->SetBoolField(TEXT("twoSided"),true);
         Weather->SetStringField(TEXT("alpha"),TEXT("Blend"));
-        if (!BakeMaterial(Source,Weather,Revision)) return 2;
+        if (!BakeMaterial(Source,Weather,Revision) || !BakeClouds()) return 2;
         auto Skyline=MakeShared<FJsonObject>();
         Skyline->SetStringField(TEXT("material"),TEXT("skyline"));
         Skyline->SetBoolField(TEXT("twoSided"),true);

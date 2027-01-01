@@ -9,6 +9,7 @@
 #include "KoopCrowdLayer.h"
 #include "KoopWeatherLayer.h"
 #include "KoopSunAim.h"
+#include "KoopCloudLayer.h"
 #include "KoopTransportLayer.h"
 #include "KoopActivityLayer.h"
 #include "KoopSkylineLayer.h"
@@ -73,6 +74,9 @@ CSV_DEFINE_CATEGORY(KOOP, true);
 namespace KoopLiveInternal
 {
 using FJsonLink = TSharedPtr<FJsonObject>;
+static TAutoConsoleVariable<int32> VolumeClouds(
+    TEXT("r.KOOP.Clouds"),1,
+    TEXT("Trace the game's live cloud cover in the cinematic and 1080p views. 0 keeps atmospheric haze only."));
 static TAutoConsoleVariable<int32> ReuseActorPoses(
     TEXT("r.KOOP.ReuseActorPoses"),1,
     TEXT("Keep identical live actor transforms on registered mesh parts. 0 submits every batch."));
@@ -662,6 +666,7 @@ struct FKoopLiveView
     TMap<FString,FLiveModel> Actors;
     TMap<int32,TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
     KoopSkyline::FView Skyline;
+    KoopClouds::Layer Clouds;
     struct FTowerWash
     {
         TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
@@ -941,6 +946,7 @@ struct FKoopLiveView
         Actors.Empty();
         Materials.Empty();
         Skyline={};
+        Clouds.Reset();
         Tower={};
         Lamps.Empty();
         SitePhase=3u;
@@ -2343,6 +2349,7 @@ bool AKoopController::LinkLocalGame()
         return true;
     }
     SetupLighting();
+    if (bCinematic && !Live->bBaseOnly) Live->Clouds.Open(this,Sun.Get(),Realtime.IsValid());
     if (!Live->bInspect)
     {
         SetIgnoreLookInput(true);
@@ -2506,6 +2513,7 @@ void AKoopController::TickLocalGame()
             }
             L.Fixtures(this,L.bInside || L.bCutaway || L.bBaseOnly ? KoopStreet::Batch{} : Layers.Fixtures);
             const bool Outside=!L.bInside && !L.bCutaway;
+            L.Clouds.Apply(F,Now,Air.Cloud,Outside && VolumeClouds.GetValueOnGameThread()!=0);
             L.SiteSeason.Apply(Outside && !L.bBaseOnly ? Layers.Sites : KoopSiteSeason::State{});
             if (L.Onsong.Apply(this,Outside && !L.bBaseOnly ? Layers.Onsong : KoopOnsong::Batch{},
                 [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);},

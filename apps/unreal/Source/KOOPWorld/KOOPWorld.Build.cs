@@ -103,6 +103,20 @@ public class KOOPWorld : ModuleRules
             }
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Frame))).Substring(0, 16);
         }
+        // Cloud textures are independent of the city. A change to the
+        // extinction shader must not rebake a volume or a world mesh.
+        string CloudSource(string Name)
+        {
+            string FileName = Path.Combine(Path.GetDirectoryName(Graph)!, Name);
+            ExternalDependencies.Add(FileName);
+            return File.ReadAllText(FileName).Replace("\r\n", "\n");
+        }
+        string Cells = CloudSource("KoopCloudField.h");
+        string Clouds = Cells + CloudSource("KoopCloudMaterial.h");
+        string CloudKey(string Code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Code))).Substring(0, 16);
+        PublicDefinitions.Add("KOOP_CLOUD_VOLUME_KEY=0x" + CloudKey(Cells) + "ULL");
+        PublicDefinitions.Add("KOOP_CLOUD_MATERIAL_KEY=0x" + CloudKey(Clouds) + "ULL");
+
         string Stations = Path.Combine(ModuleDirectory, "Public", "KoopBeaconSites.h");
         string BeaconKey = ReliefKey("KoopCoastalLods.h", "KoopLatheCells.h", "KoopBeaconDrum.h", "KoopBeaconFinish.h", Stations);
         string GalleryKey = ReliefKey("KoopCoastalLods.h", "KoopLatheCells.h", "KoopGalleryRail.h", Stations);
