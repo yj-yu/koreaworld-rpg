@@ -15,9 +15,10 @@
 7. 캠페인 계획을 저장하고 다른 장치의 최신 계획과 병합한다.
 8. 기록관, 안전요원, 배수팀, 목공팀, 접근성팀을 현장에 배치한다.
 9. 집중호우, 폭염, 낙엽과 눈, 한파 사건을 준비하거나 복구한다.
-10. 점검 결과와 선택한 보수 순서를 보고서 미리 보기로 확인한다.
-11. 예산을 넘지 않는지 확인하고 계절 보고서를 저장한다.
-12. 닫았다가 다시 열어 같은 현장과 진행 상황을 복구한다.
+10. 문제별 증거 연결을 확인하고 잘못된 선택은 되감는다.
+11. 점검 결과와 선택한 보수 순서를 보고서 미리 보기로 확인한다.
+12. 예산을 넘지 않는지 확인하고 계절 보고서를 저장한다.
+13. 닫았다가 다시 열어 같은 현장과 진행 상황을 복구한다.
 
 ## 현실성 경계
 
@@ -39,6 +40,7 @@
 - node tests/local-heritage-steward-campaign-save.mjs
 - node tests/local-heritage-steward-resources.mjs
 - node tests/local-heritage-steward-events.mjs
+- node tests/local-heritage-steward-evidence.mjs
 - node scripts/i18n-extract.mjs --missing
 - node tests/i18n-coverage.mjs
 - npm run perf:quick

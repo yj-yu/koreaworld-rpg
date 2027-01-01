@@ -62,6 +62,7 @@ export function openStewardship(province = '') {
     element('p', campaignOutput, tr('순회 거리') + ': ' + summary.distance + ' km / ' + tr('계획 점수') + ': ' + summary.score);
     element('p', campaignOutput, tr('배치 인력') + ': ' + summary.people + ' / ' + tr('인력 비용') + ': ' + summary.resourceCost);
     element('p', campaignOutput, tr('미해결 계절 사건') + ': ' + summary.events + ' / ' + tr('추가 일정') + ': ' + summary.eventDays);
+    element('p', campaignOutput, tr('연결되지 않은 증거') + ': ' + (summary.evidenceMissing || 0));
     element('small', campaignOutput, siteNames(campaign).join(' → '));
     const saveCampaignButton = button(campaignOutput, tr('캠페인 계획 저장'), () => {
       const saved = writeCampaign(campaign);

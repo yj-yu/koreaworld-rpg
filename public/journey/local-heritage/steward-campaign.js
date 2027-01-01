@@ -94,7 +94,8 @@ export function campaignSummary(campaign) {
     resourceCost: result.resources.cost,
     resourcesFeasible: result.resources.feasible,
     events: result.impact.unresolved + result.impact.deferred,
-    eventDays: result.impact.days
+    eventDays: result.impact.days,
+    evidenceMissing: result.evidenceMissing
   };
 }
 
