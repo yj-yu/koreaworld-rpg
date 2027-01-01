@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary, bundleSummary,
-} from './loan-relay-core.js';
+} from '../public/journey/exhibit/loan-relay-core.js';
 
 const day = 86400000;
 const at = n => n * day;
