@@ -25,6 +25,11 @@ cancelled = cancel(cancelled, input.id, at(1.5), 'weather');
 assert.equal(cancelled.loans[0].state, 'cancelled');
 assert.equal(depart(cancelled, input.id, at(2)), null);
 assert.deepEqual(cancelled.released.at(-1), {id:input.id, at:at(1.5), reason:'cancelled-before-departure', slot:'van-1'});
+let cancelledBundle = empty('gyeongnam');
+cancelledBundle = requestBatch(cancelledBundle, [input, {...input, id:'cancel-peer', title:'Peer'}]);
+cancelledBundle = scheduleBatch(cancelledBundle, [input.id, 'cancel-peer'], at(1), at(2), 'van-1');
+cancelledBundle = cancel(cancelledBundle, input.id, at(1.5), 'weather');
+assert.deepEqual(cancelledBundle.released.at(-1).remainingLoanIds, ['cancel-peer'], 'bundle cancellation keeps the peer reservation');
 
 state = schedule(state, input.id, at(1), at(2), 'van-1');
 assert.equal(depart(state, input.id, at(0.5)), null, 'departure cannot happen before the booked slot');

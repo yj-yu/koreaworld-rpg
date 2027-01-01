@@ -151,9 +151,16 @@ export function cancel(state, id, at, reason = 'player') {
   if (!next) return null;
   const scheduled = loan.events.find(row => row.type === 'scheduled');
   if (!scheduled) return next;
-  return {...next, released: [...next.released, {
-    id, at, reason: 'cancelled-before-departure', slot: scheduled.slot,
-  }]};
+  const bundle = state.bundles?.find(row => row.loanIds.includes(id));
+  const remainingLoanIds = bundle ? bundle.loanIds.filter(peerId => peerId !== id &&
+    ['requested', 'scheduled'].includes(find(state, peerId)?.state)) : [];
+  const release = {id, at, reason: 'cancelled-before-departure', slot: scheduled.slot};
+  if (bundle) {
+    release.bundleId = bundle.id;
+    release.partial = remainingLoanIds.length > 0;
+    release.remainingLoanIds = remainingLoanIds;
+  }
+  return {...next, released: [...next.released, release]};
 }
 
 export function returnLoan(state, id, at, condition = 'intact') {
