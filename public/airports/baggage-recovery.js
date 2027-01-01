@@ -49,9 +49,9 @@ export function createBaggageRecovery({
       id: nextNoticeId++,
       tag: record.tag,
       kind,
+      ...payload,
       at: at(payload.at),
       location: record.location,
-      ...payload,
     };
     record.notice = { ...item };
     record.notifications = Array.isArray(record.notifications)
@@ -145,7 +145,6 @@ export function createBaggageRecovery({
       record.state = BAGGAGE_STATES.accepted;
       record.reason = null;
       record.notice = null;
-      queue(record, 'available', { until: record.availableAt });
     }
     return copy(record);
   }
