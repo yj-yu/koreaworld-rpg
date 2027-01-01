@@ -584,7 +584,12 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
   function tick(o) {
     const { hour, dt, fleet, rider, want, spare } = o;
     if (o.date !== undefined) currentDate = o.date;
-    marketDay.sync({ date: currentDate, minute: T + ahead });
+    const previousMarket = marketDay.state;
+    const marketState = marketDay.sync({ date: currentDate, minute: T + ahead });
+    if (previousMarket.active !== marketState.active || String(previousMarket.date) !== String(marketState.date)) {
+      ver++;
+      cityReset();
+    }
     px = o.x; pz = o.z;
     const h = hour * 60, jump = Number.isNaN(T) || abs(((h - hour0 + DAY * 1.5) % DAY) - DAY / 2) > 5 || h !== hour0 && abs(((h - T + DAY * 1.5) % DAY) - DAY / 2) > 45; // 시각을 멈춰 둔 하늘에서는 버스 시계만 간다
     if (jump) { T = h; ahead = 0; done.clear(); jumped = true; } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; days = [days[1], days[2], (days[2] + 1) % 7]; } }
