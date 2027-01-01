@@ -285,13 +285,17 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   }
   if (national) {
     const {stageBoards}=await import('./world/board-stage.mjs');
+    const {stageHan}=await import('./world/han-stage.mjs');
     const tiles=profile==='atlas' ? undefined : new Set(extraTiles.map(t=>t.join('_')));
     const cells=await stageBoards(pack,tiles,cache,parts);
-    for (const {reused,...group} of cells) {
+    const {groups:riverGroups,river}=await stageHan(tiles,cache,parts);
+    if (river) product.river=river;
+    for (const {reused,...group} of [...cells,...riverGroups]) {
       if (reused) for (const p of group.variants[0].parts) { triangles+=p.indices/3; ++count; }
       product.groups.push(group);
     }
     if (cells.length) console.log('Seoul sign cells',cells.length,'reused',cells.filter(c=>c.reused).length);
+    if (river) console.log('Han River groups',riverGroups.length,'reused',riverGroups.filter(c=>c.reused).length);
     // Keep the tour out of the street catalogue and actor transforms.
     if (manifest.assets[domeSource]) {
       try {

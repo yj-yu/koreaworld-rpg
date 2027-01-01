@@ -13,6 +13,12 @@
 3. [변환 입력](../../tools/pc/asset-index.mjs)에 원본이 사용하는 파일과 이웃 지형을 포함합니다. [마당](../../tools/pc/world/landmark-yards.mjs)과 [부품 분리](../../tools/pc/world/yard-parts.mjs)를 참고합니다. 소스, 사용 허가, 크레딧과 추정 표시는 유지합니다. 변환 결과나 개인 저장 파일은 올리지 않습니다.
 4. 브라우저 변경을 받으면 기존 추적 자료에 `pc:impact`를 먼저 실행합니다. `pc:sync`로 변경분을 반영하고 `--check`로 확인합니다. 변환 입력이 같은 상태에서 에디터 코드만 바뀌어도 에디터 빌드와 해당 에셋 베이크가 필요합니다. 준비와 실행은 [실행 안내](README.md)를 따릅니다.
 
+### 한강과 다리
+
+[한강 제작기](../../public/app-ext/han-river.js)가 만든 수면과 교량을 그대로 사용합니다. 다리 위치, 상판 높이, 철로 선형, 통행 판정은 공통 게임에서 고칩니다. [변환기](../../tools/pc/world/han-scene.mjs)는 실제 접근로와 다리를 따라 이동하면서 근거리 난간을 수집합니다. 한 번에 보이는 두 다리만 내보내지 않도록 확인합니다. 원본의 의존 파일이 늘면 [전시물 입력](../../tools/pc/world/display-sites.mjs)의 한강 목록도 갱신합니다.
+
+1 km 경계에서 삼각형을 잘라 양쪽 타일의 위치와 색, 법선, 표면 좌표를 맞춥니다. `exhibits/han-…/0`은 먼 수면, `/1`은 중거리부터 볼 상판과 철골, `/2`는 가까운 부속입니다. 각 타일은 동일한 배치 큐를 한 번만 거칩니다. `node apps/unreal/BuildTools/bridges.mjs`로 경계와 앞면 방향, 도로와 철교 위 표본 높이를 확인합니다. 마포대교에서 한강을 건너며 수면과 난간이 이어지는지 보고, 반대편에서 돌아와 겹침을 살핍니다. 로컬 미리보기로 배치를 확인한 뒤 UE에서 재질과 그림자를 따로 봅니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -43,6 +49,12 @@
 2. Keep the ID, pivot, dimensions, axes and entrances when adding high-end art. Check [registered artist variants](../../docs/PC-LAYERS.md#pc-landmarks) first. `yard-finish.mjs` leaves an existing `detail` variant intact. Fit additions to authored features such as curved roofs, doors and lanterns. Keep PC files out of the web build.
 3. Include dependencies and neighbouring terrain in the [input index](../../tools/pc/asset-index.mjs). See the [courtyard builder](../../tools/pc/world/landmark-yards.mjs) and [part extraction](../../tools/pc/world/yard-parts.mjs). Keep provenance, licence, credits and estimate flags. Exclude generated packs and private saves from commits.
 4. After pulling browser changes, run `pc:impact` against the previous trace first. Use `pc:sync` to refresh the inputs and `--check` to confirm. An editor-only change can still require compiling the editor and baking the affected assets while the input pack stays current. Follow the [launch guide](README.md#english).
+
+### Han River crossings
+
+Use the water and crossings from the [shared river builder](../../public/app-ext/han-river.js). Edit the alignment, deck heights, rail paths and travel rules in the game. The [converter](../../tools/pc/world/han-scene.mjs) walks the approaches and spans to collect close railings. Check that the export includes more than the two bridges a single viewpoint can see. Add new dependencies to the Han list in [display inputs](../../tools/pc/world/display-sites.mjs).
+
+Cut triangles at 1 km intervals with matching positions, colours, normals and surface coordinates on both sides. Each tile uses the regular placement queue once. `exhibits/han-…/0` holds water out to the vista, `/1` adds decks and steel at district range, and `/2` adds nearby fittings. Run `node apps/unreal/BuildTools/bridges.mjs` to check seams, face orientation and sample heights on roads and rail spans. Cross Mapo Bridge, check continuity of the river and railings, then return and look for duplicate surfaces. Check placement in the local preview and inspect materials and shadows in UE.
 
 ### Scene checks
 
@@ -88,6 +100,7 @@ npm run pc:dev -- --direct --place bongeunsa-yard --graphics cinematic --base
 npm run pc:dev -- --direct --place bongeunsa-yard --graphics cinematic
 npm run pc:dev -- --direct --place ddp --graphics cinematic --at 2026-09-12T21:00:00+09:00 --base
 npm run pc:dev -- --direct --place ddp --graphics cinematic --at 2026-09-12T21:00:00+09:00
+npm run pc:dev -- --direct --lat 37.53385748 --lon 126.93701517 --graphics cinematic --at 2026-09-12T16:00:00+09:00
 npm run pc:dev -- --paired --graphics cinematic
 ```
 

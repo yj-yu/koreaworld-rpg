@@ -597,6 +597,28 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_shop({"id": "ordinary", "variants": [base]})
 
+    def test_han(self):
+        part = dict(material="prop", sourceNode="han-water", han=True, twoSided=False, nanite=False,
+                    recalcNormals=False, vertices=3, indices=3)
+        group = dict(id="exhibits/han-n2-p5/0", category="prop", display=[-2, 5, -50000, 50000, 0],
+                     variants=[dict(tier="base", parts=[part])])
+        phase = dict(light=[1, 0], water=[[.1, .2, .3]] * 4, emission=[0, 0, 0])
+        pack = dict(groups=[group], river=dict(bridges=27, level=3.55, palette=[phase] * 3))
+        prepare.check_river(pack)
+        prepare.check_display(group)
+        row = bytes(16) + struct.pack("<3f44x", 50000, -50000, 355)
+        prepare.check_river_vertices(row, 1, 3.55)
+        with self.assertRaises(ValueError):
+            prepare.check_river_vertices(row, 1, 3.5)
+        for patch in (dict(id="exhibits/han-n2-p5/1"), dict(display=[-2, 4, -50000, 50000, 0]),
+                      dict(id="models/foreign"), dict(display=[-2, 5, -50000, 50000, 1])):
+            with self.assertRaises(ValueError):
+                prepare.check_display({**group, **patch})
+        for patch in (dict(bridges=-1), dict(level=float("nan")), dict(palette=[phase]),
+                      dict(palette=[phase, phase, {**phase, "emission": [0, -1, 2]}])):
+            with self.assertRaises(ValueError):
+                prepare.check_river({**pack, "river": {**pack["river"], **patch}})
+
     def test_seoul_letters(self):
         pack = self.path
         (pack / "Textures").mkdir()

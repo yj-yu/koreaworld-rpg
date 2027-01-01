@@ -6,6 +6,7 @@ const SURFACES = ["soil", "water", "road", "facade", "facade", "facade", "", ""]
 var base_path: String
 var samples: Dictionary
 var assets := {}
+var displays := {}
 var paints := {}
 var tex := {}
 var lamps: Array[WeakRef] = []
@@ -184,6 +185,8 @@ func instance_group(stage: Node3D, _id: String, _index: int, part: Dictionary) -
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = multi
 	node.material_override = colour(part)
+	if part.get("han",false) and part.sourceNode == "han-water":
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	stage.add_child(node)
 	return node
 
@@ -220,17 +223,21 @@ func batch(stage: Node3D, placements: Dictionary, wheels: Dictionary = {}, thrus
 					pose = pose * Transform3D(motion,pivot-motion*pivot)
 				multi.set_instance_transform(i,pose)
 
-func dress(stage: Node3D, layout: Dictionary) -> void:
+func dress(stage: Node3D, layout: Dictionary, cell: Vector2i) -> void:
 	street_heads = layout.get("lights",[])
-	batch(stage,arrange(layout))
+	batch(stage,arrange(layout,cell))
 
-func arrange(layout: Dictionary) -> Dictionary:
+func arrange(layout: Dictionary, cell: Vector2i) -> Dictionary:
 	var placements := {}
 	for item in layout.instances:
 		if not placements.has(item.asset): placements[item.asset] = []
 		var rotation := Basis(Vector3.UP,deg_to_rad(-item.yaw))
 		var s := abs_scale(item.scale)
 		placements[item.asset].append(Transform3D(rotation.scaled_local(s),point(item.location,0)*0.01))
+	# Displays belong to the world manifest. Only join this cell, even
+	# when the same review loads a neighbour or returns to a previous tile.
+	for id in displays.get(cell,{}):
+		placements[id] = [displays[cell][id]]
 	return placements
 
 func abs_scale(v: Array) -> Vector3:
@@ -461,10 +468,16 @@ func complete(variant: Dictionary) -> bool:
 	return true
 
 func prepare_world(document: Dictionary, base_only := false) -> void:
+	displays.clear()
 	for entry in document.groups:
 		for variant in entry.variants:
 			if (not base_only or variant.tier == "base") and complete(variant):
 				assets[entry.id] = variant
+				if entry.has("display"):
+					var p: Array = entry.display
+					var key := Vector2i(int(p[0]),int(p[1]))
+					if not displays.has(key): displays[key] = {}
+					displays[key][entry.id] = Transform3D(Basis.IDENTITY,point(p,2)*0.01)
 				break
 	paints[""] = colour()
 	for shader in ["soil","water","road","facade"]:
@@ -533,7 +546,8 @@ func run() -> void:
 					quit(1)
 					return
 				add_region(stage,FileAccess.get_file_as_bytes(name+".kwr"))
-				dress(stage,JSON.parse_string(FileAccess.get_file_as_string(name+".json")).layout)
+				var cell := Vector2i(bytes.decode_s32(12),bytes.decode_s32(16))
+				dress(stage,JSON.parse_string(FileAccess.get_file_as_string(name+".json")).layout,cell)
 			var shot := Node3D.new()
 			stage.add_child(shot)
 			bodies(shot,bytes)

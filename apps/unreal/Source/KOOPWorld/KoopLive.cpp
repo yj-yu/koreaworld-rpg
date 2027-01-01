@@ -218,6 +218,7 @@ struct FSiteInstances
     KoopSkyline::FStrip Lamps;
     TArray<FTransform> Transforms;
     bool bTree=false;
+    int32 VisibleFrom=KoopScenery::Streets;
 };
 struct FPendingRegion
 {
@@ -1268,10 +1269,11 @@ struct FKoopLiveView
             if (!Upload.IsValid())
             {
                 Upload=MoveTemp(BatchReady[NextRegion++]);
-                // Join once on the game thread, before the regular tier
-                // prefetch and upload cursor. Districts and vistas stay light.
-                if (Upload->Level==KoopScenery::Streets)
-                    if (const auto* Local=Displays.Find(Upload->Key)) Upload->Props.Append(*Local);
+                // Join once before the regular tier prefetch and upload
+                // cursor. Each tile owns its stretch at exactly one level.
+                if (const auto* Local=Displays.Find(Upload->Key))
+                    for (const auto& Site:*Local)
+                        if (Upload->Level>=Site.VisibleFrom) Upload->Props.Add(Site);
             }
             const auto Key=Upload->Key;
             if (!Wanted(*Upload))
@@ -1422,6 +1424,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             if (Parts.IsValidIndex(I) && Mesh->GetMaterial(0))
             {
                 const auto Part = Parts[I]->AsObject();
+                if (Part->HasField(TEXT("han")) && Part->GetStringField(TEXT("sourceNode"))==TEXT("han-water"))
+                    Batch->SetCastShadow(false);
                 if (KoopSurfaces::ShopProfile(*Part))
                 {
                     Batch->ComponentTags.Add(TEXT("ShopFinish"));
@@ -2147,6 +2151,13 @@ bool AKoopController::LinkLocalGame()
                 const FIntPoint Key(static_cast<int32>(P[0]),static_cast<int32>(P[1]));
                 auto& Set=Live->Displays.FindOrAdd(Key).AddDefaulted_GetRef();
                 Set.Asset=G->GetStringField(TEXT("id"));
+                // The main water ribbon extends under the banks. General
+                // spans join at district range, handrails at street range.
+                if (Set.Asset.StartsWith(TEXT("exhibits/han-")))
+                {
+                    if (Set.Asset.EndsWith(TEXT("/0"))) Set.VisibleFrom=KoopScenery::Vista;
+                    else if (Set.Asset.EndsWith(TEXT("/1"))) Set.VisibleFrom=KoopScenery::District;
+                }
                 Set.Transforms.Emplace(FQuat::Identity,FVector(P[2],P[3],P[4]),FVector::OneVector);
             }
         }

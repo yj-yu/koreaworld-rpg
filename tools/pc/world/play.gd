@@ -260,7 +260,7 @@ func stream() -> void:
 		pending=reader.wait_to_finish()
 		if pending.is_empty(): return
 		pending.node=Node3D.new()
-		pending.groups=arrange(pending.layout)
+		pending.groups=arrange(pending.layout,loading)
 		pending.node.set_meta("bins",cluster(pending.groups))
 		pending.ids=pending.groups.keys()
 	if not pending.is_empty():

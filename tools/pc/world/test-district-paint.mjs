@@ -377,4 +377,5 @@ else:
 try {
   await compatibility();
   if(!process.argv.includes('--protocol')) await inspect();
+  if (process.argv.includes('--all')) await import('../../../apps/unreal/BuildTools/bridges.mjs');
 } finally { rmSync(directory,{recursive:true,force:true}); }

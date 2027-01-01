@@ -521,8 +521,61 @@ def check_letter_vertices(payload, nv):
                "Invalid lettering coordinates")
 
 
+def check_river(data):
+    present = any(group["id"].startswith("exhibits/han-") for group in data["groups"])
+    ensure(("river" in data) == present, "Incomplete Han artwork")
+    if not present:
+        return
+    river = data["river"]
+    ensure(isinstance(river, dict) and type(river.get("bridges")) is int and 0 < river["bridges"] <= 512 and
+           light_level(river.get("level")) and river["level"] <= 100 and
+           isinstance(river.get("palette"), list) and len(river["palette"]) == 3, "Invalid Han palette")
+    for phase in river["palette"]:
+        ensure(isinstance(phase, dict) and isinstance(phase.get("water"), list) and len(phase["water"]) == 4 and
+               isinstance(phase.get("light"), list) and len(phase["light"]) == 2 and
+               all(light_level(c) and c <= 4 for c in phase["light"]),
+               "Missing Han water colours")
+        for rgb in phase["water"] + [phase.get("emission")]:
+            ensure(isinstance(rgb, list) and len(rgb) == 3 and all(light_level(c) and c <= 1 for c in rgb),
+                   "Invalid Han colour")
+
+
+def check_crossing(group):
+    tx, tz = group["display"][:2]
+    def code(n):
+        return f"n{-n}" if n < 0 else f"p{n}"
+    prefix = f"exhibits/han-{code(tx)}-{code(tz)}/"
+    name = group["id"]
+    layers = [["han-water"], ["han-bridge-decks", "han-bridge-steel"], ["han-bridge-near"]]
+    ensure(name.startswith(prefix) and name[len(prefix):] in ("0", "1", "2") and
+           group["display"][2:] == [-50000, 50000, 0] and len(group["variants"]) == 1,
+           "Wrong Han placement")
+    allowed = layers[int(name[-1])]
+    base = group["variants"][0]
+    parts = base.get("parts", [])
+    nodes = [p.get("sourceNode") for p in parts]
+    ensure(base.get("tier") == "base" and "package" not in base and
+           nodes and nodes == [node for node in allowed if node in nodes], "Wrong Han layers")
+    for part in parts:
+        ensure(part.get("han") is True and part.get("material") == "prop" and
+               part.get("twoSided") is False and part.get("recalcNormals") is False and
+               0 < part["vertices"] <= 500000 and part.get("nanite") is (part["indices"] >= 1536) and
+               not ({"alpha", "maps", "lampRamp", "lampTint", "seatPlan", "vehicleLamp", "shopFinish",
+                     "windbreak", "yardSlot", "paneGrid", "lobby", "officeBands"} & part.keys()),
+               "Invalid river surface")
+
+
+def check_river_vertices(payload, nv, water):
+    for x, y, z in struct.iter_unpack("<3f44x", memoryview(payload)[16:16+56*nv]):
+        ensure(abs(x) <= 50000 and abs(y) <= 50000 and abs(z) <= 50000 and
+               (water is None or abs(z - water*100) <= .01), "River surface outside its cell")
+
+
 def check_display(group):
     name = group["id"]
+    crossing = name.startswith("exhibits/han-")
+    if not crossing:
+        ensure(not any("han" in p for v in group["variants"] for p in v.get("parts", [])), "Unexpected river binding")
     street = name.startswith("exhibits/seoul-")
     if not street:
         ensure(not any("lettering" in p for v in group["variants"] for p in v.get("parts", [])),
@@ -538,6 +591,8 @@ def check_display(group):
            "Incorrect street display anchor")
     if street:
         return check_lettering(group)
+    if crossing:
+        return check_crossing(group)
     for variant in group["variants"]:
         if "baseHash" in variant:
             parts = variant.get("parts", [])
@@ -635,6 +690,7 @@ def check_pack(directory):
     seams = {}
     triangles = 0
     transport_keys = set()
+    check_river(data)
     for group in data["groups"]:
         name = group["id"]
         ensure(name not in ids, "Duplicate model")
@@ -803,6 +859,9 @@ def check_pack(directory):
                 ensure(indices_below(memoryview(payload)[16+56*nv:], nv), "Invalid index")
                 if "lettering" in part:
                     check_letter_vertices(payload, nv)
+                if "han" in part:
+                    level = data["river"]["level"] if part["sourceNode"] == "han-water" else None
+                    check_river_vertices(payload, nv, level)
                 if hall and part.get("sourceNode") == "gocheok-boards":
                     ensure(set(part.get("maps", {})) == {"albedo", "glow"}, "Missing dome painting")
                     check_dome_signs(payload, nv)
