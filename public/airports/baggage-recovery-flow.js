@@ -38,7 +38,7 @@ export function createBaggageRecoveryFlow({
     if (!view.found) return [];
     if (view.cancelled) return [option('retry', false)];
     if (view.claimed) return [option('retry', false)];
-    if (view.delayed) return [option('wait'), option('move')];
+    if (view.delayed) return [option('wait'), option('move'), option('cancel')];
     return [
       ...(context.allowDelay ? [option('delay')] : []),
       option('owner'), option('delegate'), option('move'), option('cancel'),

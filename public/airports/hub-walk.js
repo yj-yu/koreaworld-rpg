@@ -259,6 +259,15 @@ export function hubs(field, api) {
     }
     api.ui.recovery?.({ screen, tag: J.tag, done(choice) {
       if (!on || !st || st.airTrip !== J || J.tag !== originalTag) return;
+      const claimAction = choice.action === 'owner' || choice.action === 'delegate';
+      // A changed handoff location is still a physical pickup: never let a
+      // stale dialog award the bag when the scene object was removed or the
+      // traveller has walked away from the belt.
+      if (claimAction && (!bag || S.bag !== bag || !bag.at ||
+          hypot(bag.at[0] - d, bag.at[1] - k) >= 3.2)) {
+        say(toast, '수하물 실물이 있는 인수 지점에서 다시 확인하세요.', 'must');
+        return;
+      }
       const result = baggageFlow.choose(originalTag, choice.action, { ...choice, now: api.time.now() });
       persistBaggage();
       if (result.action === 'move' && result.location && result.step !== 'blocked') {
