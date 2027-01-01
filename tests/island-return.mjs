@@ -62,7 +62,8 @@ assert.equal(next.bus.day, 4);
 const nextDayBus = planReturn({ routes, ports, buses, routeId: 'wando-jeju', now: 9 * 60, day: 3, finalStop: 'home' });
 assert.equal(nextDayBus.arrivalDay, 4);
 assert.equal(nextDayBus.bus.day, 4);
-assert.equal(nextDayBus.bus.at, 4 * 24 * 60 + 11 * 60 + 50);
+assert.equal(nextDayBus.sameDay, true);
+assert.equal(nextDayBus.bus.at, 24 * 60 + 11 * 60 + 50);
 
 // The next-day option remains playable instead of being treated as a dead end.
 const nextRun = createIslandReturn({ routes, ports, buses });
