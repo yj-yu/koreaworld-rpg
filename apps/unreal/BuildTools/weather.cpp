@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <iterator>
+#include <limits>
 #include <fstream>
 #include <iostream>
 #include <vector>
@@ -51,6 +52,54 @@ int main(int Argc,char** Argv)
     }
     KoopLayers::Frame Layers;
     auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};
+    {
+        const auto Data=Read(Home+"/Arc.kxl");
+        assert(Parse(Data) && Layers.HasAir);
+        const auto Pair=Layers.Rainbow;
+        assert(Pair.Valid() && Pair.Amount>.31f && Near(Pair.Secondary,.43f));
+        assert(Near(Pair.Centre[0],3.f) && Near(Pair.Axis[0],0.f));
+        assert(Near(Pair.Axis[1],-.9396926f) && Near(Pair.Axis[2],.3420201f));
+        assert(std::abs(Pair.Centre[1]+1200.f*Pair.Axis[1])<.001f);
+        assert(Near(Pair.Height,Pair.Centre[2]+4.f));
+        constexpr double Degrees=57.29577951308232;
+        const double Angles[]={40.6,42.4,50.1,53.6};
+        for (int I=0;I<4;++I)
+            assert(std::abs(Degrees*std::atan(Pair.Radius[I]/1200.)-Angles[I])<.001);
+
+        struct XY {double X,Y;};
+        std::vector<XY> Points;
+        int Count=0;
+        double Area[2]{};
+        Pair.Rings([&](double X,double Y) {Points.push_back({X,Y});},[&](int I,int J,int K)
+        {
+            const int Half=2*Pair.Sides;
+            const int Ring=I/Half;
+            assert(Ring==J/Half && Ring==K/Half && Ring<2);
+            const auto A=Points.at(I),B=Points.at(J),C=Points.at(K);
+            const double Twice=(B.X-A.X)*(C.Y-A.Y)-(C.X-A.X)*(B.Y-A.Y);
+            assert(Twice>0.);
+            Area[Ring]+=.5*Twice;
+            ++Count;
+        });
+        assert(Points.size()==4*Pair.Sides && Count==4*Pair.Sides);
+        for (int I=0;I<2;++I)
+        {
+            const double A=Pair.Radius[2*I],B=Pair.Radius[2*I+1];
+            const double Coverage=Area[I]/(3.141592653589793*(B*B-A*A));
+            assert(Coverage>=1. && Coverage<1.02);
+        }
+        assert(Parse(Read(Home+"/ArcFirst.kxl")) && Pair.SameSheet(Layers.Rainbow));
+        assert(!Parse(Read(Home+"/NoAir.kxl")));
+        assert(!Parse(Bytes(Data.begin(),Data.end()-1)));
+        for (int I=0;I<13;++I)
+        {
+            auto Bad=Data;
+            const float Value=I==3 ? 9.f : std::numeric_limits<float>::quiet_NaN();
+            std::memcpy(Bad.data()+Bad.size()-sizeof(Pair)+4*I,&Value,4);
+            assert(!Parse(Bad) && !Layers.Rainbow.Amount);
+        }
+        std::cout<<"PASS primary and secondary directions, 384 triangles, session opt-in and malformed rainbow fields\n";
+    }
     assert(!Parse(Read(Home+"/Duplicate.kxl")));
     {
         auto Data=Read(Home+"/River.kxl");

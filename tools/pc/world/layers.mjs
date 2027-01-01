@@ -3,6 +3,7 @@
 // A legacy consumer always gets an unmodified KWF4, including indoor frames.
 import { statSync,readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { rainbowBlock } from './rainbow.mjs';
 import { towerBlock,windowBlock } from './windows.mjs';
 import { riverBlock } from './han-state.mjs';
 import { matchBlock } from './match-source.mjs';
@@ -269,7 +270,8 @@ export function withLayers(base,blocks) {
   const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
     Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20)+
     Number(!!blocks.MCH1?.length)+Number(!!blocks.ONS1?.length)+Number(!!blocks.JNT1?.length)+
-    Number(blocks.NSL1?.length===12)+Number(!!blocks.HRO1?.length)+Number(!!blocks.NDS1?.length);
+    Number(blocks.NSL1?.length===12)+Number(!!blocks.HRO1?.length)+Number(!!blocks.NDS1?.length)+
+    Number(blocks.RBW1?.length===52);
   if (list.length>limit || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
@@ -313,6 +315,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   // Keep the 12-byte KXA1 contract with older readers. New renderers
   // publish the second capability word before the original ready marker.
   const extension=join(folder,'Features2.kxl');
+  let rainbow=false;
   let seasons=false,fineRoster=false,tower=false,sports=false,supporters=false,badges=false,roster=false,partitions=false,onsong=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
@@ -396,6 +399,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               roster=sports && !!(features&64);
               fineRoster=roster && !!(features&128);
               tower=!!((advertised&capabilities.skyline) && (features&16));
+              rainbow=!!((advertised&capabilities.atmosphere) && (features&512));
               partitions=!!(features&4);
               onsong=!!((advertised&capabilities.street) && (features&8));
               seasons=!!((advertised&capabilities.street) && (features&256));
@@ -451,6 +455,8 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       blocks.MCH1=matchBlock(frame.match,supporters,badges);
     if (roster && blocks.MCH1) blocks.JNT1=frame.roster;
     if (fineRoster && blocks.JNT1) blocks.HRO1=frame.fineRoster;
+    if (rainbow && outside && (blocks.ATM1 || blocks.ATM2) && frame.atmosphere?.rainbow)
+      blocks.RBW1=rainbowBlock(frame.atmosphere.rainbow);
     if (tower && outside && blocks.WIN1) blocks.NSL1=towerBlock(frame.sky?.tower);
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
     if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
@@ -488,6 +494,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get badges(){return badges;},
     get roster(){return roster;},
     get fineRoster(){return fineRoster;},
+    get rainbow(){return rainbow;},
     get tower(){return tower;},
     get supporters(){return supporters;},
     get hall(){return !!(advertised&capabilities.hall);},

@@ -8,11 +8,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from '../../../src/three-ns.js';
 import { createWeatherSystem } from '../../../src/weather.js';
+import { installRainbow,rainbowBlock } from './rainbow.mjs';
 import { worldFrame } from './frame.mjs';
 import { riverBlock } from './han-state.mjs';
 import { waveK } from '../../../src/tree-wind.js';
 import { encodeFrame } from './protocol.mjs';
-import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities,sessionFeatures } from './layers.mjs';
+import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities,sessionFeatures,crowdTables } from './layers.mjs';
 import { pavement } from '../../../public/winter/pavement.js';
 import { compile } from '../../../scripts/lib/cxx.mjs';
 
@@ -43,8 +44,10 @@ const rates={};
 try {
   const session=901;
   let serial=1;
+  // All weather clients share the same immutable cast for this session.
+  const cast=await crowdTables(session);
   const driver=frameWriter(dir,session);
-  await driver.prepare();
+  await driver.prepare(cast);
   const ack=Buffer.alloc(12);
   ack.write('KXA1');ack.writeUInt32LE(session,4);ack.writeUInt32LE(capabilities.atmosphere,8);
   writeFileSync(join(dir,'Features.kxl'),ack);
@@ -114,7 +117,7 @@ try {
   // Only a renderer asking for HAN1 gets the 20 byte state. A replay
   // uses the game date even when the machine running this test is in winter.
   const water=frameWriter(dir,session);
-  await water.prepare();
+  await water.prepare(cast);
   ack.writeUInt32LE((capabilities.river|capabilities.atmosphere)>>>0,8);
   writeFileSync(join(dir,'Features.kxl'),ack);
   const time=Date.parse('2026-09-12T21:30:00+09:00');
@@ -162,13 +165,13 @@ try {
   }
   // The shared bag flag cannot upgrade weather to ATM2 by accident.
   const luggage=frameWriter(dir,session);
-  await luggage.prepare();
+  await luggage.prepare(cast);
   ack.writeUInt32LE(capabilities.atmosphere|capabilities.bags|capabilities.screen,8);
   writeFileSync(join(dir,'Features.kxl'),ack);
   assert.deepEqual(luggage.write(cold,serial),withLayers(base,{ATM1:air}));
   assert.ok(!luggage.hall && !luggage.yards);
   const cinematic=frameWriter(dir,session);
-  await cinematic.prepare();
+  await cinematic.prepare(cast);
   ack.writeUInt32LE(capabilities.atmosphere|capabilities.pavement,8);
   writeFileSync(join(dir,'Features.kxl'),ack);
   const ground=pavementBlock(cold,air);
@@ -196,6 +199,79 @@ try {
   const gone=worldFrame(site);
   assert.equal(gone.atmosphere.pavement,undefined);
   assert.deepEqual(cinematic.write(gone,serial),withLayers(encodeFrame(gone,session,serial),{ATM1:skyBlock(gone)}));
+  // A shower clears at low solar elevation. Only the game chooses
+  // the fade. Compare an opted-in viewer with the legacy driver.
+  const emptySky=globalThis.fetch;
+  const location=new THREE.Vector3(-.5,20,999.5),eye=location.clone().add(new THREE.Vector3(0,2,3));
+  const sun=new THREE.DirectionalLight(),dawn=new THREE.Scene();
+  dawn.add(sun,sun.target);
+  const sunAt=degrees=>sun.position.set(-Math.cos(degrees*Math.PI/180),Math.sin(degrees*Math.PI/180),0);
+  sunAt(20);
+  const skyView={...game,st:{...game.st,pos:location},camera:{...game.camera,position:eye}};
+  globalThis.fetch=async url=>({ok:true,json:async()=>/air-quality|marine/.test(url)?{}:{
+    current:{rain:0,snowfall:0,weather_code:0,temperature_2m:15,cloud_cover:10,wind_speed_10m:0,wind_direction_10m:0},
+    hourly:{time:[new Date(Date.now()-18*60*1000).toISOString().slice(0,16)],rain:[2]}}});
+  const wetSky=createWeatherSystem({scene:dawn,origin,autoFetch:true,streamer:{setWeatherPbr(){}}});
+  try {
+    await wetSky.syncLiveWeather(globalThis.fetch,[origin.lat,origin.lon]);
+    skyView.weather=wetSky;
+    const advance=()=>{for (let i=0;i<36;i++) wetSky.update(.5,location,'noon');};
+    advance();
+    assert.ok(wetSky.rainbow);
+    assert.equal(worldFrame(skyView).atmosphere.rainbow,undefined);
+    installRainbow();
+    const arc=worldFrame(skyView),values=arc.atmosphere.rainbow;
+    const view=frameWriter(dir,session);
+    await view.prepare(cast);
+    const opt=Buffer.from(ack);
+    opt.write('KXB1');opt.writeUInt32LE(512,8);
+    writeFileSync(join(dir,'Features2.kxl'),opt);
+    const packet=view.write(arc,serial),plain=encodeFrame(arc,session,serial);
+    const active=rainbowBlock(values),cloud=skyBlock(arc);
+    const stale=frameWriter(dir,session);
+    await stale.prepare(cast);
+    opt.writeUInt32LE(session+1,4);
+    writeFileSync(join(dir,'Features2.kxl'),opt);
+    assert.deepEqual(stale.write(arc,serial),driver.write(arc,serial));
+    assert.ok(!stale.rainbow);
+    assert.ok(view.rainbow && !driver.rainbow && active?.length===52);
+    assert.deepEqual(packet,withLayers(plain,{ATM1:cloud,RBW1:active}));
+    assert.deepEqual(driver.write(arc,serial),withLayers(plain,{ATM1:cloud}));
+    writeFileSync(join(dir,'Arc.kxl'),packet);
+    const iced={...cold,atmosphere:{...cold.atmosphere,rainbow:values}};
+    assert.deepEqual(view.write(iced,serial),withLayers(encodeFrame(iced,session,serial),{ATM2:ground,RBW1:active}));
+    writeFileSync(join(dir,'ArcFirst.kxl'),withLayers(plain,{RBW1:active,ATM1:cloud}));
+    writeFileSync(join(dir,'NoAir.kxl'),withLayers(plain,{RBW1:active}));
+    const mesh=dawn.getObjectByName('weather-rainbow');
+    const shader=mesh.material.fragmentShader;
+    mesh.material.fragmentShader='unrecognised';
+    assert.equal(worldFrame(skyView).atmosphere.rainbow,undefined);
+    mesh.material.fragmentShader=shader;
+    assert.deepEqual(worldFrame(skyView).atmosphere.rainbow,values);
+    assert.equal(values[11],mesh.material.uniforms.uA.value);
+    assert.equal(values[12],mesh.position.y-mesh.material.uniforms.uY.value);
+    assert.deepEqual(values.slice(0,3),[eye.z-mesh.position.z,mesh.position.x-eye.x,mesh.position.y-eye.y]);
+    for (const [at,bad] of [[0,Infinity],[5,-1],[7,1],[9,NaN],[10,2],[11,0],[12,5000]])
+      assert.equal(rainbowBlock(values.with(at,bad)),undefined);
+    assert.equal(worldFrame({...skyView,home:{active:true}}).atmosphere.rainbow,undefined);
+    location.addScalar(1);eye.addScalar(1);
+    wetSky.update(0,location,'noon');
+    assert.deepEqual(rainbowBlock(worldFrame(skyView).atmosphere.rainbow),active);
+    wetSky.root.visible=false;
+    assert.equal(worldFrame(skyView).atmosphere.rainbow,undefined);
+    wetSky.root.visible=true;
+    sunAt(64);
+    wetSky.update(.5,location,'noon');
+    assert.ok(worldFrame(skyView).atmosphere.rainbow[11]<values[11]);
+    advance();
+    const dry=worldFrame(skyView);
+    assert.equal(dry.atmosphere.rainbow,undefined);
+    assert.deepEqual(view.write(dry,serial),driver.write(dry,serial));
+  } finally {
+    delete globalThis.__koopRainbow;
+    wetSky.dispose();
+    globalThis.fetch=emptySky;
+  }
   // Compare all rig configurations against the current sender. Adding
   // scenery must leave the weather-only negotiation above unchanged.
   const all=Object.values(capabilities).reduce((n,bit)=>n|bit,0);

@@ -139,6 +139,10 @@ export function worldFrame(g = globalThis.__game) {
       film:weather.groundWet, falling:weather.snow, frost:weather.frost, flash:weather.flash,
       dust:weather.dust, yellow:weather.dustY ? 1 : 0
     };
+    if (!inside && !secondary && globalThis.__koopRainbow) {
+      const rainbow=globalThis.__koopRainbow(weather.root,camera.position);
+      if (rainbow) atmosphere.rainbow=rainbow;
+    }
     // The winter plugin swaps in a full 8 by 8 grid after its last
     // row. Keep its centre on the same side of a tile rebase as Player.
     const grid=!inside && !secondary && st.mode!=='fly' && g.streamer?.frostGrid;

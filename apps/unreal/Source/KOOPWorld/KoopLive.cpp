@@ -10,6 +10,7 @@
 #include "KoopWeatherLayer.h"
 #include "KoopSunAim.h"
 #include "KoopCloudLayer.h"
+#include "KoopRainbowLayer.h"
 #include "KoopTransportLayer.h"
 #include "KoopActivityLayer.h"
 #include "KoopSkylineLayer.h"
@@ -74,6 +75,9 @@ CSV_DEFINE_CATEGORY(KOOP, true);
 namespace KoopLiveInternal
 {
 using FJsonLink = TSharedPtr<FJsonObject>;
+static TAutoConsoleVariable<int32> ShowRainbow(
+    TEXT("r.KOOP.Rainbow"),1,
+    TEXT("Show the original game's primary and secondary bows after a shower."));
 static TAutoConsoleVariable<int32> VolumeClouds(
     TEXT("r.KOOP.Clouds"),1,
     TEXT("Trace the game's live cloud cover in the cinematic and 1080p views. 0 keeps atmospheric haze only."));
@@ -667,6 +671,7 @@ struct FKoopLiveView
     TMap<int32,TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
     KoopSkyline::FView Skyline;
     KoopClouds::Layer Clouds;
+    KoopRainbow::Layer Rainbow;
     struct FTowerWash
     {
         TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
@@ -817,6 +822,7 @@ struct FKoopLiveView
         // Floor sections have no art dependency. Sports additionally
         // require the secondary scene and a working pose material.
         uint32 Capability=4u;
+        if ((Features&KoopLayers::WeatherData) && Rainbow.Ready()) Capability|=512u;
         // Namsan has the same wash projection on its authored raster levels.
         if ((Features&KoopLayers::SkylineData) && bCinematic && !bBaseOnly &&
             Catalog.Contains(TEXT("models/heroes/namsan-tower"))) Capability|=16u;
@@ -947,6 +953,7 @@ struct FKoopLiveView
         Materials.Empty();
         Skyline={};
         Clouds.Reset();
+        Rainbow.Hide();
         Tower={};
         Lamps.Empty();
         SitePhase=3u;
@@ -2349,7 +2356,11 @@ bool AKoopController::LinkLocalGame()
         return true;
     }
     SetupLighting();
-    if (bCinematic && !Live->bBaseOnly) Live->Clouds.Open(this,Sun.Get(),Realtime.IsValid());
+    if (bCinematic && !Live->bBaseOnly)
+    {
+        Live->Clouds.Open(this,Sun.Get(),Realtime.IsValid());
+        Live->Rainbow.Open(this);
+    }
     if (!Live->bInspect)
     {
         SetIgnoreLookInput(true);
@@ -2514,6 +2525,7 @@ void AKoopController::TickLocalGame()
             L.Fixtures(this,L.bInside || L.bCutaway || L.bBaseOnly ? KoopStreet::Batch{} : Layers.Fixtures);
             const bool Outside=!L.bInside && !L.bCutaway;
             L.Clouds.Apply(F,Now,Air.Cloud,Outside && VolumeClouds.GetValueOnGameThread()!=0);
+            L.Rainbow.Apply(Layers.Rainbow,LivePoint(F.View.Eye),Outside && ShowRainbow.GetValueOnGameThread()!=0);
             L.SiteSeason.Apply(Outside && !L.bBaseOnly ? Layers.Sites : KoopSiteSeason::State{});
             if (L.Onsong.Apply(this,Outside && !L.bBaseOnly ? Layers.Onsong : KoopOnsong::Batch{},
                 [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);},

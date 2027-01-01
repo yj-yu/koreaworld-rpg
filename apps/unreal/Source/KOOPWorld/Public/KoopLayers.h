@@ -7,6 +7,7 @@
 #include "KoopMatch.h"
 #include "KoopRoster.h"
 #include "KoopTowerLight.h"
+#include "KoopRainbow.h"
 #include "KoopStreet.h"
 #include "KoopOnsong.h"
 #include "KoopSiteSeason.h"
@@ -229,6 +230,7 @@ struct Frame
     KoopTowerLight::Tint Tower{};
     bool HasTower=false;
     float Skyline=-1.f; // Absent on older links. Zero is an explicit lights-out.
+    KoopRainbow::Pair Rainbow{};
     Air Atmosphere{};
     bool HasAir=false;
     River Han{};
@@ -276,9 +278,10 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>22 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        constexpr U32 MaxLayers=23;
+        if (Length>Size-16 || !N || N>MaxLayers || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[22]{};
+        U32 Seen[MaxLayers]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -325,6 +328,12 @@ struct Frame
                 std::memcpy(&Result.Tower,Data+Cursor,Bytes);
                 if (!Result.Tower.Valid()) return false;
                 Result.HasTower=true;
+            }
+            else if (!std::memcmp(Tag,"RBW1",4))
+            {
+                if (Result.Base.State.Inside || Bytes!=sizeof(Result.Rainbow)) return false;
+                std::memcpy(&Result.Rainbow,Data+Cursor,Bytes);
+                if (!Result.Rainbow.Valid()) return false;
             }
             else if (!std::memcmp(Tag,"ATM1",4) || !std::memcmp(Tag,"ATM2",4))
             {
@@ -494,7 +503,8 @@ struct Frame
         if (Result.Match.Rows && (Result.Secondary.Items ||
             (Result.Match.Info.Kind==KoopMatch::Dome)!=(Result.Tour.Id!=0))) return false;
         if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver || Result.HasTower) && InScene) return false;
-        if (N>11u+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
+        if (Result.Rainbow.Amount && (InScene || !Result.HasAir)) return false;
+        if (N>11u+U32(Result.Rainbow.Amount>0)+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
               U32(Result.Windbreaks.Count!=0)+U32(Result.Onsong.Rows!=nullptr)+
               U32(Result.Sites.Active!=0)+U32(Result.FineRoster.Rows!=nullptr)+U32(Result.HasTower)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;
         if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count ||
