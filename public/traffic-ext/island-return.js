@@ -62,13 +62,15 @@ function chooseBus(buses, stop, readyAt, walkMinutes, day, to) {
 
 function makePlan({ route, service, departure, day, port, walkMinutes, buses, finalStop }) {
   const arrival = departure + service.sailMinutes + service.delayMinutes;
+  const departureDay = day + Math.floor(departure / DAY);
+  const arrivalDay = day + Math.floor(arrival / DAY);
   const bus = chooseBus(buses, port.busStop, arrival, walkMinutes, day, finalStop);
   return {
     routeId: route.id, serviceId: service.id, from: service.from, to: service.to,
-    day, departure, scheduledArrival: departure + service.sailMinutes,
-    arrival, delayMinutes: service.delayMinutes, portId: port.id,
+    day, departure, departureDay, scheduledArrival: departure + service.sailMinutes,
+    arrival, arrivalDay, delayMinutes: service.delayMinutes, portId: port.id,
     busStop: port.busStop, walkMinutes, bus, finalStop: finalStop || null,
-    sameDay: !!bus && bus.day === day + Math.floor(arrival / DAY),
+    sameDay: !!bus && bus.day === arrivalDay,
   };
 }
 
@@ -91,7 +93,7 @@ export function planReturn({ routes = [], ports = {}, buses = {}, routeId, now =
       const departureDay = day + Math.floor(departure / DAY);
       const plan = makePlan({ route, service, departure, day, port, walkMinutes, buses: buses, finalStop });
       plan.departureDay = departureDay;
-      plan.arrivalDay = departureDay + Math.floor(plan.arrival / DAY);
+      plan.arrivalDay = day + Math.floor(plan.arrival / DAY);
       plan.sameDay = !!plan.bus && plan.bus.day === plan.arrivalDay;
       candidates.push(plan);
     }
@@ -137,8 +139,8 @@ export function createIslandReturn(config = {}) {
   function arrive(at = state.plan?.arrival, delayMinutes = 0) {
     if (state.status !== RETURN_STATUS.SAILING || !state.plan) return fail('항해 중인 여정이 없습니다.');
     const p = { ...state.plan, arrival: Number(at), delayMinutes: Math.max(0, Number(delayMinutes || state.plan.delayMinutes || 0)) };
-    const arrivalDay = p.arrivalDay ?? state.plan.arrivalDay ?? (state.day || 0);
-    const bus = chooseBus(buses, p.busStop, p.arrival, p.walkMinutes, arrivalDay, p.finalStop);
+    const arrivalDay = state.day + Math.floor(p.arrival / DAY);
+    const bus = chooseBus(buses, p.busStop, p.arrival, p.walkMinutes, state.day || 0, p.finalStop);
     p.arrivalDay = arrivalDay;
     p.sameDay = !!bus && bus.day === arrivalDay;
     p.bus = bus;
@@ -184,8 +186,8 @@ export function createIslandReturn(config = {}) {
   }
   function refreshConnection(at = state.now) {
     if (![RETURN_STATUS.PORT_WALK, RETURN_STATUS.INTERRUPTED].includes(state.status) || !state.plan) return fail('연결편을 다시 계산할 여정이 없습니다.');
-    const arrivalDay = state.plan.arrivalDay ?? state.day ?? 0;
-    const bus = chooseBus(buses, state.plan.busStop, Number(at), state.plan.walkMinutes || 0, arrivalDay, state.plan.finalStop);
+    const arrivalDay = state.day + Math.floor(Number(at) / DAY);
+    const bus = chooseBus(buses, state.plan.busStop, Number(at), state.plan.walkMinutes || 0, state.day || 0, state.plan.finalStop);
     if (!bus) return emit('refresh-no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus', plan: { ...state.plan, bus: null } });
     const plan = { ...state.plan, bus, sameDay: bus.day === arrivalDay };
     return emit('refresh-connection', { status: RETURN_STATUS.PORT_WALK, now: at, reason: bus.day > arrivalDay ? 'next-day-connection' : 'connected', plan });
@@ -195,6 +197,16 @@ export function createIslandReturn(config = {}) {
     const next = state.interruptedStatus || (state.reason === 'next-day-connection' ? RETURN_STATUS.PORT_WALK : (state.plan.bus ? RETURN_STATUS.BUS_WAIT : RETURN_STATUS.BOARDING));
     return emit('resume', { status: next, interruptedFrom: null });
   }
-  return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
+  return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en),
+    getConnectionSummary() {
+      const p = state.plan;
+      if (!p) return { ferry: null, bus: null, nextDay: false };
+      return {
+        ferry: { departure: p.departure, arrival: p.arrival, arrivalDay: p.arrivalDay },
+        bus: p.bus ? { id: p.bus.busId, departure: p.bus.at, day: p.bus.day, rideMinutes: p.bus.rideMinutes } : null,
+        nextDay: !!p.bus && p.bus.day > p.arrivalDay,
+        missedLastBus: state.reason === 'missed-last-bus',
+      };
+    }, save: snapshot,
     restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
 }
