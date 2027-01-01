@@ -336,16 +336,18 @@ export function passengerTrip(st,field,t,run,toast,time=clock,spot,booking,bagTa
   // cabin. Publish a stationary local pose like the train, never a walking
   // avatar crossing hundreds of network cells at cruising speed.
   const room=flightRoom(field,t,run);
+  const flightKey=`${run.slot}/${run.number}/${run.dest?.code??''}`;
+  const prior=st.airTrip?.flightKey===flightKey?st.airTrip:null;
   const seats=booking??seatPlan(st,room,run,time,toast), net=seats.net;
   // The boarding stand already settled a transferred plan against its
   // departure snapshot. Only a new in-flight plan needs an initial seat.
-  if(!booking)seats.depart(spot||{x:.4,z:17});
+  if(!booking && !seats.restore(prior?.seat))seats.depart(spot||{x:.4,z:17});
   const route=itinerary(field,t,run.dest,run),ticket=st.tpFrom;
   // Only a boarding passenger transfers a bag. Hub check-in already owns
   // its pass. Regional walk-ups must not inherit an earlier trip's tag.
   // This stays local to the traveller and out of the shared seat packet.
   if(!t.hub)st.airTrip={
-    flight:null,seat:seats.mine?.label??null,stage:0,arrived:false,
+    flightKey,flight:null,seat:seats.mine?.label??null,stage:0,arrived:false,
     bag:bagTag?'sent':'hand',tag:bagTag||null
   };
   const trip=st.airTrip;

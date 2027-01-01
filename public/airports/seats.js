@@ -16,6 +16,10 @@ export function seatPlan(st,room,run,time,toast){
   function take(seat){
     mine=seat;lastSeat=seat;net.x=id(seat);
     net.z=Math.round(Math.min(5000,Math.max(-120,time.now()/1000-run.at))*100)/100;
+    // Keep the passenger's own seat choice in the local trip snapshot. The
+    // flight view can be reconstructed after a save/return without touching
+    // the shared bid packet or reserving a seat for a no-show.
+    if(st.airTrip?.flightKey===flightKey)st.airTrip.seat=seat.label;
     ground?.place(seat);
     return seat;
   }
@@ -26,6 +30,7 @@ export function seatPlan(st,room,run,time,toast){
   function nearest(x,z){
     return take(seatNear(x,z,60,s=>!occupied?.has(s)));
   }
+  const flightKey=`${run.slot}/${run.number}/${run.dest?.code??''}`;
   // Keep one entry per occupied seat across frames. Only bids from this
   // snapshot compete, even when a different peer now uses the same seat.
   function bid(peer,index,stamp){
@@ -80,6 +85,24 @@ export function seatPlan(st,room,run,time,toast){
       if(!requested)return;
       const best=occupied?.has(requested)?replacementSeat(plan,requested):requested;
       if(best)return take(best);
+    },
+    snapshot(){
+      return { flightKey, seat: mine?.label ?? null };
+    },
+    restore(saved){
+      const label=typeof saved==='string'?saved:saved?.seat;
+      const key=typeof saved==='string'?flightKey:saved?.flightKey;
+      if(!label || key!==flightKey)return null;
+      refresh();
+      const requested=seatByLabel(label);
+      if(!requested || occupied?.has(requested))return null;
+      return take(requested);
+    },
+    reassign(label){
+      refresh();
+      const requested=seatByLabel(label);
+      if(!requested || occupied?.has(requested))return null;
+      return take(requested);
     },
     depart(spot,label){
       // Place a standing passenger while the stand still owns the cabin.
