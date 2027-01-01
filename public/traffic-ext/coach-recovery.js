@@ -68,7 +68,7 @@ export function createCoachRecovery({
   function persist() {
     try {
       const data = snapshot();
-      if (data.selection || data.failed.length) {
+      if (data.selection || data.failed.length || data.transfer) {
         write?.(KEY, JSON.stringify(data));
       } else {
         remove?.(KEY);
