@@ -122,13 +122,16 @@ export function liveArt(folder=root,boards=boardInputs(folder)) {
   const optics=lamps.every(k=>existsSync(join(dir,k))) ? paintModules(dir,lamps,'street lamp') : lamps;
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
-    'public/npc/gait.js','public/palaces/delivery.js','public/palaces/hall.js',
+    'public/npc/gait.js',
     // the crowd is made of the realistic people (world/passer.mjs)
     'public/people','public/people-packs','public/avatar/look.js','public/avatar/motion-clips.js','public/avatar-assets/motion.bin',
     // the trees are grown from the browser's (world/tree-art.mjs)
     'src/season.js','public/props-ext/tree-grow.js','public/props-ext/street-trees.js','public/props-ext/street-tree-work.js','public/textures',
     // The live UE bake also runs the browser's procedural building modules.
     'src/landmarks','public/landmarks','src/surface-highlights.js',...hallInputs,
+    // Survey cuts, hall lights and the garden painter share their web source.
+    'public/palaces/delivery.js','public/palaces/hall.js',
+    'public/palaces/pond-plan.js','public/palaces/ponds.js','public/lib/build-turn.js',
     'public/sites/namsan-tower-build.js','public/sites/namsan-tower-rules.js',
     'public/places/sites.js','src/streamer.js',...new Set([...yards.flatMap(s=>yardFiles(s.id)),...yardInputs(folder)]),
     ...new Set([...optics.map(n=>'public/'+n),...districtInputs(folder),...transportInputs(folder),...displayInputs(folder)]),

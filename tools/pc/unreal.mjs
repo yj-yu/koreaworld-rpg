@@ -321,6 +321,14 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     for (const {reused,...group} of [...cells,...riverGroups]) product.groups.push(group);
     if (cells.length) console.log('Seoul sign cells',cells.length,'reused',cells.filter(c=>c.reused).length);
     if (river) console.log('Han River groups',riverGroups.length,'reused',riverGroups.filter(c=>c.reused).length);
+    // Region displays share the usual tile queue. Keep the browser's
+    // existing lake surface wherever the pond plan requests the map.
+    try {
+      const {stageGardens}=await import('./world/palace-ponds.mjs');
+      const gardens=await stageGardens(sites,parts,cache);
+      product.groups.push(...gardens);
+      if (gardens.length) console.log('Palace and shrine ponds',gardens.length);
+    } catch (error) { console.warn('Keeping the original terrain and lakes',error.message); }
     // Keep the tour out of the street catalogue and actor transforms.
     if (manifest.assets[domeSource]) {
       try {

@@ -645,6 +645,28 @@ class LocalTools(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare.check_palace_ink(self.path, model, variant, textures)
 
+    def test_palace_ponds(self):
+        def surface(role, **fields):
+            return dict(sourceNode="KP palace-pond-" + role, material="prop", pond=role, twoSided=False, **fields)
+
+        bank = surface("stone", maps={"albedo": {}})
+        path, water = surface("earth"), surface("water")
+        trees = [[-46000, 82500, 4050, 6, -33]]
+        garden = dict(owner="palace-sample", level=39.5, own=True, trees=trees)
+        base = dict(tier="base", parts=[bank, path, water], garden=garden, credit="OpenStreetMap")
+        pond = dict(id="exhibits/pond-sample/0", category="prop", variants=[base], display=[-1, -2, -47000, 82000, 0])
+        prepare.check_display(pond)
+        prepare.check_garden(pond)
+        prepare.check_garden(dict(pond, variants=[dict(base, parts=[bank, path], garden=dict(garden, own=False))]))
+        for changes in (dict(garden=None), dict(parts=[path, bank, water]), dict(parts=[bank, path]),
+                        dict(garden=dict(garden, own=False)), dict(garden=dict(garden, trees=[trees[0][:-1]])),
+                        dict(garden=dict(garden, trees=[[123, 4, 5, 6, 7]])),
+                        dict(garden=dict(garden, level=float("nan"))), dict(parts=[bank, path, dict(water, alpha="Blend")])):
+            with self.assertRaises(ValueError):
+                prepare.check_garden(dict(pond, variants=[dict(base, **changes)]))
+        with self.assertRaises(ValueError):
+            prepare.check_garden(dict(pond, id="exhibits/other/0"))
+
     def test_gyeonghoeru(self):
         base = dict(tier="base", sourceHash="c"*64, parts=[dict(indices=30)])
         cut = dict(indices=18)

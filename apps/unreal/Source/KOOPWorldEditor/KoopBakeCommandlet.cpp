@@ -317,6 +317,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     const FString Style=Span==KoopSurfaces::EHan::Deck ? FString(TEXT("crossing")) :
         Span==KoopSurfaces::EHan::Steel ? FString(TEXT("girder")) :
         Span==KoopSurfaces::EHan::Water ? FString(TEXT("hanWater")) :
+        KoopSurfaces::PondWater(*Part) ? FString(TEXT("water")) :
         bLettering ? FString(TEXT("lettering")) :
         KoopSurfaces::Fans(*Part) ? FString(TEXT("supporters")) :
         KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :

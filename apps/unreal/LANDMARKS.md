@@ -211,6 +211,14 @@
 
 [국가유산청 디지털 국가유산 경복궁 경회루](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) 자료를 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do)에 따라 게임에 맞게 변환했습니다. 배치와 날씨에 따른 표면 변화는 추정입니다. [출처 목록](../../docs/SEOUL-PALACE-WALKS.md)과 내보낸 모델의 `credit`, `license`를 함께 유지합니다.
 
+### 궁궐과 종묘의 연못
+
+[연못 변환기](../../tools/pc/world/palace-ponds.mjs)는 선택한 궁궐과 종묘에 한해 브라우저의 [배치표](../../public/palaces/pond-plan.js)와 [생성기](../../public/palaces/ponds.js)를 오프라인 페인트 페이지에서 실행합니다. 바닥과 난간을 직접 복제하지 마세요. 현재 10곳에 34,248개 삼각형, 화강석 지도 한 장과 소나무 24그루를 씁니다. 경회루, 향원정, 춘당지는 원래 지형의 물을 이용합니다. 창덕궁 후원의 네 곳과 덕수궁 한 곳, 종묘 두 곳은 생성기가 제공하는 수면을 씁니다.
+
+각 연못은 그 중심을 포함하는 1 km 구역에서 불러오고 내립니다. 연못과 나무 높이는 이미 해발 기준이므로 지면을 한 번 더 더하지 않습니다. 바닥, 수영과 난간 충돌은 웹과 같은 판정을 유지합니다. Chromium 없이 처음 준비하거나 변환이 실패하면 기존 지형과 지도 수면을 그대로 둡니다. 준비 후 `node tests/palace-ponds.mjs`와 `npm run test:unreal`로 돌다리 경사와 수면 선택을 확인합니다. 에디터에서는 세 다리의 난간 틈, 섬의 소나무, 후원과 종묘를 왕복할 때의 수면을 봅니다.
+
+윤곽과 섬, 다리는 Overture Maps와 OpenStreetMap 기여자 자료를 사용합니다. 높이와 석재, 나무 크기는 추정입니다. [자료 이용 조건](../../LICENSE-DATA.md)과 변환 결과에 남긴 출처를 유지합니다.
+
 ### 창덕궁 인정전
 
 [인정전 원본](../../contributions/assets/changdeokgung.json)에 [웹의 재질 설정](../../src/surface-highlights.js)을 적용합니다. [변환기](../../tools/pc/world/hall-light.mjs)는 다섯 재질 이름과 압축 좌표의 원점, 축척을 확인합니다. 웹에서 모델을 다시 내보내 좌표가 달라지면 먼저 `uPalaceFrame`을 맞춥니다. 언리얼 기본 모델에만 `palaceSurface`를 기록합니다.
@@ -529,6 +537,14 @@ The [survey converter](../../tools/pc/world/palace-survey.mjs) uses the browser'
 An authored `detail` occupies the slot, and an authored `ultra` still comes first. The generated pavilion requires Cinematic with Nanite. Base-only runs and failed conversions retain the whole original palace. The [finish](Source/KOOPWorldEditor/KoopSurveyFinish.h) keeps linear colour gains separate from vertex shading so bright paint survives quantization. Compare the wet roof, snow on stone and shaded brackets from the north and from the tablet to the south. Check light through the door paper at dusk and after returning.
 
 Adapted from the [Korea Heritage Service, Digital Heritage Service, Gyeonghoeru](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) under [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do). Placement and weathering are estimates. Retain the [source list](../../docs/SEOUL-PALACE-WALKS.md) and the exported `credit` and `license`.
+
+### Palace and shrine ponds
+
+The [pond cook](../../tools/pc/world/palace-ponds.mjs) runs the [shared plan](../../public/palaces/pond-plan.js) and [web builder](../../public/palaces/ponds.js) for selected hosts in an offline paint page. Edit the original walks and railings there. The current ten ponds share one granite map and use 34,248 triangles and 24 pine instances. Gyeonghoeru, Hyangwonjeong and Chundangji keep the map water. The builder supplies seven surfaces for the Secret Garden at Changdeokgung, Deoksugung and Jongmyo.
+
+Load and retire each pond with the 1 km cell containing its centre. Keep the absolute heights of the banks and island pines. Existing walking, swimming and rail collisions remain in the game. A first cook without Chromium or a failed conversion retains the original terrain and map lakes. Run `node tests/palace-ponds.mjs` and `npm run test:unreal` for bridge slopes and water selection. Check the three bridge openings, island pines and water on a return trip from Jongmyo to the Secret Garden in the editor.
+
+Outlines, islands and bridges use Overture Maps and OpenStreetMap contributors' data. Elevations, masonry and tree sizes are estimates. Preserve the [data terms](../../LICENSE-DATA.md) and the credits in the export.
 
 ### Injeongjeon at Changdeokgung Palace
 

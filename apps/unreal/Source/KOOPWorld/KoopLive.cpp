@@ -247,6 +247,40 @@ struct FSiteInstances
     bool bTree=false;
     int32 VisibleFrom=KoopScenery::Streets;
 };
+// These are original addTrees matrices, including the island elevation.
+// Terrain sampling would bury the pines under the lake. Keep them in the
+// same cell and at the same detail range as the garden, including unload.
+void AddGardenTrees(const FJsonLink& Group,TArray<FSiteInstances>& Displays)
+{
+    const auto& Variants=Group->GetArrayField(TEXT("variants"));
+    if (Variants.Num()!=1 || !Variants[0].IsValid() || Variants[0]->Type!=EJson::Object) return;
+    const FJsonLink* Garden=nullptr;
+    const TArray<TSharedPtr<FJsonValue>>* Trees=nullptr;
+    if (!Variants[0]->AsObject()->TryGetObjectField(TEXT("garden"),Garden) || !Garden ||
+        !(*Garden)->TryGetArrayField(TEXT("trees"),Trees) || !Trees ||
+        Trees->Num()<1 || Trees->Num()>128) return;
+    FSiteInstances Pines;
+    Pines.Asset=TreeIDs[0];
+    Pines.bTree=true;
+    Pines.VisibleFrom=KoopScenery::District;
+    for (const auto& Tree:*Trees)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Row=nullptr;
+        if (!Tree.IsValid() || !Tree->TryGetArray(Row) || !Row || Row->Num()!=5) return;
+        double V[5];
+        for (int32 I=0;I<5;++I)
+        {
+            const auto& Number=(*Row)[I];
+            if (!Number.IsValid() || Number->Type!=EJson::Number ||
+                !Number->TryGetNumber(V[I]) || !FMath::IsFinite(V[I])) return;
+        }
+        if (V[0]<-100000 || V[0]>0 || V[1]<0 || V[1]>100000 || FMath::Abs(V[2])>400000 ||
+            V[3]<=0 || V[3]>100 || FMath::Abs(V[4])>180) return;
+        Pines.Transforms.Emplace(FRotator(0,V[4],0),FVector(V[0],V[1],V[2]),FVector(V[3]));
+    }
+    Displays.Add(MoveTemp(Pines));
+}
+
 struct FPendingRegion
 {
     FGround Ground;
@@ -1564,7 +1598,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             if (Parts.IsValidIndex(I) && Mesh->GetMaterial(0))
             {
                 const auto Part = Parts[I]->AsObject();
-                if (Part->HasField(TEXT("han")) && Part->GetStringField(TEXT("sourceNode"))==TEXT("han-water"))
+                const bool bPond=KoopSurfaces::PondWater(*Part);
+                if (bPond || (Part->HasField(TEXT("han")) && Part->GetStringField(TEXT("sourceNode"))==TEXT("han-water")))
                     Batch->SetCastShadow(false);
                 if (KoopSurfaces::ShopProfile(*Part))
                 {
@@ -1605,7 +1640,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     View.Han.Bind(Span,Mesh->GetMaterial(0),Owner,View.bCinematic && !View.bBaseOnly,
                                   View.SitePhase,View.Night,View.Wet,View.Snow) :
                     UMaterialInstanceDynamic::Create(Tile ? Tile : Mesh->GetMaterial(0),Owner);
-                if (View.bCinematic && (Batch->ComponentHasTag(TEXT("ShopFinish")) ||
+                if (View.bCinematic && (bPond || Batch->ComponentHasTag(TEXT("ShopFinish")) ||
                     Batch->ComponentHasTag(TEXT("Windbreak"))))
                 {
                     View.ApplyWeather(Mat);
@@ -2359,6 +2394,11 @@ bool AKoopController::LinkLocalGame()
                     else if (Set.Asset.EndsWith(TEXT("/1"))) Set.VisibleFrom=KoopScenery::District;
                 }
                 Set.Transforms.Emplace(FQuat::Identity,FVector(P[2],P[3],P[4]),FVector::OneVector);
+                if (Set.Asset.StartsWith(TEXT("exhibits/pond-")))
+                {
+                    Set.VisibleFrom=KoopScenery::District;
+                    AddGardenTrees(G,Live->Displays.FindChecked(Key));
+                }
             }
         }
         FString TransportKey;

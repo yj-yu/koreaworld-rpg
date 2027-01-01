@@ -264,6 +264,15 @@ inline bool Windbreak(const FJsonObject& Part)
            Maps->GetObjectField(TEXT("albedo"))->GetIntegerField(TEXT("uv"))==0;
 }
 
+inline bool PondWater(const FJsonObject& Part)
+{
+    FString Name,Role;
+    return Part.TryGetStringField(TEXT("pond"),Role) && Role==TEXT("water") &&
+        Part.TryGetStringField(TEXT("sourceNode"),Name) && Name==TEXT("KP palace-pond-water") &&
+        Part.GetStringField(TEXT("material"))==TEXT("prop") && !Part.GetBoolField(TEXT("twoSided")) &&
+        !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("alpha"));
+}
+
 enum class EHan : uint8 { None, Deck, Steel, Water, Count };
 
 inline EHan Crossing(const FJsonObject& Part)
@@ -381,6 +390,7 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
             uint32(Stamp>>32u),uint32(Stamp),Reflect.Revision)+Suffix();
     }
     if (Lettering(Part)) return TEXT("_Ink")+Part.GetStringField(TEXT("lettering"))+Suffix();
+    if (PondWater(Part)) return TEXT("_PondWater")+Suffix();
     const auto Span=Crossing(Part);
     if (Span!=EHan::None)
         return TEXT("_Han")+FString::FromInt(int32(Span))+TEXT("_")+Part.GetStringField(TEXT("hanSource"))+Suffix();

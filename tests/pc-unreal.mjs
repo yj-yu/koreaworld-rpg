@@ -3,6 +3,8 @@
 // Never load or execute a sidecar found next to a user-supplied scene.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { gardens,stageGardens } from '../tools/pc/world/palace-ponds.mjs';
+import { canPaint } from '../tools/pc/world/transport-paint.mjs';
 import { addSurvey } from '../tools/pc/world/palace-survey.mjs';
 import { heritageSites } from '../src/landmarks/palace-detail.js';
 import { execFileSync } from 'node:child_process';
@@ -35,6 +37,40 @@ const dir = mkdtempSync(join(tmpdir(), 'KO-OP build '));
 try {
   const out = join(dir, 'Unreal');
   mkdirSync(out);
+  {
+    const selected=['palace-gyeongbokgung','palace-jongmyo'].map(id=>({row:{id}}));
+    const rows=gardens(selected);
+    assert.equal(rows.length,4);
+    assert.deepEqual(gardens([]),[]);
+    for (const {plan,display:[tx,tz,x,y,z]} of rows) {
+      assert.ok(Math.abs(tx*1000+y/100-plan.x)<1e-6 && Math.abs(tz*1000-x/100-plan.z)<1e-6);
+      assert.equal(z,0); // pond heights are already absolute
+    }
+    const unavailable=()=>{throw Error('Unexpected pond bake');};
+    await assert.rejects(stageGardens(selected,unavailable,{get:()=>null},()=>[]),/unavailable/);
+    if (canPaint()) {
+      const bake=(_id,tier,entry,kind,raw,doc)=>{
+        const parts=[];
+        doc.getRoot().listScenes()[0].traverse(node=>{
+          for (const p of node.getMesh()?.listPrimitives()??[]) {
+            const out=encodeMesh(node,p,true);
+            assert.ok(out.readUInt32LE(8)>0);
+            parts.push({name:node.getName()});
+          }
+        });
+        return {tier,sourceHash:entry.sha256,parts};
+      };
+      const groups=await stageGardens(selected,bake,{get:()=>null});
+      assert.equal(groups.length,rows.length);
+      for (const {id,variants:[art]} of groups) {
+        const plan=rows.find(r=>r.id===id).plan;
+        assert.deepEqual(art.parts.map(p=>p.pond),plan.own?['stone','earth','water']:['stone','earth']);
+        if (plan.id==='gyeonghoeru') assert.equal(art.garden.trees.length,12);
+      }
+      const warm={get:id=>groups.find(g=>g.id===id).variants[0]};
+      assert.deepEqual(await stageGardens(selected,unavailable,warm,unavailable),groups);
+    }
+  }
   // Exercise the actual on-approach survey, without writing another
   // national pack or expanding its 60 embedded textures on every check.
   {

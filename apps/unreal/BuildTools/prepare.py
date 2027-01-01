@@ -772,6 +772,36 @@ SEASON_DISPLAYS = {
 }
 
 
+def check_garden(group):
+    variants = group["variants"]
+    if not group["id"].startswith("exhibits/pond-"):
+        ensure(not any("garden" in v or any("pond" in p for p in v.get("parts", [])) for v in variants),
+               "Unexpected garden binding")
+        return
+    ensure(len(variants) == 1 and variants[0]["tier"] == "base" and group["display"][-1] == 0
+           and group["id"].endswith("/0") and isinstance(variants[0].get("garden"), dict),
+           "Invalid palace garden")
+    base = variants[0]
+    garden = base["garden"]
+    level, trees, own = garden.get("level"), garden.get("trees"), garden.get("own")
+    ensure(isinstance(garden.get("owner"), str) and re.fullmatch(r"palace-[a-z0-9-]+", garden["owner"])
+           and type(own) is bool and type(level) in (float, int) and 0 < level < 4000
+           and isinstance(trees, list) and len(trees) <= 128
+           and "OpenStreetMap" in base.get("credit", ""), "Invalid palace pond plan")
+    for tree in trees:
+        ensure(isinstance(tree, list) and len(tree) == 5 and all(type(n) in (float, int) for n in tree)
+               and -100000 <= tree[0] <= 0 <= tree[1] <= 100000 and abs(tree[2]) <= 400000
+               and 0 < tree[3] <= 100 and abs(tree[4]) <= 180, "Invalid island pine")
+    roles = ["stone", "earth", "water"] if own else ["stone", "earth"]
+    ensure([p.get("pond") for p in base["parts"]] == roles, "Incomplete or duplicate pond")
+    for part in base["parts"]:
+        role = part["pond"]
+        ensure(part.get("sourceNode") == "KP palace-pond-" + role and part.get("twoSided") is False
+               and set(part.get("maps", {})) == ({"albedo"} if role == "stone" else set())
+               and not ({"alpha", "lampTint", "vertexLight", "palaceSurface", "surveyPaint"} & part.keys()),
+               "Invalid palace pond surface")
+
+
 def check_display(group):
     name = group["id"]
     crossing = name.startswith("exhibits/han-")
@@ -938,6 +968,7 @@ def check_pack(directory):
         check_windbreak(group)
         check_onsong(group)
         check_display(group)
+        check_garden(group)
         variants = group["variants"]
         ensure(variants and variants[-1]["tier"] == "base", "The model requires a fallback")
         ranks = [{"ultra": 0, "detail": 1, "base": 2}.get(v["tier"], -1) for v in variants]
@@ -1120,6 +1151,8 @@ def check_pack(directory):
                 ensure(indices_below(memoryview(payload)[16+56*nv:], nv), "Invalid index")
                 if "lettering" in part:
                     check_letter_vertices(payload, nv)
+                if part.get("pond") == "water":
+                    check_river_vertices(payload, nv, variant["garden"]["level"])
                 if "han" in part:
                     level = data["river"]["level"] if part["sourceNode"] == "han-water" else None
                     check_river_vertices(payload, nv, level)
