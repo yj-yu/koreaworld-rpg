@@ -59,7 +59,7 @@ const activities = activityFields({
 // trips, tour, week, flag(1)
 export const SCHEMA = {
   cities: 'stamp', spots: 'stamp', food: 'stamp', photo: 'stamp', rail: 'stamp', view: 'stamp', sun: 'stamp', legend: 'stamp', metro: 'stamp', souv: 'stamp',
-  post: 'count', quiz: 'quiz', pass: 'pass', mktv: 'day', festv: 'day', trips: 'trips', tour: 'tour', week: 'week', quizOff: 'flag',
+  post: 'count', quiz: 'quiz', pass: 'pass', mktv: 'day', festv: 'day', trips: 'trips', tour: 'tour', trailJournal: 'trail', week: 'week', quizOff: 'flag',
   ...Object.fromEntries(Object.keys(activities).map(k => [k, 'activity'])),
 };
 function mapOf(v, ok, path) {
@@ -153,6 +153,71 @@ const CHECK = {
   },
 };
 
+
+function trailScore(v, p) {
+  if (!isObj(v)) throw new SaveCodeError('schema', p);
+  const out = {};
+  for (const key of ['river', 'people', 'stone']) {
+    const n = v[key] ?? 0;
+    if (!num(n) || n > 1000) throw new SaveCodeError('schema', p + '.' + key);
+    out[key] = n;
+  }
+  return out;
+}
+function trailStrings(v, p) {
+  if (!Array.isArray(v) || v.length > 9 || !v.every(okStr)) throw new SaveCodeError('schema', p);
+  return [...v];
+}
+function trailChoices(v, p) {
+  if (!Array.isArray(v) || v.length > 9 || !v.every(i => Number.isInteger(i) && i >= 0 && i <= 2)) throw new SaveCodeError('schema', p);
+  return [...v];
+}
+function trailRecord(v, p, dropped) {
+  if (!isObj(v) || !okKey(v.routeId) || !okStr(v.region) ||
+      !['river', 'people', 'stone'].includes(v.ending) || !num(v.at) ||
+      !Array.isArray(v.notes) || !Array.isArray(v.choices) ||
+      v.notes.length > 9 || v.choices.length > 9) throw new SaveCodeError('schema', p);
+  const out = {
+    routeId: v.routeId, region: v.region, ending: v.ending,
+    score: trailScore(v.score, p + '.score'),
+    notes: trailStrings(v.notes, p + '.notes'),
+    choices: trailChoices(v.choices, p + '.choices'),
+    at: v.at,
+  };
+  return checkedRecord(v, out, p, dropped);
+}
+function trailJournal(v, p, dropped) {
+  if (!isObj(v)) throw new SaveCodeError('schema', p);
+  const endings = {};
+  if (!isObj(v.endings) || Object.keys(v.endings).length > MAX_ENTRIES) throw new SaveCodeError('schema', p + '.endings');
+  for (const [key, at] of Object.entries(v.endings)) {
+    if (!okKey(key) || !num(at)) throw new SaveCodeError('schema', p + '.endings.' + key);
+    endings[key] = at;
+  }
+  const completed = {};
+  if (!isObj(v.completed) || Object.keys(v.completed).length > MAX_ENTRIES) throw new SaveCodeError('schema', p + '.completed');
+  for (const [route, records] of Object.entries(v.completed)) {
+    if (!okKey(route) || !Array.isArray(records) || records.length > 50) throw new SaveCodeError('schema', p + '.completed.' + route);
+    completed[route] = records.map((record, i) => trailRecord(record, p + '.completed.' + route + '[' + i + ']', dropped));
+  }
+  let active = null;
+  if (v.active != null) {
+    const a = v.active;
+    if (!isObj(a) || !okKey(a.routeId) || !okStr(a.region) ||
+        !Number.isInteger(a.segment) || a.segment < 0 || a.segment > 9) throw new SaveCodeError('schema', p + '.active');
+    active = {
+      routeId: a.routeId, region: a.region, segment: a.segment,
+      score: trailScore(a.score, p + '.active.score'),
+      notes: trailStrings(a.notes, p + '.active.notes'),
+      choices: trailChoices(a.choices, p + '.active.choices'),
+    };
+    checkedRecord(a, active, p + '.active', dropped);
+  }
+  const last = v.last == null ? null : trailRecord(v.last, p + '.last', dropped);
+  return checkedRecord(v, { endings, completed, active, last }, p, dropped);
+}
+CHECK.trail = trailJournal;
+
 // 알려진 칸만 검사해 새 객체로. 돌려줌 { data, dropped: [모르는 칸] }
 export function validate(obj) {
   if (!isObj(obj)) throw new SaveCodeError('schema', 'root');
@@ -213,6 +278,34 @@ function progress(data, id) {
   const pending = total != null && w.base?.[id] != null ? total - w.base[id] : 0;
   const value = w.val?.[id] ?? 0;
   return id === 'trips' || id === 'post' ? Math.max(value, pending) : Math.max(value, w.keys?.[id]?.length ?? 0);
+}
+
+
+function mergeTrail(local, incoming) {
+  const out = {
+    endings: { ...(local?.endings || {}) },
+    completed: {},
+    active: local?.active || incoming?.active || null,
+    last: local?.last || incoming?.last || null,
+  };
+  for (const [key, at] of Object.entries(incoming?.endings || {})) {
+    out.endings[key] = Object.hasOwn(out.endings, key) ? Math.min(out.endings[key], at) : at;
+  }
+  const keyOf = record => JSON.stringify([record.routeId, record.ending, record.at, record.choices]);
+  for (const source of [local, incoming]) {
+    for (const [route, records] of Object.entries(source?.completed || {})) {
+      const list = out.completed[route] || (out.completed[route] = []);
+      const seen = new Set(list.map(keyOf));
+      for (const record of records) if (!seen.has(keyOf(record))) {
+        list.push(record); seen.add(keyOf(record));
+      }
+      list.sort((a, b) => a.at - b.at);
+      if (list.length > 50) list.splice(0, list.length - 50);
+    }
+  }
+  const lastAt = r => r?.at || 0;
+  if (lastAt(incoming?.last) > lastAt(out.last)) out.last = incoming.last;
+  return trailJournal(out, 'trailJournal', []);
 }
 
 function mergeTours(local, incoming, done) {
@@ -302,6 +395,7 @@ export function merge(local, inc, tours) {
     else if (kind === 'flag') out[k] = 1;
     else if (kind === 'trips') out[k] = { km: Math.max(a.km, b.km), n: Math.max(a.n, b.n), at: a.at ?? b.at };
     else if (kind === 'tour') out[k] = mergeTours(a, b, maxMap(a.done, b.done));
+    else if (kind === 'trail') out[k] = mergeTrail(a, b);
   }
   if (L.week || I.week) out.week = mergeWeek(L, I, out);
   // Two individually valid maps may exceed the per-field limit together.
