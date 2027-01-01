@@ -154,7 +154,16 @@ export function returnLoan(state, id, at, condition = 'intact') {
   if (!loan || !['displayed', 'extended'].includes(loan.state) || !validDate(at)) return null;
   const late = at > loan.dueAt;
   const changed = {...loan, state: 'returned', events: [...loan.events, event('returned', at, {condition, late})]};
-  return update({...state, released: [...state.released, {id, at}]}, changed);
+  const bundle = state.bundles?.find(row => row.loanIds.includes(id));
+  const remainingLoanIds = bundle ? bundle.loanIds.filter(peerId => peerId !== id &&
+    ['displayed', 'extended'].includes(find(state, peerId)?.state)) : [];
+  const release = {id, at};
+  if (bundle) {
+    release.bundleId = bundle.id;
+    release.partial = remainingLoanIds.length > 0;
+    release.remainingLoanIds = remainingLoanIds;
+  }
+  return update({...state, released: [...state.released, release]}, changed);
 }
 
 export function visit(state, id, viewer, at, token) {
