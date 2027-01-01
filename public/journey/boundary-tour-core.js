@@ -80,13 +80,17 @@ export function createBoundaryTourCore(routes,saved={}) {
     const at=base.findIndex(s=>s.name===hub), rotated=at<0?base:[...base.slice(at),...base.slice(0,at)], out=[];
     for (const stop of rotated) {
       out.push(stop);
-      const edge=route.stops.findIndex(s=>s.name===stop.name), selected=selectedFor(edge);
+      const index=route.stops.findIndex(s=>s.name===stop.name);
+      // In reverse travel, forward edge i is encountered immediately after stop i+1.
+      const edge=direction===-1?(index-1+route.stops.length)%route.stops.length:index;
+      const selected=selectedFor(edge);
       if (selected) { detours.set(selected.id,selected); out.push(...selected.stops); }
     }
     return missingOnly?out.filter(s=>!progress.visited.includes(s.name)):out;
   };
   function open(id,{direction=1,hub,revisit=false}={}) {
-    if (S.done[id]&&!revisit) return null;
+    // A finished route is immutable: replaying it must never mint progress or rewards.
+    if (S.done[id]) return null;
     route=byId(id); if (!route) return null;
     progress=stateOf(S,route); const h=hub&&names(route).includes(hub)?hub:progress.active?.hub||route.stops[0].name;
     progress.active={direction:direction===-1?-1:1,hub:h,detours:progress.active?.detours||[]};
@@ -107,12 +111,18 @@ export function createBoundaryTourCore(routes,saved={}) {
     cursor=detourCursor>=0?detourCursor:Math.max(0,order.findIndex(s=>!progress.visited.includes(s.name)));
     persist(); return picked;
   }
+  const edgeBetween=(from,to) => {
+    if (!from||!to) return -1;
+    const a=route.stops.findIndex(s=>s.name===from.name), b=route.stops.findIndex(s=>s.name===to.name);
+    if (a<0||b<0) return -1;
+    return progress.active.direction===-1?(b-1+route.stops.length)%route.stops.length:a;
+  };
   function next() {
     if (!route||!progress?.active) return null;
     while(cursor<order.length&&progress.visited.includes(order[cursor].name)) cursor++;
     if(cursor>=order.length) return null;
     const current=order[cursor], prior=cursor?order[cursor-1]:null;
-    if(prior) { const edge=route.stops.findIndex(s=>s.name===prior.name), c=edge>=0?closure(S,route.id,edge):null;
+    if(prior) { const edge=edgeBetween(prior,current), c=edge>=0?closure(S,route.id,edge):null;
       if(c&&!selectedFor(edge)) { pending={edge,reason:c.reason,options:c.options.map(option)}; return {type:'closure',edge,reason:c.reason,options:pending.options}; } }
     return {type:'stop',stop:current,i:route.stops.findIndex(s=>s.name===current.name),direction:progress.active.direction};
   }
@@ -136,8 +146,9 @@ export function createBoundaryTourCore(routes,saved={}) {
     return {route,missing:missing(id),next:next()};
   }
   function resumeAt(hub,direction=1) { return route&&open(route.id,{hub,direction,revisit:true}); }
+  function cancelChoice() { if (!pending) return false; pending=null; return true; }
   function stop() { persist(); route=progress=null; order=[]; cursor=0; pending=null; }
-  return {byId,open,close,choose,next,step,revisit,resumeAt,missing,stop,
+  return {byId,open,close,choose,cancelChoice,next,step,revisit,resumeAt,missing,stop,
     merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }

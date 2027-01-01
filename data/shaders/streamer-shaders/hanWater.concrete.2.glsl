@@ -1,3 +1,0 @@
-
-roughnessFactor=castRough;
-

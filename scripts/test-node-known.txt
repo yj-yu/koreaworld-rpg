@@ -1,2 +1,0 @@
-# Known failing node tests for scripts/test-node-all.mjs: one name per line, text after # is a note (why, since when).
-# Rewritten by `node scripts/test-node-all.mjs --update-known`; notes of tests that still fail are kept.
