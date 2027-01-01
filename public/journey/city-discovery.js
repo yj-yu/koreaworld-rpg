@@ -402,6 +402,15 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const busRide = createBusRide(core.saved, CITY_NAME);
   const { checkBus, cancelDrop } = ridePanel(G, userToast).attach({
     onPanel:busPanelChanged, hidden:() => toastLevel === 'off',
+    // The selected stop is part of the normal save payload. On a fresh
+    // traffic instance, ridePanel restores it only when one current visit
+    // matches exactly; ambiguous loop visits are intentionally dropped.
+    saveBusAlight(snapshot) {
+      if (snapshot) core.saved.busAlight = snapshot;
+      else delete core.saved.busAlight;
+      save();
+    },
+    resumeBusAlight: () => core.saved.busAlight || null,
     step(rd,x,z,now,trip) {
       const ev = busRide.step(rd,core.cityAt(x,z)?.id || null,now,trip);
       if (ev.boarded) save();

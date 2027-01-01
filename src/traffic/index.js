@@ -2188,7 +2188,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   }
   function rideBus(ag) {
     ridingAgent = ag;
-    busTrip = { bus: ag, spawn: ag.spawnN, stops: 0, gate: 0, alight: null, x: -.75, z: 4.28, start: { x: -.75, z: 4.28 } }; // 앞문 안쪽 자리(차체 기준, 왼쪽이 x+)
+    busTrip = { bus: ag, spawn: ag.spawnN, stops: 0, stopSeq: 0, stopEvents: [], lastStop: null, gate: 0, alight: null, x: -.75, z: 4.28, start: { x: -.75, z: 4.28 } }; // 앞문 안쪽 자리(차체 기준, 왼쪽이 x+)
     if (ag.waitUntil) ag.waitUntil = -1;
     ag.kro = ag.edge?.kr || BS?.on ? krR[ag.krt] || null : null; onRideChange?.(true); onToast?.(fmt(bT('board', ag), { no: shNo(ag), name: shName(ag) }));
     return true;
@@ -2847,6 +2847,20 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
         m[1] = sp = 0;
         if (ag === ridingAgent) {
           busTrip.stops++;
+          // This is the authoritative arrival event consumed by the journey
+          // panel. Keep a short bounded history so repeated loop visits remain
+          // distinguishable without retaining route/edge graphs forever.
+          const stopEvent = {
+            seq: ++busTrip.stopSeq,
+            name: e.sn,
+            raw: e.sn,
+            at: sS,
+            index: Number.isInteger(ag.kro?.seq?.indexOf(e)) ? ag.kro.seq.indexOf(e) : null,
+            t: simTime,
+          };
+          busTrip.lastStop = stopEvent;
+          busTrip.stopEvents.push(stopEvent);
+          if (busTrip.stopEvents.length > 8) busTrip.stopEvents.shift();
           onToast?.(fmt(bT('stop', ag), { stop: e.sn, no: shNo(ag) }));
         }
       } else if (s >= 1.8) {

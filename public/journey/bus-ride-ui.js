@@ -1,4 +1,4 @@
-import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState } from './bus-ride-core.js';
+import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState, arrivalEventFor } from './bus-ride-core.js';
 import { createBusAlightReservation } from './bus-alight.js';
 import { sayAt, facing } from '../npc/speech-bubble.js';
 import { keyIs } from './guide-core.js';
@@ -72,8 +72,8 @@ export function ridePanel(G, toast) {
   D.head?.appendChild?.(bcss); D.body?.appendChild?.(busBox);
   let busView, busSeat, drop, picks = 0;
   const alight = createBusAlightReservation();
-  const clearDrop = trip => { alight.cancel(trip); drop = null; };
-  const reserveDrop = (trip, stop) => { drop = alight.reserve(trip, stop); return drop; };
+  const clearDrop = trip => { alight.cancel(trip); drop = null; journey?.saveBusAlight?.(null); };
+  const reserveDrop = (trip, stop) => { drop = alight.reserve(trip, stop); journey?.saveBusAlight?.(drop ? alight.snapshot(trip) : null); return drop; };
   const pickKey = e => picks && e.shiftKey && !(e.altKey || e.metaKey || e.ctrlKey) &&
     /^Digit[123]$/.test(e.code) && +e.code[5] <= picks ? +e.code[5] : 0;
   // Keep B for alighting. While the ride card is up, a late Shift+B
@@ -104,6 +104,13 @@ export function ridePanel(G, toast) {
     const regional = journey?.step(rd,x,z,now,traffic?.busTrip);
     const passenger = rd && G?.npc?.busSeat;
     if (drop && traffic?.busTrip) drop = alight.current(traffic.busTrip) || drop;
+    // 저장 뒤 새 busTrip으로 재진입하면, 현재 노선에서 유일하게 일치하는
+    // 방문만 복원한다. 같은 정류장 재통과·노선 변경은 자동 선택하지 않는다.
+    if (!drop && traffic?.busTrip && journey?.resumeBusAlight) {
+      const restored = alight.restore(traffic.busTrip, nextStops(rd, 99, true), journey.resumeBusAlight());
+      if (restored) { drop = restored; journey.saveBusAlight?.(alight.snapshot(traffic.busTrip)); }
+      else if (journey.resumeBusAlight()) journey.saveBusAlight?.(null);
+    }
     // Once the helper has left, only an already chosen stop can survive.
     const seat = passenger?.left && (!drop || passenger !== busSeat) ? null : passenger;
     const reminder = !!seat?.left;
@@ -137,7 +144,9 @@ export function ridePanel(G, toast) {
     const c = local ? { title:busTitle(rd.showNo ?? rd.lineNo), stops:[] } :
       rideCard(ride, stops, ride.city);
     if (!help || seat !== busSeat) clearDrop(traffic?.busTrip);
-    const status = drop && (drop.next ? nextCallState(seat,rd,traffic.busTrip) : dropState(drop, rd, seat.ride, stops));
+    const doorOpen = !!traffic.busDoor && (!seat?.ride?.bus || traffic.busDoor(seat.ride.bus) >= .5);
+    const arrived = drop && arrivalEventFor(drop, traffic.busTrip?.lastStop) && doorOpen;
+    const status = drop && (arrived ? 'open' : drop.next ? nextCallState(seat,rd,traffic.busTrip) : dropState(drop, rd, seat.ride, stops));
     // A stop is recorded as the doors start moving. Earlier than the
     // half-open threshold in boarding.press(), a press rings for the next stop.
     if (status === 'lost') {

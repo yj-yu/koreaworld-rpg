@@ -176,6 +176,14 @@ export function dropState(stop, r, trip, ahead) {
   return next.d <= 60 ? 'near' : 'waiting';
 }
 
+// 실제 도착 이벤트와 예약한 방문을 대조한다. 같은 이름의 순환 정류장도
+// route index와 원래 정류장 위치가 모두 맞아야 소비되므로 stale 재계획을 통과시키지 않는다.
+export function arrivalEventFor(stop, event) {
+  if (!stop || !event || stop.next) return false;
+  if (Number.isInteger(stop.index) && stop.index !== event.index) return false;
+  return stop.at === event.at && stop.raw === event.raw && (!event.name || stop.name === event.name || stop.raw === event.name);
+}
+
 // 탈 때마다 한 번 교통카드 도장: saved.busFare = { 도시: 찍은 횟수 }. 승차할 때 만든 busTrip을 기준으로 환승과 행정 경계 통과를 구분
 export function createBusRide(saved, cityNames = {}) {
   if (!saved.busFare || typeof saved.busFare !== 'object' || Array.isArray(saved.busFare)) saved.busFare = {};
