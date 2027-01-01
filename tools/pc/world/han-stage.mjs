@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { Document } from '@gltf-transform/core';
+import { hanRevision } from './han-inputs.mjs';
 
 export function bakeHan(tiles) {
   return new Promise((resolve,reject)=>{
@@ -51,6 +52,7 @@ export function hanDocument(meshes) {
 export async function stageHan(tiles,cache,parts) {
   if (tiles?.size===0) return {groups:[]};
   const {cells,palette,level,deck,steel,bridges}=await bakeHan(tiles);
+  const revision=hanRevision();
   const groups=[];
   for (const {tx,tz,meshes} of cells) {
     for (const m of meshes) {
@@ -67,7 +69,12 @@ export async function stageHan(tiles,cache,parts) {
       const art=hit??await parts(name,'base',source,'prop',null,hanDocument(rows));
       if (art.parts.length!==rows.length || art.parts.some((p,k)=>p.sourceNode!==rows[k].name))
         throw Error('Unmatched river surface '+name);
-      if (!hit) for (const part of art.parts) part.han=true;
+      // An edit to the web shader rebinds both cached and new spans.
+      // Model bytes are unchanged when only the finish changes.
+      for (const part of art.parts) {
+        part.han=true;
+        part.hanSource=revision;
+      }
       groups.push({id:name,category:'prop',display:[tx,tz,-50000,50000,0],variants:[art],reused:!!hit});
     }
   }

@@ -7,6 +7,7 @@ import { inflateRawSync } from 'node:zlib';
 import { parseSync } from 'vite';
 import * as world from '../../../public/app-ext/north-world.js';
 import { paintModules } from './transport-paint.mjs';
+import { hanShaders } from './han-inputs.mjs';
 
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const entries=new Set(['kaesong-gantry','haeju-steps','taebong','bipa-pier','fuel-court',
@@ -76,7 +77,7 @@ export function displaySources(dir,rows) {
 // Static exhibits and the Han construction meshes share the tile upload queue.
 const hanInputs=[
   'public/data/han-river.json','public/data/streamer-shaders.json','public/chunks/manifest.json',
-  'public/app-ext/han-river.js','public/app-ext/han-parts.js','public/app-ext/mapo-bridge.js',
+  ...hanShaders,'public/app-ext/han-parts.js',
   'public/lib/view-runs.js','src/han-river-build.js','src/han-river-deps.js','src/han-geo.js',
   'src/han-exits.js','src/hanriver.js','src/mapo-section.js','src/mapo-grade.js','src/mapo-survey.js',
   'src/three-ns.js','src/spent.js','src/zero-hitch.js','src/tree-wind.js',

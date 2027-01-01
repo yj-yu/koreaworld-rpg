@@ -605,6 +605,11 @@ class LocalTools(unittest.TestCase):
         phase = dict(light=[1, 0], water=[[.1, .2, .3]] * 4, emission=[0, 0, 0])
         pack = dict(groups=[group], river=dict(bridges=27, level=3.55, palette=[phase] * 3))
         prepare.check_river(pack)
+        part["hanSource"] = "0000000000000000"
+        with self.assertRaises(ValueError):
+            prepare.check_river(pack)
+        part["hanSource"] = prepare.han_revision()
+        prepare.check_river(pack)
         prepare.check_display(group)
         row = bytes(16) + struct.pack("<3f44x", 50000, -50000, 355)
         prepare.check_river_vertices(row, 1, 3.55)

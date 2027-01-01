@@ -11,6 +11,7 @@
 #include "KoopTransportLayer.h"
 #include "KoopActivityLayer.h"
 #include "KoopSkylineLayer.h"
+#include "KoopHanLayer.h"
 #include "KoopSceneLayer.h"
 #include "KoopShopLayer.h"
 #include "KoopDistrictView.h"
@@ -575,6 +576,7 @@ struct FKoopLiveView
     TMap<FIntPoint,FLoadedRegion> Loaded;
     TMap<FString,FJsonLink> Catalog;
     TMap<FIntPoint,TArray<FSiteInstances>> Displays;
+    FKoopHanLayer Han;
     FKoopShopLayer Shops;
     FKoopWindbreakLayer Windbreaks;
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FixtureWeather;
@@ -836,6 +838,7 @@ struct FKoopLiveView
             Pair.Value.Last=FVector(-1,-1,-1);
         }
         Districts.ClearSession();
+        Han.ClearSession();
         UnavailableArt.Empty();
         Shower.Clear();
         ClearRoom();
@@ -962,6 +965,7 @@ struct FKoopLiveView
         if (SitePhase!=Layers.LandmarkPhase)
         {
             SitePhase=Layers.LandmarkPhase;
+            Han.Update(SitePhase,Night,Wet,Snow);
             ApplySiteLights();
         }
         FMemory::Memcpy(Districts.Levels,Layers.Districts,sizeof(Districts.Levels));
@@ -990,6 +994,7 @@ struct FKoopLiveView
         Wet = InWet;
         Snow = InSnow;
         RainRate = InRate;
+        if (bSurfaceChanged || (bNightChanged && SitePhase==3u)) Han.Update(SitePhase,Night,Wet,Snow);
         if (bSurfaceChanged && bCinematic && !bBaseOnly)
             for (const auto& Pair:Loaded)
                 for (const auto& Light:Pair.Value.SiteLights) Light.SurfaceWeather(Wet,RainRate,Snow);
@@ -1460,7 +1465,11 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     if (KoopLanterns::Plan(Mesh)) Batch->ComponentTags.Add(TEXT("PaperStrings"));
                 }
                 auto* Tile=View.Roofs && SiteLights ? View.Roofs->Resolve(*Variant,*Part) : nullptr;
-                auto* Mat = UMaterialInstanceDynamic::Create(Tile ? Tile : Mesh->GetMaterial(0),Owner);
+                const auto Span=KoopSurfaces::Crossing(*Part);
+                auto* Mat = Span!=KoopSurfaces::EHan::None ?
+                    View.Han.Bind(Span,Mesh->GetMaterial(0),Owner,View.bCinematic && !View.bBaseOnly,
+                                  View.SitePhase,View.Night,View.Wet,View.Snow) :
+                    UMaterialInstanceDynamic::Create(Tile ? Tile : Mesh->GetMaterial(0),Owner);
                 if (View.bCinematic && (Batch->ComponentHasTag(TEXT("ShopFinish")) ||
                     Batch->ComponentHasTag(TEXT("Windbreak"))))
                 {
@@ -2127,6 +2136,8 @@ bool AKoopController::LinkLocalGame()
             Live->Range.Detail>Live->Range.Horizon) Live->Range.Detail=0;
     }
     Live->ReadPaint(Document);
+    if (Document->HasField(TEXT("river")) && !Live->Han.Read(Document))
+        UE_LOG(LogTemp,Warning,TEXT("KO-OP: Invalid Han lighting, using unlit spans"));
     if (!Live->Districts.Read(Document)) Live->Districts.Reset();
     for (const auto& V : Document->GetArrayField(TEXT("groups")))
     {

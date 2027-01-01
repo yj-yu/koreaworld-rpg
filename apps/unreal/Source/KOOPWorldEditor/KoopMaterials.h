@@ -323,6 +323,138 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Mask->A=bLast;
         return Mask;
     };
+    if (Style==TEXT("crossing") || Style==TEXT("girder"))
+    {
+        M->bTangentSpaceNormal=false;
+        auto* Face=Node<UMaterialExpressionVertexInterpolator>(M,-1160,-1870);
+        Face->Input.Connect(0,Node<UMaterialExpressionVertexNormalWS>(M,-1530,-1870));
+        auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-950,-2060);
+        Eye->WorldPositionShaderOffset=WPT_CameraRelativeNoOffsets;
+        auto* Light=Node<UMaterialExpressionVectorParameter>(M,-950,-2240);
+        Light->ParameterName=TEXT("HanGlow");
+        Light->DefaultValue=FLinearColor::Black;
+        Light->UpdateParameterGuid(true,true);
+        const FString CastClass = TEXT(
+            "struct FKoopCast\n"
+            "{\n");
+        const FString CastSetup = TEXT(
+            "};\n"
+            "FKoopCast Cast;\n"
+            "float3 vColor=Tint, vCast=float3(Ribbon,RoadTag.x);\n"
+            "float4 diffuseColor=float4(Tint,1.f);\n"
+            "float riverLevel=RoadTag.y, roughnessFactor=.94f;\n"
+            "float3 riverClock=float3(SecondsInScene,1.f,saturate(NightAmount));\n"
+            "float3 totalEmissiveRadiance=0.f;\n"
+            "float3 q=Eye*.01f;\n"
+            "float3 dx=ddx(q),dy=ddy(q);\n"
+            "float3 facer=Facing*rsqrt(max(dot(Facing,Facing),1.e-12f));\n"
+            "float dome=saturate(facer.z);\n"
+            "if(dot(facer,facer)<.5f) facer=float3(0,0,1);\n"
+            "float pxSize=max(.0001f,max(length(dx),length(dy)));\n"
+            "float reliefWeight=Detail*(1.f-smoothstep(.011f,.092f,pxSize));\n"
+            "float height=0.f, dirt=0.f, wearMask=0.f, pond=0.f;\n"
+            "float metalPart=.02f;\n");
+        const FString SteelBase = TEXT(
+            "totalEmissiveRadiance=SkyGlow;\n"
+            "metalPart=0.f;\n");
+        const FString SpanSimple = TEXT(
+            "// Use the web finish throughout base mode. Detail is uniform per material.\n"
+            "[branch] if(Detail<.5f) {\n"
+            "    SpanNormal=facer;\n"
+            "    SpanRough=roughnessFactor;\n"
+            "    SpanAO=1.f;\n"
+            "    SpanMetal=metalPart;\n"
+            "    SpanGlow=totalEmissiveRadiance;\n"
+            "    return saturate(diffuseColor.rgb);\n"
+            "}\n");
+        const FString DeckDepth = TEXT(
+            "// Cast marks and shutter ties share the web mould. Distances in metres.\n"
+            "// Shape estimates affect lighting only and taper out before a pixel covers them.\n"
+            "float planBit=step(8.f,vCast.z);\n"
+            "float paintKind=vCast.z-8.f*planBit;\n"
+            "float2 atSpan=Ribbon;\n"
+            "float spanWidth=max(.0001f,max(fwidth(atSpan.x),fwidth(atSpan.y)));\n"
+            "if(paintKind<-.5f) {\n"
+            "    // Road grit, wheel-polish and the joints in Mapo paving.\n"
+            "    float2 m=atSpan;\n"
+            "    float grain=Cast.castNoise(m*86.f)-.5f;\n"
+            "    float lower=Cast.castNoise(m*float2(.61f,.15f));\n"
+            "    float waterLine=Cast.castNoise(m*float2(.18f,.12f)+lower);\n"
+            "    pond=smoothstep(.51f,.84f,.69f*lower+.31f*waterLine);\n"
+            "    wearMask=saturate((.94f-roughnessFactor)*5.88f);\n"
+            "    height=.00165f*grain*(1.f-smoothstep(.003f,.011f,spanWidth))+.0007f*wearMask-.003f*pond;\n"
+            "    if(paintKind>-3.5f && paintKind< -2.5f) {\n"
+            "        float2 gap=abs(frac(atSpan/float2(.5f,1.f)+.5f)-.5f)*float2(.5f,1.f);\n"
+            "        dirt=1.f-smoothstep(.001f,.007f,min(gap.x,gap.y));\n"
+            "        height-=.004f*dirt;\n"
+            "    }\n"
+            "} else if(paintKind>.5f && paintKind<2.f) {\n"
+            "    float2 cell=atSpan/float2(1.8f,1.14f);\n"
+            "    float2 lineDist=abs(frac(cell+.5f)-.5f)*float2(1.8f,1.14f);\n"
+            "    float board=1.f-smoothstep(.001f,.009f,min(lineDist.x,lineDist.y));\n"
+            "    float radius=length((frac(cell*2.f)-.5f)*float2(.9f,.57f));\n"
+            "    float tie=(1.f-planBit)*(1.f-smoothstep(.011f,.023f,radius));\n"
+            "    dirt=saturate(.8f*tie+.38f*board);\n"
+            "    height=.0013f*(Cast.castNoise(atSpan*51.f)-.5f)*(1.f-smoothstep(.006f,.018f,spanWidth))-.0027f*board-.009f*tie;\n"
+            "} else if(paintKind>.5f && paintKind<3.f) {\n"
+            "    float joint=abs(frac(atSpan.x/10.f+.5f)-.5f)*10.f;\n"
+            "    dirt=1.f-smoothstep(.008f,.029f,joint);\n"
+            "    height=.0012f*(Cast.castNoise(atSpan*31.f)-.5f)*(1.f-smoothstep(.011f,.028f,spanWidth))-.006f*dirt;\n"
+            "} else if(paintKind>=3.f) {\n"
+            "    float splice=abs(frac(atSpan.x/15.f)-.5f)*15.f;\n"
+            "    float plate=1.f-smoothstep(.34f,.36f,splice);\n"
+            "    float bolt=plate*(1.f-smoothstep(.010f,.034f,length((frac(atSpan/.13f)-.5f)*.13f)));\n"
+            "    float rib=(1.f-planBit)*(1.f-smoothstep(.022f,.059f,abs(frac(atSpan.x/2.5f)-.5f)*2.5f));\n"
+            "    dirt=plate*.1f+.18f*rib;\n"
+            "    height=.005f*plate+.012f*bolt+.011f*rib;\n"
+            "}\n"
+            "reliefWeight*=1.f-smoothstep(.016f,.081f,spanWidth);\n");
+        const FString FlangeDepth = TEXT(
+            "// Rolled steel remains dielectric under its enamel. Break up the\n"
+            "// highlights only where mill texture can be resolved in screen space.\n"
+            "float2 atSpan=float2(vCast.x+vCast.z,vCast.y);\n"
+            "float grain=Cast.castNoise(atSpan*float2(135.f,39.f))-.5f;\n"
+            "dirt=saturate((roughnessFactor-.57f)*2.1f);\n"
+            "height=(.00031f+.0018f*dirt)*grain;\n"
+            "reliefWeight*=1.f-smoothstep(.002f,.009f,pxSize);\n");
+        const FString SpanFinish = TEXT(
+            "float3 c0=cross(dy,facer),c1=cross(facer,dx);\n"
+            "float area=dot(dx,c0);\n"
+            "float3 slope=(c0*ddx(height)+c1*ddy(height))*sign(area)/max(1.e-11f,abs(area));\n"
+            "float3 gradient=slope*min(1.f,.64f*rsqrt(max(1.e-8f,dot(slope,slope))));\n"
+            "float exposed=saturate(.2f+.8f*dome-.2f*saturate(-facer.z));\n"
+            "float wet=saturate(Wetness*Detail)*exposed;\n"
+            "float freeze=saturate(SnowCover*Detail)*smoothstep(.35f,.89f,dome);\n"
+            "float frost=freeze*saturate(.96f+.12f*dirt-.41f*wearMask);\n"
+            "float film=saturate(wet*(.37f+.63f*pond));\n"
+            "float3 finish=diffuseColor.rgb*(1.f-wet*(.19f+.33f*pond));\n"
+            "SpanAO=1.f-.29f*reliefWeight*dirt;\n"
+            "SpanMetal=metalPart*(1.f-frost);\n"
+            "SpanRough=clamp(lerp(lerp(roughnessFactor,.135f,film),.82f,frost),.063f,1.f);\n"
+            "SpanGlow=max(0.f,totalEmissiveRadiance)*(1.f-frost);\n"
+            "SpanNormal=normalize(facer-gradient*reliefWeight*(1.f-.86f*film)*(1.f-.78f*frost));\n"
+            "return saturate(lerp(finish,float3(.69f,.75f,.81f),frost));\n");
+        auto* Crossing=Style==TEXT("girder") ?
+            Custom(TEXT("Han steel"),CastClass + HanFunctions + CastSetup + SteelBase + HanSteel + SpanSimple + FlangeDepth + SpanFinish + TEXT("\n"),-1350) :
+            Custom(TEXT("Han deck"),CastClass + HanFunctions + CastSetup + HanDeck + SpanSimple + DeckDepth + SpanFinish + TEXT("\n"),-1350);
+        Input(Crossing,TEXT("Eye"),Eye);
+        Input(Crossing,TEXT("Facing"),Face);
+        Input(Crossing,TEXT("Detail"),Param(TEXT("HanDetail"),0.f,-1680));
+        Input(Crossing,TEXT("SkyGlow"),Light);
+        Output(Crossing,TEXT("SpanGlow"),CMOT_Float3);
+        Output(Crossing,TEXT("SpanNormal"),CMOT_Float3);
+        Output(Crossing,TEXT("SpanRough"),CMOT_Float1);
+        Output(Crossing,TEXT("SpanMetal"),CMOT_Float1);
+        Output(Crossing,TEXT("SpanAO"),CMOT_Float1);
+        Data->BaseColor.Connect(0,Crossing);
+        Data->EmissiveColor.Connect(1,Crossing);
+        Data->Normal.Connect(2,Crossing);
+        Data->Roughness.Connect(3,Crossing);
+        Data->Metallic.Connect(4,Crossing);
+        Data->AmbientOcclusion.Connect(5,Crossing);
+        M->PostEditChange();
+        return;
+    }
     if (Style==TEXT("lettering"))
     {
         M->bTangentSpaceNormal=false;

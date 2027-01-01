@@ -19,6 +19,8 @@
 
 1 km 경계에서 삼각형을 잘라 양쪽 타일의 위치와 색, 법선, 표면 좌표를 맞춥니다. `exhibits/han-…/0`은 먼 수면, `/1`은 중거리부터 볼 상판과 철골, `/2`는 가까운 부속입니다. 각 타일은 동일한 배치 큐를 한 번만 거칩니다. `node apps/unreal/BuildTools/bridges.mjs`로 경계와 앞면 방향, 도로와 철교 위 표본 높이를 확인합니다. 마포대교에서 한강을 건너며 수면과 난간이 이어지는지 보고, 반대편에서 돌아와 겹침을 살핍니다. 로컬 미리보기로 배치를 확인한 뒤 UE에서 재질과 그림자를 따로 봅니다.
 
+**재질 작업**에는 [콘크리트 원본](../../data/shaders/streamer-shaders/hanWater.concrete.1.glsl)과 [마포대교 단면](../../public/app-ext/mapo-bridge.js)을 씁니다. 노면 폭과 차로 수가 정점 색에 들어가므로 색 보정이나 UV 정규화를 하지 않습니다. 에디터 빌드에서 공통 원본을 읽고, 조명은 게임이 고른 낮, 노을, 밤 값을 따릅니다. 시네마틱에서는 거푸집 자국, 볼트, 젖은 노면과 눈이 반사와 표면 굴곡에 영향을 줍니다. 굴곡 깊이와 물 고임은 시각적 추정치입니다. 바퀴나 보행자의 높이는 바뀌지 않습니다. 아래 마포대교 명령에 `--base`를 붙여 같은 시각의 기본 재질과 비교합니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -55,6 +57,8 @@
 Use the water and crossings from the [shared river builder](../../public/app-ext/han-river.js). Edit the alignment, deck heights, rail paths and travel rules in the game. The [converter](../../tools/pc/world/han-scene.mjs) walks the approaches and spans to collect close railings. Check that the export includes more than the two bridges a single viewpoint can see. Add new dependencies to the Han list in [display inputs](../../tools/pc/world/display-sites.mjs).
 
 Cut triangles at 1 km intervals with matching positions, colours, normals and surface coordinates on both sides. Each tile uses the regular placement queue once. `exhibits/han-…/0` holds water out to the vista, `/1` adds decks and steel at district range, and `/2` adds nearby fittings. Run `node apps/unreal/BuildTools/bridges.mjs` to check seams, face orientation and sample heights on roads and rail spans. Cross Mapo Bridge, check continuity of the river and railings, then return and look for duplicate surfaces. Check placement in the local preview and inspect materials and shadows in UE.
+
+**Surface work** starts in the [concrete source](../../data/shaders/streamer-shaders/hanWater.concrete.1.glsl) and [Mapo cross section](../../public/app-ext/mapo-bridge.js). Preserve the raw colours encoding widths and lane counts and the metric UV channels. The editor compiles the original finish. The game supplies day, dusk and night lighting. Cinematic mode adds normal and reflection detail for shutter ties, bolts, wet roads and snow. Relief and puddles are visual estimates. Pedestrians and tyres follow the existing contact surface. Repeat the Mapo command below with `--base` at the same time for comparison.
 
 ### Scene checks
 
@@ -101,6 +105,7 @@ npm run pc:dev -- --direct --place bongeunsa-yard --graphics cinematic
 npm run pc:dev -- --direct --place ddp --graphics cinematic --at 2026-09-12T21:00:00+09:00 --base
 npm run pc:dev -- --direct --place ddp --graphics cinematic --at 2026-09-12T21:00:00+09:00
 npm run pc:dev -- --direct --lat 37.53385748 --lon 126.93701517 --graphics cinematic --at 2026-09-12T16:00:00+09:00
+npm run pc:dev -- --direct --lat 37.53385748 --lon 126.93701517 --graphics cinematic --weather rain --at 2026-09-12T18:40:00+09:00
 npm run pc:dev -- --paired --graphics cinematic
 ```
 

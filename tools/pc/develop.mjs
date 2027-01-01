@@ -7,6 +7,7 @@ import { join,dirname,resolve,basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { liveArt,synchronize } from './sync.mjs';
 import { boardInputs,letteringSources } from './world/board-inputs.mjs';
+import { hanShaders } from './world/han-inputs.mjs';
 import { writeChanged } from './mesh-cache.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
@@ -59,7 +60,7 @@ export function prepareEditor({folder=root,editor,invoke=engine,refresh=synchron
   const generated=()=>fingerprint(join(content,'Generated'),false);
   const binaries=()=>fingerprint(join(app,'Binaries'),false);
   const source=()=>digest(JSON.stringify([digest(install.root),install.version,process.platform,process.arch,
-    ...letteringSources.map(path=>fingerprint(join(folder,path),true)),
+    ...[...letteringSources,...hanShaders].map(path=>fingerprint(join(folder,path),true)),
     ...['Source','Config','KOOPWorld.uproject'].map(path=>fingerprint(join(app,path),true))]));
   const revision=dir=>{
     const files=['World.json','Skips.kws'].map(name=>fingerprint(join(dir,name),true));

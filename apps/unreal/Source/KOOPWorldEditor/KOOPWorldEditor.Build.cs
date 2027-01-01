@@ -10,14 +10,16 @@ public class KOOPWorldEditor : ModuleRules
     public KOOPWorldEditor(ReadOnlyTargetRules Target) : base(Target)
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-        // Track the three web shaders in UBT. Emit literals under Intermediate,
+        // Track the original web shaders in UBT. Emit literals under Intermediate,
         // so an editor opened directly and a commandlet see the same source.
         string[] inputs = KoopSignSource.Inputs(ModuleDirectory);
         foreach (string input in inputs) ExternalDependencies.Add(input);
+        string[] han = KoopHanSource.Inputs(ModuleDirectory);
+        foreach (string input in han) ExternalDependencies.Add(input);
         string dir = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "..", "Intermediate", "KOOP", "Ink"));
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, "KoopStreetInk.inl");
-        string header = KoopSignSource.Header(inputs);
+        string header = KoopSignSource.Header(inputs) + KoopHanSource.Header(han);
         if (!File.Exists(path) || File.ReadAllText(path) != header)
         {
             string temp = path + "." + Guid.NewGuid().ToString("N");
@@ -82,7 +84,7 @@ internal static class KoopSignSource
         return Regex.Replace(text, @"(?<![\w.])((?:[0-9]*\.[0-9]+|[0-9]+\.)(?:e-?[0-9]+)?)(?![\w.])", "$1f");
     }
 
-    static string Literal(string name, string text)
+    public static string Literal(string name, string text)
     {
         var value = new StringBuilder("inline constexpr const TCHAR* " + name + " = TEXT(\n");
         foreach (var line in text.Split('\n'))
@@ -98,5 +100,79 @@ internal static class KoopSignSource
             "inline constexpr const TCHAR* InkRevision = TEXT(\"" + key.Substring(0, 16).ToLowerInvariant() + "\");\n" +
             Literal("ShopFunctions", Adapt(text[0], false)) +
             Literal("ShopLayer", Adapt(text[1] + "\n" + text[2], true)) + "}\n";
+    }
+}
+
+// Shader families in this list come only from the checkout or its source
+// archive. Do not run the JS modules in the build rules or read from World.
+internal static class KoopHanSource
+{
+    public static string[] Inputs(string module)
+    {
+        string project = Path.GetFullPath(Path.Combine(module, "..", ".."));
+        bool zip = File.Exists(Path.Combine(project, "Inputs", "Unreal", "World.json"));
+        string snapshot = Path.Combine(project, "BuildTools", "StreetShaders");
+        string root = Path.GetFullPath(Path.Combine(project, "..", ".."));
+        string shaders = zip ? snapshot : Path.Combine(root, "data", "shaders", "streamer-shaders");
+        string app = zip ? snapshot : Path.Combine(root, "public", "app-ext");
+        return new[] {
+            Path.Combine(shaders, "hanWater.concrete.0.glsl"), Path.Combine(shaders, "hanWater.concrete.1.glsl"),
+            Path.Combine(shaders, "hanWater.concrete.2.glsl"), Path.Combine(shaders, "hanWater.concrete.3.glsl"),
+            Path.Combine(app, "han-river.js"), Path.Combine(app, "mapo-bridge.js")
+        };
+    }
+
+    static string Roadway(string river, string mapo)
+    {
+        // Match the one template literal, including the four substitutions
+        // used by the actual cycle track and lane survey. Reject a new form.
+        string body = Regex.Match(river, @"\bconst\s+ROADWAY\s*=\s*`([^`]*)`").Groups[1].Value;
+        foreach (var key in new[] { "mapoLanes.first", "mapoLanes.step", "mapoLanes.count", "mapoPath.half" })
+        {
+            string[] path = key.Split('.');
+            string value = Regex.Match(mapo, @"\b" + path[0] + @"\s*=\s*\{[^}]*?\b" + path[1] +
+                @":\s*(\d+(?:\.\d+)?)(?=\s*[,}])").Groups[1].Value;
+            if (value.Length == 0) throw new BuildException("Check the shared Mapo cross section " + key);
+            body = body.Replace("${" + key + "}", value);
+        }
+        if (!body.Contains("vCast.z") || body.Contains("${"))
+            throw new BuildException("Check the Han roadway shader template");
+        return body;
+    }
+
+    static string Adapt(string text, bool body)
+    {
+        foreach (var pair in new (string, string)[] {
+            ("vec2(1)", "float2(1,1)"),
+            ("vec2(.001)", "float2(.001,.001)"),
+            ("vec3(1.)", "float3(1.,1.,1.)"),
+            ("vec2", "float2"),
+            ("vec3", "float3"),
+            ("mix(", "lerp("),
+            ("fract(", "frac("),
+        }) text = text.Replace(pair.Item1, pair.Item2);
+        if (body) text = Regex.Replace(text, @"\b(cast(?:Hash|Noise|Line))\(", "Cast.$1(");
+        return Regex.Replace(text, @"(?<![\w.])((?:[0-9]*\.[0-9]+|[0-9]+\.)(?:e-?[0-9]+)?)(?![\w.])", "$1f");
+    }
+
+    public static string Header(string[] inputs)
+    {
+        string[] raw = Array.ConvertAll(inputs, p => File.ReadAllText(p).Replace("\r\n", "\n"));
+        string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", raw))));
+        // scripts/shaders.mjs removes one terminal LF and joins wrapped lines.
+        for (int i = 0; i < raw.Length; ++i)
+        {
+            if (!inputs[i].EndsWith(".glsl", StringComparison.Ordinal)) continue;
+            if (raw[i].EndsWith("\n", StringComparison.Ordinal)) raw[i] = raw[i].Substring(0, raw[i].Length-1);
+            raw[i] = raw[i].Replace("\\\n", "");
+        }
+        string methods = raw[0].Substring(raw[0].IndexOf("float castHash", StringComparison.Ordinal));
+        string deck = raw[1] + Roadway(raw[4], raw[5]) + raw[2];
+        string frame = "float castRough=.5;" + raw[3] + raw[2];
+        return "namespace KoopMaterials\n{\n" +
+            "inline constexpr const TCHAR* HanRevision = TEXT(\"" + key.Substring(0, 16).ToLowerInvariant() + "\");\n" +
+            KoopSignSource.Literal("HanFunctions", Adapt(methods, false)) +
+            KoopSignSource.Literal("HanDeck", Adapt(deck, true)) +
+            KoopSignSource.Literal("HanSteel", Adapt(frame, true)) + "}\n";
     }
 }

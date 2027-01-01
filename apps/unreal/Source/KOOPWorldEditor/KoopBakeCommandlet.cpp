@@ -120,7 +120,10 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
     const int32 Slot=KoopSurfaces::YardSlot(*Part);
-    const FString Style=bLettering ? FString(TEXT("lettering")) :
+    const auto Span=KoopSurfaces::Crossing(*Part);
+    const FString Style=Span==KoopSurfaces::EHan::Deck ? FString(TEXT("crossing")) :
+        Span==KoopSurfaces::EHan::Steel ? FString(TEXT("girder")) :
+        bLettering ? FString(TEXT("lettering")) :
         KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
@@ -571,6 +574,11 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         }
         if (!Letters.Open(Origin)) return false;
     }
+    if (Part->HasField(TEXT("hanSource")) &&
+        (Part->GetStringField(TEXT("hanSource"))!=KoopMaterials::HanRevision ||
+         !Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/han-")) ||
+         (KoopSurfaces::Crossing(*Part)==KoopSurfaces::EHan::None &&
+          Part->GetStringField(TEXT("sourceNode"))!=TEXT("han-water")))) return false;
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;

@@ -521,12 +521,24 @@ def check_letter_vertices(payload, nv):
                "Invalid lettering coordinates")
 
 
+def han_revision():
+    import shaders
+    return hashlib.sha256("\n".join(shaders.han_text()).encode()).hexdigest()[:16]
+
+
 def check_river(data):
     present = any(group["id"].startswith("exhibits/han-") for group in data["groups"])
     ensure(("river" in data) == present, "Incomplete Han artwork")
     if not present:
         return
     river = data["river"]
+    # Legacy geometry-only packs retain the simple material. Never accept
+    # a mixture of old and new paint or a shader from another revision.
+    parts = [p for group in data["groups"] if group["id"].startswith("exhibits/han-")
+             for v in group["variants"] for p in v.get("parts", [])]
+    if any("hanSource" in p for p in parts):
+        key = han_revision()
+        ensure(all(p.get("hanSource") == key for p in parts), "Outdated Han artwork")
     ensure(isinstance(river, dict) and type(river.get("bridges")) is int and 0 < river["bridges"] <= 512 and
            light_level(river.get("level")) and river["level"] <= 100 and
            isinstance(river.get("palette"), list) and len(river["palette"]) == 3, "Invalid Han palette")
@@ -575,7 +587,8 @@ def check_display(group):
     name = group["id"]
     crossing = name.startswith("exhibits/han-")
     if not crossing:
-        ensure(not any("han" in p for v in group["variants"] for p in v.get("parts", [])), "Unexpected river binding")
+        ensure(not any("han" in p or "hanSource" in p for v in group["variants"] for p in v.get("parts", [])),
+               "Unexpected river binding")
     street = name.startswith("exhibits/seoul-")
     if not street:
         ensure(not any("lettering" in p for v in group["variants"] for p in v.get("parts", [])),

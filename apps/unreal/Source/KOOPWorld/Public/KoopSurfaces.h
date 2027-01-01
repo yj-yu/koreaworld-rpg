@@ -144,11 +144,32 @@ inline bool Windbreak(const FJsonObject& Part)
            Maps->GetObjectField(TEXT("albedo"))->GetIntegerField(TEXT("uv"))==0;
 }
 
+enum class EHan : uint8 { None, Deck, Steel, Count };
+
+inline EHan Crossing(const FJsonObject& Part)
+{
+    FString Key,Name;
+    bool bTagged=false;
+    if (!Part.TryGetBoolField(TEXT("han"),bTagged) || !bTagged ||
+        !Part.TryGetStringField(TEXT("hanSource"),Key) || Key.Len()!=16 ||
+        !Part.TryGetStringField(TEXT("sourceNode"),Name) ||
+        Part.GetStringField(TEXT("material"))!=TEXT("prop") || Part.GetBoolField(TEXT("twoSided")) ||
+        Part.HasField(TEXT("maps")) || Part.HasField(TEXT("alpha"))) return EHan::None;
+    for (const TCHAR C:Key)
+        if (!((C>='0' && C<='9') || (C>='a' && C<='f'))) return EHan::None;
+    if (Name==TEXT("han-bridge-steel")) return EHan::Steel;
+    if (Name==TEXT("han-bridge-decks") || Name==TEXT("han-bridge-near")) return EHan::Deck;
+    return EHan::None;
+}
+
 // A static mesh retains a reference to its original material. Change
 // both package names together, keeping the input KWM and logical ID intact.
 inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
 {
     if (Lettering(Part)) return TEXT("_Ink")+Part.GetStringField(TEXT("lettering"))+Suffix();
+    const auto Span=Crossing(Part);
+    if (Span!=EHan::None)
+        return TEXT("_Han")+FString::FromInt(int32(Span))+TEXT("_")+Part.GetStringField(TEXT("hanSource"))+Suffix();
     if (Windbreak(Part)) return TEXT("_Windbreak")+Suffix();
     if (const int32 Shop=ShopProfile(Part)) return TEXT("_Frontage")+FString::FromInt(Shop)+Suffix();
     const int32 Yard=YardProfile(Part),Slot=YardSlot(Part);

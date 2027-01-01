@@ -16,6 +16,7 @@ import { headerEnd,heroImages } from '../tools/pc/hero-images.mjs';
 import { hallId } from '../tools/pc/world/hall-inputs.mjs';
 import { prepareEditor } from '../tools/pc/develop.mjs';
 import { boardInputs,boardKey,boardRecord,letteringSources } from '../tools/pc/world/board-inputs.mjs';
+import { hanShaders } from '../tools/pc/world/han-inputs.mjs';
 
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const root=mkdtempSync(join(tmpdir(),'KO OP edited source '));
@@ -335,6 +336,11 @@ try {
   put(join(root,letteringSources[1]),'changed finish in the shared shader');
   check('models','build','bake');
   check();
+  for (const path of hanShaders) {
+    put(join(root,path),'changed shared Han shader source '+path);
+    check('models','build','bake');
+    check();
+  }
   const incomplete=JSON.parse(readFileSync(street));
   incomplete.cells=[];
   put(street,JSON.stringify(incomplete));

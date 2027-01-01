@@ -29,6 +29,8 @@ PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth",
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Han deck": {"Eye": "float3", "Detail": "float", "SkyGlow": "float3", "Facing": "float3"},
+    "Han steel": {"Eye": "float3", "Detail": "float", "SkyGlow": "float3", "Facing": "float3"},
     "Street lettering": {"Eye": "float3", "Course": "float2", "MaskHeight": "float", "Detail": "float"},
     "Windbreak shear": {"LocalCm":"float2", "GradeN":"float", "GradeE":"float"},
     "Windbreak normals": {"Facing":"float3", "GradeN":"float", "GradeE":"float"},
@@ -109,6 +111,7 @@ def lettering_sources(header):
     # Read the build rules to exercise exactly the translations UBT uses,
     # without a second set of shader constants or a generated file in git.
     rules = header.with_name("KOOPWorldEditor.Build.cs").read_text(encoding="utf-8")
+    rules = rules.split("internal static class KoopHanSource", 1)[0]
     code = lettering_text(header)
     pairs = re.findall(r'^\s*\("([^"]+)", "([^"]+)"\),$', rules, re.M)
     pattern = re.search(r'Regex\.Replace\(text, @"([^"]+)"', rules)
@@ -124,6 +127,55 @@ def lettering_sources(header):
     return {"ShopFunctions": adapt(code[0], False), "ShopLayer": adapt("\n".join(code[1:]), True)}
 
 
+def han_text(header=HEADER):
+    project = header.parents[2]
+    shaders = project.parent.parent / "data/shaders/streamer-shaders"
+    app = project.parent.parent / "public/app-ext"
+    if (project / "Inputs/Unreal/World.json").is_file():
+        shaders = app = project / "BuildTools/StreetShaders"
+    paths = [shaders / f"hanWater.concrete.{i}.glsl" for i in range(4)] + [
+        app / "han-river.js", app / "mapo-bridge.js"]
+    return [p.read_text(encoding="utf-8-sig") for p in paths]
+
+
+def han_code(header):
+    sources = han_text(header)
+    return [s.removesuffix("\n").replace("\\\n", "") if i < 4 else s for i, s in enumerate(sources)]
+
+
+def han_layers(header):
+    text = han_code(header)
+    rules = header.with_name("KOOPWorldEditor.Build.cs").read_text(encoding="utf-8")
+    rules = rules.split("internal static class KoopHanSource", 1)[1]
+    pattern = re.search(r'Regex\.Match\(river, @"([^"]+)"', rules)[1]
+    road = re.search(pattern, text[4])[1]
+    for group, name in re.findall(r'\$\{(\w+)\.(\w+)\}', road):
+        prop = rf"\b{group}\s*=\s*\{{[^}}]*?\b{name}:\s*(\d+(?:\.\d+)?)(?=\s*[,}}])"
+        road = road.replace("${" + group + "." + name + "}", re.search(prop, text[5])[1])
+    if "${" in road or "vCast.z" not in road:
+        raise ValueError("Check Han surface translation")
+    return text[1] + road + text[2], "float castRough=.5;" + text[3] + text[2]
+
+
+def han_sources(header):
+    text = han_code(header)
+    deck, steel = han_layers(header)
+    rules = header.with_name("KOOPWorldEditor.Build.cs").read_text(encoding="utf-8")
+    rules = rules.split("internal static class KoopHanSource", 1)[1]
+    pairs = re.findall(r'^\s*\("([^"]+)", "([^"]+)"\),$', rules, re.M)
+    call, number = re.findall(r'Regex\.Replace\(text, @"([^"]+)"', rules)
+
+    def adapt(body, functions=False):
+        for a, b in pairs:
+            body = body.replace(a, b)
+        if not functions:
+            body = re.sub(call, r"Cast.\1(", body)
+        return re.sub(number, r"\g<1>f", body) + "\n"
+
+    return {"HanFunctions": adapt(text[0][text[0].index("float castHash"):], True),
+            "HanDeck": adapt(deck), "HanSteel": adapt(steel)}
+
+
 def expressions(header=HEADER):
     text = header.read_text(encoding="utf-8")
     strings = r'\s*((?:"(?:[^"\\]|\\.)*"\s*)+)'
@@ -131,6 +183,7 @@ def expressions(header=HEADER):
         return ast.literal_eval("(" + literal + ")")
     blocks = {k: decode(s) for k, s in re.findall(r'const FString (\w+) = TEXT\(' + strings + r'\);', text)}
     blocks.update(lettering_sources(header))
+    blocks.update(han_sources(header))
     calls = r'Custom\(TEXT\("([^"]+)"\),\s*((?:\w+\s*\+\s*)*)TEXT\(' + strings + r'\),'
     shaders = {k: "".join(blocks[key] for key in re.findall(r'\w+',prefix)) + decode(s) for k, prefix, s in re.findall(calls, text)}
     if not shaders or len(shaders) != text.count("Custom(TEXT(") or not (set(EXTRA) | VERTEX) <= shaders.keys():
@@ -157,8 +210,8 @@ def expressions(header=HEADER):
         if name == "Plaza aluminium":
             resources = ("Texture2D Day; SamplerState DaySampler;\n"
                          "Texture2D Behind; SamplerState BehindSampler;")
-        if name in ("Street lettering", "Plaza aluminium"):
-            code = "Ink" if name == "Street lettering" else "Alloy"
+        if name in ("Street lettering", "Plaza aluminium", "Han deck", "Han steel"):
+            code = {"Street lettering": "Ink", "Plaza aluminium": "Alloy"}.get(name, "Crossing")
             pins = re.findall(r'Output\('+code+r',TEXT\("(\w+)"\),CMOT_Float([13])\);', text)
             if len(pins) != 5:
                 raise ValueError("Missing outputs for " + name)
@@ -168,6 +221,7 @@ def expressions(header=HEADER):
                 arguments += ", " + key
                 declarations += field + ";\n    "
             pixel = ("float4(result + InkNormal + InkGlow, InkMask + InkRough + InkMetal)" if code == "Ink" else
+                     "float4(result + SpanNormal + SpanGlow, SpanAO + SpanRough + SpanMetal)" if code == "Crossing" else
                      "float4(result + FoldNormal + FoldGlow, FoldAO + FoldRough + FoldMetal)")
         yield name, f"""
 {resources}

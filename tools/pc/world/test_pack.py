@@ -159,6 +159,13 @@ class MaterialTests(unittest.TestCase):
                     name = f"lettering.{i}.glsl"
                     self.assertEqual(z.read("KOOP/BuildTools/StreetShaders/" + name),
                                      (exporter.ROOT / "data/shaders/streamer-shaders" / name).read_bytes())
+                for name in ("han-river.js", "mapo-bridge.js"):
+                    self.assertEqual(z.read("KOOP/BuildTools/StreetShaders/" + name),
+                                     (exporter.ROOT / "public/app-ext" / name).read_bytes())
+                for i in range(4):
+                    name = f"hanWater.concrete.{i}.glsl"
+                    self.assertEqual(z.read("KOOP/BuildTools/StreetShaders/" + name),
+                                     (exporter.ROOT / "data/shaders/streamer-shaders" / name).read_bytes())
                 for preset in ("graphics.json", "cinematic.json"):
                     name = "KOOP/BuildTools/" + preset
                     self.assertEqual(z.namelist().count(name), 1)

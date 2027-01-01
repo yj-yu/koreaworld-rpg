@@ -2,6 +2,10 @@
 // Compare the KWM cut to the actual web batches, including rails that
 // depart from the approximate crossing axis. No editor or live game.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { python } from '../../../scripts/lib/python.mjs';
+import { hanRevision } from '../../../tools/pc/world/han-inputs.mjs';
 import { Raycaster,Vector3 } from 'three';
 import { HAN_BRIDGE_PROFILES,offsetAt } from '../../../src/han-geo.js';
 import { H } from '../../../src/hanriver.js';
@@ -27,6 +31,7 @@ async function capture(id,tier,entry,category,input,doc) {
 }
 
 const {groups,river}=await stageHan(undefined,{get(){}},capture);
+const paint=hanRevision();
 const edges=new Map(),tiles=new Map(),names=new Set();
 let count=0;
 for (const {id,display:[tx,tz,x,y,z],variants} of groups) {
@@ -36,6 +41,7 @@ for (const {id,display:[tx,tz,x,y,z],variants} of groups) {
   for (const part of variants[0].parts) {
     const name=part.sourceNode,tag=[tx,tz,name].join();
     assert.equal(part.han,true);
+    assert.equal(part.hanSource,paint);
     assert.ok(!tiles.has(tag));
     const payload=encoded.get(part),{points:p,faces}=payload;
     tiles.set(tag,payload);
@@ -91,6 +97,29 @@ function surface(x,z,name) {
 }
 
 const original=source(),ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+// Compare the actual template after the game's onBeforeCompile hook
+// with the bodies supplied to the editor translation. Include Mapo data.
+function checkPaint() {
+  const digest=text=>createHash('sha256').update(text.replaceAll('\r\n','\n')).digest('hex');
+  const expected=JSON.parse(execFileSync(python,['-B','-c',`
+import hashlib, json
+import prepare, shaders
+deck, steel = shaders.han_layers(shaders.HEADER)
+stamp = lambda s: hashlib.sha256(s.encode()).hexdigest()
+print(json.dumps([prepare.han_revision(), stamp(deck), stamp(steel)]))
+`],{cwd:new URL('.',import.meta.url),encoding:'utf8'}));
+  const deck=original.group.getObjectByName('han-bridge-decks');
+  const steel=original.group.children.find(m=>m.isMesh && !m.name);
+  const result=[deck,steel].map(mesh=>{
+    const input='#include <color_fragment>#include <roughnessmap_fragment>';
+    const s={vertexShader:'#include <begin_vertex>',fragmentShader:input,uniforms:{}};
+    mesh.material.onBeforeCompile(s);
+    const paint=s.fragmentShader.split('#include <color_fragment>\n')[1];
+    assert.equal(s.uniforms.riverLevel.value,river.level);
+    return digest(paint.replace('#include <roughnessmap_fragment>\n',''));
+  });
+  assert.deepEqual([paint,...result],expected);
+}
 let worst=0;
 function compare(x,z,name) {
   ray.ray.origin.set(x,500,z);
@@ -102,6 +131,7 @@ function compare(x,z,name) {
 }
 try {
   assert.equal(original.waterY,river.level);
+  checkPaint();
   assert.equal(original.bridgeCount,river.bridges);
   for (const [i,b] of HAN_BRIDGE_PROFILES.entries()) {
     const lines=H.railSpans?.[i];
