@@ -42,6 +42,12 @@ export function showShift(site, doc, q, book, trigger, release) {
     // The saved record contains only commands; retaining state here grows the
     // heap across repeated station visits even after the dialog is removed.
     state = null;
+    // Detach every control handler before removing the subtree. This makes
+    // repeated station visits release the closures immediately on browsers
+    // that retain detached dialog nodes until the next GC cycle.
+    for (const el of dialog.querySelectorAll('*')) {
+      el.onclick = el.ontoggle = null;
+    }
     dialog.oncancel = dialog.onkeydown = dialog.onpointerdown = null;
     if (dialog.open) dialog.close();
     dialog.remove();
