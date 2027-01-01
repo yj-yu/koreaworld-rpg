@@ -84,6 +84,6 @@ export function openRailObservation(options = {}, cd = {}) {
     }
     root.focus({ preventScroll: true });
   };
-  render();
+  render(options.station || obs.current || obs.stations[0]?.name);
   return view;
 }
