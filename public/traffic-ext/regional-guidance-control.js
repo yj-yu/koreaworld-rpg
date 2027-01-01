@@ -168,6 +168,14 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     return snapshot();
   }
 
+  function restoreNormal() {
+    state.recovered = true;
+    state.phase = 'restored';
+    state.reason = 'control-cleared';
+    state.lastDecision = { kind: 'restore', revision: state.revision };
+    return snapshot();
+  }
+
   function snapshot() {
     return {
       state: clone(state),
@@ -178,7 +186,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   return {
-    publish, remove, isBlocked, legalExits, chooseRoute, recover, restore, persist, snapshot,
+    publish, remove, isBlocked, legalExits, chooseRoute, recover, restore, restoreNormal, persist, snapshot,
     get state() { return clone(state); },
   };
 }
