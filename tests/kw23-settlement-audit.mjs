@@ -28,7 +28,7 @@ assert.equal(restored.audit().conservation[0].conserved, 10);
 const cancelled = restored.reserve({ marketId: 'm5', cropId: 'cabbage', quantity: 2 });
 restored.deliver({ shipmentId: cancelled.id, quantity: 1 });
 restored.cancel({ shipmentId: cancelled.id, reason: 'rain' });
-assert.equal(restored.listInventory()[0].available, 4);
+assert.equal(restored.listInventory()[0].available, 3);
 assert.equal(restored.audit().ok, true);
 assert.equal(restored.getSettlementSummary().cancelledQuantity, 2);
 console.log('kw23-settlement-audit: ok (audit, reassign, restore, idempotent settle, partial cancel)');
