@@ -96,7 +96,7 @@ bool KoopSurfaces::AllowNaniteDetail(bool bCinematic)
     return bCinematic && UseNanite(GMaxRHIShaderPlatform,true,true);
 }
 
-FString KoopSurfaces::PartPackage(const FJsonObject& Part,bool bFitted)
+FString KoopSurfaces::PartPackage(const FJsonObject& Part,EFinish Finish)
 {
     FString Seats;
     if (Part.TryGetStringField(TEXT("seatPlan"),Seats))
@@ -105,12 +105,13 @@ FString KoopSurfaces::PartPackage(const FJsonObject& Part,bool bFitted)
         for (const TCHAR C:Seats) if (!FChar::IsHexDigit(C)) return FString();
     }
     const FString Original=AssetRoot+Part.GetStringField(TEXT("name"))+MeshRevision(Part,Seats);
-    if (bFitted && PlazaSkin(Part))
+    const FString Skin=ReliefSuffix(Finish);
+    if (!Skin.IsEmpty())
     {
-        const FString Folded=Original+PlazaSuffix();
+        const FString Folded=Original+Skin;
         if (FPackageName::DoesPackageExist(Folded)) return Folded;
     }
-    if (bFitted && (TurningKind(Part) || PaperKind(Part)))
+    if (Finish==EFinish::Yard && (TurningKind(Part) || PaperKind(Part)))
     {
         const FString Fitted=Original+(TurningKind(Part) ? TurningSuffix() : PaperSuffix());
         if (FPackageName::DoesPackageExist(Fitted)) return Fitted;
@@ -147,16 +148,16 @@ bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& P
     return true;
 }
 
-UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part,bool bFitted)
+UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part,EFinish Finish)
 {
-    const FString Package = PartPackage(Part,bFitted);
+    const FString Package = PartPackage(Part,Finish);
     if (Package.IsEmpty()) return nullptr;
     UStaticMesh* Mesh = ReadMesh(Package);
-    if (bFitted && PlazaSkin(Part) && Package.EndsWith(PlazaSuffix()) &&
-        (!Mesh || !Mesh->GetMaterial(0))) return LoadPart(Part,false);
-    if (bFitted && TurningKind(Part) && !Mesh && Package.EndsWith(TurningSuffix())) return LoadPart(Part,false);
-    if (bFitted && PaperKind(Part) && Package.EndsWith(PaperSuffix()) &&
-        (!Mesh || (PaperKind(Part)==1 && !KoopLanterns::Ready(Mesh)))) return LoadPart(Part,false);
+    const FString Skin=ReliefSuffix(Finish);
+    if (!Skin.IsEmpty() && Package.EndsWith(Skin) && (!Mesh || !Mesh->GetMaterial(0))) return LoadPart(Part);
+    if (Finish==EFinish::Yard && TurningKind(Part) && !Mesh && Package.EndsWith(TurningSuffix())) return LoadPart(Part);
+    if (Finish==EFinish::Yard && PaperKind(Part) && Package.EndsWith(PaperSuffix()) &&
+        (!Mesh || (PaperKind(Part)==1 && !KoopLanterns::Ready(Mesh)))) return LoadPart(Part);
     // Retain the same fallback for older local inspection bakes in both modes.
     if (!Mesh && !Part.HasField(TEXT("seatPlan")) && !YardProfile(Part) && !YardSlot(Part))
     {
@@ -312,8 +313,8 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
             for (const auto& Part : Parts)
             {
                 UStaticMesh* Mesh = KoopSurfaces::LoadPart(*Part->AsObject(),
-                    (Poses->Num()==1 && Variant->HasField(TEXT("yardFinish"))) ||
-                    KoopSurfaces::FitPlaza(bCinematic && !bBase,*Group,*Variant,*Part->AsObject()));
+                    KoopSurfaces::SelectFinish(Poses->Num()==1 && Variant->HasField(TEXT("yardFinish")),
+                        bCinematic && !bBase,*Group,*Variant,*Part->AsObject()));
                 if (!Mesh) break;
                 Meshes.Add(Mesh);
             }

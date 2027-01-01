@@ -67,7 +67,22 @@ try {
   writeFileSync(join(out,'plaza.kwm'),encodeMesh(shell,skin,true,surfaceCoordinates(skin)));
   writeFileSync(join(out,'plaza.kwt'),await encodeTexture(paint.getBaseColorTexture().getImage(),0,
     wrap.getWrapS(),wrap.getWrapT()));
-  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza']) {
+  for (const name of ['gwanghwamun-gate','sungnyemun','heunginjimun']) {
+    const id='models/heroes/'+name;
+    const gate=await readModel(readFileSync(join(root,'public',id+'.glb')),id);
+    let signs=0;
+    for (const group of gate.getRoot().listNodes()) for (const p of group.getMesh()?.listPrimitives()??[]) {
+      if (p.getAttribute('POSITION').getCount()!==4 || p.getIndices()?.getCount()!==6) continue;
+      const m=p.getMaterial(),uv=m.getBaseColorTextureInfo();
+      if (!uv || !m.getEmissiveTexture() || m.getEmissiveTextureInfo().getTexCoord()!==0) continue;
+      const stem=join(out,name);
+      writeFileSync(stem+'.kwm',encodeMesh(group,p,true,surfaceCoordinates(p)));
+      writeFileSync(stem+'.kwt',await encodeTexture(m.getBaseColorTexture().getImage(),0,uv.getWrapS(),uv.getWrapT()));
+      signs++;
+    }
+    assert.equal(signs,1,id);
+  }
+  for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates']) {
     compile(['-std=c++17','-Wall','-Wextra','-Werror',join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }

@@ -18,6 +18,7 @@
 #include "KwtReader.h"
 #include "KoopLettering.h"
 #include "KoopPlazaFold.h"
+#include "KoopGateRelief.h"
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -114,7 +115,8 @@ UTexture2D* BakeGround(KoopFieldFinish::Surface Kind,const TCHAR* Role)
 }
 
 UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>& Part, const FString& Suffix,
-                        bool bPaper=false,const FLinearColor* Plaza=nullptr)
+                        bool bPaper=false,const FLinearColor* Plaza=nullptr,
+                        KoopSurfaces::EFinish Finish=KoopSurfaces::EFinish::Original)
 {
     const FString Kind = Part->GetStringField(TEXT("material"));
     const bool DoubleSided = Part->GetBoolField(TEXT("twoSided"));
@@ -164,6 +166,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         bLettering ? FString(TEXT("lettering")) :
         KoopSurfaces::Fans(*Part) ? FString(TEXT("supporters")) :
         KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
+        Finish==KoopSurfaces::EFinish::Tablet ? FString(TEXT("tablet")) :
         bGround ? FString(TEXT("turf")) :
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
@@ -458,62 +461,79 @@ bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
 
 // An optional Nanite package under the hash of this exact KWM, texture
 // set and folding rule. BakePart has already saved the plain source first.
-bool BakePlaza(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
+bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,KoopSurfaces::EFinish Finish)
 {
     const FString Source=Part->GetStringField(TEXT("name"));
     const FString Original=Source+KoopSurfaces::MeshRevision(*Part,FString());
-    const FString Name=Original+KoopSurfaces::PlazaSuffix();
+    const FString Name=Original+KoopSurfaces::ReliefSuffix(Finish);
     const FString Path=ContentRoot+Name;
     if (FPackageName::DoesPackageExist(Path))
         return LoadObject<UStaticMesh>(nullptr,*(Path+TEXT(".")+Name))!=nullptr;
 
+    const FString Graph=TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish);
+    auto Save=[&](const auto& Panels,const FLinearColor* Sheet)
+    {
+        UMaterial* Material=BakeMaterial(Directory,Part,Graph,false,Sheet,Finish);
+        if (!Material) return false;
+
+        UPackage* Package=CreatePackage(*Path);
+        UStaticMesh* Mesh=NewObject<UStaticMesh>(Package,*Name,RF_Public|RF_Standalone);
+        Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
+        if (!AddLevel(Mesh,Panels,0,false,true,0.f)) return false;
+        FMeshNaniteSettings Nanite;
+        Nanite.bEnabled=true;
+        Nanite.PositionPrecision=4;
+        Mesh->SetNaniteSettings(Nanite);
+        TArray<FText> Errors;
+        Mesh->Build(true,&Errors);
+        FAssetCompilingManager::Get().FinishAllCompilation();
+        for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
+        if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<1 || !Errors.IsEmpty()) return false;
+        UE_LOG(LogTemp,Display,TEXT("%s vertices=%u triangles=%u"),Finish==KoopSurfaces::EFinish::Plaza ? TEXT("KOOP_DDP") : TEXT("KOOP_TABLET"),Panels.Vertices,Panels.Indices/3);
+        return SaveGenerated(Mesh);
+    };
+
+    TArray<uint8> Data;
+    KoopGeometry::View Input;
+    if (!FFileHelper::LoadFileToArray(Data,*FPaths::Combine(Directory,TEXT("Meshes"),Source+TEXT(".kwm"))) ||
+        !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
+        Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
+
+    const bool bPlaza=Finish==KoopSurfaces::EFinish::Plaza;
     const auto Maps=Part->GetObjectField(TEXT("maps"));
-    KoopPlaza::Chart Chart;
+    TArray<uint8> Day;
+    KoopTexture::View Paint;
     for (const auto& Pair:Maps->Values)
     {
         const auto Map=Pair.Value->AsObject();
         const FString Key=Map->GetStringField(TEXT("name")),Hash=Map->GetStringField(TEXT("hash"));
-        const uint32 Size=Pair.Key==TEXT("glow") ? 2048u : 1024u;
+        const uint32 Size=bPlaza && Pair.Key==TEXT("glow") ? 2048u : 1024u;
         const uint32 Mode=Pair.Key==TEXT("normal") ? 2u : 0u;
-        TArray<uint8> Raw;
+        TArray<uint8> Other;
+        const bool bDay=Pair.Key==TEXT("albedo");
+        TArray<uint8>& Raw=bDay ? Day : Other;
         KoopTexture::View Image;
         if (!IsDigest(Hash,64) || Key!=TEXT("T_1_")+Hash.Left(24) ||
             !FFileHelper::LoadFileToArray(Raw,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) ||
             !Image.Open(Raw.GetData(),Raw.Num()) || Image.Mode!=Mode || Image.Width!=Size || Image.Height!=Size ||
-            Image.WrapS || Image.WrapT || (Pair.Key==TEXT("albedo") && !Chart.Read(Image))) return false;
+            Image.WrapS || Image.WrapT) return false;
+        if (bDay) Paint=Image;
     }
-    TArray<uint8> Data;
-    KoopGeometry::View Input;
+    if (Finish==KoopSurfaces::EFinish::Tablet)
+    {
+        KoopGate::Tablet Sign;
+        return Sign.Form(Input,Paint) && Save(Sign,nullptr);
+    }
+    KoopPlaza::Chart Chart;
     KoopPlaza::Shell Panels;
-    if (!FFileHelper::LoadFileToArray(Data,*FPaths::Combine(Directory,TEXT("Meshes"),Source+TEXT(".kwm"))) ||
-        !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
-        Input.Indices!=Part->GetNumberField(TEXT("indices")) || !Panels.Form(Input)) return false;
-
-    const FString Graph=TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::PlazaSuffix();
+    if (!bPlaza || !Chart.Read(Paint) || !Panels.Form(Input)) return false;
     FLinearColor Sheet[4];
     for (int32 I=0;I<4;++I)
     {
         const auto* Row=Chart.Rows+4*I;
         Sheet[I]=FLinearColor(float(Row[0]),float(Row[1]),float(Row[2]),float(Row[3]));
     }
-    UMaterial* Material=BakeMaterial(Directory,Part,Graph,false,Sheet);
-    if (!Material) return false;
-
-    UPackage* Package=CreatePackage(*Path);
-    UStaticMesh* Mesh=NewObject<UStaticMesh>(Package,*Name,RF_Public|RF_Standalone);
-    Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
-    if (!AddLevel(Mesh,Panels,0,false,true,0.f)) return false;
-    FMeshNaniteSettings Nanite;
-    Nanite.bEnabled=true;
-    Nanite.PositionPrecision=4;
-    Mesh->SetNaniteSettings(Nanite);
-    TArray<FText> Errors;
-    Mesh->Build(true,&Errors);
-    FAssetCompilingManager::Get().FinishAllCompilation();
-    for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
-    if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<1 || !Errors.IsEmpty()) return false;
-    UE_LOG(LogTemp,Display,TEXT("KOOP_DDP vertices=%u triangles=%u"),Panels.Vertices,Panels.Indices/3);
-    return SaveGenerated(Mesh);
+    return Save(Panels,Sheet);
 }
 
 bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,const FJsonObject& Group)
@@ -854,9 +874,9 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
                     UE_LOG(LogTemp, Error, TEXT("KO-OP failed to bake %s"), *Group->AsObject()->GetStringField(TEXT("id")));
                     return 2;
                 }
-                if (KoopSurfaces::Plaza(*Group->AsObject(),*Variant->AsObject(),*Part->AsObject()) &&
-                    !BakePlaza(Source,Part->AsObject()))
-                    UE_LOG(LogTemp,Warning,TEXT("Keeping the original DDP facade"));
+                const auto Finish=KoopSurfaces::Relief(*Group->AsObject(),*Variant->AsObject(),*Part->AsObject());
+                if (Finish!=KoopSurfaces::EFinish::Original && !BakeRelief(Source,Part->AsObject(),Finish))
+                    UE_LOG(LogTemp,Warning,TEXT("Keeping the original surface on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
                 if (!BakeEaves(Source,Giwa,*Variant->AsObject(),*Part->AsObject()))
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the painted eaves on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
                 if (Variant->AsObject()->HasField(TEXT("yardFinish")) && !BakePaper(Source,Part->AsObject()))

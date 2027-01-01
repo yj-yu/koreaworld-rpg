@@ -57,6 +57,12 @@
 
 여수의 창은 한 층에 가로줄이 두 개입니다. [공용 모델을 읽을 때](../../tools/pc/world/landmark-panes.mjs) 확인한 창살 간격을 그대로 전달합니다. 가까이서도 야간 조명이 가로줄 반대쪽으로 번지지 않고 지붕 아래의 금속 띠는 그대로인지 봅니다. 다음 판에서 층 간격이나 발광 지도가 바뀌면 다시 검사하고 맞지 않는 칸은 건너뜁니다.
 
+#### 광화문, 숭례문, 흥인지문 현판
+
+같은 방문에서 시네마틱과 `--base`를 비교합니다. 광화문은 오른쪽부터 읽는 금색 글씨, 숭례문은 위에서 아래로 읽는 밝은 글씨, 흥인지문은 밝은 바탕에 두 열로 쓴 먹색 글씨입니다. 낮에는 비스듬히 지나가며 모서리에 비치는 빛을 봅니다. 밤에는 원래 조명 그림과 글씨가 어긋나지 않는지 확인합니다. 숭례문의 기울기와 그림에 저장된 90도 회전을 그대로 둡니다.
+
+[성문 원본](../../scripts/blender/gen_gwanghwamun_gate.py)과 [한양도성 원본](../../scripts/blender/gen_hanyang_gates.py)의 그림이나 배치가 바뀌면 `node tests/pc-unreal.mjs`로 세 파일을 확인합니다. [언리얼 에디터](Source/KOOPWorldEditor/KoopGateRelief.h)는 현판 네 모서리와 테두리를 확인한 뒤 원래 붓획과 색에서 입체 면을 만듭니다. 획 높이 10.8에서 14.6mm는 표현을 위한 추정입니다. 두 번째 UV에는 획과 테두리 구분을, 꼭짓점에는 안료 색을 담습니다. 추가 그림 파일은 필요 없습니다. 처음 빌드할 때 `KOOP_TABLET`을 찾습니다. 나나이트를 쓸 수 없거나 원본 형식이 바뀌면 기본 모델을 유지합니다. 작가가 만든 교체 모델을 계속 우선합니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -131,6 +137,12 @@ The stadium attachment retains the original UV0 maps. Only when UV1 is free does
 Look along the windows at Songdo Campus Town, the Taehwa River in Ulsan and Ungcheon in Yeosu. A sloping sill with a drip groove follows the same storey edge in the day and night maps. Skip areas behind piers and balconies and faces that already receive vertical trim. The original governs distant views and collision.
 
 The windows in Yeosu have two horizontal bars per floor. The [shared reader](../../tools/pc/world/landmark-panes.mjs) measures their separation. Check at short range that light from one pane stays on its side of the rail and that the roof trim remains intact. A change to the spacing or lighting map at the next sync should leave unmatched bays alone.
+
+#### Signs at Gwanghwamun, Sungnyemun and Heunginjimun
+
+Compare cinematic and `--base` on the same visit. Read Gwanghwamun in gold from right to left, Sungnyemun in pale paint from top to bottom, and Heunginjimun in two columns of dark ink on a light board. In daylight, pass at an angle and watch the highlights roll over a stroke. At night check registration with the original illumination. Keep both the tilt of the south board and the quarter turn inside its map.
+
+Run `node tests/pc-unreal.mjs` after a change to the [palace](../../scripts/blender/gen_gwanghwamun_gate.py) or [city gate](../../scripts/blender/gen_hanyang_gates.py) sources. The [editor](Source/KOOPWorldEditor/KoopGateRelief.h) registers all four corners and the inner stripe before shaping the original strokes. Stroke heights of 10.8 to 14.6 mm are visual estimates. UV1 carries coverage and trim, vertex colours carry sampled pigments and UV0 keeps the existing maps. Look for `KOOP_TABLET` on first bake. No separate texture or placement. An unsupported device or a layout change keeps the original. Authored replacements keep priority.
 
 ### Scene checks
 

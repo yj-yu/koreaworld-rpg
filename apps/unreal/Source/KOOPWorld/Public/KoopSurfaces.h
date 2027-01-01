@@ -287,26 +287,58 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-inline bool Plaza(const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet };
+
+// Do not match on a material name alone. Only an original base part
+// with both paintings in the registered layout can acquire a relief.
+inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
 {
-    return Group.GetStringField(TEXT("id"))==TEXT("models/heroes/ddp") &&
-        Variant.GetStringField(TEXT("tier"))==TEXT("base") && !Variant.HasField(TEXT("package")) &&
-        PlazaSkin(Part);
+    if (Variant.HasField(TEXT("package")) || Variant.GetStringField(TEXT("tier"))!=TEXT("base"))
+        return EFinish::Original;
+    const FString Id=Group.GetStringField(TEXT("id"));
+    if (Id==TEXT("models/heroes/ddp")) return PlazaSkin(Part) ? EFinish::Plaza : EFinish::Original;
+    if (Id!=TEXT("models/heroes/gwanghwamun-gate") && Id!=TEXT("models/heroes/sungnyemun") &&
+        Id!=TEXT("models/heroes/heunginjimun")) return EFinish::Original;
+    if (Part.HasField(TEXT("alpha")) || Part.HasField(TEXT("paneGrid")) ||
+        Part.GetBoolField(TEXT("twoSided")) || Part.GetStringField(TEXT("material"))!=TEXT("prop") ||
+        !Part.HasTypedField<EJson::Object>(TEXT("maps"))) return EFinish::Original;
+    const auto Maps=Part.GetObjectField(TEXT("maps"));
+    if (Maps->Values.Num()!=2 || Part.GetNumberField(TEXT("vertices"))!=4 ||
+        Part.GetNumberField(TEXT("indices"))!=6) return EFinish::Original;
+    for (const TCHAR* Key:{TEXT("albedo"),TEXT("glow")})
+    {
+        double Channel;
+        if (!Maps->HasTypedField<EJson::Object>(Key) || !Maps->GetObjectField(Key)->TryGetNumberField(TEXT("uv"),Channel) ||
+            Channel!=0.) return EFinish::Original;
+    }
+    return EFinish::Tablet;
 }
 
-inline FString PlazaSuffix()
+inline FString ReliefSuffix(EFinish Finish)
 {
-    constexpr uint64 Stamp=KOOP_PLAZA_KEY;
-    return FString::Printf(TEXT("_DDP%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    if (Finish==EFinish::Tablet)
+    {
+        constexpr uint64 Stamp=KOOP_GATE_KEY;
+        return FString::Printf(TEXT("_Tablet%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
+    if (Finish==EFinish::Plaza)
+    {
+        constexpr uint64 Stamp=KOOP_PLAZA_KEY;
+        return FString::Printf(TEXT("_DDP%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
+    return FString();
 }
 
-FString PartPackage(const FJsonObject& Part,bool bFitted=false);
+FString PartPackage(const FJsonObject& Part,EFinish Finish=EFinish::Original);
 bool AllowNaniteDetail(bool bCinematic);
 inline bool AllowYardFinish(bool bCinematic) {return AllowNaniteDetail(bCinematic);}
-inline bool FitPlaza(bool bDetail,const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
+inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,const FJsonObject& Variant,const FJsonObject& Part)
 {
-    return bDetail && Plaza(Group,Variant,Part) && AllowNaniteDetail(bDetail);
+    if (bYard) return EFinish::Yard;
+    if (!bDetail) return EFinish::Original;
+    const EFinish Finish=Relief(Group,Variant,Part);
+    return Finish!=EFinish::Original && AllowNaniteDetail(bDetail) ? Finish : EFinish::Original;
 }
-UStaticMesh* LoadPart(const FJsonObject& Part,bool bFitted=false);
+UStaticMesh* LoadPart(const FJsonObject& Part,EFinish Finish=EFinish::Original);
 bool BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part);
 }

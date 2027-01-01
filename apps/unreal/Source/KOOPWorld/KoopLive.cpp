@@ -1407,8 +1407,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             for (const auto& Part : Parts)
             {
                 auto* Mesh = KoopSurfaces::LoadPart(*Part->AsObject(),
-                    (Outdoor && Variant->HasField(TEXT("yardFinish"))) ||
-                    KoopSurfaces::FitPlaza(View.bCinematic && !View.bBaseOnly,*Group,*Variant,*Part->AsObject()));
+                    KoopSurfaces::SelectFinish(Outdoor && Variant->HasField(TEXT("yardFinish")),
+                        View.bCinematic && !View.bBaseOnly,*Group,*Variant,*Part->AsObject()));
                 if (!Mesh) break;
                 Meshes.Add(Mesh);
             }
@@ -1538,8 +1538,11 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 const bool bEmission=JsonVector(Part,TEXT("emission"),Glow);
                 FSiteLight Site;
                 Site.bPanes=View.bCinematic && !View.bBaseOnly && KoopSurfaces::BindPanes(Mat,*Part);
-                Site.bOutdoorFinish=View.bCinematic && !View.bBaseOnly && KoopSurfaces::Plaza(*Group,*Variant,*Part) &&
-                    Mesh->GetName().EndsWith(KoopSurfaces::PlazaSuffix());
+                if (View.bCinematic && !View.bBaseOnly)
+                {
+                    const FString Relief=KoopSurfaces::ReliefSuffix(KoopSurfaces::Relief(*Group,*Variant,*Part));
+                    Site.bOutdoorFinish=!Relief.IsEmpty() && Mesh->GetName().EndsWith(Relief);
+                }
                 if ((bPark || bHall) && View.bCinematic && !View.bBaseOnly && KoopSurfaces::Turf(*Part))
                 {
                     // The dome uses artificial turf and never receives rain.
@@ -1758,8 +1761,8 @@ void FKoopLiveView::PrefetchProps()
             else for (const auto& Part : Parts)
             {
                 Include(KoopSurfaces::PartPackage(*Part->AsObject(),
-                    (Set.Transforms.Num()==1 && Variant->HasField(TEXT("yardFinish"))) ||
-                    KoopSurfaces::FitPlaza(bCinematic && !bBaseOnly,*Group,*Variant,*Part->AsObject())));
+                    KoopSurfaces::SelectFinish(Set.Transforms.Num()==1 && Variant->HasField(TEXT("yardFinish")),
+                        bCinematic && !bBaseOnly,*Group,*Variant,*Part->AsObject())));
                 if (Roofs)
                 {
                     Include(Roofs->Package(*Variant,*Part->AsObject()));
