@@ -14,7 +14,10 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
   };
   const write = state => {
     if (!state) return clear();
-    try { storage?.setItem?.(key, JSON.stringify(state)); } catch {}
+    try {
+      const next = JSON.stringify(state), previous = storage?.getItem?.(key);
+      if (next !== previous) storage?.setItem?.(key, next);
+    } catch {}
     return state;
   };
   const clear = () => { try { storage?.removeItem?.(key); } catch {} };
@@ -31,7 +34,6 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     return {
       v: 1, route, stops: int(trip.stops) ?? 0,
       alight: reservation ? stopKey(reservation) : null,
-      savedAt: Date.now(),
       reboardable: true,
     };
   };
