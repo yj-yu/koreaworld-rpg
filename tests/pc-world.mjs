@@ -76,13 +76,14 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
 {
   const {default:assert}=await import('node:assert/strict');
   const {readFileSync}=await import('node:fs');
-  const {landmarkDetail,pairedWindows}=await import('../tools/pc/world/landmark-art.mjs');
+  const {landmarkDetail,pairedWindows,paintedBars}=await import('../tools/pc/world/landmark-art.mjs');
   const {inspect}=await import('../tools/pc/catalog.mjs');
   const {readModel}=await import('../tools/pc/gltf.mjs');
   for (const name of ['songdo-campustown-rise-a','yongho-w','wonju-nhis','cheonan-pentaport-101','gwanak-weverpolis','lotte-tower']) {
     const id='models/heroes/'+name;
     const raw=readFileSync(new URL('../public/'+id+'.glb',import.meta.url));
     const model=await landmarkDetail(id,raw);
+    assert.ok(model?.glb,'Missing native frame overlay for '+id);
     const base=await inspect(raw,id),addition=await inspect(model.glb,id);
     if (name==='lotte-tower') assert.equal(addition.triangles,29936);
     else assert.ok(addition.triangles>0 && addition.triangles%6===0);
@@ -92,6 +93,30 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
     assert.equal(root.listTextures().length,0);
     assert.equal(await landmarkDetail(id,model.glb),undefined);
     assert.equal(await landmarkDetail(id+'-unrelated',raw),undefined);
+    if (name==='songdo-campustown-rise-a') {
+      const source=(await readModel(raw,id)).getRoot();
+      const glass=source.listNodes().find(n=>n.getName()===name+'_water');
+      const pane=glass.getMesh().listPrimitives()[0],ix=pane.getIndices(),uv=pane.getAttribute('TEXCOORD_0');
+      const lines=paintedBars(glass,pane),first=glass.getExtras().standardCount;
+      assert.ok(lines.some(b=>b.x<128) && lines.some(b=>b.x>=128),'Both sides of the apartment sheet');
+      for (const {start,a,b,x,at} of lines) {
+        assert.ok(start+6<=first && a.y<b.y && at>0 && at<1);
+        const u=i=>uv.getElement(ix.getScalar(start+i),[])[0]*256;
+        assert.ok(Math.abs(u(0)+(u(2)-u(0))*at-x-.5)<.01);
+      }
+      const {PNG}=await import('pngjs');
+      const night=pane.getMaterial().getEmissiveTexture();
+      const bytes=Buffer.from(night.getImage()),mask=PNG.sync.read(bytes);
+      const {x,start}=lines[0];
+      const v=uv.getElement(ix.getScalar(start),[])[1];
+      const bottom=mask.height-1-6*Math.round((1-v)*mask.height/6);
+      mask.data[(bottom*mask.width+x/2)*4]^=1;
+      night.setImage(PNG.sync.write(mask));
+      assert.ok(!paintedBars(glass,pane).some(b=>b.x===x && b.start===start));
+      night.setImage(bytes);
+      glass.setExtras({standardCount:first+3*ix.getCount()});
+      assert.equal(paintedBars(glass,pane).length,0);
+    }
     if (name==='lotte-tower') {
       const {entranceHardware,jamsilPanels,lobbySurface}=await import('../tools/pc/world/tower-art.mjs');
       const {surfaceCoordinates}=await import('../tools/pc/ue-textures.mjs');

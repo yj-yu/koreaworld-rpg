@@ -245,6 +245,50 @@ function fitSash({origin,up,across,front,pattern},rail) {
   }
 }
 
+// The leveled kit packs two vertical runs onto the same sheet. A
+// standard opening can span just one run or begin several floors up.
+// The close range already carries ledges, piers and roof metalwork.
+// Lift a separator only when the same solid strip is painted all the
+// way up the actual opening with different glass on either side.
+export function paintedBars(node,prim) {
+  const count=node.getExtras().standardCount,mat=prim.getMaterial();
+  const day=mat?.getBaseColorTexture(),mask=mat?.getEmissiveTexture();
+  if (!mat || !prim.getIndices() || !Number.isSafeInteger(count) || count<=0 || count%3 || count>prim.getIndices().getCount() ||
+      mat.getName()!==node.getName() || day?.getSize().join('/')!=='256/256' ||
+      mask?.getSize().join('/')!=='128/256') return [];
+  const uv=prim.getAttribute('TEXCOORD_0'),bars=[];
+  let image,night;
+  const rgb=(x,y)=>image.data.readUIntBE(4*(y*image.width+x),3);
+  const glow=(x,y)=>night.data.readUIntBE(4*(y*night.width+Math.floor(x/2)),3);
+  for (const {start,grid,indices,origin,up,across,front,levels} of windowPanels(node,prim)) {
+    if (grid.kind!=='leveled' || start+6>count || levels<2) continue;
+    const {height,width,stride,pitch,band}=grid;
+    const [u,v]=uv.getElement(indices[0],[]),right=uv.getElement(indices[2],[])[0]*width;
+    const left=u*width,first=Math.round((1-v)*height/pitch);
+    image??=PNG.sync.read(Buffer.from(day.getImage()));
+    night??=PNG.sync.read(Buffer.from(mask.getImage()));
+    for (let x=stride*Math.ceil((left+1)/stride);x+2<right;x+=stride) {
+      const at=(x+.5-left)/(right-left),length=across.length();
+      if (Math.min(at,1-at)*length<.13 || x<1) continue;
+      const ink=rgb(x,height-1-first*pitch-band);
+      const floor=glow(x,height-1-first*pitch);
+      let frame=true;
+      for (let row=first;frame && row<first+levels;row++) {
+        const bottom=height-1-row*pitch;
+        if (glow(x,bottom)!==floor || glow(x+2,bottom)!==floor) { frame=false; break; }
+        for (let k=band;k<pitch-1;k++) {
+          const y=bottom-k;
+          if (rgb(x,y)!==ink || rgb(x-1,y)===ink || rgb(x+2,y)===ink) { frame=false; break; }
+        }
+      }
+      if (!frame) continue;
+      const a=origin.clone().addScaledVector(across,at);
+      bars.push({a,b:a.clone().add(up),front,tint:new Color(ink),start,at,x});
+    }
+  }
+  return bars;
+}
+
 export async function landmarkDetail(id,bytes) {
   if (!id.startsWith('models/heroes/')) return;
   const b=Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
@@ -266,7 +310,13 @@ export async function landmarkDetail(id,bytes) {
     if (dual && node.getName()===sash)
       for (const piece of pairedWindows(node,prim)) fitSash(piece,frames.rail);
     if (mat?.getName()!==name) continue;
-    if (node.getExtras().standardCount!==undefined) continue;
+    if (node.getExtras().standardCount!==undefined) {
+      for (const {a,b,front,tint} of paintedBars(node,prim)) {
+        exposed??=blockers(scene);
+        exposed(a,b,front,(lo,hi)=>frames.rail(a.clone().setY(lo),b.clone().setY(hi),front,.032,.045,tint));
+      }
+      continue;
+    }
     for (const panel of windowPanels(node,prim)) {
       if (panel.grid.kind!=='residential') exposed??=blockers(scene);
       decorate(panel,frames.rail,exposed);
