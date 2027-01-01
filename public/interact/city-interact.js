@@ -1,3 +1,4 @@
+import { createAirportFareLedger } from '../traffic-ext/airport-fare-ledger.js';
 import { open as openPlace, roomId, friends, seatedAt } from '../online/place.js';
 import { createFriendsTable } from './friends-table.js';
 import { loadRoom } from '../ui/room-transition.js';
@@ -203,6 +204,20 @@ export async function createCityInteract(g) {
   globalThis.addEventListener?.('koop:face-talk', e => { if (e.detail === talker) hands.react('talk_hand', { seconds: 2.4 }); });
   let held = null, ramen = null, basket = [], liftBack = null, cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
 
+  let airportLedger;
+  const airportStore = 'seoulworld-rpg.airport-fare-ledger.v1';
+  const getAirportLedger = async q => airportLedger ||= createAirportFareLedger({
+    load: () => { try { return JSON.parse(localStorage.getItem(airportStore) || 'null'); } catch { return null; } },
+    save: value => { try { localStorage.setItem(airportStore, JSON.stringify(value)); } catch {} },
+    charge: amount => !q?.addWon || (balance(q) >= amount && q.addWon(-amount) !== false),
+    refund: amount => !q?.addWon || q.addWon(amount) !== false,
+    now: () => Date.now(),
+  });
+  const airportMinute = () => Math.floor(g.traffic?.()?.service?.()?.minute ?? Date.now() / 60000);
+  const airportBalanceToast = async prefix => {
+    try { const q = await g.quests(); const wonNow = q?.stats?.().won; if (Number.isFinite(wonNow)) g.toast(prefix + ' · 잔액 ' + wonNow.toLocaleString() + '원'); } catch {}
+  };
+
   // 돈: 퀘스트 지갑(J 패널의 won) 하나만 씁니다. addWon이 있으면 그걸로 결제합니다.
   const balance = q => q.stats?.().won ?? 0;
   // 나이별 교통카드 요금 (J.fare.age): 깃든 시민의 나이로 어린이(6~12), 청소년(13~18), 만 65세 이상 도시철도 무임(노인복지법), 만 6세 미만 무료.
@@ -344,7 +359,21 @@ export async function createCityInteract(g) {
     return { nt, af, ez, fw, free, std, xs, fare: xs.n, sido };
   }
   async function busEnter(no, active, coach, stop) {
-    // 고속, 시외, 공항버스: 거리, 나이, 시각으로 셈한 운임 { n, night }(bus-net.js coachQuote). 환승할인과 K-패스가 없다
+    if (coach?.airport) {
+      let q; try { q = await g.quests(); } catch {}
+      const ledger = await getAirportLedger(q);
+      const at = airportMinute(), trips = ledger.state().trips;
+      const transferFrom = Object.entries(trips).reverse().find(([, t]) => t.state === 'alighted' && t.validUntil >= at)?.[0];
+      const begun = ledger.begin({ id: coach.tripId, route: coach.origin + '>' + coach.destination, fare: coach.n, time: at, transferFrom, from: coach.origin, to: coach.destination });
+      if (!begun) return false;
+      const result = ledger.board(coach.tripId);
+      if (!result.ok) { g.toast(result.reason === 'insufficient-funds' ? T.busPoor : '공항버스 결제가 취소됐어요'); return false; }
+      if (active && !active()) { ledger.cancel(coach.tripId, at); return false; }
+      globalThis.__kwAirportTrip = coach.tripId;
+      g.toast((result.duplicate ? '🚌 이미 결제된 공항버스' : result.charged ? '🚌 공항버스 결제 완료' : '🚌 환승 적용') + ' · ' + coach.n.toLocaleString() + '원');
+      await airportBalanceToast('공항버스');
+      return true;
+    }
     if (coach) { let broke = false; const ok = await pay(coach.n, fmt(coach.night ? T.coachNight : T.busBoard, { n: coach.n.toLocaleString() }), active, null, null, () => (broke = true)); if (!ok && broke) g.toast(T.busPoor); return ok || broke; }
     const { fare, xs, sido } = busQuote(no, stop); let broke = false;
     // 처음 시작한 사람은 지갑이 비어 있다. 예전처럼 탈 수는 있게 기사님이 태워 준다(게임적 허용, 환승할인과 K-패스 적립은 없음)
@@ -2190,7 +2219,15 @@ export async function createCityInteract(g) {
     return nearest;
   }
   return {
-    metroQuote, metroRun, metroEnter, metroExit, railTell, busQuote, busEnter, metroHour:hourNow,
+    metroQuote, metroRun, metroEnter, metroExit, railTell, busQuote, busEnter,
+    airportFareHistory: () => airportLedger?.history?.() || [],
+    busAlight: async (tripId, input = {}) => {
+      if (!tripId || !airportLedger) return false;
+      const result = airportLedger.alight(tripId, input);
+      if (result.ok) await airportBalanceToast(result.duplicate ? '공항버스 하차 기록 유지' : '공항버스 하차 완료');
+      return result.ok;
+    },
+    metroHour:hourNow,
     register: p => providers.push(p), show,
     activityShop, findOpenShop,
     mealStops(x,z) {

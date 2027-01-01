@@ -496,7 +496,7 @@ export function createBusBoarding(c) {
     // distance. Never reuse a price from another bay, service class or town.
     const ticket = to && service?.wish && chosen(service, to) && bus.edge === placesN &&
       places.find(p => p.across === 0 && p.kind === r?.kind && chosen(service, p) && atCoachPoint(to, p.x, p.z));
-    const coach = to ? quote(r?.kind, ticket ? ticket.km : to.km, to.name, r?.from, service?.run?.(bus)) : null;
+    const coach = to ? { ...quote(r?.kind, ticket ? ticket.km : to.km, to.name, r?.from, service?.run?.(bus)), airport: r?.kind === 'airport', origin: r?.from || '', destination: to.name, tripId: 'coach:' + (bus.spawnN ?? 'unknown') + ':' + String(r?.id || r?.from || '') + ':' + to.name } : null;
     if (!isCoach(bus) && bus.edge?.kr) {
       const stop = service?.boardingStop?.(bus);
       if (stop?.fareArea) return I.busEnter(c.no(bus), active, coach, stop);
@@ -521,6 +521,7 @@ export function createBusBoarding(c) {
     step = { kind: 'out', bus, gate, spawn: bus.spawnN, t: 0, y0, x, z };
     st.seat = control; hold(bus, 2.5);
     c.toast?.(c.fmt(say, { no })); if (isCoach(bus) && c.service?.()) c.service().wish = '';
+    G()?.interact?.busAlight?.(bus.__kwAirportTrip || globalThis.__kwAirportTrip, { stop: c.service?.()?.wish || '', time: c.service?.()?.minute });
     return true;
   }
   function ring() {
