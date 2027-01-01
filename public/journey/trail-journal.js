@@ -51,9 +51,26 @@ export function createTrailJournal(saved = {}) {
   const replay = routeId => start(routeId,regionOf(routeId));
   const stop = () => { j.active = null; };
   const endingsFor = routeId => Object.keys(j.endings).filter(k => k.startsWith(clean(routeId) + '|')).map(k => k.split('|')[1]);
+  // Completed observations are immutable history: the latest record is used for
+  // review, while ending keys remain the reward idempotency boundary.
+  const historyFor = routeId => (j.completed[clean(routeId)] || []).map(record => ({
+    ...record, score: {...record.score}, notes: [...record.notes], choices: [...record.choices],
+  }));
+  const review = routeId => {
+    const history = historyFor(routeId);
+    return history.length ? history[history.length - 1] : null;
+  };
+  const collection = routeId => endingsFor(routeId).map(kind => ({
+    kind, label: ENDINGS[kind], firstAt: j.endings[clean(routeId) + '|' + kind],
+  }));
   const progress = routeId => { const a = j.active; return a && a.routeId === routeId ? {segment:a.segment,total:SEGMENTS,notes:[...a.notes]} : {segment:0,total:SEGMENTS,notes:[]}; };
-  const card = (routeId, region, onChoice, onStart) => {
+  const card = (routeId, region, onChoice, onStart, onReview, onStop) => {
     const a = j.active;
+    if (a && a.routeId !== routeId) {
+      return {got:false,title:'📓 세 길 답사기 (다른 답사 진행 중)',
+        desc:'<b>' + a.region + '</b><br>현재 ' + a.routeId + ' 답사가 ' + a.segment + '/' + SEGMENTS + '구간 진행 중이에요. 먼저 현재 답사를 이어가거나 취소하세요.',
+        btns:[['▶ 현재 답사로 돌아가기',() => onStart && onStart(a.routeId,a.region)],['🛑 현재 답사 취소',() => onStop && onStop()]]};
+    }
     if (a && a.routeId === routeId) {
       const opts = OPTIONS[a.segment];
       const notes = a.notes.length ? a.notes.map((n,i) => '✅ ' + (i + 1) + '. <span>' + n + '</span>').join('<br>') : '아직 관찰 기록이 없어요.';
@@ -62,7 +79,10 @@ export function createTrailJournal(saved = {}) {
     const endings = endingsFor(routeId), last = j.last && j.last.routeId === routeId ? j.last : null;
     const collected = endings.length ? '<br>수집: ' + endings.map(k => '✅ ' + ENDINGS[k]).join('<span>, </span>') : '';
     const recent = last ? '<br>최근 결말: <span>' + ENDINGS[last.ending] + '</span>' : '';
-    return {got:endings.length >= 3,title:'📓 세 길 답사기 (' + endings.length + '/3 결말)',desc:'<b>' + (region || REGIONS[regionOf(routeId)] || '지역 현장') + '</b><br>현장 선택 9구간을 이어 세 가지 결말을 모아요.' + recent + collected,btns:[[last ? '▶ 다른 선택으로 재답사' : '▶ 답사 시작',() => onStart && onStart(routeId,region)],...(last ? [['↩️ 마지막 기록 돌아보기',() => onStart && onStart(routeId,region)]] : [])]};
+    const btns = [[last ? '▶ 다른 선택으로 재답사' : '▶ 답사 시작',() => onStart && onStart(routeId,region)]];
+    if (last) btns.push(['↩️ 마지막 기록 돌아보기',() => onReview && onReview(review(routeId))]);
+    if (endings.length) btns.push(['📚 이 경로 결말 모아보기',() => onReview && onReview({collection:collection(routeId),history:historyFor(routeId)})]);
+    return {got:endings.length >= 3,title:'📓 세 길 답사기 (' + endings.length + '/3 결말)',desc:'<b>' + (region || REGIONS[regionOf(routeId)] || '지역 현장') + '</b><br>현장 선택 9구간을 이어 세 가지 결말을 모아요.' + recent + collected,btns};
   };
-  return {saved,get state(){return j;},get active(){return j.active;},start,replay,choose,stop,progress,endingsFor,card,get endings(){return Object.keys(j.endings);},get last(){return j.last || null;}};
+  return {saved,get state(){return j;},get active(){return j.active;},start,replay,choose,stop,progress,endingsFor,historyFor,review,collection,card,get endings(){return Object.keys(j.endings);},get last(){return j.last || null;}};
 }
