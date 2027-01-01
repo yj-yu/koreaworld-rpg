@@ -1,0 +1,140 @@
+/**
+ * Oil-market produce shipment domain. UI-agnostic and safe to call outside the
+ * render loop: the phone UI renders returned cards and never mutates state.
+ */
+export const STATUS = Object.freeze({ RESERVED:'reserved', PARTIAL:'partial', DELIVERED:'delivered', CANCELLED:'cancelled', SETTLED:'settled' });
+const clone = x => JSON.parse(JSON.stringify(x));
+const int = (x, name, min = 1) => { if (!Number.isInteger(x) || x < min) throw new RangeError(name + ' must be an integer >= ' + min); return x; };
+const cash = x => Math.round(x * 100) / 100;
+
+export function normalizeFieldPlan(plan = {}) {
+  const source = plan.marketDays || plan.markets || plan.schedule || [];
+  if (!Array.isArray(source)) throw new TypeError('weekly plan market days must be an array');
+  return source.map((x, i) => ({
+    id: String(x.id || x.marketId || x.key || 'market-' + i),
+    day: String(x.day || x.date || x.weekday || ''),
+    countyId: String(x.countyId || x.county || plan.countyId || 'county'),
+    label: String(x.label || x.name || x.id || 'market-' + i),
+    capacity: x.capacity == null ? Infinity : int(x.capacity, 'capacity', 0),
+    open: x.open !== false,
+  }));
+}
+
+function makeState({ plan, inventory = [], cash: balance = 0, actorId = 'player' }) {
+  const lots = {};
+  for (const x of inventory) {
+    const id = String(x.id || x.cropId);
+    const available = int(x.available ?? x.quantity ?? 0, id + '.available', 0);
+    const unitPrice = Number(x.unitPrice ?? x.price ?? 0);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new RangeError(id + '.unitPrice must be non-negative');
+    lots[id] = { id, cropId: String(x.cropId || id), name: String(x.name || id), unit: String(x.unit || 'box'), available, unitPrice };
+  }
+  return { version: 1, actorId: String(actorId), cash: cash(Number(balance) || 0), markets: normalizeFieldPlan(plan), lots, shipments: {}, ledger: [], sequence: 0 };
+}
+const findMarket = (s, id) => {
+  const m = s.markets.find(x => x.id === id);
+  if (!m) throw new Error('Unknown market day: ' + id);
+  if (!m.open) throw new Error('Market day is closed: ' + id);
+  return m;
+};
+const findShipment = (s, id) => {
+  if (!s.shipments[id]) throw new Error('Unknown shipment: ' + id);
+  return s.shipments[id];
+};
+function openStatus(x) { return x.status !== STATUS.CANCELLED && x.status !== STATUS.SETTLED; }
+function capacity(s, marketId, ignore = '') {
+  const m = findMarket(s, marketId);
+  if (m.capacity === Infinity) return Infinity;
+  return m.capacity - Object.values(s.shipments).filter(x => x.id !== ignore && x.marketId === marketId && openStatus(x)).reduce((n, x) => n + x.remaining, 0);
+}
+function event(s, type, shipmentId, detail = {}) {
+  s.ledger.push({ id: ++s.sequence, at: new Date().toISOString(), type, shipmentId, ...clone(detail) });
+}
+function move(x, next) {
+  const allowed = {
+    [STATUS.RESERVED]: [STATUS.PARTIAL, STATUS.DELIVERED, STATUS.CANCELLED],
+    [STATUS.PARTIAL]: [STATUS.PARTIAL, STATUS.DELIVERED, STATUS.CANCELLED],
+    [STATUS.DELIVERED]: [STATUS.SETTLED], [STATUS.SETTLED]: [], [STATUS.CANCELLED]: [],
+  };
+  if (!allowed[x.status].includes(next)) throw new Error('Invalid shipment transition ' + x.status + ' -> ' + next);
+  x.status = next;
+}
+function actions() {
+  return {
+    reserve: { ko: '물량 예약', en: 'Reserve produce' },
+    deliver: { ko: '부분 인도', en: 'Deliver part' },
+    reassign: { ko: '장날 재배정', en: 'Move market day' },
+    cancel: { ko: '예약 취소', en: 'Cancel reservation' },
+    settle: { ko: '대금 정산', en: 'Settle payment' },
+  };
+}
+
+function apiFor(s) {
+  const pub = x => clone(x);
+  return {
+    get state() { return clone(s); },
+    listInventory() { return Object.values(s.lots).map(pub); },
+    listShipments() { return Object.values(s.shipments).map(pub); },
+    listMarketDays() {
+      return s.markets.map(m => ({ ...m, reserved: Object.values(s.shipments).filter(x => x.marketId === m.id && openStatus(x)).reduce((n, x) => n + x.remaining, 0), remainingCapacity: capacity(s, m.id) }));
+    },
+    reserve({ marketId, cropId, quantity, unitPrice, sellerId = s.actorId, note = '' }) {
+      const m = findMarket(s, marketId), lot = s.lots[String(cropId)];
+      if (!lot) throw new Error('Unknown produce lot: ' + cropId);
+      const qty = int(quantity, 'quantity'), price = unitPrice == null ? lot.unitPrice : Number(unitPrice);
+      if (!Number.isFinite(price) || price < 0) throw new RangeError('unitPrice must be non-negative');
+      if (qty > lot.available) throw new Error('Insufficient inventory for reservation');
+      if (qty > capacity(s, marketId)) throw new Error('Market-day capacity exceeded');
+      const id = 'shipment-' + (++s.sequence);
+      lot.available -= qty;
+      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null };
+      event(s, 'reserved', id, { quantity: qty, marketId: m.id, cropId: lot.cropId });
+      return pub(s.shipments[id]);
+    },
+    deliver({ shipmentId, quantity }) {
+      const x = findShipment(s, shipmentId);
+      if (![STATUS.RESERVED, STATUS.PARTIAL].includes(x.status)) throw new Error('Shipment cannot be delivered');
+      const qty = int(quantity, 'quantity');
+      if (qty > x.remaining) throw new Error('Delivery exceeds remaining reservation');
+      x.delivered += qty; x.remaining -= qty; move(x, x.remaining ? STATUS.PARTIAL : STATUS.DELIVERED);
+      event(s, 'delivered', x.id, { quantity: qty, due: cash(qty * x.unitPrice), remaining: x.remaining });
+      return pub(x);
+    },
+    cancel({ shipmentId, reason = 'seller-cancelled' }) {
+      const x = findShipment(s, shipmentId);
+      if (![STATUS.RESERVED, STATUS.PARTIAL].includes(x.status)) throw new Error('Only an open shipment can be cancelled');
+      const returned = x.remaining; s.lots[x.cropId].available += returned; x.remaining = 0; move(x, STATUS.CANCELLED);
+      event(s, 'cancelled', x.id, { returned, reason: String(reason) }); return pub(x);
+    },
+    reassign({ shipmentId, marketId, reason = 'market-day-reassigned' }) {
+      const x = findShipment(s, shipmentId);
+      if (![STATUS.RESERVED, STATUS.PARTIAL].includes(x.status)) throw new Error('Only an open shipment can be reassigned');
+      const target = findMarket(s, marketId);
+      if (target.id === x.marketId) return pub(x);
+      if (x.remaining > capacity(s, target.id, x.id)) throw new Error('Target market-day capacity exceeded');
+      const from = x.marketId; x.marketId = target.id; x.countyId = target.countyId; x.reassignedFrom = from;
+      event(s, 'reassigned', x.id, { from, to: target.id, reason: String(reason) }); return pub(x);
+    },
+    settle({ shipmentId }) {
+      const x = findShipment(s, shipmentId);
+      if (x.status === STATUS.SETTLED) return pub(x);
+      if (x.status !== STATUS.DELIVERED) throw new Error('Only fully delivered shipments can be settled');
+      const total = cash(x.delivered * x.unitPrice), outstanding = cash(total - x.paid);
+      x.paid = total; s.cash = cash(s.cash + outstanding); move(x, STATUS.SETTLED);
+      event(s, 'settled', x.id, { paid: outstanding, total, cash: s.cash }); return pub(x);
+    },
+    getMarketDayCard(marketId) {
+      const m = findMarket(s, marketId);
+      return { id: m.id, label: m.label, day: m.day, countyId: m.countyId, capacity: m.capacity, remainingCapacity: capacity(s, m.id), shipments: Object.values(s.shipments).filter(x => x.marketId === m.id && x.status !== STATUS.CANCELLED).map(pub), actions: actions() };
+    },
+    serialize() { return JSON.stringify(s); },
+  };
+}
+
+export function createProduceShipmentBook(options = {}) { return apiFor(makeState(options)); }
+
+export function restoreProduceShipmentBook(serialized) {
+  const s = typeof serialized === 'string' ? JSON.parse(serialized) : clone(serialized);
+  if (s?.version !== 1 || !Array.isArray(s.markets) || !s.lots || !s.shipments) throw new Error('Unsupported shipment save');
+  return apiFor(s);
+}
