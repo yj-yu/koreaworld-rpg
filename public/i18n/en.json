@@ -57079,5 +57079,14 @@
   "일치도": "Match",
   "/ 동작": "/ Moves",
   "무대 안으로 그림자를 옮기세요.": "Move the shadow onto the screen.",
-  "동작을 무르거나 다시 시작하세요.": "Undo a move or start again."
+  "동작을 무르거나 다시 시작하세요.": "Undo a move or start again.",
+  "공항버스 운임 지갑": "Airport bus fare wallet",
+  "현재 잔액": "Current balance",
+  "이번 승차 차감": "Charged for this ride",
+  "환승 유효": "Transfer valid",
+  "최근 운임 반환": "Refund last fare",
+  "최근 공항버스 운임을 반환했습니다.": "The latest airport bus fare was refunded.",
+  "반환 가능 시간이 지났습니다.": "The refund window has expired.",
+  "잔액이 부족해 승차할 수 없습니다.": "You cannot board because the balance is too low.",
+  "이미 처리 중인 승차입니다.": "This ride is already being processed."
 }
