@@ -21,7 +21,7 @@ VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys",
 VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
 PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
-          "Office trace", "Office horizontal", "Office vertical",
+          "Lobby trace", "Office trace", "Office horizontal", "Office vertical",
           "Turned grain", "Turned pigment", "Turned finish",
           "Shop weather", "Shop pigment", "Shop finish",
           "Unsealed ribbon",
@@ -58,6 +58,8 @@ EXTRA = {
     "Yard finish": {"Coat": "float3", "Grain": "float", "SurfaceNormal": "float3", "Finish": "float"},
     "Picnic occupancy": {"Seats": "float", "Ink": "float"},
     "Brook current": {"Phase": "float"},
+    "Lobby trace": {"Eye":"float3", "Amount":"float"},
+    "Lobby sample": {"Path":"float4"},
     "Brook ripples": {"Current": "float4"},
     "Pane sampling": {"Grid":"float3", "Band":"float", "Metal":"float"},
     "Office trace": {"Eye":"float3", "Amount":"float", "UpperA":"float4", "UpperB":"float4",
@@ -116,6 +118,8 @@ def expressions(header=HEADER):
             ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
+        if name == "Lobby sample":
+            resources = "Texture2D Sheet; SamplerState SheetSampler;"
         yield name, f"""
 {resources}
 {ret} Expression({params})

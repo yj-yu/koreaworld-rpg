@@ -615,6 +615,26 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_windbreak({"id": "ordinary", "variants": [base]})
 
+    def test_lobby_surface(self):
+        folder = self.path / "Textures"
+        folder.mkdir()
+        maps = {}
+        for index, (role, mode) in enumerate([("albedo", 0), ("glow", 0), ("normal", 2), ("orm", 1)]):
+            size = 1024 if not mode else 4
+            blob = struct.pack("<4sIIIII", b"KWT1", size, size, mode, 1, 1) + bytes([index]) * (4*size*size)
+            digest = hashlib.sha256(blob).hexdigest()
+            maps[role] = {"hash": digest, "name": "T_1_" + digest[:24], "uv": 0}
+            (folder / (maps[role]["name"] + ".kwt")).write_bytes(blob)
+        key = hashlib.sha256(("|".join(row["hash"] + "/0" for row in maps.values()) + "|").encode()).hexdigest()[:24]
+        part = {"lobby": True, "material": "prop", "sourceNode": "Jamsil_Curtain",
+                "maps": maps, "surfaceKey": key, "normalScale": 1, "occlusion": 1}
+        self.assertEqual(prepare.check_surface(self.path, part, {}), "_P" + key)
+        for edit in [{"lobby": 1}, {"sourceNode": "Jamsil_Crown"}, {"alpha": "Blend"}, {"officeBands": []},
+                     {"paneGrid": []}, {"maps": None}, {"maps": {**maps, "glow": maps["albedo"]}},
+                     {"maps": {**maps, "normal": {**maps["normal"], "uv": 1}}}]:
+            with self.assertRaisesRegex(ValueError, "Invalid lobby surface"):
+                prepare.check_surface(self.path, {**part, **edit}, {})
+
     def test_office_surface(self):
         blob = struct.pack("<4sIIIII", b"KWT1", 1024, 1024, 0, 1, 1) + bytes(4*1024*1024)
         digest = hashlib.sha256(blob).hexdigest()

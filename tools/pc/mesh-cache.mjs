@@ -91,6 +91,9 @@ export function meshCache(out,{force=false,heroes=heroFolder}={}) {
     return verified.get(uri)===hash;
   }
   function get(id,tier,entry) {
+    // This one base material also depends on the frame reader. A change
+    // of glass layout must not keep a stale optical profile on the tower.
+    if (tier==='base' && id==='models/heroes/lotte-tower' && !reuseFrames) return;
     const v=models.get(id+'/'+tier);
     if (v && v.sourceHash===entry.sha256 && v.parkCook===entry.parkCook && v.parkCut===entry.parkCut &&
         v.gateCook===entry.gateCook &&

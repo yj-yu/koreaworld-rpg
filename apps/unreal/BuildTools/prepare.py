@@ -239,6 +239,12 @@ def check_districts(directory, paints, textures):
 def check_surface(directory, part, textures):
     slots = {"albedo": 0, "glow": 0, "normal": 2, "orm": 1, "ao": 1}
     maps = part.get("maps")
+    if "lobby" in part:
+        ensure(part["lobby"] is True and part.get("material") == "prop" and part.get("sourceNode") == "Jamsil_Curtain"
+               and not ({"officeBands", "paneGrid", "alpha", "seatPlan", "yardSlot", "windbreak"} & part.keys())
+               and set(maps or {}) == {"albedo", "glow", "normal", "orm"}
+               and all(isinstance(m, dict) and m.get("uv") == 0 for m in maps.values())
+               and maps["albedo"].get("hash") != maps["glow"].get("hash"), "Invalid lobby surface")
     if "officeBands" in part:
         bands = part["officeBands"]
         ensure(isinstance(bands, list) and len(bands) == 48 and
@@ -276,7 +282,8 @@ def check_surface(directory, part, textures):
                    s <= 2 and t <= 2 and len(payload) == 24 + 4*w*h, "Invalid texture data")
             textures[path] = (digest, kind)
         ensure(textures[path] == (digest, mode), "Incorrect colour space or normal convention")
-        if ("officeBands" in part or "windbreak" in part) and slot == "albedo":
+        if (("officeBands" in part or "windbreak" in part) and slot == "albedo") or (
+                "lobby" in part and slot in ("albedo", "glow")):
             with path.open("rb") as sheet:
                 ensure(sheet.read(12) == struct.pack("<4sII", b"KWT1", 1024, 1024), "Invalid atlas dimensions")
     key = hashlib.sha256("|".join(signature).encode()).hexdigest()[:24]
@@ -691,6 +698,9 @@ def check_pack(directory):
                 ensure(material in ("prop", "terrain", "road", "wall", "shop", "glass", "det", "water"), "Invalid surface")
                 mesh_name = "SM_1_" + material + ("_Both_" if part["twoSided"] else "_Front_") + digest[:24]
                 mesh_name += check_surface(directory, part, textures)
+                if "lobby" in part:
+                    ensure(group["category"] == "prop" and name == "models/heroes/lotte-tower" and
+                           part in variants[-1]["parts"], "Unexpected lobby surface")
                 if "officeBands" in part:
                     ensure(group["category"] == "prop" and name.startswith("models/heroes/") and
                            part.get("sourceNode") == name.rsplit("/", 1)[1] + "-windows" and

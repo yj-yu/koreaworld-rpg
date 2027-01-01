@@ -115,6 +115,11 @@ FString KoopSurfaces::PartPackage(const FJsonObject& Part,bool bFitted)
 
 bool KoopSurfaces::BindPanes(UMaterialInstanceDynamic* Mat, const FJsonObject& Part)
 {
+    if (Lobby(Part))
+    {
+        Mat->SetScalarParameterValue(TEXT("LobbyDepth"),1.f);
+        return false;
+    }
     if (Part.HasField(TEXT("officeBands")))
     {
         // The room sits behind the real glass. Never send rain to it.

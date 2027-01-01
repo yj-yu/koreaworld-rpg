@@ -123,7 +123,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     const bool bOffice=Part->HasField(TEXT("officeBands"));
     if (bOffice && !Sheet.Read(*Part)) return nullptr;
     KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
-                          Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr);
+                          Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part));
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
@@ -436,6 +436,20 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     for (const TCHAR C : Kind) if (!FChar::IsAlpha(C)) return false;
 
     const bool bPanes=Part->HasField(TEXT("paneGrid"));
+    if (Part->HasField(TEXT("lobby")))
+    {
+        if (!KoopSurfaces::Lobby(*Part) || Kind!=TEXT("prop") ||
+            !Part->HasTypedField<EJson::Object>(TEXT("maps"))) return false;
+        const auto Maps=Part->GetObjectField(TEXT("maps"));
+        if (Maps->Values.Num()!=4) return false;
+        for (const TCHAR* Key : {TEXT("albedo"),TEXT("glow"),TEXT("normal"),TEXT("orm")})
+        {
+            if (!Maps->HasTypedField<EJson::Object>(Key) ||
+                Maps->GetObjectField(Key)->GetIntegerField(TEXT("uv"))!=0) return false;
+        }
+        if (Maps->GetObjectField(TEXT("albedo"))->GetStringField(TEXT("name"))==
+            Maps->GetObjectField(TEXT("glow"))->GetStringField(TEXT("name"))) return false;
+    }
     if (Part->HasField(TEXT("officeBands")))
     {
         KoopSurfaces::FOfficeSheet Sheet;

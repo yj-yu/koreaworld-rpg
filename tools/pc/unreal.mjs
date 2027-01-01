@@ -16,6 +16,7 @@ import { lightsFor } from './world/landmark-light.mjs';
 import { treeKinds, treeModel } from './world/tree-art.mjs';
 import { wornProp } from './world/wear-art.mjs';
 import { landmarkDetail } from './world/landmark-art.mjs';
+import { lobbySurface } from './world/tower-art.mjs';
 import { officeBands,paneCoordinates } from './world/landmark-panes.mjs';
 import { stadium, sangam, stadiumDetail } from './world/landmark-stands.mjs';
 import { domeSource } from './world/hall-inputs.mjs';
@@ -116,6 +117,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         else if (category==='prop' && tier==='base' && surface.maps) {
           const bands=officeBands(id,node,prim,coords);
           if (bands) surface.officeBands=bands;
+          else if (lobbySurface(id,node,prim,coords)) surface.lobby=true;
         }
         // Only the original places builder may bind the outdoor feed.
         // The park's spare channel selects a picnic group per triangle.

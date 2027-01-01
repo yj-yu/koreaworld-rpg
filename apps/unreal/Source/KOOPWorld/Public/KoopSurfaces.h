@@ -62,6 +62,16 @@ inline int32 YardSlot(const FJsonObject& Part)
     return int32(Value);
 }
 
+inline bool Lobby(const FJsonObject& Part)
+{
+    bool bValue=false;
+    FString Node;
+    return Part.TryGetBoolField(TEXT("lobby"),bValue) && bValue &&
+        Part.TryGetStringField(TEXT("sourceNode"),Node) && Node==TEXT("Jamsil_Curtain") &&
+        !Part.HasField(TEXT("officeBands")) && !Part.HasField(TEXT("paneGrid")) &&
+        !Part.HasField(TEXT("alpha"));
+}
+
 // One seven-bit value per opening from the original painted sheet.
 // Keep the 21 bit words exactly representable as material constants.
 struct FOfficeSheet
@@ -130,6 +140,7 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
     if (Slot==6) return TEXT("_Brook")+Suffix();
     if (Yard) return TEXT("_Yard")+FString::FromInt(Yard)+Suffix();
     if (!Seats.IsEmpty()) return TEXT("_Seat_")+Seats.Left(24)+Suffix();
+    if (Lobby(Part)) return TEXT("_Lobby")+Suffix();
     if (Part.HasField(TEXT("officeBands")))
     {
         FOfficeSheet Sheet;

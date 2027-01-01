@@ -50,7 +50,12 @@ export function jamsilPanels(node,prim) {
     const st=ids.map(j=>uv.getElement(j,[])),u=st.map(p=>1024*p[0]),v=st.map(p=>1024*p[1]);
     const x=Math.min(...u),right=Math.max(...u),y=Math.min(...v),bottom=Math.max(...v);
     const kind=island(x,y,right,bottom);
-    if (!kind) continue;
+    if (!kind) {
+      // A new sign or service part sharing the lobby rows makes even
+      // otherwise valid islands unsafe for a whole-material projection.
+      if (bottom>=840.98 && y<=959.02) return [];
+      continue;
+    }
     const corners=[];
     for (let k=0;k<3;k++) {
       if ((!near(u[k],x) && !near(u[k],right)) || (!near(v[k],y) && !near(v[k],bottom))) return [];
@@ -91,6 +96,17 @@ export function jamsilPanels(node,prim) {
     out.push({kind,slot:Math.floor(x/64),start:prev.first,end:i,width,height,front,across,up,at});
   }
   return [...pairs.values()].some(Boolean) ? [] : out;
+}
+
+// Keep separate normal and finish maps on the physical surface. A
+// different layout or texture transform falls back to plain source PBR.
+export function lobbySurface(id,node,prim,coords) {
+  if (id!=='models/heroes/lotte-tower' || node.getName()!=='Jamsil_Curtain' ||
+      coords?.channels?.length!==1 || coords.channels[0].key!=='0/0/0/1/1/0' ||
+      Object.keys(coords.bindings).length!==4 ||
+      !['albedo','glow','normal','orm'].every(key=>coords.bindings[key]===0)) return false;
+  const panels=jamsilPanels(node,prim);
+  return ['bay','door','return'].every(kind=>panels.some(p=>p.kind===kind));
 }
 
 // Fit each bezel to the shaft already touching the door. Refuse to add

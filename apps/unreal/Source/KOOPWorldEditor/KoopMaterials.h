@@ -52,7 +52,7 @@ struct FLayer
 };
 
 inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const TMap<FString, FLayer>& Layers,
-    const FString& Alpha, bool bPanes=false, bool bSeats=false, const FLinearColor* Office=nullptr)
+    const FString& Alpha, bool bPanes=false, bool bSeats=false, const FLinearColor* Office=nullptr, bool bLobby=false)
 {
     M->PreEditChange(nullptr);
     M->SetShadingModel(MSM_DefaultLit);
@@ -1972,6 +1972,116 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             M->PostEditChange();
             return;
         }
+        if (bLobby)
+        {
+            // Both maps use the exact same UV0 rectangle on the original
+            // curtain wall. Trace it once, with no new texture or mesh.
+            auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-1250,-2420);
+            Eye->WorldPositionShaderOffset=WPT_CameraRelative;
+            auto* Ray=Custom(TEXT("Lobby trace"),TEXT(
+                "// The two original Jamsil paintings share UV0. Only the lobby islands\n"
+                "// occupy these rows. Keep the service strips, canopy and shaft untouched.\n"
+                "float4 original=float4(0.f,0.f,1.f,0.f);\n"
+                "float2 p=Ribbon*1024.f;\n"
+                "float2 sx=ddx(p),sy=ddy(p),px=abs(sx)+abs(sy);\n"
+                "float3 dx=ddx(Eye)*.01f,dy=ddy(Eye)*.01f;\n"
+                "float det=sx.x*sy.y-sx.y*sy.x;\n"
+                "float focus=saturate(Amount)*(1.f-smoothstep(.48f,1.52f,max(px.x,px.y)));\n"
+                "[branch] if (p.y<840.98f || p.y>959.02f || focus<=0.f || abs(det)<1.e-9f) return original;\n"
+                "float3 u=(dx*sy.y-dy*sx.y)/det;\n"
+                "float3 v=(dy*sx.x-dx*sy.x)/det;\n"
+                "float3 n=cross(u,v);\n"
+                "float3 eye=Eye*rsqrt(max(1.e-6f,dot(Eye,Eye)));\n"
+                "float incidence=abs(dot(n,eye))*rsqrt(max(dot(n,n),1.e-11f));\n"
+                "focus*=smoothstep(.10f,.29f,incidence);\n"
+                "float2 scale2=float2(dot(u,u),dot(v,v));\n"
+                "float2 ray=float2(dot(u,eye),dot(v,eye))/max(scale2,.00001f);\n"
+                "float panel=floor(p.x/64.f);\n"
+                "float2 q=p-float2(panel*64.f,840.f);\n"
+                "bool door=panel>=12.f;\n"
+                "bool wing=!door && panel==0.f && scale2.y<.0049f;\n"
+                "bool ground=door && q.y>79.f;\n"
+                "// The continuous rear wall runs behind all three lights. Select the\n"
+                "// foreground in colour space so straight features do not curl into a seal.\n"
+                "float2 lo=float2(2.65f,wing?11.7f:2.6f),hi=float2(61.5f,102.f);\n"
+                "if (door) {\n"
+                "    lo.y=ground?80.5f:2.6f;\n"
+                "    hi.y=ground?111.4f:68.7f;\n"
+                "}\n"
+                "float2 rim=min(q-lo,hi-q);\n"
+                "if (!door) {\n"
+                "    rim.x=min(rim.x,min(abs(q.x-22.f),abs(q.x-44.f))-1.6f);\n"
+                "    rim.y=min(rim.y,min(abs(q.y-26.f),abs(q.y-74.f))-1.65f);\n"
+                "}\n"
+                "float2 lock=smoothstep(.06f+.32f*px,.67f+px,rim);\n"
+                "focus*=lock.x*lock.y;\n"
+                "[branch] if (focus<=0.f) return original;\n"
+                "// Optical depths are estimates. The reflection at the foot of the doors\n"
+                "// stays shallow. Lamps, columns and the upper gallery travel together.\n"
+                "float depth=door?(ground?.067f:.31f):(wing?.51f:.84f);\n"
+                "float2 travel=ray*(depth/max(incidence,.21f));\n"
+                "float2 span=(hi-lo)*float2(.236f,.169f);\n"
+                "float2 relative=travel/span;\n"
+                "travel*=rsqrt(1.f+dot(relative,relative));\n"
+                "float2 stop=lerp(q-lo,hi-q,step(0.f,travel))/max(abs(travel),1.e-5f);\n"
+                "float hit=saturate(min(stop.x,stop.y));\n"
+                "float reveal=1.f-hit;\n"
+                "float2 wall=clamp(q+travel*(hit-.38f*reveal),lo,hi);\n"
+                "float shade=smoothstep(.08f,.87f,reveal);\n"
+                "return float4((wall-q)/1024.f,1.f-focus,focus*(1.f-.62f*shade));"),-2240);
+            Ray->OutputType=CMOT_Float4;
+            Input(Ray,TEXT("Eye"),Eye);
+            Input(Ray,TEXT("Amount"),Param(TEXT("LobbyDepth"),0,-2170));
+            auto Project=[&](bool bNight,int32 H)
+            {
+                const auto& Layer=Layers.FindChecked(bNight ? TEXT("glow") : TEXT("albedo"));
+                auto* Sheet=Node<UMaterialExpressionTextureObjectParameter>(M,-850,H);
+                Sheet->ParameterName=bNight ? TEXT("LobbyNight") : TEXT("LobbyDay");
+                Sheet->Texture=Layer.Texture;
+                Sheet->SamplerType=Layer.Sampler;
+                Sheet->UpdateParameterGuid(true,true);
+                auto* Paint=Custom(TEXT("Lobby sample"),TEXT(
+                    "// Gradients belong to the glass, even across occlusion changes.\n"
+                    "float2 sx=ddx(Ribbon),sy=ddy(Ribbon);\n"
+                    "[branch] if (Path.w<=0.f) return Sheet.SampleGrad(SheetSampler,Ribbon,sx,sy).rgb;\n"
+                    "float2 uv=Ribbon+Path.xy;\n"
+                    "float panel=floor(Ribbon.x*16.f);\n"
+                    "float2 orig=float2(panel*64.f,840.f);\n"
+                    "float2 wall=uv*1024.f-orig;\n"
+                    "// A painted mullion must only appear at the front. Interpolate across its\n"
+                    "// missing strip from the closest two intact texels, in linear light. The\n"
+                    "// four-way case is restricted to the rear projection of a cross joint.\n"
+                    "float2 edge=float2(wall.x<33.f?22.f:44.f,wall.y<50.f?26.f:74.f);\n"
+                    "float2 extent=float2(1.7f,1.74f)+min(1.41f,512.f*(abs(sx)+abs(sy)));\n"
+                    "float2 delta=wall-edge;\n"
+                    "bool crossX=panel<12.f && abs(delta.x)<extent.x;\n"
+                    "bool crossY=panel<12.f && abs(delta.y)<extent.y;\n"
+                    "float2 a=(orig+edge-extent)/1024.f,b=(orig+edge+extent)/1024.f;\n"
+                    "float2 f=saturate(.5f+.5f*delta/extent);\n"
+                    "float2 lower=float2(crossX?a.x:uv.x,crossY?a.y:uv.y);\n"
+                    "float3 light=Sheet.SampleGrad(SheetSampler,lower,sx,sy).rgb;\n"
+                    "[branch] if (crossX) light=lerp(light,Sheet.SampleGrad(SheetSampler,float2(b.x,lower.y),sx,sy).rgb,f.x);\n"
+                    "[branch] if (crossY) {\n"
+                    "    float3 top=Sheet.SampleGrad(SheetSampler,float2(lower.x,b.y),sx,sy).rgb;\n"
+                    "    [branch] if (crossX) top=lerp(top,Sheet.SampleGrad(SheetSampler,b,sx,sy).rgb,f.x);\n"
+                    "    light=lerp(light,top,f.y);\n"
+                    "}\n"
+                    "float3 colour=light*Path.w;\n"
+                    "[branch] if (Path.z>0.f) colour+=Sheet.SampleGrad(SheetSampler,Ribbon,sx,sy).rgb*Path.z;\n"
+                    "return colour;"),H);
+                Paint->MaterialExpressionEditorX=-60;
+                Input(Paint,TEXT("Sheet"),Sheet);
+                Input(Paint,TEXT("Path"),Ray);
+                auto* Result=Node<UMaterialExpressionMultiply>(M,280,H);
+                Result->A.Connect(0,Paint);
+                if (bNight) Result->B.Connect(0,Glow);
+                else Result->B.Connect(0,Base);
+                return Result;
+            };
+            Data->BaseColor.Connect(0,Project(false,-1660));
+            Data->EmissiveColor.Connect(0,Project(true,-1050));
+            // Keep the original unshifted normal and surface finish below.
+        }
         if (Office)
         {
             auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-1230,-2420);
@@ -2276,7 +2386,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             return;
         }
         UMaterialExpression *Paint=nullptr,*Radiance=nullptr;
-        if (const auto* Layer = Layers.Find(TEXT("albedo")))
+        if (const auto* Layer = bLobby ? nullptr : Layers.Find(TEXT("albedo")))
         {
             auto* E = Custom(TEXT("Albedo"), TEXT("return Tint * ColourMap;"), -880);
             auto* Colour = Sample(*Layer, -950);
@@ -2338,7 +2448,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Input(AO, TEXT("Amount"), Param(TEXT("Occlusion"), 1, 1500));
             Data->AmbientOcclusion.Connect(0, AO);
         }
-        if (const auto* Layer = Layers.Find(TEXT("glow")))
+        if (const auto* Layer = bLobby ? nullptr : Layers.Find(TEXT("glow")))
         {
             auto* E = Custom(TEXT("Emission"), TEXT("return LensRGB * GlowMap;"), 1330);
             Input(E, TEXT("GlowMap"), Sample(*Layer, 410));

@@ -93,7 +93,8 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
     assert.equal(await landmarkDetail(id,model.glb),undefined);
     assert.equal(await landmarkDetail(id+'-unrelated',raw),undefined);
     if (name==='lotte-tower') {
-      const {entranceHardware,jamsilPanels}=await import('../tools/pc/world/tower-art.mjs');
+      const {entranceHardware,jamsilPanels,lobbySurface}=await import('../tools/pc/world/tower-art.mjs');
+      const {surfaceCoordinates}=await import('../tools/pc/ue-textures.mjs');
       const source=(await readModel(raw,id)).getRoot();
       const pieces=entranceHardware(source);
       assert.deepEqual(['bay','door','return','soffit'].map(kind=>pieces.filter(p=>p.kind===kind).length),
@@ -114,6 +115,11 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
       assert.deepEqual([...levels].sort(),[['-0.12',8],['-0.91',8]]);
       const node=source.listNodes().find(n=>n.getName()==='Jamsil_Curtain');
       const prim=node.getMesh().listPrimitives()[0],indices=prim.getIndices(),array=indices.getArray();
+      const bindings=surfaceCoordinates(prim);
+      assert.equal(lobbySurface(id,node,prim,bindings),true);
+      assert.equal(lobbySurface(id+'-copy',node,prim,bindings),false);
+      assert.equal(lobbySurface(id,node,prim,{...bindings,channels:[{key:'0/0/0/2/1/0'}]}),false);
+      assert.equal(lobbySurface(id,node,prim,{...bindings,bindings:{...bindings.bindings,glow:1}}),false);
       const triangles=Array.from({length:array.length/3},(_,i)=>Array.from(array.slice(3*i,3*i+3)));
       indices.setArray(new array.constructor(triangles.reverse().flat()));
       assert.equal(jamsilPanels(node,prim).length,pieces.length);
@@ -123,6 +129,13 @@ await import('../tools/pc/world/test-skate-bindings.mjs');
       indices.setArray(changed);
       assert.deepEqual(jamsilPanels(node,prim),[]);
       indices.setArray(array);
+      // A service triangle newly using the lobby rows must disable the
+      // whole optical material, even if the original panels are intact.
+      const uv=prim.getAttribute('TEXCOORD_0'),k=array[0],previous=uv.getElement(k,[]);
+      uv.setElement(k,[.22,.87]);
+      assert.equal(lobbySurface(id,node,prim,bindings),false);
+      uv.setElement(k,previous);
+      assert.equal(lobbySurface(id,node,prim,bindings),true);
       prim.getMaterial().setEmissiveTexture(prim.getMaterial().getBaseColorTexture());
       assert.deepEqual(jamsilPanels(node,prim),[]);
     }
