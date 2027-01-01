@@ -48,7 +48,8 @@ static void Inspect(const KoopGeometry::View& Source,bool Street)
 {
     Observatory Model;
     assert(Model.Form(Source,Street));
-    assert(Model.Retained==630u*3 && Model.Indices==(Street ? 97646u : 860742u)*3);
+    assert(Model.Retained==222u*3 && Model.EndOfCourses==(Street ? 97238u : 860334u)*3);
+    assert(Model.Indices==(Street ? 135806u : 1143710u)*3);
     for (Id I=0;I<Model.Indices;++I) assert(Model.Index(I)<Model.Vertices);
     Opening(Model);
 
@@ -73,13 +74,19 @@ static void Inspect(const KoopGeometry::View& Source,bool Street)
     // Every interior edge is met in reverse order, including the lateral
     // joints around the axis. Only the window interrupts a circular band.
     std::map<std::pair<Vec,Vec>,bool> Borders;
+    // All 34 dressed pieces are closed. Each rounded corner has the
+    // same normal on both sides of a UV seam, even on the street model.
+    std::map<Vec,Vec> Smooth;
+    std::map<std::pair<Vec,Vec>,bool> Shell;
     for (Id I=Model.Retained;I<Model.Indices;I+=3)
     {
         auto At=[&](Id J)->const Point& {return Model.At(Model.Index(I+J));};
         const Vec A=Position(At(0)),B=Position(At(1)),C=Position(At(2));
         const Vec Face=Cross(Delta(C,A),Delta(B,A));
-        assert(Length(Face)>.13);
-        assert(Dot(Unit(Face),Unit(Add(Add(Normal(At(0)),Normal(At(1))),Normal(At(2)))))>.97);
+        const bool Dressed=I>=Model.EndOfCourses;
+        auto& Pairs=Dressed ? Shell : Borders;
+        assert(Length(Face)>(Dressed ? .07 : .13));
+        assert(Dot(Unit(Face),Unit(Add(Add(Normal(At(0)),Normal(At(1))),Normal(At(2)))))>(Dressed ? .81 : .97));
         auto UV=[&](Id J){return Vec{At(J).UV[0],At(J).UV[1],0.};};
         assert(Length(Cross(Delta(UV(1),UV(0)),Delta(UV(2),UV(0))))>.22);
         for (Id J=0;J<3;++J)
@@ -88,14 +95,22 @@ static void Inspect(const KoopGeometry::View& Source,bool Street)
             assert(std::abs(Length(Normal(P))-1.)<.001);
             assert(P.UV[0]>1 && P.UV[1]>1 && P.Tags[0]==0 && P.Tags[1]==0);
             const Vec Start=Position(P),End=Position(At((J+1)%3));
-            const auto Edge=Borders.emplace(std::minmax(Start,End),Start<End);
+            if (Dressed)
+            {
+                assert(Start[2]>=0. && Start[2]<=917.);
+                assert(std::max(std::abs(Start[0]),std::abs(Start[1]))<=272.);
+                assert(Smooth.emplace(Start,Normal(P)).first->second==Normal(P));
+            }
+            const auto Edge=Pairs.emplace(std::minmax(Start,End),Start<End);
             if (!Edge.second)
             {
                 assert(Edge.first->second!=(Start<End));
-                Borders.erase(Edge.first);
+                Pairs.erase(Edge.first);
             }
         }
     }
+    assert(Shell.empty());
+    assert(Smooth.size()==(Model.Indices-Model.EndOfCourses)/6+34*2);
     Id Left=0,Right=0;
     for (const auto& Item:Borders)
     {

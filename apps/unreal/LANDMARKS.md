@@ -205,7 +205,9 @@
 
 [언리얼 가공](Source/KOOPWorldEditor/KoopObservatory.h)은 같은 원본의 27단에서 앞면과 네 귀퉁이가 모두 이어지는 돌 362개를 찾습니다. 앞면은 양 끝 반지름 안에서 둥글게 깎고 줄눈과 모서리의 깨진 자리는 돌마다 다르게 냅니다. 돌 색과 맞물리는 모서리는 원본을 따릅니다. [성문과 같은 화강암](Source/KOOPWorldEditor/KoopGateStoneFinish.h)을 비어 있는 UV0에 씁니다. [투광](Source/KOOPWorldEditor/KoopObservatoryWash.h)은 창 안쪽까지 빛이 차지 않게 바깥 면의 방향과 높이를 따릅니다. 원본 구조가 달라지면 가공을 건너뜁니다.
 
-`KOOP_CHEOMSEONGDAE`와 바로 앞 `KOOP_LANDMARK_LOD` 로그에서 근접용 860,742개, 일반 렌더링용 97,646개, 원경 원본 4,250개의 삼각형 수를 확인합니다. [검사](BuildTools/observatory.cpp)에서는 창 안쪽과 위아래 돌, 19단과 25단 장대석을 웹과 같은 위치에서 봅니다. [한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0002925)에서 구조를 확인했고, [Mosbatho의 사진](https://commons.wikimedia.org/wiki/File:Cheomseongdae_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg)은 돌의 마감만 참고했습니다. 사진은 게임에 넣지 않습니다.
+[기단과 돌보](Source/KOOPWorldEditor/KoopDressedStone.h)는 꼭짓점 여덟 개와 여섯 면의 연결로 식별합니다. 기단석 20개, 창 양쪽 돌 2개, 몸통의 돌보 8개와 정상부 돌 4개의 가장자리에 38 mm 폭으로 분할을 집중합니다. 돌이 만나는 높이와 창 뒤의 어두운 벽, 안쪽 벽체는 그대로 유지합니다. 모서리의 마모는 사진을 참고해 추정했습니다.
+
+`KOOP_CHEOMSEONGDAE`와 바로 앞 `KOOP_LANDMARK_LOD` 로그에서 근접용 1,143,710개, 일반 렌더링용 135,806개, 원경 원본 4,250개의 삼각형 수를 확인합니다. [검사](BuildTools/observatory.cpp)에서는 창 안쪽과 위아래 돌, 19단과 25단 장대석을 웹과 같은 위치에서 봅니다. [한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0002925)에서 구조를 확인했고, [Mosbatho의 사진](https://commons.wikimedia.org/wiki/File:Cheomseongdae_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg)은 돌의 마감만 참고했습니다. 사진은 게임에 넣지 않습니다.
 
 ### 여의도 63빌딩
 
@@ -470,7 +472,9 @@ Switch the same visit between noon, sunset and night. The current gains are 0, 0
 
 The [Unreal pass](Source/KOOPWorldEditor/KoopObservatory.h) matches 362 faces to their four returns across the 27 original courses. Each stone follows its corner radii, with recessed joints, irregular lips and chips. The source sets the colour, bond and openings. Spare UV0 samples the [same granite as the gates](Source/KOOPWorldEditor/KoopGateStoneFinish.h). The [amber wash](Source/KOOPWorldEditor/KoopObservatoryWash.h) accounts for height, orientation and the dark recess. A changed layout keeps the original surface.
 
-Check `KOOP_CHEOMSEONGDAE` and the preceding LOD log for 860,742 close triangles, 97,646 for conventional rendering and 4,250 on the distant original. The [probe](BuildTools/observatory.cpp) checks the window, stonework immediately above and below it and the projecting beams on courses 19 and 25 from the same positions as the web test. We checked the structure against the [Encyclopedia of Korean Culture](https://encykorea.aks.ac.kr/Article/E0002925) and the finish against [Mosbatho's photograph](https://commons.wikimedia.org/wiki/File:Cheomseongdae_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg). The photo is for visual reference only.
+[Dressed stonework](Source/KOOPWorldEditor/KoopDressedStone.h) uses the eight corner positions and adjacency of six faces. The outer 38 mm of each edge gets finer cuts on 20 footing stones, two jambs, eight crossbeams and four cap stones. Preserve the bearing levels, dark backing and inner lining. Edge wear is a visual estimate.
+
+Check `KOOP_CHEOMSEONGDAE` and the preceding LOD log for 1,143,710 close triangles, 135,806 for conventional rendering and 4,250 on the distant original. The [probe](BuildTools/observatory.cpp) checks the window, stonework immediately above and below it and the projecting beams on courses 19 and 25 from the same positions as the web test. We checked the structure against the [Encyclopedia of Korean Culture](https://encykorea.aks.ac.kr/Article/E0002925) and the finish against [Mosbatho's photograph](https://commons.wikimedia.org/wiki/File:Cheomseongdae_%EC%B2%A8%EC%84%B1%EB%8C%80.jpg). The photo is for visual reference only.
 
 ### 63 Building on Yeouido
 

@@ -164,7 +164,8 @@ public class KOOPWorld : ModuleRules
         string Granite = EditorSource("KoopGranite.h");
         PublicDefinitions.Add("KOOP_GRANITE_KEY=0x" + SourceKey(Granite) + "ULL");
         string Masonry = GatePanels + Granite + EditorSource("KoopGateStoneFinish.h");
-        string Observatory = Masonry + EditorSource("KoopObservatory.h") + EditorSource("KoopObservatoryWash.h");
+        string Observatory = Masonry + EditorSource("KoopDressedStone.h") +
+            EditorSource("KoopObservatory.h") + EditorSource("KoopObservatoryWash.h");
         PublicDefinitions.Add("KOOP_OBSERVATORY_KEY=0x" + SourceKey(Observatory) + "ULL");
         string Stone = Masonry + EditorSource("KoopGateCourses.h") + EditorSource("KoopGateStone.h");
         PublicDefinitions.Add("KOOP_GATE_STONE_KEY=0x" + SourceKey(Stone) + "ULL");

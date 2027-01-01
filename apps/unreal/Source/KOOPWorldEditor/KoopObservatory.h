@@ -1,5 +1,5 @@
 #pragma once
-#include "KoopGatePanels.h"
+#include "KoopDressedStone.h"
 #include <map>
 #include <utility>
 
@@ -7,7 +7,7 @@
 // No second tower profile, rotation, opening or stone layout.
 namespace KoopGate
 {
-class Observatory : public Panels
+class Observatory : public DressedStone
 {
     using Edge=std::pair<Vec,Vec>;
     using Joints=std::multimap<Edge,std::pair<Id,int>>;
@@ -113,7 +113,7 @@ class Observatory : public Panels
         }
     };
 
-    static bool Survey(const KoopGeometry::View& Source,std::vector<Block>& Blocks,
+    static bool Survey(const KoopGeometry::View& Source,std::vector<Block>& Blocks,std::vector<Slab>& Slabs,
                        std::vector<unsigned char>& Taken)
     {
         if (Source.Vertices!=8500 || Source.Indices!=12750) return false;
@@ -148,7 +148,7 @@ class Observatory : public Panels
         }
         for (int I=0;I<27;++I)
             if (Rows[I]<11 || Rows[I]>15 || (I>=12 && I<=14 && Rows[I]!=13)) return false;
-        return Blocks.size()==362;
+        return Blocks.size()==362 && Separate(Quads,Taken,Slabs);
     }
 
     static double Cut(int I,int Count)
@@ -217,18 +217,26 @@ class Observatory : public Panels
     }
 
 public:
-    Id Retained=0;
+    Id Retained=0,EndOfCourses=0;
     bool Form(const KoopGeometry::View& Source,bool Street=false)
     {
         *this=Observatory{};
         std::vector<Block> Blocks;
         std::vector<unsigned char> Taken;
-        if (!Survey(Source,Blocks,Taken)) return false;
+        std::vector<Slab> Slabs;
+        if (!Survey(Source,Blocks,Slabs,Taken)) return false;
         Retain(Source,Taken);
         Retained=Indices;
         for (const auto& Stone:Blocks)
         {
             if (BuildBlock(Stone,Street)) continue;
+            *this=Observatory{};
+            return false;
+        }
+        EndOfCourses=Indices;
+        for (const auto& Piece:Slabs)
+        {
+            if (Dress(Piece,Street)) continue;
             *this=Observatory{};
             return false;
         }
