@@ -56,7 +56,7 @@ function generated(station,line,to,weekend) {
 function services(station, leg, kind) {
   const explicit=LAST.filter(x=>x.station===station && (!leg || !leg.to || x.to===leg.to) && x.days.includes(isWeekend(kind)?'weekend':'weekday'));
   if (explicit.length) return explicit;
-  return generated(station,leg?.line,leg?.to?.name || leg?.to || '',isWeekend(kind));
+  return generated(stationName,leg?.line,toName,isWeekend(kind));
 }
 function nextOnDay(rows, dayOffset, now, kind) {
   const weekend=isWeekend(kind), out=[];
