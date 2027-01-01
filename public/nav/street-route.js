@@ -1,0 +1,210 @@
+// The way along the streets to the place set on the map (phone.setNav): drawn on the small map (src/map.js) and the large one
+// (app-ext/large-map.js). It is found again when the player leaves it, and forgotten with the place.
+import { along } from './street-graph.js';
+import { createRegionalGuidance } from '../traffic-ext/regional-guidance-control.js';
+
+const TILE = 16000, ON_FOOT = 3000; // farther than this the line shows the way of a car, for the taxi
+const { hypot, floor, min, max } = Math;
+let active = null;
+
+const flatten = list => {
+  let n = 0;
+  for (const r of list) n += r.length;
+  const flat = new Float32Array(n), ends = new Uint32Array(list.length);
+  n = 0;
+  // Most map rows are only a few points. Avoid a typed-array bulk copy per tiny row.
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    for (let j = 0; j < r.length; j++) flat[n++] = r[j];
+    ends[i] = n;
+  }
+  return { flat, ends };
+};
+
+export function follow(G) {
+  const { map, st } = G, goal = map.phoneGoal;
+  if (!goal || !map.network) return stop();
+  if (active?.goal === goal && active.map === map) return;
+  stop();
+  let worker, roads, sent = -Infinity, busy = false, last = null, timer = 0, off = 0, lost = false;
+  let api;
+  const guidance = createRegionalGuidance({
+    graph: { tb: new Set() },
+    storage: typeof localStorage !== 'undefined' ? localStorage : null,
+    reroute: async context => {
+      api.notice = context.reason === 'route-deviation' ? '경로 이탈: 합법 경로를 다시 찾는 중' : '통제 구간: 합법 우회 경로를 찾는 중';
+      discard();
+      plan();
+      return { routeId: `${goal.x}:${goal.z}:${guidance.state.revision}` };
+    },
+  });
+  guidance.restore();
+  function release() {
+    worker?.terminate();
+    worker = roads = null;
+    busy = false;
+  }
+  api = active = { goal, map, way: null, notice: null, guidance,
+    publishControl(control) {
+      const snapshot = guidance.publish(control);
+      guidance.persist();
+      api.notice = `통제 적용: ${control.label || control.name || control.id}`;
+      discard();
+      map.streetChanged?.();
+      plan();
+      return snapshot;
+    },
+    removeControl(id) {
+      const changed = guidance.remove(id);
+      if (changed) {
+        guidance.persist();
+        api.notice = '통제 해제: 기존 안내를 복구하는 중';
+        discard();
+        map.streetChanged?.();
+        plan();
+      }
+      return changed;
+    },
+    clearRegionalControls() {
+      for (const control of guidance.snapshot().activeControls) guidance.remove(control.id);
+      guidance.persist();
+      api.notice = '통제 해제: 기존 안내를 복구하는 중';
+      discard();
+      map.streetChanged?.();
+      plan();
+    },
+    status() { return { ...guidance.state, activeControls: guidance.snapshot().activeControls, notice: api.notice }; },
+    stop() {
+    clearInterval(timer);
+    release();
+    api.way = null;
+    api.notice = null;
+    if (map.street === street) map.street = () => null;
+  } };
+  // map.street(goal): the line for the maps, `rev` changes with every new line.
+  let rev = 0;
+  const street = map.street = g => g && g === goal && api.way && st.mode !== 'fly' ? api.way : null;
+  map.streetStatus = () => api?.status?.();
+
+  const drives = p => st.mode === 'drive' || hypot(goal.x - p.x, goal.z - p.z) > ON_FOOT;
+  const place = () => st.mode === 'drive' && st.car?.pos || st.pos;
+  function ways(x, z, r) {
+    const list = [];
+    for (const s of G.streamer?.roadWaysAround?.(x, z, r) || []) {
+      const row = [s.c, s.w];
+      row.flags = (s.f || 0) | +!!s.bridge;
+      for (const p of s.pts) row.push(p[0], p[1]);
+      list.push(row);
+    }
+    return list;
+  }
+  // The packs under the two ends, and all of those between when the trip is short. The atlas joins longer ones.
+  function tiles(a, b) {
+    const korea = map.network().atlas, have = new Set(), list = [];
+    for (let i = 0; i + 1 < (korea?.rTiles?.length || 0); i += 2) have.add(korea.rTiles[i] + '_' + korea.rTiles[i + 1]);
+    const add = (x, z) => { const k = x + '_' + z; if (have.delete(k)) list.push([x, z, new URL(map.network().url('korea/r_' + k + '.bin'), document.baseURI).href]); };
+    const box = r => [floor((min(a.x, b.x) - r) / TILE), floor((max(a.x, b.x) + r) / TILE), floor((min(a.z, b.z) - r) / TILE), floor((max(a.z, b.z) + r) / TILE)];
+    const [x0, x1, z0, z1] = box(1500);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) <= 6) { for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) add(x, z); }
+    else for (const p of [a, b]) add(floor(p.x / TILE), floor(p.z / TILE));
+    return list;
+  }
+  function changed(drive) {
+    const target = !drive && goal.walkTo || goal;
+    return last.drive !== drive || last.gx !== goal.x || last.gz !== goal.z ||
+      last.tx !== target.x || last.tz !== target.z;
+  }
+  function discard() {
+    release();
+    last = null;
+    off = 0;
+    lost = false;
+    if (api.way) {
+      api.way = null;
+      map.streetChanged?.();
+    }
+  }
+  function plan() {
+    const p = place(), drive = drives(p), now = performance.now();
+    if (busy || now - sent < 4000) return;
+    if (!worker) {
+      try { worker = new Worker(new URL('./street-route-worker.js', import.meta.url), { type: 'module' }); }
+      catch { return stop(); }
+      const request = worker;
+      worker.onmessage = ({ data }) => {
+        if (active !== api || request !== worker) return;
+        if (map.phoneGoal !== goal) return step();
+        if (changed(drives(place()))) {
+          discard();
+          return step();
+        }
+        // The network takes about 57 MB: let it go until the next time a way is needed.
+        release();
+        off = 0; lost = !data.way;
+        if (data.way) {
+          api.way = { ...data.way, i: 1, left: data.way.len, rev: ++rev,
+            guidanceRevision: guidance.state.revision, guidancePhase: guidance.state.phase };
+          api.notice = guidance.state.phase === 'rerouted' ? '합법 우회 경로로 재탐색됨' :
+            guidance.state.phase === 'restored' ? '통제 해제: 기존 안내 복구됨' : null;
+          guidance.persist();
+          step(true);
+        } else {
+          api.way = null;
+          api.notice = guidance.state.phase === 'closed' ? '진입 가능한 합법 경로가 없습니다' : '경로를 다시 찾는 중';
+        }
+        map.streetChanged?.();
+      };
+      worker.onerror = () => { if (active === api && worker === request) stop(); };
+    }
+    // The lists of the map grow while the game loads (traffic, the country).
+    const net = map.network();
+    if (roads !== net.key) {
+      roads = net.key;
+      // Transfer only our fresh copies. The map still owns every source polyline.
+      const base = net.sets.map(({ roads, ow, reach }) => ({ ...flatten(roads), ow, reach, regional: roads === net.kr }));
+      worker.postMessage({ base }, base.flatMap(s => [s.flat.buffer, s.ends.buffer]));
+    }
+    const target = !drive && goal.walkTo || goal;
+    const near = hypot(target.x - p.x, target.z - p.z) < 1400;
+    const local = ways(p.x, p.z, 700).concat(near ? [] : ways(target.x, target.z, 500));
+    const packs = tiles(p, target);
+    busy = true; sent = now;
+    last = { x: p.x, z: p.z, gx: goal.x, gz: goal.z, tx: target.x, tz: target.z, drive, near, key: roads };
+    const packed = { ...flatten(local), flags: Uint8Array.from(local, r => r.flags) };
+    worker.postMessage({ id: rev, from: [p.x, p.z], to: [target.x, target.z],
+      local: packed, tiles: packs,
+      rounds: packs.length ? new URL(net.url('data/regional-roundabouts.bin'), document.baseURI).href : null,
+      options: { mode: drive ? 'drive' : 'walk', yaw: st.mode === 'drive' ? (st.car?.yaw ?? st.yaw) : null,
+        regionalControls: guidance.snapshot().activeControls } },
+      [packed.flat.buffer, packed.ends.buffer, packed.flags.buffer]);
+  }
+  function step(quiet) {
+    if (map.phoneGoal !== goal) return map.phoneGoal ? follow(G) : stop();
+    if (document.hidden || st.mode === 'fly' || st.metro) return;
+    const p = place(), drive = drives(p);
+    // An entrance can change without replacing the phone goal. Retire
+    // its worker before a late reply can overwrite the new route.
+    if (last && changed(drive)) discard();
+    if (api.way) {
+      const at = along(api.way, p.x, p.z, api.way.i);
+      api.way.i = at.i; api.way.left = at.left + api.way.end;
+      off = at.off > (drive ? 60 : 35) ? off + 1 : 0;
+    }
+    if (quiet) return;
+    // On an island without a road the line stays away until the player has moved on.
+    const deviated = off > 3 && hypot(p.x - last.x, p.z - last.z) > 30;
+    if (deviated) {
+      guidance.observeDeviation({ routeId: `${rev}:${goal.x}:${goal.z}` });
+      api.notice = '경로 이탈: 재탐색 중';
+    }
+    if (!last || last.key !== map.network().key || deviated || lost && hypot(p.x - last.x, p.z - last.z) > 300 ||
+      !last.near && hypot(goal.x - p.x, goal.z - p.z) < 700) plan();
+  }
+  timer = setInterval(step, 500);
+  step();
+}
+function stop() {
+  const old = active;
+  active = null;
+  old?.stop();
+}
