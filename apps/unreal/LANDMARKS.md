@@ -91,7 +91,13 @@
 
 시네마틱과 실시간 1080p에서 나나이트가 꺼져 있으면 거리용 기와를 씁니다. 한 단마다 겹침 턱을 남기고 수키와와 수막새의 접점을 13개에서 7개로 줄입니다. 세 곳의 변환 입력은 나나이트 3,377,178면, 거리용 866,286면입니다. 화면 크기 0.29 미만에서는 같은 패키지의 원본을 씁니다. `r.Nanite 0`과 `1`로 처마 아래에서 해를 등진 수막새를 보고 틈과 그림자를 확인합니다.
 
-처음 빌드할 때 `KOOP_GATE_ROOF`를 확인합니다. 배치와 그림을 따로 추가하지 않습니다. 기와 재질과 메시를 고치면 아래 검사를 먼저 돌립니다. 그 뒤 실제 기기에서 큰 처마 아래와 모서리의 밝은 선, 그림자 떨림, 비와 눈, 나나이트 페이지 사용량을 확인합니다.
+처음 빌드할 때 `KOOP_GATE_ROOF`를 확인합니다. 원본 배치와 색상 지도를 그대로 씁니다. 기와 재질과 메시를 고치면 아래 검사를 먼저 돌립니다. 그 뒤 실제 기기에서 큰 처마 아래와 모서리의 밝은 선, 그림자 떨림, 비와 눈, 나나이트 페이지 사용량을 확인합니다.
+
+#### 숭례문과 흥인지문의 막새
+
+[숭례문 사진](https://commons.wikimedia.org/wiki/File:Sungnyemun_Signboard_May_2013.jpg)에서 밝은 테두리와 펼친 날개를, [흥인지문 사진](https://tong.visitkorea.or.kr/cms/resource/27/2536327_image2_1.jpg)에서 밝은 암막새와 어두운 수막새의 대비를 확인했습니다. 앞쪽에서 바라볼 때 문양이 좌우로 바뀌지 않게 합니다. 흥인지문 수막새 속의 세부는 뚜렷하지 않아 날개를 새기지 않습니다. [곡선과 흙결](Source/KOOPWorldEditor/KoopTilePress.h)은 게임용으로 그렸습니다. 색과 마모, 아래로 18.3mm 더 뻗은 끝은 추정입니다. 사진은 포함하지 않습니다.
+
+원본 두 문루의 두 층을 합쳐 암막새 928개와 수막새 912개입니다. 광화문은 원래 처마 그림을 유지합니다. 별도 재질 칸과 추가 삼각형 없이 512 x 512 선형 지도 한 장을 공유합니다. 압축 전 밉을 포함해 약 1.33 MiB입니다. 첫 변환 때 `T_V4_Press`로 시작하는 파일과 `KilnPress` 입력을 확인합니다. 거리용 모델에서도 무늬가 갈라지지 않는지, 젖은 막새를 지나갈 때 흙결이 반짝이지 않는지 봅니다.
 
 #### 처마 아래 서까래와 창호
 
@@ -325,6 +331,12 @@ The [editor](Source/KOOPWorldEditor/KoopGateTiles.h) joins 4,540 measured runs i
 With Nanite off, cinematic and realtime 1080p select a street mesh. Keep every lap and fit the round ends to the barrel tiles at seven points instead of thirteen. Across the gates the inputs have 3,377,178 triangles for Nanite and 866,286 for conventional rendering. Use the source in the same package below screen size 0.29. Look across the ends towards the sun with `r.Nanite 0` and `1` and check for gaps and changing shadows.
 
 Look for `KOOP_GATE_ROOF` on the first bake. All three optional meshes together use 3,377,178 input triangles in place of 32,398. They reuse the same colour maps, placements and material slots. This is an editor input budget. Measure cooked bytes, page traffic, shadow stability and frame times on the target device. Run `node tests/pc-unreal.mjs` for the three real models, shared seams, normals, end counts, changed paint and the shader probes.
+
+#### The end tiles at Sungnyemun and Heunginjimun
+
+Compare the light rim and spread wings in [Mark Froelich's photograph of Sungnyemun](https://commons.wikimedia.org/wiki/File:Sungnyemun_Signboard_May_2013.jpg) and the contrast between the pale aprons and dark disks in [the view of Heunginjimun](https://tong.visitkorea.or.kr/cms/resource/27/2536327_image2_1.jpg). Keep the engraving readable from outside each side of the roof. The eastern disks are too indistinct to identify the design. Leave the wings off those centres. [The curves and fired grit](Source/KOOPWorldEditor/KoopTilePress.h) are original game art. Colours, wear and the extra 18.3 mm at the lower point are estimates. The photographs are references only.
+
+The two city gates have 928 aprons and 912 end disks across both storeys. Keep the palace eave painting intact. Reuse the triangles and material slot with one shared 512 x 512 linear map (about 1.33 MiB with uncompressed mips). Look for `T_V4_Press` and its `KilnPress` input after the first bake. Check for a seam down the disk at both levels of detail and for sparkling grit when moving past wet clay.
 
 #### Timber under the eaves
 

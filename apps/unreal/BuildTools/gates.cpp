@@ -2,6 +2,7 @@
 #include "../Source/KOOPWorld/Public/KoopReliefLevels.h"
 #include "../Source/KOOPWorldEditor/KoopGateRelief.h"
 #include "../Source/KOOPWorldEditor/KoopGateTiles.h"
+#include "../Source/KOOPWorldEditor/KoopTilePress.h"
 #include "../Source/KOOPWorldEditor/KoopGateTimber.h"
 #include <cstring>
 #include <cassert>
@@ -79,6 +80,39 @@ static void TabletTest(const std::string& Site,int Width)
     assert(!Model.Form({},Atlas));
 }
 
+static void PressTest()
+{
+    using namespace KoopTilePress;
+    Die Tool;
+    std::vector<std::uint8_t> Marks(Bytes),Again(Bytes);
+    assert(!Tool.Paint(nullptr,Bytes) && !Tool.Paint(Marks.data(),Bytes-1));
+    assert(Tool.Paint(Marks.data(),Bytes) && Tool.Paint(Again.data(),Bytes));
+    assert(Marks==Again);
+    auto At=[&](int X,int Y){return Marks.data()+4*(X+Y*Size);};
+    int Scrolls=0,Wings=0,Pits=0;
+    for (int Y=1;Y<Size-1;++Y) for (int X=1;X<Size-1;++X)
+    {
+        const auto* P=At(X,Y);
+        if (Y>=256 && (X<142 || X>=370))
+        {
+            if (P[0]<60 && P[3]<140) ++Pits;
+            continue;
+        }
+        if (P[0]>188 && P[3]>170) ++(Y<256 ? Scrolls : Wings);
+        if (!P[3]) continue;
+        // BGRA8 contains height, two slope components and pigment.
+        // A flipped vertical slope inverts the light on the feathers.
+        for (int K=0;K<2;++K)
+        {
+            const int A=K==0 ? 1 : 0,B=1-A;
+            const int Slope=int(At(X-A,Y-B)[0])-int(At(X+A,Y+B)[0]);
+            if (std::abs(Slope)>2) assert((int(P[2-K])*2-255)*Slope>0);
+        }
+    }
+    assert(Scrolls>600 && Wings>320 && Pits>300);
+    assert(At(256,133)[0]>200 && At(255,372)[0]>200 && At(256,247)[3]==0);
+}
+
 static void RoofTest(const std::string& Site,int Ends,int Laps,bool Street=false)
 {
     using namespace KoopGate;
@@ -93,16 +127,31 @@ static void RoofTest(const std::string& Site,int Ends,int Laps,bool Street=false
     int Centre=0,Caps=0,Sides=0,Bed=0;
     std::map<Vec,int> Seams,Mouths,Disks;
     if (Street) assert(Model.Indices/3<410000);
+    const double Disk=Laps==20 ? 256. : Site=="sungnyemun" ? -2. : -16.;
+    int Aprons=0;
+    std::array<int,7> Moulds{};
     for (Id I=0;I<Model.Vertices;++I)
     {
         const auto& P=Model.At(I);
-        const double U=P.Tags[0],V=P.Tags[1];
+        const double U=P.Tags[0];
+        const int Band=U<0. ? int(std::round(P.Tags[1]*.25)) : 0;
+        const double V=P.Tags[1]-4.*Band;
+        assert(Band>=0 && Band<7);
         assert(std::abs(Length(Normal(P))-1.)<.001);
         assert(P.UV[0]>=0.f && P.UV[0]<=1.f && P.UV[1]>=0.f && P.UV[1]<=1.f);
         if (U==0.) {++Sides;continue;}
-        if (U>248.)
+        if (U<=Disk-2 && U<0.)
         {
-            if (U==256. && V==0.) ++Centre;
+            assert(Laps==14 && U>=Disk-10. && V>=0. && V<=1.);
+            assert(std::abs(1024.*P.UV[0]-(246.-Disk+U))<.001);
+            assert(std::abs(1024.*P.UV[1]-(718.+8.*V))<.001);
+            if (V==0. && U-std::floor(U)==.5) ++Aprons;
+            continue;
+        }
+        if (U>248. || U<0.)
+        {
+            assert(std::abs(U-Disk)<=1.001);
+            if (U==Disk && V==0.) {++Centre; ++Moulds[Band];}
             ++Disks[Position(P)];
             continue;
         }
@@ -120,7 +169,9 @@ static void RoofTest(const std::string& Site,int Ends,int Laps,bool Street=false
         if (V>0 && V<Laps && (std::abs(1024.*P.UV[0]-(Laps==20 ? 451. : 515.))<.12 ||
             std::abs(1024.*P.UV[0]-(Laps==20 ? 701. : 1021.))<.12)) ++Seams[Position(P)];
     }
-    assert(Centre==Ends && Sides>1000);
+    assert(Centre==Ends && Sides>(Laps==20 ? 1000 : 100));
+    assert(Aprons==(Laps==20 ? 0 : Ends+8));
+    if (Laps==14) for (int Count:Moulds) assert(Count>40);
     // The rim uses the same arch including both shoulders. A vertex
     // missing from the end disk would expose daylight at a grazing angle.
     assert(int(Mouths.size())==Ends*(Street ? 7 : 13));
@@ -137,11 +188,22 @@ static void RoofTest(const std::string& Site,int Ends,int Laps,bool Street=false
         const auto& R=Model.At(Model.Index(I+2));
         const Vec Face=Cross(Delta(Position(R),Position(P)),Delta(Position(Q),Position(P)));
         assert(Length(Face)>.00001);
-        if (P.Tags[0]<248.) assert(Face[2]>=0.);
+        if (P.Tags[0]>0. && P.Tags[0]<248.) assert(Face[2]>=0.);
         assert(Dot(Unit(Face),Unit(Add(Add(Normal(P),Normal(Q)),Normal(R))))>.61);
     }
     std::cout<<Site<<(Street ? " street roof " : " roof ")<<Model.Vertices<<" vertices, "<<Model.Indices/3<<" triangles, "
              <<Seams.size()<<" shared points, "<<Centre<<" ends\n";
+    if (Laps==14)
+    {
+        Paper[24+4*(716*1024+234)]^=1;
+        assert(!Model.Form(Source,Atlas,Street) && !Model.Vertices && !Model.Indices);
+        Paper[24+4*(716*1024+234)]^=1;
+        auto* Coat=Paper.data()+24+4*(488*1024+272);
+        const auto Old=Coat[1];
+        Coat[1]=Coat[2];
+        assert(!Model.Form(Source,Atlas,Street) && !Model.Vertices && !Model.Indices);
+        Coat[1]=Old;
+    }
     Paper[24+4*(744*1024+138)]^=1;
     assert(!Model.Form(Source,Atlas,Street) && !Model.Vertices && !Model.Indices);
     std::fill(Paper.begin()+24,Paper.end(),255);
@@ -252,6 +314,7 @@ int main()
     using namespace KoopSurfaces;
     static_assert(HasRaster(EFinish::GateTimber) && HasRaster(EFinish::GateTiles));
     static_assert(!HasRaster(EFinish::Original) && !HasRaster(EFinish::Tablet));
+    PressTest();
     TabletTest("gwanghwamun-gate",506);
     TabletTest("sungnyemun",328);
     TabletTest("heunginjimun",162);

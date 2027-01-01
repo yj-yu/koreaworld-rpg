@@ -43,6 +43,7 @@
 #include "KoopTowerLight.h"
 #include "KoopTowerLightMaterial.h"
 #include "KoopGateTiles.h"
+#include "KoopTilePress.h"
 #include "KoopGateTimber.h"
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
@@ -174,6 +175,32 @@ UTexture2D* BakeGround(KoopFieldFinish::Surface Kind,const TCHAR* Role)
     return SaveGenerated(Map) ? Map : nullptr;
 }
 
+// Keep the pressed ornament independent of each gate's original
+// palette. One linear texture covers the close views and raster LODs.
+UTexture2D* BakeTilePress()
+{
+    constexpr uint64 Key=KOOP_TILE_PRESS_KEY;
+    const FString Name=FString::Printf(TEXT("T_V4_Press%08X%08X"),uint32(Key>>32u),uint32(Key));
+    const FString Path=ContentRoot+Name;
+    if (FPackageName::DoesPackageExist(Path))
+        return LoadObject<UTexture2D>(nullptr,*(Path+TEXT(".")+Name));
+
+    TArray<uint8> Pixels;
+    Pixels.SetNumUninitialized(KoopTilePress::Bytes);
+    if (!KoopTilePress::Die().Paint(Pixels.GetData(),Pixels.Num())) return nullptr;
+    auto* Map=NewObject<UTexture2D>(CreatePackage(*Path),*Name,RF_Public|RF_Standalone);
+    Map->PreEditChange(nullptr);
+    Map->Source.Init(KoopTilePress::Size,KoopTilePress::Size,1,1,TSF_BGRA8,Pixels.GetData());
+    Map->SRGB=false;
+    Map->CompressionSettings=TC_VectorDisplacementmap;
+    Map->MipGenSettings=TMGS_SimpleAverage;
+    Map->AddressX=TA_Clamp;
+    Map->AddressY=TA_Clamp;
+    Map->PostEditChange();
+    FAssetCompilingManager::Get().FinishAllCompilation();
+    return SaveGenerated(Map) ? Map : nullptr;
+}
+
 UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>& Part, const FString& Suffix,
                         bool bPaper=false,const FLinearColor* Palette=nullptr,
                         KoopSurfaces::EFinish Finish=KoopSurfaces::EFinish::Original)
@@ -216,6 +243,18 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     }
     UPackage* Pkg = CreatePackage(*Path);
     UMaterial* Material = NewObject<UMaterial>(Pkg, *Name, RF_Public | RF_Standalone);
+    if (Finish==KoopSurfaces::EFinish::GateTiles)
+    {
+        auto* Map=BakeTilePress();
+        if (!Map || Map->SRGB || Map->CompressionSettings!=TC_VectorDisplacementmap ||
+            Map->Source.GetSizeX()!=KoopTilePress::Size || Map->Source.GetSizeY()!=KoopTilePress::Size)
+            return nullptr;
+        auto* Press=KoopMaterials::Node<UMaterialExpressionTextureObjectParameter>(Material,-1430,-910);
+        Press->Texture=Map;
+        Press->SamplerType=SAMPLERTYPE_LinearColor;
+        Press->ParameterName=TEXT("KilnPress");
+        Press->UpdateParameterGuid(true,true);
+    }
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
     const int32 Slot=KoopSurfaces::YardSlot(*Part);

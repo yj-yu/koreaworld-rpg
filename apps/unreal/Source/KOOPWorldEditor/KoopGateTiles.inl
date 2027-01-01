@@ -4,6 +4,15 @@ template <typename TCustom>
 inline void GateTiles(UMaterial* M,const TCustom& Custom,UMaterialExpression* Paint,
                      UMaterialExpression* Roughness)
 {
+    // The bake prepares this one sampler on gate materials before
+    // building the shared graph. An absent stamp leaves the web paint.
+    UMaterialExpressionTextureObjectParameter* Press=nullptr;
+    for (const auto& Item:M->GetExpressionCollection().Expressions)
+    {
+        auto* Candidate=Cast<UMaterialExpressionTextureObjectParameter>(Item.Get());
+        if (Candidate && Candidate->ParameterName==TEXT("KilnPress")) {Press=Candidate;break;}
+    }
+    if (!Press) return;
     auto* Data=M->GetEditorOnlyData();
     auto* Clay=Custom(TEXT("Gate tiles"),TEXT(
         "// Unchanged roofs leave the cap swatch and painted underside alone.\n"
@@ -17,6 +26,64 @@ inline void GateTiles(UMaterial* M,const TCustom& Custom,UMaterialExpression* Pa
         "ClayNormal=float3(0.f,0.f,1.f);\n"
         "ClayRough=Finish;\n"
         "ClayAO=1.f;\n"
+        "// Only the city-gate apron and end disks carry negative tags.\n"
+        "// Evaluate derivatives on the whole quad before wrapping across a joint.\n"
+        "float2 pressDX=ddx(RoadTag),pressDY=ddy(RoadTag);\n"
+        "[branch] if (RoadTag.x<-.5f) {\n"
+        "    float east=step(RoadTag.x,-14.f);\n"
+        "    float2 p=RoadTag+float2(14.f*east,0.f);\n"
+        "    float band=round(p.y*.25f);\n"
+        "    p.y-=4.f*band;\n"
+        "    float disc=step(-3.5f,p.x);\n"
+        "    float2 arc=float2(frac(p.x),p.y/.60f);\n"
+        "    float2 face=float2(p.x+2.f,p.y);\n"
+        "    float2 scale=lerp(float2(480.f,200.f/.60f),112.f.xx,disc);\n"
+        "    float2 pos=lerp(float2(16.f,24.f)+float2(480.f,200.f)*arc,\n"
+        "                    float2(256.f,376.f)+clamp(face,-.88f,.88f)*112.f,disc);\n"
+        "    float2 dx=scale*pressDX,dy=scale*pressDY;\n"
+        "    float span=max(length(dx),length(dy));\n"
+        "    float weight=1.f-smoothstep(35.f,137.f,span);\n"
+        "    float side=disc+(1.f-disc)*(1.f-smoothstep(1.f,1.11f,arc.y));\n"
+        "    [branch] if (side*weight<=0.f) return Paint;\n"
+        "    float4 mark=Pressed.SampleGrad(PressedSampler,pos/512.f,dx/512.f,dy/512.f);\n"
+        "    // The east gate retains a worn dark centre. Do not transfer the\n"
+        "    // wing engraving from the south gate to that patch.\n"
+        "    float radius=length(face);\n"
+        "    float trace=1.f-east*disc*(1.f-smoothstep(.48f,.66f,radius));\n"
+        "    float edge=disc*smoothstep(.70f,.81f,radius);\n"
+        "    float close=(1.f-smoothstep(6.f,41.f,span))*trace*(1.f-disc*smoothstep(.78f,.92f,radius));\n"
+        "    float tall=lerp(.49f,mark.b,close);\n"
+        "    // Unlike the shared relief the grit turns and shifts with a local\n"
+        "    // tile index. Use unwrapped gradients even at a strip boundary.\n"
+        "    float batch=frac((band+floor(p.x)*(1.f-disc)+.791f*east)*.61803399f);\n"
+        "    float2 n=lerp(2.f*arc-1.f,face,disc);\n"
+        "    float2 axes=float2(lerp(-46.f,46.f,step(.50f,frac(batch*3.7f))),78.f);\n"
+        "    float2 site=float2(71.f+370.f*step(.5f,batch),384.f)+\n"
+        "                (frac(batch*float2(5.97f,4.43f))-.5f)*float2(19.f,36.f);\n"
+        "    float2 drift=axes*lerp(float2(2.f,2.f/.60f),1.f.xx,disc)/512.f;\n"
+        "    float4 grit=.5f.xxxx;\n"
+        "    float grain=1.f-smoothstep(12.f,64.f,span);\n"
+        "    [branch] if (grain>0.f) {\n"
+        "        grit=Pressed.SampleGrad(PressedSampler,(site+n*axes)/512.f,drift*pressDX,drift*pressDY);\n"
+        "    }\n"
+        "    float pits=1.f-smoothstep(.095f,.31f,grit.b);\n"
+        "    float silt=saturate(.75f-grit.a+.39f*pits);\n"
+        "    float track=grain*(.64f*(grit.b-.5f)+.42f*(grit.a-.5f)-.21f*pits);\n"
+        "    float wet=saturate(Wetness)*(.41f+.22f*grain*silt);\n"
+        "    float2 slope=(mark.rg*2.f-1.f)*close*(1.f-.64f*grain*pits)\n"
+        "        +grain*(grit.rg-.5f)*float2(sign(axes.x),1.f)*(.17f+.098f*east);\n"
+        "    float relief=lerp(.62f,mark.a,trace);\n"
+        "    float opacity=lerp(saturate(relief*1.83f),.86f,edge);\n"
+        "    float strength=side*weight;\n"
+        "    float3 enamel=lerp(float3(.46f,.444f,.433f),float3(.372f,.329f,.255f),east);\n"
+        "    enamel*=lerp(1.f,.64f,east*disc)*(.921f+.159f*batch);\n"
+        "    float3 colour=lerp(Paint,enamel*(.105f+.79f*relief+.32f*(tall-.5f)),opacity);\n"
+        "    colour*=max(.26f,1.f+track*(.65f+.34f*east)-.19f*grain*silt*east);\n"
+        "    ClayAO=1.f-strength*(.34f*saturate((.49f-tall)*3.8f)+.19f*grain*pits);\n"
+        "    ClayNormal=normalize(float3(slope*strength*(1.f-.32f*wet),1.f));\n"
+        "    ClayRough=lerp(Finish,lerp(.82f-.18f*tall-.14f*track,.29f,wet),strength);\n"
+        "    return saturate(lerp(Paint,colour*(1.f-.44f*wet),strength));\n"
+        "}\n"
         "[branch] if (RoadTag.x<.5f) return Paint;\n"
         "float wet=saturate(Wetness);\n"
         "float winter=saturate(SnowCover)*(1.f-endTile);\n"
@@ -71,6 +138,7 @@ inline void GateTiles(UMaterial* M,const TCustom& Custom,UMaterialExpression* Pa
         "ClayNormal=normalize(float3(bump*cover*(1.f-.67f*water-.53f*snow),1.f));\n"
         "float3 shell=Paint*(1.f+spread*cover)*(1.f-.37f*water);\n"
         "return saturate(lerp(shell,float3(.706f,.758f,.804f)*(1.f+.19f*spread*cover),snow));\n"),-300);
+    Input(Clay,TEXT("Pressed"),Press);
     Input(Clay,TEXT("Paint"),Paint);
     Input(Clay,TEXT("Finish"),Roughness);
     Output(Clay,TEXT("ClayNormal"),CMOT_Float3);

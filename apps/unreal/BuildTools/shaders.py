@@ -304,6 +304,8 @@ def expressions(header=HEADER):
             ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
+        if name == "Gate tiles":
+            resources = "Texture2D Pressed; SamplerState PressedSampler;"
         if name == "Lunar disc":
             resources = "Texture2D Plate; SamplerState PlateSampler;"
         if name == "Cloud water":

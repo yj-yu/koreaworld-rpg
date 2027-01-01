@@ -28,6 +28,7 @@ class Roof : public Panels
     struct Chart
     {
         int Rows=0;
+        bool East=false;
         double Left=0,Right=0,Low=0;
         std::vector<Strip> Planks;
 
@@ -83,6 +84,16 @@ class Roof : public Panels
         // over adjacent texels if they have the very same pigment.
         for (int Y=744;Y<=756;++Y) for (int X=138;X<=150;++X)
             if (std::memcmp(Day.Pixels+4*(Y*1024+X),Day.Pixels+4*(750*1024+144),4)) return false;
+        if (City)
+        {
+            // The apron was a single colour too. Use the same panel
+            // swatch as the painted shutter to tell the city gates apart.
+            for (int Y=716;Y<=728;++Y) for (int X=234;X<=246;++X)
+                if (std::memcmp(Day.Pixels+4*(Y*1024+X),Day.Pixels+4*(722*1024+240),4)) return false;
+            const auto* Coat=Day.Pixels+4*(488*1024+272);
+            if (std::abs(int(Coat[1])-int(Coat[2]))<22) return false;
+            Layout.East=Coat[1]>Coat[2];
+        }
         Layout.Rows=Palace ? 20 : 14;
         Layout.Left=Palace ? 451 : 515;
         Layout.Right=Palace ? 701 : 1021;
@@ -146,6 +157,7 @@ class Roof : public Panels
         Vec Along{},Inward{};
         double Pitch=0,Run[4]{},Amplitude[5]{};
         int Laps=0;
+        bool East=false;
         Vec Corner(int I,int J) const
         {
             const bool Last=I==int(Grid.size());
@@ -244,6 +256,7 @@ class Roof : public Panels
             if (Faces.size()>=8) return false;
             Slope FaceData;
             FaceData.Laps=Layout.Rows;
+            FaceData.East=Layout.East;
             const Strip* Current=&Start;
             while (Current)
             {
@@ -415,7 +428,11 @@ class Roof : public Panels
             // gwanghwamun_paint.edge draws eight half moons, each 63
             // texels wide with its light rim on a 32 texel arc.
             const double X=2.*(8.*U-std::floor(8.*U))-1.;
-            const double Rim=(1.+34.*std::sqrt(1.-.94*X*X))/66.;
+            // At the city gates the sides taper to a shallow point and
+            // the raised lower edge follows the mould under the scroll.
+            const double X2=X*X;
+            const double Rim=Palace ? (1.+34.*std::sqrt(1.-.94*X*X))/66. :
+                .60*(.96-.215*std::abs(X)-.35*X2-.135*X2*X2*X2*X2);
             const double Depth=std::min(1.,Height/21.)*Ease(0.,.18,std::min(I+U,Count-I-U));
             const double Arc=Depth*(1.-.94*Ease(.31,.68,std::abs(X)));
             const double Y[17]={0.,.12*Rim,.38*Rim,.67*Rim,.81*Rim,.89*Rim,.94*Rim,Rim,Rim+.036,
@@ -439,7 +456,13 @@ class Roof : public Panels
                 {
                     return Blend(Blend(Q.P[0].UV[C],Q.P[1].UV[C],U),Blend(Q.P[2].UV[C],Q.P[3].UV[C],U),V);
                 };
-                Points[Row*(Across+1)+K]=AtPoint(Q.P[0],P,UV(0),UV(1),0.,0.);
+                // The first chart stays within the original solid
+                // swatch. Orient both charts to the outside, so the
+                // die reads the same way on either side of the roof.
+                const double Along=Positive ? 1.-U : U;
+                Points[Row*(Across+1)+K]=Palace ? AtPoint(Q.P[0],P,UV(0),UV(1),0.,0.) :
+                    AtPoint(Q.P[0],P,(236.+8.*Along)/1024.,(718.+8.*V)/1024.,
+                            (F.East ? -26. : -12.)+8.*Along,V+4.*(I%7));
             }
         }
         return Grid(Across+1,Rings,Points,!Positive);
@@ -490,7 +513,12 @@ class Roof : public Panels
         const Vec O=Mix(A,B,.5);
         const double Span=Dot(Delta(B,A),F.Along);
         if (Span<16. || Span>28.) return false;
+        const bool City=F.Laps==14;
+        const bool Forward=Cross(F.Along,F.Inward)[2]<0.;
         const int W=Sections*2+1;
+        // Keep a constant four-unit gap between lanes in the weather
+        // chart. This is local to the geometry even after world rebasing.
+        const double Band=4.*(int(std::round(Lane(F,O)))%7);
         constexpr double Ring[][2]={{1.,0.},{.98,.94},{.90,1.32},{.81,1.19},{.74,.67},{.62,.59},{0.,.84}};
         std::vector<Point> Disk;
         for (const auto& Row:Ring) for (int I=0;I<W;++I)
@@ -500,12 +528,21 @@ class Roof : public Panels
             const double Along=Dot(Delta(P,A),F.Along)/Span;
             const double Line=Blend(A[2],B[2],Along);
             if (I>Sections && I<W-1) P[2]=2.*Line-P[2];
-            const Vec Pos=Add(Mix(O,P,Row[0]),F.Inward,-Row[1]);
             const double X=Row[0]*(2.*Along-1.);
             const double Y=Row[0]*(P[2]-Line)*.1;
-            Disk.push_back(AtPoint(ArcPoints[0],Pos,(144.+4.*X)/1024.,(750.-4.*Y)/1024.,256.+X,Y));
+            if (City && I>Sections && I<W-1)
+            {
+                // The point hangs below the round shoulder. Neither
+                // endpoint nor the shared upper arch moves.
+                P[2]-=1.83*(1.-std::abs(2.*Along-1.));
+            }
+            const Vec Pos=Add(Mix(O,P,Row[0]),F.Inward,-Row[1]*(City ? 1.43 : 1.));
+            const double U=Forward ? X : -X;
+            Disk.push_back(City ?
+                AtPoint(ArcPoints[0],Pos,(144.+4.*U)/1024.,(750.-4.*Y)/1024.,(F.East ? -16. : -2.)+U,Band-Y) :
+                AtPoint(ArcPoints[0],Pos,(144.+4.*X)/1024.,(750.-4.*Y)/1024.,256.+X,Y));
         }
-        return Grid(W,int(Disk.size())/W,Disk,Cross(F.Along,F.Inward)[2]<0.,true);
+        return Grid(W,int(Disk.size())/W,Disk,Forward,true);
     }
     // Measure each span at both ends. The last pair of shoulders can
     // be clipped by a diagonal crest, or converge at the upper point.

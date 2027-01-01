@@ -105,21 +105,21 @@ public class KOOPWorld : ModuleRules
         }
         // Cloud textures are independent of the city. A change to the
         // extinction shader must not rebake a volume or a world mesh.
-        string SkySource(string Name)
+        string EditorSource(string Name)
         {
             string FileName = Path.Combine(Path.GetDirectoryName(Graph)!, Name);
             ExternalDependencies.Add(FileName);
             return File.ReadAllText(FileName).Replace("\r\n", "\n");
         }
-        string Cells = SkySource("KoopCloudField.h");
-        string Clouds = Cells + SkySource("KoopCloudMaterial.h");
-        string SkyKey(string Code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Code))).Substring(0, 16);
-        PublicDefinitions.Add("KOOP_CLOUD_VOLUME_KEY=0x" + SkyKey(Cells) + "ULL");
-        PublicDefinitions.Add("KOOP_CLOUD_MATERIAL_KEY=0x" + SkyKey(Clouds) + "ULL");
-        string Rainbow = SkySource("KoopRainbowMaterial.h");
-        PublicDefinitions.Add("KOOP_RAINBOW_KEY=0x" + SkyKey(Rainbow) + "ULL");
-        PublicDefinitions.Add("KOOP_MOON_KEY=0x" + SkyKey(SkySource("KoopMoonMaterial.h")) + "ULL");
-        PublicDefinitions.Add("KOOP_STARS_KEY=0x" + SkyKey(SkySource("KoopStarMaterial.h")) + "ULL");
+        string Cells = EditorSource("KoopCloudField.h");
+        string Clouds = Cells + EditorSource("KoopCloudMaterial.h");
+        string SourceKey(string Code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Code))).Substring(0, 16);
+        PublicDefinitions.Add("KOOP_CLOUD_VOLUME_KEY=0x" + SourceKey(Cells) + "ULL");
+        PublicDefinitions.Add("KOOP_CLOUD_MATERIAL_KEY=0x" + SourceKey(Clouds) + "ULL");
+        string Rainbow = EditorSource("KoopRainbowMaterial.h");
+        PublicDefinitions.Add("KOOP_RAINBOW_KEY=0x" + SourceKey(Rainbow) + "ULL");
+        PublicDefinitions.Add("KOOP_MOON_KEY=0x" + SourceKey(EditorSource("KoopMoonMaterial.h")) + "ULL");
+        PublicDefinitions.Add("KOOP_STARS_KEY=0x" + SourceKey(EditorSource("KoopStarMaterial.h")) + "ULL");
 
         string Stations = Path.Combine(ModuleDirectory, "Public", "KoopBeaconSites.h");
         string BeaconKey = ReliefKey("KoopCoastalLods.h", "KoopLatheCells.h", "KoopBeaconDrum.h", "KoopBeaconFinish.h", Stations);
@@ -161,7 +161,9 @@ public class KOOPWorld : ModuleRules
         ExternalDependencies.Add(Timber);
         ExternalDependencies.Add(Panels);
         string GatePanels = Tablet + File.ReadAllText(Panels).Replace("\r\n", "\n");
-        string Tiles = GatePanels + GatePaint("Tiles") + File.ReadAllText(Roof).Replace("\r\n", "\n");
+        string Press = EditorSource("KoopTilePress.h");
+        PublicDefinitions.Add("KOOP_TILE_PRESS_KEY=0x" + SourceKey(Press) + "ULL");
+        string Tiles = GatePanels + Press + GatePaint("Tiles") + File.ReadAllText(Roof).Replace("\r\n", "\n");
         string RoofKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Tiles)));
         PublicDefinitions.Add("KOOP_TILE_KEY=0x" + RoofKey.Substring(0, 16) + "ULL");
         string Carved = GatePanels + GatePaint("Timber") + File.ReadAllText(Timber).Replace("\r\n", "\n");
