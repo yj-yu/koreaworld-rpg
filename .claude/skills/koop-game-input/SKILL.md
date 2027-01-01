@@ -7,7 +7,7 @@ description: Reproduce KO-OP missed taps, stuck movement and sudden camera turns
 
 ## 한국어
 
-모바일 비행 중 두 손가락으로 가속 버튼을 누르면 시점이 튄다. `public/mobile/mobile.js`의 이 동작은 `node tests/mobile-gestures.mjs`에서 먼저 재현한다. 버튼이 눌린 표시와 실제 이동, 회전, 액션 실행 횟수를 따로 본다.
+휴대폰에서 손가락 하나를 뗄 때 카메라가 돌아가면 떼는 순서를 바꿔 본다. 모바일 비행 중 두 손가락으로 가속 버튼을 누르면 시점이 튄다. `public/mobile/mobile.js`의 이 동작은 `node tests/mobile-gestures.mjs`에서 먼저 재현한다. 버튼이 눌린 표시와 실제 이동, 회전, 액션 실행 횟수를 따로 본다.
 
 가속 버튼을 누르고 손 떼도 계속 가속하면 `node tests/mobile-gestures.mjs`로 `ShiftLeft` 상태를 확인한다. 두 손가락 중 하나만 취소하면 가속이 유지되고 마지막 손가락을 떼면 끝나야 한다. `blur`나 `pagehide` 뒤에 늦게 도착한 탭이 액션을 실행하는지도 본다.
 
@@ -19,7 +19,7 @@ description: Reproduce KO-OP missed taps, stuck movement and sudden camera turns
 
 ## English
 
-For a camera jump while two fingers hold boost in mobile flight, check `public/mobile/mobile.js` with `node tests/mobile-gestures.mjs`. Check the pressed appearance, motion, camera rotation and action count separately.
+If the phone camera turns when you lift one finger, try both release orders. For a camera jump while two fingers hold boost, start by flying straight. Check `public/mobile/mobile.js` with `node tests/mobile-gestures.mjs`. Check the pressed appearance, motion, camera rotation and action count separately.
 
 If boost stays on after release, check `ShiftLeft` in `node tests/mobile-gestures.mjs`. Cancelling one of two touches must keep boost active. Releasing the last one must stop it. A late tap after `blur` or `pagehide` must leave the action count unchanged.
 

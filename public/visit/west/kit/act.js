@@ -12,7 +12,10 @@ export function createActs(K) {
     get busy() { return busy; },
     /** in near(x, z, out): a spot { x, z } with what E does there. low: smaller wins over other things in reach */
     offer(out, x, z, id, spot, icon, words, run, { r = 1.6, slots, low = -1 } = {}) {
-      if (busy || !active()) return; const d = hypot(spot.x - x, spot.z - z); if (d > r) return; let s = keys.get(id); if (!s) keys.set(id, s = {});
+      if (busy || !active()) return; const d = hypot(spot.x - x, spot.z - z); if (d > r) return;
+      // A per-serving handle must expire with the recipe. Cache only fixed spot names.
+      let s = typeof id === 'object' ? id : keys.get(id);
+      if (!s) keys.set(id, s = {});
       out.push({ kind: 'visit', s, x: spot.x, z: spot.z, d: max(0, d), r, low, icon, label: K.L(words, slots), run });
     },
     // Only on request. Use the same hours, stage and label as E at the chosen

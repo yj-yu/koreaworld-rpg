@@ -1,10 +1,32 @@
 // Gyeongam-dong railway village: the rails of the paper mill run between the house fronts, three metres apart. The player walks on a rail, makes a dalgona at
 // the stand of the lane, reads when the last train went. Visitors stroll and take pictures while the shops are open. Rules and sources: rules.js.
+import { visitor } from '../../../lib/visitor.js';
 import * as R from './rules.js';
 import { BOARDS, build } from './build.js';
 import { createPlace } from '../kit/place.js';
 
 const { sin, cos, hypot, min, abs } = Math, STATES = ['white', 'gold', 'brown', 'black'], PARTS = ['ladle', ...STATES, 'foam', 'sweet', 'press', 'star'];
+
+function ease(t) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return t * t * (3 - 2 * t);
+}
+
+// The phone guide, the button and the sugar in the ladle use the same
+// boundaries as the recipe. Early and late presses are still possible.
+const RESULT = {
+  gritty: '설탕이 씹혀요. 다음엔 알갱이가 다 녹으면 소다를 넣어 보세요',
+  bitter: '끝맛이 쓰네요. 다음엔 노릇해지자마자 소다를 넣어 보세요',
+  sticky: '누름판에 붙었어요. 다음엔 조금 더 식혀 보세요',
+  cracked: '가장자리가 갈라졌어요. 다음엔 조금 더 일찍 눌러 보세요',
+  hard: '별이 흐릿해요. 다음엔 누른 뒤 바로 찍어 보세요',
+};
+const ACTION = {
+  unmelted: '소다는 잠시 후', gritty: '소다 넣기 (덜 녹음)', melt: '지금 소다 넣기', bitter: '소다 넣기 (진해짐)',
+  foam: '부풀어 오르는 중', sticky: '누르기 (뜨거움)', cool: '지금 누르기', cracked: '누르기 (굳음)',
+  flat: '별 모양 찍기', hard: '굳은 달고나에 별 찍기',
+};
 
 export function create(K) {
   let spots = null, sweet = null, clock = 0, mark = 0, eaten = null; const G = K.G, rail = R.createRailWalk(), open = () => R.shopsOpen(K.hour());
@@ -16,21 +38,91 @@ export function create(K) {
   const inside = (P, x, z) => { let c = false; for (let i = 0, n = P.length / 2, j = n - 1; i < n; j = i++) if (P[i * 2 + 1] > z !== P[j * 2 + 1] > z && x < (P[j * 2] - P[i * 2]) * (z - P[i * 2 + 1]) / (P[j * 2 + 1] - P[i * 2 + 1]) + P[i * 2]) c = !c; return c; };
 
   // ---- dalgona
-  const start = c => c.acts.only(async () => { const q = spots.stand; if (!await c.acts.touch({ x: q.x, y: q.y + .7, z: q.z }, { stand: spots.guest }) || !await c.acts.buy(R.PRICE)) return; sweet = R.createDalgona(); c.sounds.straw(q.x, q.z, .06); K.say('연탄불에 설탕을 녹여요. 다 녹아 맑아지면 소다를 넣으세요. 늦으면 타요'); });
+  // A second press, an expired ladle and the next customer can all have
+  // the same spot. Keep the offer tied to this visit and this serving.
+  let serving = {}, customer;
+  const start = c => {
+    const current = visitor(K), turn = serving;
+    const available = () => !sweet && turn === serving && current() && open() &&
+      K.onFoot() && !c.acts.away(spots.guest, 1.6);
+    return c.acts.only(async () => {
+      if (!available()) return;
+      const q = spots.stand;
+      if (!await c.acts.touch({ x: q.x, y: q.y + .7, z: q.z }, { stand: spots.guest })) return;
+      if (!await c.acts.buy(R.PRICE, available)) return;
+      serving = {};
+      customer = current;
+      sweet = R.createDalgona();
+      c.sounds.straw(q.x, q.z, .06);
+      K.say('연탄불에 설탕을 녹여요. 다 녹아 맑아지면 소다를 넣으세요. 늦으면 타요');
+    });
+  };
   function next(c) {
     const q = spots.stand, got = sweet.next(); if (!got) { if (sweet.part === 'melt') K.say('아직 설탕 알갱이가 보여요'); return; } G().hands?.react('prep', { seconds: .5, arg: { height: .7 } });
     if (got === 'foam') { c.sounds.fizz(q.x, q.z, 1.4, .14); K.say(sweet.why === 'gritty' ? '조금 일렀어요. 덜 녹은 설탕이 씹히겠어요' : sweet.why ? '색이 진해졌어요. 조금 쓰겠어요' : '소다를 넣자 보글보글 부풀어요'); }
     else if (got === 'flat') { c.sounds.thud(q.x, q.z, .25); K.say(sweet.press === 'sticky' ? '너무 뜨거워 누름판에 붙었어요. 별을 찍어 보세요' : sweet.press ? '벌써 굳어서 금이 갔어요. 별을 찍어 보세요' : '납작하게 눌렀어요. 굳기 전에 별을 찍으세요'); }
-    else { c.sounds.stone(q.x, q.z, .2); const n = sweet.stars; c.acts.done('sweets', 60, 5 + n * 7); K.say(['', '별 달고나 완성. 조금 쓰지만 추억의 맛이에요', '별 달고나 완성! 바삭하고 달아요', '노릇하고 얇은 별 달고나! 뽑기 대장이에요'][n]); eaten = 5; }
+    else {
+      c.sounds.stone(q.x, q.z, .2);
+      const n = sweet.stars;
+      c.acts.done('sweets', 60, 5 + n * 7);
+      K.say(RESULT[sweet.why] || '노릇하고 얇은 별 달고나! 뽑기 대장이에요');
+      eaten = 5;
+    }
   }
   function cook(c, dt) {
-    for (const k of PARTS) c.stage.hide(k); if (!sweet) return; const { stage } = c, q = spots.stand, a = q.yaw, w = (x, y, z) => [q.x + cos(a) * x + sin(a) * z, q.y + y, q.z - sin(a) * x + cos(a) * z], got = sweet.step(dt);
-    if (got === 'lost') { sweet = null; c.sounds.fizz(q.x, q.z, .6, .1); K.say('까맣게 타 버렸어요. 불에서는 눈을 떼면 안 돼요'); return; } if (got === 'cool') K.say('철판에 부었어요. 두세 숨 식힌 다음 누르세요');
-    if (sweet.part === 'melt' || sweet.part === 'foam') {
-      const stir = sweet.part === 'melt' ? .006 * sin(clock * 7) : 0; stage.put('ladle', ...w(-.55 + stir, .775, stir), a); if (sweet.part === 'foam') stage.put('foam', ...w(-.55, .79 + sweet.foam * .02, 0), a, 0, 0, [1, .25 + sweet.foam, 1]); else stage.put(STATES[sweet.melted < .97 ? 0 : sweet.colour < .05 ? 1 : sweet.colour < .7 ? 2 : 3], ...w(-.55 + stir, .787, stir), clock);
-      if (Math.random() < dt * 4) c.sounds.crackle(q.x, q.z, .05); return;
+    for (const k of PARTS) c.stage.hide(k);
+    if (!sweet) return;
+    if (!customer()) { sweet = null; return; }
+    const { stage } = c, q = spots.stand, a = q.yaw;
+    const w = (x, y, z) => [q.x + cos(a) * x + sin(a) * z, q.y + y, q.z - sin(a) * x + cos(a) * z];
+    const got = sweet.step(dt);
+    if (got === 'lost') { sweet = null; c.sounds.fizz(q.x, q.z, .6, .1); K.say('까맣게 타 버렸어요. 불에서는 눈을 떼면 안 돼요'); return; } if (got === 'cool') K.say('철판에 부었어요. ‘지금 누르기’가 보이면 눌러 보세요');
+    // Ease the ladle off the coals, tip above the tray, then put it back.
+    // The press is visible before use. Only the current serving moves.
+    const ladle = (t, stir = 0) => stage.put('ladle',
+      ...w(-.55 + .92 * t + stir, .775 + .12 * sin(Math.PI * t) - .09 * t, stir),
+      a, 0, 1.11 * ease(3 * t - 2));
+    const press = (t = 0, down = 0) => stage.put('press',
+      ...w(.52 - .22 * t, .56 + .085 * sin(Math.PI * t) + .049 * t - .04 * down, .08 * (1 - t)), a);
+    if (sweet.part === 'melt') {
+      const stir = .006 * sin(clock * 7);
+      ladle(0, stir);
+      press();
+      const colour = sweet.melted < .97 ? 0 : sweet.timing === 'melt' ? 1 : sweet.colour < .7 ? 2 : 3;
+      stage.put(STATES[colour], ...w(-.55 + stir, .787, stir), clock);
+      if (Math.random() < dt * 4) c.sounds.crackle(q.x, q.z, .05);
+      return;
     }
-    if (sweet.part === 'cool') { stage.put('foam', ...w(.3, .575, 0), a, 0, 0, [1.05, .5, 1.05]); stage.put('press', ...w(.52, .56, .08), a); return; } stage.put('sweet', ...w(.3, .56, 0), a); if (sweet.part === 'done') { stage.put('star', ...w(.3, .56, 0), a); if ((eaten -= dt) <= 0) sweet = null; } else stage.put('press', ...w(.3, .56 + min(.16, sweet.cool * .3), 0), a);
+    if (sweet.part === 'foam') {
+      const t = ease((sweet.foam - .55) / .34), pour = ease((sweet.foam - .84) / .16);
+      ladle(t);
+      press();
+      const h = .79 + sweet.foam * .02 + .12 * sin(Math.PI * t) - .09 * t;
+      stage.put('foam', ...w(-.55 + .92 * t - .07 * pour, h + (.575 - h) * pour, 0),
+        a, 0, 0, [1 + .05 * pour, .25 + sweet.foam - .75 * pour, 1 + .05 * pour]);
+      return;
+    }
+    if (sweet.part === 'cool') {
+      ladle(1 - ease(sweet.cool / .56));
+      stage.put('foam', ...w(.3, .575, 0), a, 0, 0, [1.05, .5, 1.05]);
+      press();
+      return;
+    }
+    ladle(0);
+    // A fast second tap can stamp before the press has physically lifted.
+    // Count the stamp once on input, then let the same press finish moving.
+    const stamped = sweet.part === 'done';
+    const t = sweet.cool + (stamped ? 5 - eaten : 0), down = ease((t - .18) / .1);
+    if (down < 1) {
+      const span = 1.05 + .38 * down;
+      stage.put('foam', ...w(.3, .575 - .018 * down, 0), a, 0, 0, [span, .5 - .4 * down, span]);
+    } else stage.put('sweet', ...w(.3, .557, 0), a);
+    const reach = ease(t / .18) - ease((t - .36) / .24);
+    press(reach, down * reach);
+    if (stamped) {
+      if (t >= .54) stage.put('star', ...w(.3, .557, 0), a, 0, 0, sweet.why === 'hard' ? .82 : 1);
+      if ((eaten -= dt) <= 0) sweet = null;
+    }
   }
 
   // ---- the lane
@@ -70,13 +162,23 @@ export function create(K) {
   let best = 0;
   return createPlace(K, 'gyeongam', {
     boards: BOARDS, shadow: false, centre: [K.place.x, K.place.z], ready: () => wall(80, -1) < 3 && wall(200, -1) < 3,
-    build(c) { spots = c.spots = build(c, wall); }, slow(c) { strollers(c); if (sweet && sweet.part !== 'done' && c.acts.away(spots.guest, 3)) sweet = null; },
+    build(c) { spots = c.spots = build(c, wall); },
+    slow(c) {
+      strollers(c);
+      if (sweet && sweet.part !== 'done' && c.acts.away(spots.guest, 3)) sweet = null;
+    },
     step(c, dt) { clock += dt; cook(c, dt); const m = balance(dt); if (m) best = m; for (const q of c.people.list) if (q.wait > 0 && (q.wait -= dt) <= 0) stroll(c, q); },
-    target() { return sweet?.part === 'done' ? spots.story : spots.guest; },
+    // The story board is at the other end of the lane. Finishing a sweet
+    // should not turn a second stamp into a trip across the village.
+    target() { return sweet?.part === 'done' ? null : spots.guest; },
     near(c, x, z, out) {
       if (!K.onFoot()) return; const { acts } = c;
-      if (sweet && sweet.part !== 'done') acts.offer(out, x, z, 'next', spots.guest, '🍬', { melt: '소다 넣기', foam: '부풀어 오르는 중', cool: '누름판으로 누르기', flat: '별 모양 찍기' }[sweet.part], () => next(c), { r: 2 });
-      else if (!sweet) acts.offer(out, x, z, 'start', spots.guest, '🍬', open() ? '달고나 만들기 3,000원' : '달고나는 10시부터 18시까지', open() ? start(c) : () => K.say('철길마을 가게는 10시에 열어요'));
+      if (sweet && sweet.part !== 'done') {
+        const batch = sweet, part = batch.part;
+        if (customer()) acts.offer(out, x, z, serving[part] ||= {}, spots.guest, '🍬', ACTION[batch.timing], () => {
+          if (sweet === batch && batch.part === part && customer() && K.onFoot() && !acts.away(spots.guest, 2)) next(c);
+        }, { r: 2 });
+      } else if (!sweet) acts.offer(out, x, z, serving, spots.guest, '🍬', open() ? '달고나 만들기 3,000원' : '달고나는 10시부터 18시까지', open() ? start(c) : () => K.say('철길마을 가게는 10시에 열어요'));
       acts.offer(out, x, z, 'story', spots.story, '📜', '철길 이야기 읽기', () => K.say('1944년에 놓은 종이 공장 철길이에요. 집 사이를 천천히 지나던 기차는 2008년에 멈췄어요'), { r: 1.9 });
     },
   });

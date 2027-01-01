@@ -22,6 +22,12 @@ description: Follow a KO-OP visit through payment, interrupted input, seat relea
 
 고속터미널 의자가 바뀌면 `node tests/places-hall.mjs`에서 `public/places/express-terminal-hall.js`의 이웃한 두 좌석을 고른다. 앞서 본 좌석이 바뀌거나 찼으면 이전 버튼은 무시한다. 새 안내로 앉은 좌표와 일어난 뒤의 위치도 확인한다.
 
+환선굴에서 입장권이 사라지거나 돈을 두 번 내면 `node tests/visit-day-sales.mjs`로 확인한다. 같은 날 두 번 눌러도 결제와 저장은 한 번이다. 지갑이 열리기 전에 시민을 바꾸면 새 지갑에서 돈이 빠지지 않아야 한다. 다음 날 표를 산 뒤 날짜를 되돌려도 두 날짜의 표가 남아야 한다.
+
+택시를 취소했는데 요금이 빠지면 `node tests/arrival-cancel.mjs`로 위치가 바뀌기 전과 후를 나눈다. 이동 전에 취소하면 청구가 없고 도착 후 구역 로딩 중에 취소하면 이미 한 번 청구된 상태다. 호출을 취소하고 다시 부르는 동작은 `node tests/called-taxi.mjs`로 확인한다.
+
+광장시장에서 마지막 한 입을 먹는 도중 시민이 바뀌면 `node tests/visit-gwangjang-order.mjs`로 확인한다. 음식이 입에 닿기 전엔 재미가 오르지 않는다. 같은 음식을 두 번 주문해 끝까지 먹으면 각각 한 번씩 오른다.
+
 새 경계 사례를 찾으면 입력과 응답 순서, 청구 횟수, 남는 표나 조작을 해당 테스트에 고정한다. 이 절차에 바뀐 판단 기준과 재현 명령을 두 언어로 남기고 [안내서](../../../docs/GAME-SKILLS.md#한국어)를 점검한다.
 
 놀이기구에서 외부 시점으로 전환한 다음 순간이동한다. 같은 시민이 계속 걷고 놀이기구가 지정한 거리도 그대로라면 이전 거리로 복귀한다. 새 시민, 새 카메라나 지하철의 시점은 유지한다. `node tests/ride-streaming.mjs`로 롯데월드와 에버랜드에서 늦은 시점 전환 입력까지 확인한다. 구현은 `public/rides/visit.js`에 있다.
@@ -42,5 +48,11 @@ A player stands up while buying a Gyeongbokgung ticket. Check whether the card w
 For a changed terminal seat, use `node tests/places-hall.mjs` with two adjacent seats from `public/places/express-terminal-hall.js`. Ignore a stale prompt if the seat changed or is occupied. Verify the coordinates after sitting with a fresh prompt and after standing up.
 
 On a ride, switch to the outside view and teleport. Restore the original distance only for the same walker with the ride's zoom still in effect. Preserve the view for another person, a replacement camera or the metro. Run `node tests/ride-streaming.mjs` at Lotte World and Everland, including one late camera input. See `public/rides/visit.js`.
+
+If a Hwanseon ticket disappears or payment repeats, run `node tests/visit-day-sales.mjs`. Two taps on the same day must charge and save once. When switching players with a ticket payment pending, check the new wallet stays untouched. Buy tomorrow's pass and return to today. Both passes must survive.
+
+If the wallet was charged for a cancelled taxi ride, use `node tests/arrival-cancel.mjs` to separate cancellation before a move from interruption after it. Expect zero charges before the move and one after it. Check cancelling and calling again with `node tests/called-taxi.mjs`.
+
+If players switch while eating the last bite at Gwangjang Market, run `node tests/visit-gwangjang-order.mjs`. Expect no fun before food reaches the mouth and one gain for each of two finished meals.
 
 For a new boundary case, keep the input order, response order, charge count and surviving ticket or controls in the relevant test. Record the new decision and reproducer here in both languages and check the [guide](../../../docs/GAME-SKILLS.md#english).

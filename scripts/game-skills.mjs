@@ -22,6 +22,8 @@ const skills = [
 ];
 const fileOf = name => '.claude/skills/' + name + '/SKILL.md';
 const commands = body => Array.from(body.matchAll(/`([^`\n]+)`/g), m => m[1]);
+const npmScript = command => /^(?:BOOT_TRACE=1 )?npm run (\S+)/.exec(command)?.[1];
+const runnable = command => /^(?:node|python3) /.test(command) || !!npmScript(command);
 
 // Learn exact paths from the examples alongside the broader source patterns.
 // These are literal file names. Never expand a glob or run a Markdown snippet.
@@ -120,7 +122,7 @@ export function suggest(files) {
 // Before any edit the only clue can be a player's description. Search the same
 // paragraphs the next agent will improve. A match is text, never a command to run.
 // Try a complete player report first. If the wording differs, two distinct
-// clues must point to the same guide before we suggest any of its examples.
+// clues must point to the same line before we suggest it.
 export function findExamples(query) {
   const cache = new Map();
   // A report typed on a phone can omit spaces. Keep exact hits ahead of this fallback.
@@ -138,31 +140,44 @@ export function findExamples(query) {
   const term = query.normalize().trim().toLowerCase();
   if (hits.length || !/\s/.test(term) || /[^\p{L}\p{N}\s.,?!'-]/u.test(term)) return hits;
   const clues = new Set(term.split(/[\s.,?!'-]+/).map(word =>
-    word.replace(/^([가-힣]{2,}?)(?:뿐만|들도|들이|이랑|이나|에서|으로|은|는|이|가|을|를|와|과|에|도|의|만)$/, '$1')
-  ).filter(word => /^[가-힣]{2,}$|^[a-z]{4,}$/.test(word)));
+    word.replace(/^([가-힣]{2,}?)(?:뿐만|들도|들이|이랑|이나|에서|으로|하면|로|은|는|이|가|을|를|와|과|에|도|의|만)$/, '$1')
+  ).filter(word => /^(?:[가-힣]{2,}|[a-z]{4,}|fun|hud|fps|yut)$/.test(word)
+    && !/^(?:게임|만들|this|that|what|when|with|while|next|give|your|have|from|after|before|other|about|where|does|will|would)$/.test(word)));
   if (clues.size < 2 || clues.size > 24) return [];
   const guides = new Map();
   for (const clue of clues) {
-    const found = literalExamples(clue, cache).filter(hit => hit.file !== index);
-    // Ignore words shared by most guides, such as "with" and "skill".
-    if (new Set(found.map(hit => hit.file)).size > skills.length / 2) continue;
+    // Keep Korean endings. English words like "fun" must not match "function".
+    const word = /^[a-z]+$/.test(clue) && new RegExp('\\b' + clue + '\\b', 'i');
+    const found = literalExamples(clue, cache).filter(hit => hit.file !== index && (!word || word.test(hit.text)));
+    const frequency = new Set(found.map(hit => hit.file)).size;
+    if (frequency > skills.length / 2) continue;
     for (const hit of found) {
-      if (!guides.has(hit.file)) guides.set(hit.file, { words: new Set(), lines: new Map() });
-      const { words, lines } = guides.get(hit.file);
-      words.add(clue);
-      if (!lines.has(hit.line)) lines.set(hit.line, { ...hit, matches: 0, letters: 0 });
+      if (!guides.has(hit.file)) guides.set(hit.file, new Map());
+      const lines = guides.get(hit.file);
+      if (!lines.has(hit.line)) lines.set(hit.line, { ...hit, matched: [], letters: 0, frequency: 0, first: Infinity, last: 0 });
       const line = lines.get(hit.line);
-      line.matches++;
+      line.matched.push(clue);
       line.letters += clue.length;
+      line.frequency += frequency;
+      const start = word ? hit.text.search(word) : hit.text.normalize().indexOf(clue);
+      line.first = Math.min(line.first, start);
+      line.last = Math.max(line.last, start + clue.length);
     }
   }
-  const best = Math.max(2, ...Array.from(guides.values(), g => g.words.size));
-  for (const { words, lines } of guides.values()) if (words.size === best) {
-    // Break ties by specificity. A named site like 환선굴 beats a generic 위에.
-    const ranked = [...lines.values()].sort((a, b) => Number(b.example) - Number(a.example) ||
-      b.matches - a.matches || b.letters - a.letters ||
-      Number(a.text.startsWith('description:')) - Number(b.text.startsWith('description:')) || a.line - b.line);
-    for (const hit of ranked.slice(0, 3)) hits.push({ ...hit, matched: [...words] });
+  // A place in one paragraph and a symptom in another can describe unrelated
+  // bugs. Prefer more clues together, then a runnable example, longer
+  // matches (환선굴 before 위에) and rarer words (낚시 before 오른) close together.
+  const rank = (a, b) => b.matched.length - a.matched.length ||
+    Number(b.example) - Number(a.example) || b.letters - a.letters ||
+    a.frequency - b.frequency || (a.last - a.first) - (b.last - b.first) ||
+    Number(a.text.startsWith('description:')) - Number(b.text.startsWith('description:'));
+  const groups = [...guides.values()].map(lines =>
+    [...lines.values()].filter(hit => hit.matched.length >= 2).sort(rank)
+  ).filter(group => group.length).sort((a, b) => rank(a[0], b[0]));
+  const count = groups[0]?.[0].matched.length;
+  for (const group of groups) {
+    if (group[0].matched.length !== count) break;
+    hits.push(...group.slice(0, 3));
   }
   return hits;
 }
@@ -181,7 +196,7 @@ function literalExamples(query, cache, limit, compact = false) {
       // The guide can name a symptom in its table that the skill describes in different words.
       if (file === index && !text.includes('](../.claude/skills/')) continue;
       if (!fold(text).includes(term)) continue;
-      const example = commands(text).some(cmd => /^(?:node|python3|npm run) /.test(cmd));
+      const example = commands(text).some(runnable);
       matches.push({ file, line: i + 1, text: text.trim(), example });
     }
     // Prefer a reproduction step to a mention in the introduction.
@@ -228,7 +243,7 @@ export function languageIssues(body) {
     const lang = heading.trim();
     if (lang !== '한국어' && lang !== 'English') continue;
     const text = lines.join('\n').trim();
-    if (text) examples.set(lang, new Set(commands(text).filter(cmd => /^(?:node|python3|npm run) /.test(cmd))));
+    if (text) examples.set(lang, new Set(commands(text).filter(runnable)));
   }
   for (const lang of ['한국어', 'English']) {
     if (!examples.has(lang)) errors.push('Missing section / 빠진 절: ' + lang);
@@ -270,7 +285,10 @@ export function check() {
   // The quick start contains real source paths as well as free-text searches.
   for (const [, args] of guide.matchAll(/^node scripts\/game-skills\.mjs (.+)$/gm)) {
     const words = args.trim().split(/\s+/);
-    if (words[0] !== '--find') {
+    if (words[0] === '--find') {
+      const query = args.slice('--find'.length).trim().replace(/^(['"])(.*)\1$/, '$2');
+      if (!findExamples(query).some(hit => hit.example)) errors.push(index + ' -> ' + args);
+    } else {
       for (const word of words) if (!word.startsWith('--')) verifyPath(index, word);
     }
   }
@@ -294,7 +312,8 @@ export function check() {
     links(file, body);
     for (const issue of languageIssues(body)) errors.push(file + ' -> ' + issue);
     for (const command of commands(body)) {
-      if (command.startsWith('npm run ') && !Object.hasOwn(scripts, command.split(' ')[2])) errors.push(file + ' -> ' + command);
+      const npm = npmScript(command);
+      if (npm && !Object.hasOwn(scripts, npm)) errors.push(file + ' -> ' + command);
       const path = command.split(' ')[0];
       if (/^(?:tests|scripts|public|src)\//.test(path)) verifyPath(file, path);
       if (/^(?:node|python3) /.test(command)) {

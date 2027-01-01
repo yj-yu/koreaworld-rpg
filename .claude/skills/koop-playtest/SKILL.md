@@ -10,8 +10,8 @@ description: Reproduce KO-OP gameplay bugs through player input and verify the e
 ## 한국어
 
 1. 먼저 플레이어가 겪는 증상을 한 문장으로 쓴다. 장소, 시작 상태, 입력, 기대하는 변화를 기록한다. 예를 들어 강에서 연습 물고기를 한 마리 잡으면 재미가 한 번 올라야 한다.
-2. 액티비티 등록과 진입은 `node tests/activity-entrances.mjs`로 확인한다. 모바일에서 상호작용 버튼이 안 뜨면 Chromium을 준비하고 `node tests/activity-phone.mjs`로 재현한다. 후자는 강을 가정한 시험 장면이다. 배포 지도에서 낚시터가 보인다는 증거로 쓰지 않는다.
-3. 입력 직전과 직후 값을 비교한다. 낚시 예제는 `__game.life.state.n.fun`과 저장된 `seoulworld-rpg.life.v1`의 `n.fun`이 함께 80에서 95가 된다. 안내를 다시 열어도 보상이 중복되지 않아야 한다. 취소, 범위 이탈, 최대치 도달도 바뀐 경로에 맞춰 확인한다.
+2. 액티비티 등록과 진입은 `node tests/activity-entrances.mjs`로 확인한다. 모바일에서 활동을 선택한 뒤 상호작용 버튼이나 아이콘이 안 뜨면 Chromium을 준비하고 `node tests/activity-phone.mjs`로 재현한다. 후자는 강을 가정한 시험 장면이다. 배포 지도에서 낚시터가 보인다는 증거로 쓰지 않는다.
+3. 입력 직전과 직후 값을 비교한다. 낚시 뒤 재미가 저장되지 않으면 `node tests/activity-phone.mjs`로 화면과 저장값을 함께 확인한다. `__game.life.state.n.fun`과 저장된 `seoulworld-rpg.life.v1`의 `n.fun`이 함께 80에서 95가 된다. 안내를 다시 열어도 보상이 중복되지 않아야 한다. 취소, 범위 이탈, 최대치 도달도 바뀐 경로에 맞춰 확인한다.
    - 식사라면 `node scripts/ci-tests.mjs only visit-gwangjang-order.mjs visit-tongin-refund.mjs`로 마지막 한 입을 집었을 때와 입에 닿았을 때를 구분한다. 통인시장에서 중간에 일어나면 집던 반찬이 도시락에 남아야 한다. `node tests/visit-pause.mjs`로 이탈과 연속 입력도 확인한다.
    - `node tests/visit-insadong-interrupt.mjs`로 간식을 들고 이동한 뒤 이전 동작이 새 방문에 보상을 주는지 본다. `node tests/visit-hanbok.mjs`에서는 결제, 옷 갈아입기, 반납 중 실제로 옷을 입은 순간에만 재미가 오른다.
    - 놀이공원에서는 안내가 뜬 뒤와 출발한 뒤에 각각 시민을 바꾼다. `node tests/ride-resume.mjs`와 `node tests/neungdong-rides.mjs`로 옛 버튼이 새 지갑에서 돈을 빼지 않고, 탑승한 사람의 좌석과 시점, 재미가 다음 시민에게 넘어가지 않는지 본다. 같은 이용권으로 정상 탑승도 확인한다.
@@ -52,15 +52,15 @@ UI를 바꿨으면 [디자인 원칙](../../../design-principle/ui-ux/README.en.
 
 제기차기, 물수제비, 연날리기, 윷놀이에서 재미가 그대로면 `node scripts/ci-tests.mjs only jegi-kicking.mjs stone-skipping.mjs kite-flying.mjs yut-nori.mjs`로 확인한다. 한 번 이상 찬 판이 끝날 때, 돌이 튈 때, 연을 목표 시간만큼 띄울 때, 승패가 갈릴 때 각각 한 번 오른다. 기록을 못 깬 재도전도 센다. 상대 차례나 다음 프레임 전에 몸을 바꾸면 이전 판의 결과가 따라오지 않아야 한다.
 
-환선굴 입구에서는 `public/ui/things-to-do.js`의 실제 이동을 거쳐 발판과 지형이 모두 로드된 뒤 거리와 발 높이를 확인한다. 지형 높이만 대입하면 매표소 발판 아래에 서서 입장 범위 밖으로 밀릴 수 있다.
+환선굴 입구에서 안내가 안 뜨면 `node tests/activity-phone.mjs`로 버튼을 누르기 전 4,500원 입장 안내와 잔액 100,000원을 확인한다. `public/ui/things-to-do.js`의 실제 이동을 거쳐 발판과 지형이 모두 로드된 뒤 거리와 발 높이를 확인한다. 지형 높이만 대입하면 매표소 발판 아래에 서서 입장 범위 밖으로 밀릴 수 있다.
 
 환선굴은 `public/caves/room.js`에서 터치 조작을 처리한다. `node tests/activity-phone.mjs`에서 입장권 한 장으로 두 번 들어가고 두 번째 방문에 조이스틱과 점프 버튼으로 난간에 올랐다가 내려온다. 발 높이는 탐방로에서 0cm, 난간에서 105cm, 내려온 뒤 0cm다. 관람 보상은 `public/caves/site.js`에서 관람 구간의 90%를 넘어 정상 퇴장할 때 따로 확인한다.
 
 ## English
 
 1. Write one player-visible symptom. Pin the place, initial state, input and expected effect. A practice catch on the river should reward the player once.
-2. Check activity registration and entry with `node tests/activity-entrances.mjs`. For missing mobile actions and interaction buttons use `node tests/activity-phone.mjs` with Chromium installed. Its river is a fixture. Check placement separately in the streamed world.
-3. Read the live and saved values on both sides of the input. In the fishing fixture, `__game.life.state.n.fun` and `n.fun` in `seoulworld-rpg.life.v1` both go from 80 to 95. Reopening the prompt must not pay again. Check cancellation, leaving range and the cap where relevant.
+2. Check activity registration and entry with `node tests/activity-entrances.mjs`. If an interaction button or icon is missing after choosing a mobile activity, use `node tests/activity-phone.mjs` with Chromium installed. Its river is a fixture. Check placement separately in the streamed world.
+3. Read the live and saved values on both sides of the input. If the HUD shows more fun after fishing but the gain disappears on reload, compare both values in `node tests/activity-phone.mjs`. After one catch, `__game.life.state.n.fun` and `n.fun` in `seoulworld-rpg.life.v1` both go from 80 to 95. Reopening the prompt must not pay again. Check cancellation, leaving range and the cap where relevant.
    - Run `node scripts/ci-tests.mjs only visit-gwangjang-order.mjs visit-tongin-refund.mjs` to distinguish lifting the last bite from eating it. Getting up before eating should leave the portion in the Tongin lunch box. Use `node tests/visit-pause.mjs` to check interruptions and duplicate input.
    - Run `node tests/visit-insadong-interrupt.mjs` to check that a snack from an earlier visit cannot reward the next one. In `node tests/visit-hanbok.mjs`, fun rises when the outfit appears. Check payment and return separately.
    - At a theme park, switch citizens after the prompt and again after departure. In `node tests/ride-resume.mjs` and `node tests/neungdong-rides.mjs`, an old offer cannot debit the next wallet. A rider who leaves must not pass their seat, camera or fun to the next citizen. Check an ordinary trip with the same day pass too.
@@ -101,7 +101,7 @@ Follow [the design rules](../../../design-principle/ui-ux/README.en.md) and `AGE
 
 For missing fun in regional games such as jegi kicking, stone skipping, kite flying and yut nori, run `node scripts/ci-tests.mjs only jegi-kicking.mjs stone-skipping.mjs kite-flying.mjs yut-nori.mjs`. Count one gain when a round ends with a kick, a stone skips, a kite reaches its hold time or either side wins at yut. Repeat below the record. Switch players before the AI turn or the next frame and check that the old result stays behind.
 
-At Hwanseongul, take the real trip from `public/ui/things-to-do.js`. Check distance and foot height once both the platform and terrain have loaded. Setting feet to terrain height alone can put the walker under the ticket deck and push them out of reach.
+If the entrance prompt is missing at Hwanseon Cave, check the 4,500 won offer and the untouched 100,000 won balance in `node tests/activity-phone.mjs`. Take the real trip from `public/ui/things-to-do.js`. Check distance and foot height once both the platform and terrain have loaded. Setting feet to terrain height alone can put the walker under the ticket deck and push them out of reach.
 
 Trace cave touch controls in `public/caves/room.js`. `node tests/activity-phone.mjs` visits Hwanseongul twice on one ticket. On the second visit the stick and jump button take the feet from the trail to 105 cm and back to 0 cm. Check the tour reward separately in `public/caves/site.js` after passing 90% of the open trail and leaving normally.
 

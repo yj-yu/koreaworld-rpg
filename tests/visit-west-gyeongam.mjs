@@ -75,5 +75,123 @@ g.st.pos.set(q.x, 0, q.z);
 v.run(1);
 assert.ok(globalThis.__god.s.visit.gyeongam.rail >= 30, 'the rail walk is kept');
 assert.deepEqual(events, ['fun', 'fun'], 'no second payout for 30 metres or stepping off');
+// Read the same cues as the visitor. Keep old buttons while changing the
+// temperature, the serving, the person and the position of the hand.
+{
+  const candy = () => v.offers().find(o => o.icon === '🍬');
+  const here = () => v.go(S.guest.x, S.guest.z);
+  const away = () => v.go(S.guest.x + 9, S.guest.z);
+  await new Promise(resolve => setImmediate(resolve)); // settle the earlier rail record
+  const record = globalThis.__god.s.visit.gyeongam.rail;
+  assert.equal(g.purse.xp, 60 + 10 + Math.min(60, record), 'first sweet plus the rail record only');
+  here();
+  const bill = g.purse.won, xp = g.purse.xp, start = candy();
+  await Promise.all([start.run(), start.run()]);
+  await start.run();
+  assert.equal(g.purse.won, bill - R.PRICE);
+  const soda = candy();
+  assert.equal(soda.label, '소다는 잠시 후');
+  v.run(6.9);
+  assert.match(candy().label, /덜 녹음/);
+  v.run(1.1);
+  assert.equal(v.destination().label, '지금 소다 넣기');
+  v.run(1.4);
+  assert.match(candy().label, /진해짐/);
+  v.run(2);
+  await soda.run();
+  await start.run();
+  assert.equal(g.purse.won, bill - R.PRICE, 'a burnt sweet cannot charge again');
+  assert.notEqual(candy().s, start.s, 'a held purchase belongs to the previous serving');
+
+  await candy().run();
+  v.run(8);
+  assert.notEqual(candy().s, soda.s);
+  await soda.run();
+  const ready = candy();
+  assert.equal(ready.label, '지금 소다 넣기');
+  away();
+  await ready.run();
+  here();
+  assert.equal(candy().s, ready.s);
+  await ready.run();
+  const foam = candy();
+  await ready.run();
+  assert.equal(candy().label, '부풀어 오르는 중');
+
+  // Read the real staged props, including the frame when the recipe
+  // changes from foam to cooling on the tray.
+  const stage = v.it.c.stage, put = stage.put, path = [];
+  stage.put = function (key, ...args) {
+    if (key === 'foam') path.push(args.slice(0, 3));
+    return put.call(this, key, ...args);
+  };
+  try { v.run(1.9, 1 / 60); } finally { stage.put = put; }
+  assert.ok(path.length >= 110);
+  const gap = (a, b) => Math.hypot(...a.map((p, i) => p - b[i]));
+  assert.ok(gap(path[0], path.at(-1)) > .85);
+  for (let i = 1; i < path.length; i++) assert.ok(gap(path[i], path[i - 1]) < .08, 'pour without jumping');
+  assert.notEqual(candy().s, foam.s);
+  await foam.run();
+  assert.match(candy().label, /뜨거움/);
+  v.run(1.8);
+  assert.equal(v.destination().label, '지금 누르기');
+  const press = candy();
+  await press.run(); await press.run();
+  assert.equal(candy().label, '별 모양 찍기');
+  const stamp = candy();
+  v.run(4.1);
+  assert.match(candy().label, /굳은/);
+  g.npc = { life: { n: { uuid: 'next-customer' } } };
+  await stamp.run();
+  v.run(1 / 60, 1 / 60);
+  assert.match(candy().label, /달고나 만들기/);
+  assert.equal(g.purse.xp, xp, 'another citizen cannot finish or collect this sweet');
+
+  const hand = g.hands.do;
+  g.hands.do = async (...args) => { away(); return hand(...args); };
+  await candy().run();
+  here();
+  g.hands.do = hand;
+  const pending = candy();
+  g.hour = 18;
+  await pending.run();
+  g.hour = 14;
+  assert.equal(g.purse.won, bill - 2 * R.PRICE, 'no charge out of reach or after closing');
+  await candy().run();
+  v.run(8); await candy().run();
+  v.run(3.7); await candy().run();
+  v.run(.15);
+  const last = candy();
+  await last.run(); await last.run();
+  assert.equal(v.it.destination(), null, 'no trip to the distant story board while admiring the star');
+  const shown = new Map();
+  stage.put = function (key, ...args) {
+    shown.set(key, args);
+    return put.call(this, key, ...args);
+  };
+  try {
+    v.run(.14, 1 / 60);
+    assert.ok(shown.has('press') && !shown.has('star'), 'finish pressing even after a fast stamp');
+    const low = shown.get('press')[1];
+    v.run(.35, 1 / 60);
+    assert.ok(shown.has('star') && shown.get('sweet'));
+    assert.ok(shown.get('sweet')[1] < low && low - shown.get('sweet')[1] < .02);
+  } finally { stage.put = put; }
+  v.go(S.story.x, S.story.z);
+  assert.ok(v.offers().some(o => /철길 이야기/.test(o.label)), 'the story remains available at its board');
+  here();
+  assert.equal(g.purse.won, bill - 3 * R.PRICE);
+  assert.equal(g.purse.xp - xp, 26, 'one repeat reward, including after a double stamp');
+  v.run(6);
+  await candy().run();
+  v.run(8); await candy().run();
+  v.run(3.7); await candy().run();
+  v.run(4.2); await candy().run();
+  await new Promise(resolve => setImmediate(resolve)); // the quest wallet resolves after the stamp
+  assert.match(g.said.at(-1), /누른 뒤 바로/);
+  assert.equal(g.purse.xp - xp, 26 + 19, 'the late stamp earns the original two-star repeat reward');
+  g.npc = null;
+  v.run(6);
+}
 sound(v, 'gyeongam');
 console.log(`visit-west-gyeongam ok: ${R.LENGTH.toFixed(0)} m, walls from ${narrow.toFixed(2)} m, ${v.triangles} triangles`);

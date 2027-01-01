@@ -9,7 +9,7 @@ description: Measure and reduce KO-OP WebGL frame cost, streaming stalls, upload
 
 ## 한국어
 
-최적화 전에 화면이 버벅이는 지점을 정한다. 버전, 좌표, 카메라 방향, 이동 경로, 품질, 화면 크기, 기기와 렌더러를 고정한다. 처음 로드한 구간과 다시 지나는 구간은 따로 비교한다.
+비행 중 FPS가 낮으면 `npm run perf -- --flight-only`로 프레임 시간과 GPU 업로드를 측정한다. 버전, 좌표, 카메라 방향, 이동 경로, 품질, 화면 크기, 기기와 렌더러를 고정한다. 처음 로드한 구간과 다시 지나는 구간은 따로 비교한다.
 
 휴대폰 메모리 문제는 `node tests/phone-memory.mjs`로 버퍼 크기와 텍스처 압축을 확인한다. 압축 목록에서 `wide`만 빠지면 `public/lib/tex-pack.js`의 작업이 30초 뒤에도 남았는지 `stats.waiting()`으로 확인한다. 같은 브라우저에서 이 검사만 다시 실행하고, 생략된 항목과 시간 초과를 구분해 기록한다.
 
@@ -33,7 +33,7 @@ description: Measure and reduce KO-OP WebGL frame cost, streaming stalls, upload
 
 ## English
 
-Find a reproducible stutter before optimizing. Pin the build, coordinates, camera, route, quality, viewport, device and renderer. Compare first visits and warm returns separately.
+For low FPS while flying, use `npm run perf -- --flight-only` to measure frame times and GPU uploads. Pin the build, coordinates, camera, route, quality, viewport, device and renderer. Compare first visits and warm returns separately.
 
 For mobile memory issues, run `node tests/phone-memory.mjs` to check buffer sizes and texture compression. If only `wide` is missing from the list, inspect `stats.waiting()` after 30 seconds for pending work in `public/lib/tex-pack.js`. Rerun in isolation on the same browser and record skips separately from timeouts.
 
@@ -57,7 +57,15 @@ If Pyongyang mobile loading stalls at 85% or walking stalls on W release, run `B
 
 ## 검사 선택 / Choose checks
 
+PR의 `Cost:`에는 변경으로 늘거나 줄어든 양을 부호와 단위로 쓴다. 예를 들어 유지 메모리가 17.5MB에서 17.6MB가 됐다면 `Cost: +0.1 MB`다. 총량, 측정 조건, 한 번만 드는 준비 시간은 본문에 따로 쓴다. 부호가 없는 수치는 증가로 계산된다.
+
+휴대폰에서 오래 날 때 화면 끊김이 생기면 `node tests/flight-waste.mjs`에서 강남과 평양을 따로 본다. 각 지역의 20초 비행에서 타일이 최소 20개인지, 타일당 미회수 버퍼가 지역별 한도 안에 드는지 모두 확인한다. 표본이 부족하면 같은 빌드에서 다른 브라우저 검사를 멈추고 단독 실행한다.
+
 비행 메모리 검사는 `dist`를 읽는다. `flight-waste.mjs`가 선택되면 브랜치를 바꾼 뒤 먼저 빌드한다. 이전 빌드로 검사했다면 새 빌드에서 해당 검사만 다시 실행한다.
+
+Report signed differences with units on the PR's `Cost:` line. A retained heap change from 17.5 MB to 17.6 MB is `Cost: +0.1 MB`. Keep totals, conditions and one-time setup measurements in the body. Unsigned amounts count as increases.
+
+For stutter during a long flight on a phone, read both results from `node tests/flight-waste.mjs` for Gangnam and Pyongyang separately. Each 20 second flight needs at least 20 tiles and must stay within its own buffer limit per tile. If the sample is too small, rerun the same build without competing browser checks.
 
 The flight memory test reads `dist`. When `flight-waste.mjs` is selected, build after switching branches. If a test read the previous build, rerun just that test on the current build.
 
