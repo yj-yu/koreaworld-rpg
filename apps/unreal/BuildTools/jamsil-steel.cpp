@@ -27,12 +27,13 @@ static Key Grid(Vec& P)
     return Code;
 }
 
-static void CheckSteel(const Source& Mesh,const Steel& Frame)
+template<bool Compact>
+static void CheckSteel(const Source& Mesh,const Framework<Compact>& Frame)
 {
     Plan PlanView;
     assert(PlanView.Find(Mesh));
     assert(Frame.Capped==220 && Frame.Channels==150 && Frame.Rails==40);
-    assert(Frame.Splices==68 && Frame.Sockets==2640);
+    assert(Frame.Splices==68 && Frame.Sockets==(Compact?0u:2640u));
     assert(Frame.Unchanged==23924 && Frame.Vertices<680000 && Frame.Indices/3<650000);
     Id Original=0;
     for (Id J=0;J<Mesh.Indices;++J)
@@ -121,6 +122,11 @@ int main()
     Steel Frame;
     assert(Frame.Form(Mesh));
     CheckSteel(Mesh,Frame);
+    RasterSteel Raster;
+    assert(Raster.Form(Mesh));
+    CheckSteel(Mesh,Raster);
+    assert(Raster.Indices/3<180000);
+    assert(!Raster.Form({}));
 
     assert(!Frame.Form({}));
     const float UV=.1f;

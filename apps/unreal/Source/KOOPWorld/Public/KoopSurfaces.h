@@ -529,7 +529,8 @@ inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,con
     const EFinish Finish=Relief(Group,Variant,Part);
     // Explicit raster LODs keep these within budget without Nanite.
     if (Finish==EFinish::ChannelLetters || Finish==EFinish::Lighthouse ||
-        Finish==EFinish::Gallery || Finish==EFinish::JamsilCurtain)
+        Finish==EFinish::Gallery || Finish==EFinish::JamsilCurtain ||
+        Finish==EFinish::JamsilLights || Finish==EFinish::JamsilSteel)
         return Finish;
     return Finish!=EFinish::Original && AllowNaniteDetail(bDetail) ? Finish : EFinish::Original;
 }

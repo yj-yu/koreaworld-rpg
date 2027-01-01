@@ -196,9 +196,10 @@ struct Plan
     }
 };
 
-class Steel : public KoopGate::Surface
+template<bool Compact>
+class Framework : public KoopGate::Surface
 {
-    static constexpr int Turn=5,Count=Turn*4;
+    static constexpr int Turn=Compact?3:5,Count=Turn*4;
     static constexpr double Pi=3.14159265358979323846;
     using Ring=std::array<Id,Count>;
     struct Step { double Along,Inset,Radius,Tone,Tilt; };
@@ -342,11 +343,14 @@ class Steel : public KoopGate::Surface
         JoinEnd(Beam,Prior,false);
         for (int J=1;J<10;++J)
         {
+            // Keep the full-width sleeves and rounded shafts in the
+            // fallback. Bridge the tiny weld beads with a single bevel.
+            if (Compact && (J==2 || J==3 || J==6 || J==7)) continue;
             const auto Next=Profile(Beam,Stations[J]);
             for (int I=0;I<Count;++I)
             {
                 const int K=(I+1)%Count;
-                if (!Thin && (J==1 || J==9) && K%Turn==0)
+                if (!Compact && !Thin && (J==1 || J==9) && K%Turn==0)
                     Socket(Beam,Prior[I],Next[I],Next[K],Prior[K]);
                 else Plate(Prior[I],Next[I],Next[K],Prior[K]);
             }
@@ -425,7 +429,7 @@ class Steel : public KoopGate::Surface
                     if (!Open) continue;
                     const double DU=(Right ? -1. : 1.)/158.,DV=(Last ? -1. : 1.)/84.;
                     Lip[K]=AtDeck(U+.27*DU,V+.4*DV,0.);
-                    Bore[K]=AtDeck(U+.46*DU,V+.59*DV,-.19);
+                    Bore[K]=AtDeck(U+.46*DU,V+.59*DV,Compact?0.:-.19);
                     Back[K]=AtDeck(U+.46*DU,V+.59*DV,-Depth);
                 }
                 if (!Open)
@@ -435,7 +439,7 @@ class Steel : public KoopGate::Surface
                 }
                 else
                 {
-                    Band(Top,Lip,1.46);
+                    Band(Top,Compact?Bore:Lip,1.46);
                     Band(Back,Bottom,.83);
                     ++Slots;
                 }
@@ -444,7 +448,7 @@ class Steel : public KoopGate::Surface
                     const int L=(K+1)%4;
                     if (Open)
                     {
-                        Sheet(Lip[K],Lip[L],Bore[L],Bore[K],1.61);
+                        if (!Compact) Sheet(Lip[K],Lip[L],Bore[L],Bore[K],1.61);
                         Sheet(Bore[K],Bore[L],Back[L],Back[K],.61);
                     }
                     else if ((K==0 && J==0 && T.Cap[0]) || (K==2 && J==Rows+1 && T.Cap[1]) ||
@@ -457,7 +461,7 @@ public:
     Id WalkStart=0,Slots=0,Capped=0,Channels=0,Rails=0,Sockets=0,Splices=0,Unchanged=0;
     bool Form(const Source& Input)
     {
-        *this=Steel{};
+        *this=Framework{};
         Plan Work;
         if (!Work.Find(Input)) return false;
         Splices=Work.Splices;
@@ -477,8 +481,10 @@ public:
         for (const auto& Beam:Work.Beams) Dress(Beam);
         WalkStart=Indices;
         for (const auto& Walk:Work.Walk) Grate(Walk);
-        return Slots==3520 && Capped==220 && Channels==150 && Rails==40 && Sockets==2640 &&
-               Vertices<680000 && Indices<1950000;
+        return Slots==3520 && Capped==220 && Channels==150 && Rails==40 && Sockets==(Compact?0u:2640u) &&
+               Vertices<680000 && Indices<(Compact?540000u:1950000u);
     }
 };
+using Steel=Framework<false>;
+using RasterSteel=Framework<true>;
 }

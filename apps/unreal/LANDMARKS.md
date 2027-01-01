@@ -182,7 +182,7 @@
 
 - `Jamsil_Structure`의 지붕 위에서 길게 이어지는 네 면을 따라 부재 370개를 찾습니다. 원래 단면과 접합 위치를 유지하면서 모서리를 둥글게 말고, 굵은 부재 양쪽에는 육각 볼트 2,640개가 들어가는 홈을 냅니다. 모서리 반경과 체결 방식은 추정입니다.
 - 같은 네 꼭짓점을 반대 방향으로 덮은 내부 끝판 68쌍만 걷어냅니다. 단면이 열린 난간과 외부 끝판, 하부 구조물, 원래 칠과 재질은 그대로 둡니다. 원본과 일치하는 전용 출입구 조합에도 적용하며 작가가 교체한 부재가 우선합니다.
-- `npm run test:unreal`로 접합부와 면 방향을 확인합니다. 시네마틱과 나나이트를 켜고 변환 로그에서 `KOOP_JAMSIL_STEEL`을 찾은 뒤 전망대 위와 다리 아래에서 난간 이음매를 살펴봅니다. 나나이트가 꺼지면 원래 철골로 돌아갑니다.
+- `npm run test:unreal`로 접합부와 면 방향을 확인합니다. 시네마틱과 나나이트를 켜고 변환 로그에서 `KOOP_JAMSIL_STEEL`을 찾은 뒤 전망대 위와 다리 아래에서 난간 이음매를 살펴봅니다. 나나이트가 꺼지면 `KOOP_LANDMARK_LOD`의 첫 단계에서 볼트와 용접 자국을 덜어내고 370개 부재의 둥근 단면, 연결부와 발판 구멍을 유지합니다. 현재 171,568면입니다. 화면에서 작아지면 조명보다 먼저 두 번째 단계인 원본 철골로 전환합니다.
 
 #### 스카이브릿지 발판
 
@@ -190,7 +190,8 @@
 
 #### 꼭대기 세로 조명
 
-- 시네마틱 나나이트에서 `Jamsil_Crown`의 세로 띠 198개를 따라 조명 케이스 66줄을 만듭니다. 가운데 62줄은 원본 교차 무늬, 바깥 4줄은 고정색을 씁니다. 케이스와 렌즈 3,034장의 치수는 추정입니다. 로비, 다리와 빨간 항공등은 원본을 유지합니다.
+- 실사 모드와 1080p 모드에서 `Jamsil_Crown`의 세로 띠 198개를 따라 조명 케이스 66줄을 만듭니다. 가운데 62줄은 원본 교차 무늬, 바깥 4줄은 고정색을 씁니다. 케이스와 렌즈 3,034장의 치수는 추정입니다. 로비, 다리와 빨간 항공등은 원본을 유지합니다.
+- 나나이트에서는 케이스 단면의 세 굴곡을 유지합니다. 대체 모델은 굴곡을 하나로 줄이고 뒷면과 끝을 막습니다. `KOOP_LANDMARK_LOD`의 첫 대체 단계는 현재 50,664면이며 유리와 발광점 위치가 원래와 같습니다. 두 번째 단계는 원본 모델입니다. 석촌호수와 다리에서 멀어져도 조명 무늬와 항공등이 유지되는지 확인합니다.
 - `UV0`은 기존 야간 그림과 연결합니다. `UV1`은 원본에서 0이고, 고무에서 가로 값 0.5, 금속에서 1, 렌즈에서 2 이상입니다. 약 6 cm 간격의 발광점은 재질에서 계산합니다. 렌즈의 가로와 세로 비율을 바꾸면 `KoopJamsilLenses.h`의 밝기 보정과 면적 검사도 함께 고칩니다.
 - `npm run test:unreal`로 이음새, 방향, 그림 비율과 셰이더를 검사합니다. 변환 로그의 `KOOP_JAMSIL_LIGHTS`를 찾습니다. 낮부터 밤까지 같은 시각의 브라우저 화면과 비교하고, 가까이서 석촌호수 쪽으로 빠질 때 세로 띠의 틈이 보이고 발광점 무늬가 부드럽게 사라지는지 확인합니다.
 
@@ -401,7 +402,7 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Follow the four long faces of each of 370 members above the roof in `Jamsil_Structure`. Keep the original end sections and joints. Roll the edges and seat 2,640 hex heads into the collars at both ends of the heavier members. Radii and fasteners are estimates.
 - Discard only the 68 pairs of internal caps with four matching corners and opposite faces. Preserve open rails, exterior caps, lower structures, paint and material. Accept the unchanged part from the entrance kit. Give artist replacements priority.
-- Run `npm run test:unreal` for joints and face directions. With cinematic Nanite active, check `KOOP_JAMSIL_STEEL` in the bake log and inspect the rail joints above the observation floor and below the bridge. Verify the original steel when Nanite is off.
+- Run `npm run test:unreal` for joints and face directions. With cinematic Nanite active, check `KOOP_JAMSIL_STEEL` in the bake log and inspect the rail joints above the observation floor and below the bridge. Without Nanite check the first `KOOP_LANDMARK_LOD` level, currently 171,568 triangles. Omit the bolts and weld beads but retain the rounded sections on all 370 members, splices and open grating. As the projected size falls, release the deck detail before the lights and draw the original steel at LOD2.
 
 #### Sky Bridge grating
 
@@ -409,7 +410,8 @@ Use the same mesh and material as the steel. Follow the transverse joints of the
 
 #### Crown light strips
 
-- For cinematic Nanite, follow 198 vertical strips on `Jamsil_Crown` to build 66 continuous housings. Preserve the crossed painting on the 62 inner fins and solid colours on the four leading edges. The housing and 3,034 lens dimensions are estimates. Keep the original podium, bridge and red beacons.
+- In cinematic and 1080p modes, follow 198 vertical strips on `Jamsil_Crown` to build 66 continuous housings. Preserve the crossed painting on the 62 inner fins and solid colours on the four leading edges. The housing and 3,034 lens dimensions are estimates. Keep the original podium, bridge and red beacons.
+- Nanite keeps three bands around each glass cover. The first raster level folds them into a single rim with closed back and ends, preserving all lens vertices and emitter positions. Check `KOOP_LANDMARK_LOD` for 50,664 triangles at present. LOD2 returns to the original. Watch the light pattern and red beacons when moving away from the bridge and Seokchon Lake.
 - Preserve the night atlas in `UV0`. In `UV1`, zero keeps the original, x of 0.5 selects the seal, 1 the metal rim and 2 or higher the lens. The material models optics about 6 cm apart. If the opening proportions change, update the light compensation in `KoopJamsilLenses.h` and the coverage check together.
 - Run `npm run test:unreal` for seams, winding, atlas coverage and shaders. Check `KOOP_JAMSIL_LIGHTS` in the bake log. Compare the browser at the same time of day from daylight through dusk. Back away towards Seokchon Lake and check that the grid of emitters fades smoothly while the sky gaps remain open.
 

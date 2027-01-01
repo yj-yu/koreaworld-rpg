@@ -122,7 +122,7 @@ class Crown : public KoopGate::Surface
         Face(I,K,L);
     }
 
-    void Casings(const Strip& S,const Joint& Start,const Joint& End)
+    void Casings(const Strip& S,const Joint& Start,const Joint& End,bool Compact)
     {
         const int Count=int(std::lround(S.Run/124.));
         const Vec A=Unit(Start.Inward),B=Unit(End.Inward);
@@ -156,6 +156,15 @@ class Crown : public KoopGate::Surface
                 const int L=(K+1)%4;
                 if (K%2 || (K==0 && !J && !Start.Ends) || (K==2 && J+1==Count && !End.Starts))
                     Sheet(Front[L],Front[K],Back[K],Back[L]);
+                if (Compact)
+                {
+                    // Collapse the three rim bands into one folded edge.
+                    // Keep the casing closed and preserve every lens edge.
+                    Point X=Seal[K],Y=Seal[L];
+                    X.Tags[0]=Y.Tags[0]=1.f;
+                    Sheet(Front[K],Front[L],Y,X);
+                    continue;
+                }
                 Sheet(Front[K],Front[L],Roll[L],Roll[K]);
                 Sheet(Roll[K],Roll[L],Lip[L],Lip[K]);
                 Point X=Lip[K],Y=Lip[L];
@@ -177,7 +186,7 @@ class Crown : public KoopGate::Surface
     }
 public:
     Id Panes=0,Unchanged=0;
-    bool Form(const Source& Input)
+    bool Form(const Source& Input,bool Compact=false)
     {
         *this=Crown{};
         Lights Work;
@@ -199,9 +208,9 @@ public:
         {
             const auto Start=Work.Mounts.find(S.Start()),End=Work.Mounts.find(S.Stop());
             if (Start==Work.Mounts.end() || End==Work.Mounts.end()) return false;
-            Casings(S,Start->second,End->second);
+            Casings(S,Start->second,End->second,Compact);
         }
-        return Panes>2800 && Panes<3500 && Vertices<240000 && Indices<360000;
+        return Panes>2800 && Panes<3500 && Vertices<240000 && Indices<(Compact ? 180000u : 360000u);
     }
 };
 }

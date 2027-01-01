@@ -27,15 +27,8 @@ static Key Grid(Vec& P)
     return Code;
 }
 
-int main()
+static void Check(const Source& Mesh,const Lights& Layout,const Crown& Shell)
 {
-    auto Input=Read("crown.kwm");
-    Source Mesh;
-    assert(Mesh.Open(Input.data(),Input.size()));
-    Lights Layout;
-    assert(Layout.Find(Mesh));
-    Crown Shell;
-    assert(Shell.Form(Mesh));
     assert(Shell.Unchanged==1856 && Shell.Panes==3034 && Shell.Indices/3<110000);
 
     // Keep the podium, leading shaft lines, bridge and aviation lights intact.
@@ -111,6 +104,33 @@ int main()
         assert(A.first==B.second && A.second==B.first);
         assert(I+2==Edges.size() || Ordered(Edges[I+2])!=Ordered(A));
     }
+    std::cout<<"[PASS] Jamsil lenses "<<Clear/2<<" panes, "<<Flat/2<<" edge panes, "
+             <<Cells<<" optics and "<<Layout.Columns<<" continuous housings, "
+             <<Shell.Indices/3<<" triangles"<<std::endl;
+}
+
+int main()
+{
+    auto Input=Read("crown.kwm");
+    Source Mesh;
+    assert(Mesh.Open(Input.data(),Input.size()));
+    Lights Layout;
+    assert(Layout.Find(Mesh));
+    Crown Shell,Raster;
+    assert(Shell.Form(Mesh) && Raster.Form(Mesh,true));
+    Check(Mesh,Layout,Shell);
+    Check(Mesh,Layout,Raster);
+    assert(Raster.Indices/3==50664);
+    Id I=0;
+    for (Id J=0;J<Shell.Vertices;++J)
+    {
+        const auto& P=Shell.At(J);
+        if (P.Tags[0]<2.f) continue;
+        while (I<Raster.Vertices && Raster.At(I).Tags[0]<2.f) ++I;
+        assert(I<Raster.Vertices && !std::memcmp(&P,&Raster.At(I),sizeof(P)));
+        ++I;
+    }
+    assert(I==Raster.Vertices);
     assert(!Shell.Form({}));
     const float Offset=.03f;
     const auto Start=16+Mesh.Vertices*sizeof(Point);
@@ -123,7 +143,5 @@ int main()
     std::memcpy(Input.data()+Byte,Keep.UV,4);
     std::memcpy(Input.data()+Start+J*4,Input.data()+Start+(J+3)*4,12);
     assert(!Shell.Form(Mesh));
-    std::cout<<"[PASS] Jamsil lenses "<<Clear/2<<" panes, "<<Flat/2<<" edge panes, "
-             <<Cells<<" optics and "<<Layout.Columns<<" continuous housings"<<std::endl;
     return 0;
 }

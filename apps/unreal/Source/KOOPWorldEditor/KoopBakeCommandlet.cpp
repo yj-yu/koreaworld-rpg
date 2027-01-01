@@ -581,6 +581,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
     const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
+    const bool bLenses=Finish==KoopSurfaces::EFinish::JamsilLights;
     const bool bGallery=Finish==KoopSurfaces::EFinish::Gallery;
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
     // The untextured beacon material is shared by all registered sites.
@@ -605,6 +606,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
         const bool bLit=Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight"));
         const bool bCoastal=bBeacon || bGallery;
+        const float SourceScreen=bSteel ? .83f : bLenses ? .54f : 0.f;
         FMeshNaniteSettings Nanite;
         if (bCoastal)
         {
@@ -624,6 +626,9 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Mesh->bAutoComputeLODScreenSize=false;
             if (!AddLevel(Mesh,Panels,0,false,true,1.f) ||
                 !AddLevel(Mesh,*Raster,1,false,true,.96f)) return false;
+            // Grating bars disappear sooner than the light strips.
+            // Both originals include the podium in their bounds.
+            if (SourceScreen>0.f && !AddLevel(Mesh,Input,2,false,false,SourceScreen)) return false;
             Nanite.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;
             Nanite.FallbackPercentTriangles=0.f;
             FPerPlatformInt First;
@@ -642,7 +647,9 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         if (Raster)
         {
             if (Mesh->GetNumLODs()<2 || Mesh->GetNumTriangles(1)<=0) return false;
-            UE_LOG(LogTemp,Display,TEXT("KOOP_LANDMARK_LOD %s authored=%d"),*Source,Mesh->GetNumTriangles(1));
+            if (SourceScreen>0.f && (Mesh->GetNumLODs()<3 || Mesh->GetNumTriangles(2)<=0)) return false;
+            UE_LOG(LogTemp,Display,TEXT("KOOP_LANDMARK_LOD %s authored=%d distant=%d"),*Source,
+                Mesh->GetNumTriangles(1),SourceScreen>0.f ? Mesh->GetNumTriangles(2) : 0);
         }
         if (bCoastal)
         {
@@ -683,12 +690,12 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (bSteel)
     {
         KoopJamsilSteel::Steel Frame;
-        return Frame.Form(Input) && Save(Frame,nullptr);
+        KoopJamsilSteel::RasterSteel Compact;
+        return Frame.Form(Input) && Compact.Form(Input) && Save(Frame,nullptr,&Compact);
     }
 
     const bool bTower=Finish==KoopSurfaces::EFinish::Namsan;
     const bool bCurtain=Finish==KoopSurfaces::EFinish::JamsilCurtain;
-    const bool bLenses=Finish==KoopSurfaces::EFinish::JamsilLights;
     const bool bPlaza=Finish==KoopSurfaces::EFinish::Plaza;
     const auto Maps=Part->GetObjectField(TEXT("maps"));
     TArray<uint8> Day,Night;
@@ -718,8 +725,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     }
     if (bLenses)
     {
-        KoopJamsilSteel::Crown Lenses;
-        return Lenses.Form(Input) && Save(Lenses,nullptr);
+        KoopJamsilSteel::Crown Lenses,Compact;
+        return Lenses.Form(Input) && Compact.Form(Input,true) && Save(Lenses,nullptr,&Compact);
     }
     if (bCurtain)
     {
