@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { createBoundaryTourSession } from '../public/journey/boundary-tour-session.js';
+
+const stops=['서','중','동','북'].map((name,i)=>({name,kind:'l',x:i*200,z:0}));
+const routes=[{id:'경계-A',stops}];
+const bag=new Map();
+const storage={getItem:k=>bag.get(k)||null,setItem:(k,v)=>bag.set(k,v),removeItem:k=>bag.delete(k)};
+const first=createBoundaryTourSession({routes,storage});
+assert.ok(first.open('경계-A',{hub:'서'}));
+assert.equal(first.step(0,0,100).done,false);
+assert.equal(first.step(200,0,200).done,false);
+first.close(2,'산사태 통제',[{id:'우회-동',label:'동쪽 우회',stops:[{name:'우회-동',kind:'l',x:450,z:0}]}]);
+assert.ok(first.choose('우회-동'));
+assert.equal(first.step(450,0,300).done,false);
+const handoff=first.checkpoint();
+assert.deepEqual(first.routeRecord('경계-A').visited,['서','중','우회-동']);
+const second=createBoundaryTourSession({routes,storage});
+assert.ok(second.restore(handoff));
+assert.equal(second.routeRecord('경계-A').visited.length,3);
+assert.equal(second.revisit('경계-A').missing.includes('동'),true);
+assert.equal(second.step(400,0,400),null);
+assert.equal(second.step(600,0,500).done,false);
+assert.equal(second.step(0,0,600).type,'complete');
+assert.equal(second.step(0,0,700),null);
+assert.deepEqual(second.routeRecord('경계-A').missing,[]);
+console.log('boundary-tour-session: ok');

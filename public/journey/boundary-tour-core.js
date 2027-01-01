@@ -163,7 +163,36 @@ export function createBoundaryTourCore(routes,saved={}) {
       pending:pending&&{edge:pending.edge,reason:pending.reason,options:pending.options.map(option)}};
   }
   function stop() { persist(); route=progress=null; order=[]; cursor=0; pending=null; }
-  return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,next,step,revisit,resumeAt,missing,stop,
+  // A versioned hand-off record lets the map UI survive reloads and merge
+  // progress from another device without exposing mutable internal objects.
+  function checkpoint() {
+    if (!route || !progress?.active) return null;
+    return {schema:1, routeId:route.id, active:{direction:progress.active.direction,hub:progress.active.hub,detours:[...(progress.active.detours||[])]}, visited:[...progress.visited], pending:pending && {edge:pending.edge,reason:pending.reason,options:pending.options.map(option)}};
+  }
+  function restore(record) {
+    if (!record || record.schema !== 1 || !okKey(record.routeId) || !Array.isArray(record.visited)) return null;
+    const r=byId(record.routeId); if (!r || S.done[r.id]) return null;
+    const active=record.active && typeof record.active==='object' ? record.active : {};
+    const direction=active.direction===-1?-1:1, hub=names(r).includes(active.hub)?active.hub:r.stops[0].name;
+    const detours=Array.isArray(active.detours)?active.detours.filter(okKey).slice(0,MAX):[];
+    const safe={boundary:{routes:{[r.id]:{visited:uniq(record.visited).filter(n=>names(r).includes(n)).slice(0,MAX),active:{direction,hub,detours}}},closed:{},done:{}}};
+    const merged=mergeBoundarySaves(saved,safe,[r]);
+    Object.assign(saved,merged);
+    const opened=open(r.id,{direction,hub,revisit:true});
+    if (!opened) return null;
+    if (record.pending && Number.isInteger(record.pending.edge)) {
+      const c=closure(S,r.id,record.pending.edge);
+      if (c) pending={edge:record.pending.edge,reason:c.reason,options:c.options.map(option)};
+    }
+    persist();
+    return snapshot();
+  }
+  function routeRecord(id=route?.id) {
+    const r=byId(id); if (!r) return null;
+    const visited=uniq(S.routes[id]?.visited||[]).filter(n=>names(r).includes(n));
+    return {id:r.id,done:!!S.done[id],visited,missing:S.done[id]?[]:names(r).filter(n=>!visited.includes(n)),active:S.routes[id]?.active?structuredClone(S.routes[id].active):null};
+  }
+  return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
     merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }
