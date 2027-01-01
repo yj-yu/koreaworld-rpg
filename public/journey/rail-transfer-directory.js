@@ -3,7 +3,7 @@ import { element,button,select,tr,openDirectory,navigation } from './directory-c
 import { planTransfer,planViaTransfer,duration } from './rail-transfer-core.js';
 import { replanIndex,nextTarget,readPlan,savePlan } from './rail-transfer-pin.js';
 import { stationPicker,chooseStation,displayStation } from './rail-transfer-picker.js';
-import {planTimedConnections,recoverTimedConnections,clock,DAY} from './rail-connection-core.js';
+import {planTimedConnections,recoverTimedConnections,routeFingerprint,clock,DAY} from './rail-connection-core.js';
 import {saveTimedPlan,readTimedPlan,clearTimedPlan} from './rail-connection-state.js';
 
 const time = seconds=>duration(seconds,window.__i18n?.on);
@@ -111,12 +111,12 @@ function mount(view,options,rail) {
       return;
     }
     if (result.ok) {
-      saveTimedPlan(result);
+      saveTimedPlan(result, undefined, routeFingerprint(active));
       timedStatus.textContent=result.legs.map((x,i)=>(i+1)+'. '+x.from+' '+clock(x.depart)+' → '+x.to+' '+clock(x.arrive)).join(' / ')
         +' · '+tr('저장됨');
       return;
     }
-    saveTimedPlan(result);
+    saveTimedPlan(result, undefined, routeFingerprint(active));
     timedStatus.textContent=tr('이 시간에는 연결되지 않습니다.')+' '+(result.alternatives?.length
       ? tr('아래 대체 열차를 선택하세요.')
       : tr('다음 운행이 없습니다.'));
@@ -147,8 +147,6 @@ function mount(view,options,rail) {
     timedChoices.replaceChildren();
     timedStatus.textContent=tr('막차 계획을 지웠습니다.');
   });
-  const savedTimed=readTimedPlan();
-  if (savedTimed) renderTimed(savedTimed);
   const swap = button(controls,tr('출발역과 도착역 바꾸기'),()=>{
     [start,end] = [end,start];
     if (via===start || via===end) via=null;
@@ -231,6 +229,14 @@ function mount(view,options,rail) {
   }
   function show(route,index) {
     active = route;
+    const timedRouteKey = routeFingerprint(route);
+    if (timedResult && timedResult.routeKey !== timedRouteKey) {
+      timedResult = null;
+      timedChoices.replaceChildren();
+      timedStatus.textContent = '';
+    }
+    const savedTimed = readTimedPlan(undefined, timedRouteKey);
+    if (savedTimed && !timedResult) renderTimed(savedTimed);
     const next = nextTarget(route,index,options.position);
     const saved = savePlan(route,next.index);
     // A preference change can yield the same remaining trip. Keep the
