@@ -113,6 +113,8 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     trip = nextTrip;
     phase = saved.phase === 'alighted' ? 'alighted' : 'riding';
     reservation = null;
+    lastArrival = saved.lastArrival || null;
+    reboardCount = Number.isInteger(saved.reboardCount) && saved.reboardCount >= 0 ? saved.reboardCount : 0;
     if (phase === 'alighted') return { ok: true, action: 'restore', reserved: false, alighted: true };
     if (saved.reservation) {
       const matches = stops.filter(stop => sameVisit(saved.reservation, stopKey(stop)));
@@ -123,8 +125,6 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
       }
       reservation = stopKey(matches[0]);
     }
-    lastArrival = saved.lastArrival || null;
-    reboardCount = Number.isInteger(saved.reboardCount) && saved.reboardCount >= 0 ? saved.reboardCount : 0;
     return { ok: true, action: 'restore', reserved: !!reservation };
   }
 
