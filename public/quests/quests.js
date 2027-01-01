@@ -256,7 +256,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       [QI[15]]: () => fmt(pk ? QH.taxiPickup : QH.taxiDrop, { from: m.fromName, to: m.toName, dir, dist, fare: fa }),
       [QI[14]]: () => fmt(pk ? QH.delPickup : QH.delDrop, { shop: escapeLabel(m.shopName), to: escapeLabel(m.toName), dir, dist, fare: fa }),
       [QI[17]]: () => m.id === harvestId
-        ? (btns += m.phase === 'pick' ? ab('harvest:careful', '천천히 따기') + ab('harvest:quick', '빠르게 따기') : m.phase === 'sort' ? ab('harvest:premium', '상품 선별') + ab('harvest:market', '시장 선별') : ab('harvest:crate', '상자 포장') + ab('harvest:basket', '바구니 포장'), fmt(QH.photo, { t: m.targetName, dir, dist }))
+        ? (btns += (m.choices || []).map(c => ab('harvest:' + c, ({ careful: '천천히 따기', quick: '빠르게 따기', shelter: '비를 피해 따기', wait: '비가 그칠 때까지 기다리기', steady: '바람을 등지고 따기', secure: '나뭇가지를 고정하기', warm: '서리 난 열매를 덥히기', delay: '서리 뒤로 미루기', premium: '상품 선별', market: '시장 선별', crate: '상자 포장', basket: '바구니 포장' }[c] || c))).join('') + fmt(QH.photo, { t: m.targetName, dir, dist }))
         : (btns += ab('snap', QB.snap), fmt(QH.photo, { t: m.targetName, dir, dist })),
       [QI[13]]: () => (btns += ab('tm', tmOn ? QB.tmOn : QB.tmOff), fmt(QH.tm, { t: m.targetName, dir, dist })),
     }[m.kind]?.() || '';
