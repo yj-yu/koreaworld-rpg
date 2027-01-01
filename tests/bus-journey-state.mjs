@@ -30,6 +30,11 @@ assert.equal(state.arrive(tripA, firstVisit).action, 'ignored', 'arrival is cons
 
 assert.deepEqual(state.reboard(tripB), { ok: true, action: 'reboard', count: 2 });
 assert.equal(state.reserve(tripB, market).name, '부전시장');
+const changed = state.change(tripB, firstVisit, [firstVisit, market]);
+assert.deepEqual(changed, { ok: true, action: 'change', stop: { name: '서면역', raw: '서면역', at: 100, index: 3, next: false } });
+assert.equal(state.current().index, 3, 'reservation change replaces the old directed visit');
+assert.equal(state.change(tripB, { name: '서면역', raw: '서면역', at: 100 }, [firstVisit, repeatVisit]).action, 'ambiguous');
+assert.equal(state.current().index, 3, 'ambiguous change keeps the previous reservation');
 const saved = state.snapshot();
 assert.equal(saved.version, 2);
 assert.equal(saved.trip, 12);
