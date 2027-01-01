@@ -61,9 +61,10 @@ export function scoreInterpretation(state) {
 }
 export function migrateInterpretation(value) {
   const base = createInterpretation(value?.siteIds, value?.topic);
+  const fallbackSites = base.siteIds.length ? base.siteIds : createInterpretation().siteIds;
   if (!value || typeof value !== 'object') return base;
   return { ...base, ...value,
-    siteIds: (() => { const ids = unique(value.siteIds || base.siteIds).filter(id => sites.some(item => item.id === id)).slice(0, 3); return ids.length ? ids : base.siteIds; })(),
+    siteIds: (() => { const ids = unique(value.siteIds || base.siteIds).filter(id => sites.some(item => item.id === id)).slice(0, 3); return ids.length ? ids : fallbackSites; })(),
     panels: Array.isArray(value.panels) ? value.panels : base.panels,
     feedback: Array.isArray(value.feedback) ? value.feedback : [],
     consent: value.consent && typeof value.consent === 'object' ? value.consent : {} };
