@@ -287,7 +287,7 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber };
 
 // Do not match on a material name alone. Only an original base part
 // with the registered texture layout can acquire a relief.
@@ -310,19 +310,28 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
         if (Maps->GetObjectField(TEXT("albedo"))->TryGetNumberField(TEXT("uv"),Channel) && Channel==0.)
             return EFinish::GateTiles;
     }
-    if (Maps->Values.Num()!=2 || Part.GetNumberField(TEXT("vertices"))!=4 ||
-        Part.GetNumberField(TEXT("indices"))!=6) return EFinish::Original;
+    if (Maps->Values.Num()!=2) return EFinish::Original;
     for (const TCHAR* Key:{TEXT("albedo"),TEXT("glow")})
     {
         double Channel;
         if (!Maps->HasTypedField<EJson::Object>(Key) || !Maps->GetObjectField(Key)->TryGetNumberField(TEXT("uv"),Channel) ||
             Channel!=0.) return EFinish::Original;
     }
-    return EFinish::Tablet;
+    if (Part.GetNumberField(TEXT("vertices"))==4 && Part.GetNumberField(TEXT("indices"))==6)
+        return EFinish::Tablet;
+    if (Part.GetNumberField(TEXT("vertices"))>=1000 && Part.GetBoolField(TEXT("nanite")) &&
+        Maps->GetObjectField(TEXT("albedo"))->GetStringField(TEXT("name"))==
+        Maps->GetObjectField(TEXT("glow"))->GetStringField(TEXT("name"))) return EFinish::GateTimber;
+    return EFinish::Original;
 }
 
 inline FString ReliefSuffix(EFinish Finish)
 {
+    if (Finish==EFinish::GateTimber)
+    {
+        constexpr uint64 Stamp=KOOP_TIMBER_KEY;
+        return FString::Printf(TEXT("_Timber%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
     if (Finish==EFinish::GateTiles)
     {
         constexpr uint64 Stamp=KOOP_TILE_KEY;

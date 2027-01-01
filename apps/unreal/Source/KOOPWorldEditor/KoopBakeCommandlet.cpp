@@ -20,6 +20,7 @@
 #include "KoopPlazaFold.h"
 #include "KoopGateRelief.h"
 #include "KoopGateTiles.h"
+#include "KoopGateTimber.h"
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -116,7 +117,7 @@ UTexture2D* BakeGround(KoopFieldFinish::Surface Kind,const TCHAR* Role)
 }
 
 UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>& Part, const FString& Suffix,
-                        bool bPaper=false,const FLinearColor* Plaza=nullptr,
+                        bool bPaper=false,const FLinearColor* Palette=nullptr,
                         KoopSurfaces::EFinish Finish=KoopSurfaces::EFinish::Original)
 {
     const FString Kind = Part->GetStringField(TEXT("material"));
@@ -169,6 +170,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
         Finish==KoopSurfaces::EFinish::Tablet ? FString(TEXT("tablet")) :
         Finish==KoopSurfaces::EFinish::GateTiles ? FString(TEXT("roofTiles")) :
+        Finish==KoopSurfaces::EFinish::GateTimber ? FString(TEXT("gateTimber")) :
         bGround ? FString(TEXT("turf")) :
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
@@ -177,7 +179,9 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     const bool bOffice=Part->HasField(TEXT("officeBands"));
     if (bOffice && !Sheet.Read(*Part)) return nullptr;
     KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
-                          Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),Plaza);
+                          Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
+                          Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
+                          Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
@@ -492,6 +496,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
         if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<1 || !Errors.IsEmpty()) return false;
         const TCHAR* Label=Finish==KoopSurfaces::EFinish::Plaza ? TEXT("KOOP_DDP") :
+            Finish==KoopSurfaces::EFinish::GateTimber ? TEXT("KOOP_GATE_TIMBER") :
             Finish==KoopSurfaces::EFinish::GateTiles ? TEXT("KOOP_GATE_ROOF") : TEXT("KOOP_TABLET");
         UE_LOG(LogTemp,Display,TEXT("%s vertices=%u triangles=%u"),Label,Panels.Vertices,Panels.Indices/3);
         return SaveGenerated(Mesh);
@@ -522,6 +527,21 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             !Image.Open(Raw.GetData(),Raw.Num()) || Image.Mode!=Mode || Image.Width!=Size || Image.Height!=Size ||
             Image.WrapS || Image.WrapT) return false;
         if (bDay) Paint=Image;
+    }
+    if (Finish==KoopSurfaces::EFinish::GateTimber)
+    {
+        KoopGate::Timber Wood;
+        if (!Wood.Form(Input,Paint)) return false;
+        // Constant palette for the crossing bars, spiral and frame.
+        // Sample this specific version of the atlas once at cook time.
+        FLinearColor Dyes[UE_ARRAY_COUNT(KoopMaterials::GateDyes)];
+        for (int32 I=0;I<int32(UE_ARRAY_COUNT(Dyes));++I)
+        {
+            const auto& Dye=KoopMaterials::GateDyes[I];
+            const auto* Pixel=Paint.Pixels+4*(Dye.Y*1024+Dye.X);
+            Dyes[I]=FLinearColor::FromSRGBColor(FColor(Pixel[2],Pixel[1],Pixel[0],255));
+        }
+        return Save(Wood,Dyes);
     }
     if (Finish==KoopSurfaces::EFinish::GateTiles)
     {

@@ -70,13 +70,21 @@ try {
   for (const name of ['gwanghwamun-gate','sungnyemun','heunginjimun']) {
     const id='models/heroes/'+name;
     const gate=await readModel(readFileSync(join(root,'public',id+'.glb')),id);
-    let sign,roof;
+    let sign,roof,wood;
     for (const group of gate.getRoot().listNodes()) for (const p of group.getMesh()?.listPrimitives()??[]) {
       const m=p.getMaterial(),uv=m.getBaseColorTextureInfo();
       if (uv && !m.getEmissiveTexture() && uv.getTexCoord()===0) {
         assert(!roof,id);
         roof=m.getBaseColorTexture();
         writeFileSync(join(out,name+'-roof.kwm'),encodeMesh(group,p,true,surfaceCoordinates(p)));
+        continue;
+      }
+      if (uv && m.getEmissiveTexture() && m.getEmissiveTextureInfo().getTexCoord()===0 &&
+          uv.getTexCoord()===0 && p.getAttribute('POSITION').getCount()>=1000) {
+        assert(!wood,id);
+        wood=m.getBaseColorTexture();
+        assert.equal(wood,m.getEmissiveTexture(),id);
+        writeFileSync(join(out,name+'-wood.kwm'),encodeMesh(group,p,true,surfaceCoordinates(p)));
         continue;
       }
       if (p.getAttribute('POSITION').getCount()!==4 || p.getIndices()?.getCount()!==6) continue;
@@ -87,7 +95,7 @@ try {
       assert(!sign,id);
       sign=m.getBaseColorTexture();
     }
-    assert(roof && sign && roof===sign,id);
+    assert(roof && sign && roof===sign && wood===sign,id);
   }
   for (const probe of ['check', 'overlay', 'pace', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates']) {
     compile(['-std=c++17','-Wall','-Wextra','-Werror',join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});

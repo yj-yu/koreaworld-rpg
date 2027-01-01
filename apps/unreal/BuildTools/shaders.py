@@ -35,6 +35,7 @@ EXTRA = {
     "Sports spill": {"Joint":"float2", "Tint":"float3", "NightAmount":"float"},
     "Gate lettering": {"Paint":"float3", "Finish":"float", "Metal":"float"},
     "Gate tiles": {"Paint":"float3", "Finish":"float"},
+    "Gate timber": {"Paint":"float3", "Finish":"float", "Lamps":"float3"},
     "Ballpark turf": {"Carpet":"float3", "Light":"float3",
                       "Detail":"float", "Finish":"float", "Spec":"float"},
     "Han deck": {"Eye": "float3", "Detail": "float", "SkyGlow": "float3", "Facing": "float3"},
@@ -233,6 +234,14 @@ def han_sources(header):
 
 def expressions(header=HEADER):
     text = header.read_text(encoding="utf-8")
+    # These three material blocks sit in the same namespace. Compile
+    # their actual source even though their cook keys are independent.
+    for gate in ("Timber", "Tiles", "Tablet"):
+        name = f"KoopGate{gate}.inl"
+        directive = f'#include "{name}"'
+        if text.count(directive) != 1:
+            raise ValueError(f"Missing gate material {name}")
+        text = text.replace(directive, header.with_name(name).read_text(encoding="utf-8"))
     strings = r'\s*((?:"(?:[^"\\]|\\.)*"\s*)+)'
     def decode(literal):
         return ast.literal_eval("(" + literal + ")")
@@ -250,6 +259,12 @@ def expressions(header=HEADER):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
         if name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
+        if name == "Gate timber":
+            swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)
+            pins = re.findall(r'\{TEXT\("(\w+)"\),(\d+),(\d+)\}', swatches[1]) if swatches else []
+            if not pins or any(int(x) >= 1024 or int(y) >= 1024 for key, x, y in pins):
+                raise ValueError("Invalid timber palette")
+            args.update({key: "float4" for key, _, _ in pins})
         params = ", ".join(ty + " " + key for key, ty in args.items())
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
         ret = "float4" if name in VERTEX | PACKED else "float" if name in SCALAR else "float3"
@@ -281,11 +296,12 @@ def expressions(header=HEADER):
             resources = ("Texture2D Pile; SamplerState PileSampler;\n"
                          "Texture2D Earth; SamplerState EarthSampler;")
         if name in ("Street lettering", "Plaza aluminium", "Han deck", "Han steel", "Han water",
-                    "Ballpark turf", "Gate lettering", "Gate tiles"):
+                    "Ballpark turf", "Gate lettering", "Gate tiles", "Gate timber"):
             code = {"Street lettering": "Ink", "Plaza aluminium": "Alloy", "Han water": "Tide",
-                    "Ballpark turf":"Infield", "Gate lettering":"Leaf", "Gate tiles":"Clay"}.get(name, "Crossing")
+                    "Ballpark turf":"Infield", "Gate lettering":"Leaf",
+                    "Gate tiles":"Clay", "Gate timber":"Lacquer"}.get(name, "Crossing")
             pins = re.findall(r'Output\('+code+r',TEXT\("(\w+)"\),CMOT_Float([13])\);', text)
-            if len(pins) != {"Clay":3, "Leaf":4}.get(code, 5):
+            if len(pins) != {"Clay":3, "Lacquer":4, "Leaf":4}.get(code, 5):
                 raise ValueError("Missing outputs for " + name)
             for key, channels in pins:
                 field = ("float" if channels == "1" else "float3") + " " + key
@@ -295,6 +311,7 @@ def expressions(header=HEADER):
             pixel = ("float4(result + InkNormal + InkGlow, InkMask + InkRough + InkMetal)" if code == "Ink" else
                      "float4(result + LeafNormal, LeafRough + LeafAO + LeafMetal)" if code == "Leaf" else
                      "float4(result + ClayNormal, ClayRough + ClayAO)" if code == "Clay" else
+                     "float4(result + LacquerNormal + LacquerGlow, LacquerRough + LacquerAO)" if code == "Lacquer" else
                      "float4(result + GroundNormal + GroundGlow, GroundRough + GroundAO + GroundSpec)" if code == "Infield" else
                      "float4(result + WaveNormal + WaveScatter + WaveLoss, WaveRough + WaveOpacity)" if code == "Tide" else
                      "float4(result + SpanNormal + SpanGlow, SpanAO + SpanRough + SpanMetal)" if code == "Crossing" else

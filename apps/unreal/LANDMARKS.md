@@ -65,11 +65,21 @@
 
 #### 세 문루의 기와
 
-광화문, 숭례문, 흥인지문 처마에서 시선을 비스듬히 올렸다가 지붕 두 면이 만나는 모서리로 이동합니다. 시네마틱에서는 수키와 끝이 닫히고, 광화문 처마의 반달 테두리와 작은 꽃무늬가 빛을 받습니다. 비가 오면 기와 골이 어두워지고, 눈은 둥근 옆면과 수직 끝판보다 골에 많이 남습니다. 아래 목재와 단청은 그대로입니다. 같은 거리에서 `--base`와 비교합니다.
+광화문, 숭례문, 흥인지문 처마에서 시선을 비스듬히 올렸다가 지붕 두 면이 만나는 모서리로 이동합니다. 시네마틱에서는 수키와 끝이 닫히고, 광화문 처마의 반달 테두리와 작은 꽃무늬가 빛을 받습니다. 비가 오면 기와 골이 어두워지고, 눈은 둥근 옆면과 수직 끝판보다 골에 많이 남습니다. 눈이 아래 목재와 단청까지 번지지 않는지 봅니다. 같은 거리에서 `--base`와 비교합니다.
 
 [공용 제작기](../../scripts/blender/gen_gwanghwamun_gate.py)가 정한 기와 중심선, 어깨와 양쪽 경사를 [에디터](Source/KOOPWorldEditor/KoopGateTiles.h)가 읽습니다. 광화문은 원래 그림의 20단, 두 도성문은 14단을 따릅니다. 4,540구간을 처마에서 추녀마루까지 1,432줄로 잇습니다. 겹침 턱 8.3mm와 골 깊이 13.2mm는 화면 표현을 위한 값입니다. 마루 장식, 벽 기와, 부재 위치와 충돌은 원본에 맡깁니다. 기존 작가 모델을 먼저 선택하고, 나나이트가 꺼져 있거나 그림과 형상이 바뀌면 공용 모델을 유지합니다.
 
 처음 빌드할 때 `KOOP_GATE_ROOF`를 확인합니다. 배치와 그림을 따로 추가하지 않습니다. 기와 재질과 메시를 고치면 아래 검사를 먼저 돌립니다. 그 뒤 실제 기기에서 큰 처마 아래와 모서리의 밝은 선, 그림자 떨림, 비와 눈, 나나이트 페이지 사용량을 확인합니다.
+
+#### 처마 아래 서까래와 창호
+
+광화문 처마 밑의 두 줄을 따라가며 서까래 사이와 꽃무늬 끝판을 봅니다. 광화문은 마름모 창살 64면입니다. 숭례문은 흰색, 흥인지문은 옥색 나선이 있는 두 짝 창호가 각각 28면입니다. 낮과 밤에 창살 윤곽과 조명색을 비교합니다. 비는 바깥쪽 꽃무늬 끝판에 광택을 남기고 눈은 처마 아래에 쌓이지 않습니다. 멀어질 때 가는 선이나 무늬가 떨리지 않는지 살핍니다.
+
+[목재 변환기](Source/KOOPWorldEditor/KoopGateTimber.h)는 [광화문 그림](../../scripts/blender/gwanghwamun_paint.py)과 [두 도성문 그림](../../scripts/blender/gen_hanyang_gates.py)이 같은 좌표를 쓰는 점을 확인한 뒤 실제 색과 모양으로 구분합니다. 서까래 1,984개는 공용 모델에서 추녀 쪽으로 좁아지는 각 면의 폭을 따릅니다. 곡면과 새김 깊이는 시각적 추정입니다. 새 그림 파일을 만들지 않습니다. 그림 배치가 바뀌면 원본을 그대로 불러옵니다.
+
+첫 시네마틱 빌드에서 `KOOP_GATE_TIMBER`를 찾습니다. 세 곳 합계로 나나이트 변환 전 목재 삼각형은 30,052개에서 3,072,760개가 됩니다. 그중 26,776개는 그림과 위치를 포함해 원본 그대로입니다. 공용 모델을 고칠 때는 원래 그림과 입체 목재의 모서리, 지붕과의 접점, C++ 판독기 검사와 실제 기기의 페이지 사용량을 함께 확인합니다.
+
+재질만 수정할 때는 [서까래와 창호](Source/KOOPWorldEditor/KoopGateTimber.inl), [기와](Source/KOOPWorldEditor/KoopGateTiles.inl), [현판](Source/KOOPWorldEditor/KoopGateTablet.inl)에서 해당 파일을 고칩니다. 각 부위의 재질 코드를 바꾸면 해당 부위의 빌드 키가 바뀝니다. 공통 셰이더 연결을 바꾸면 다른 장소도 갱신됩니다. 팔레트의 색과 위치는 `GateDyes` 표 한 곳에서 관리합니다.
 
 ### 장면별 확인
 
@@ -159,6 +169,16 @@ Start just below an eave, then look up at a shallow angle and cross the hip. Com
 The [editor](Source/KOOPWorldEditor/KoopGateTiles.h) joins 4,540 measured runs into 1,432 continuous ribs from the [shared generator](../../scripts/blender/gen_gwanghwamun_gate.py). Match the original 20 courses at the palace and 14 at the city gates. The 8.3 mm lip and 13.2 mm trough are visual estimates. Keep the existing roof figures, lime ridges, wall tiles and world transforms. Leave collision to the game. An artist package still wins. A layout change or unavailable Nanite keeps the original part.
 
 Look for `KOOP_GATE_ROOF` on the first bake. All three optional meshes together use 3,377,178 input triangles in place of 32,398. They reuse the same colour maps, placements and material slots. This is an editor input budget. Measure cooked bytes, page traffic, shadow stability and frame times on the target device. Run `node tests/pc-unreal.mjs` for the three real models, shared seams, normals, end counts, changed paint and the shader probes.
+
+#### Timber under the eaves
+
+Walk under both rows at Gwanghwamun. Check the flowers between rows and the 64 diamond grilles. Look for 28 pairs of spiral shutters at each city gate, ivory at Sungnyemun and pale green at Heunginjimun. Compare the outlines in daylight and at night, then back away slowly. Rain gives the outer flowers a sheen. Sheltered beams and shutters should stay dry and clear of snow.
+
+The [editor](Source/KOOPWorldEditor/KoopGateTimber.h) distinguishes the [palace paint](../../scripts/blender/gwanghwamun_paint.py) from the [city gate paint](../../scripts/blender/gen_hanyang_gates.py) at the same UVs. It fits 1,984 rounded rafters to the tapered panels, follows the actual spiral in the atlas and samples the palette once per bake. The curvature and cutting depth are visual estimates. Keep both maps on UV0. Reserve UV1 for the editor, preserve each gate's emissive tint and let authored art take precedence.
+
+Check for `KOOP_GATE_TIMBER` on the first cinematic bake. Total timber input across the three gates goes from 30,052 to 3,072,760 triangles before Nanite. The 26,776 untouched triangles keep their original vertex data. No extra texture or material slot is needed. Run `node tests/pc-unreal.mjs` to check the paint, all shared strip edges, unchanged faces and fallback. On hardware compare the base and cinematic profiles at the same view and time, including residency, virtual shadow pages and frame time.
+
+Edit the matching [timber](Source/KOOPWorldEditor/KoopGateTimber.inl), [tile](Source/KOOPWorldEditor/KoopGateTiles.inl) or [tablet](Source/KOOPWorldEditor/KoopGateTablet.inl) material to invalidate only that finish. Keep shared shader wiring in `KoopMaterials.h`. Its revision affects other places as well. The cook and shader checks both read the `GateDyes` palette table.
 
 ### Scene checks
 

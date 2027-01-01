@@ -63,13 +63,30 @@ public class KOOPWorld : ModuleRules
         ExternalDependencies.Add(Gate);
         byte[] Carving = Encoding.UTF8.GetBytes(File.ReadAllText(Gate).Replace("\r\n", "\n"));
         string Tablet = Convert.ToHexString(SHA256.HashData(Carving));
-        PublicDefinitions.Add("KOOP_GATE_KEY=0x" + Tablet.Substring(0, 16) + "ULL");
+        // Refresh only the affected gate parts for a change to one
+        // material. All three also use the common KOOP_SURFACE_KEY.
+        string GatePaint(string Part)
+        {
+            string FileName = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopGate" + Part + ".inl");
+            ExternalDependencies.Add(FileName);
+            return File.ReadAllText(FileName).Replace("\r\n", "\n");
+        }
+        string Sign = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Tablet + GatePaint("Tablet"))));
+        PublicDefinitions.Add("KOOP_GATE_KEY=0x" + Sign.Substring(0, 16) + "ULL");
 
         string Roof = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopGateTiles.h");
+        string Timber = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopGateTimber.h");
+        string Panels = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopGatePanels.h");
         ExternalDependencies.Add(Roof);
-        string Tiles = Tablet + File.ReadAllText(Roof).Replace("\r\n", "\n");
+        ExternalDependencies.Add(Timber);
+        ExternalDependencies.Add(Panels);
+        string GatePanels = Tablet + File.ReadAllText(Panels).Replace("\r\n", "\n");
+        string Tiles = GatePanels + GatePaint("Tiles") + File.ReadAllText(Roof).Replace("\r\n", "\n");
         string RoofKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Tiles)));
         PublicDefinitions.Add("KOOP_TILE_KEY=0x" + RoofKey.Substring(0, 16) + "ULL");
+        string Carved = GatePanels + GatePaint("Timber") + File.ReadAllText(Timber).Replace("\r\n", "\n");
+        string TimberKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Carved)));
+        PublicDefinitions.Add("KOOP_TIMBER_KEY=0x" + TimberKey.Substring(0, 16) + "ULL");
 
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "Json" });
