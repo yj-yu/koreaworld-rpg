@@ -24,6 +24,7 @@ let cancelled = schedule(state, input.id, at(1), at(2), 'van-1');
 cancelled = cancel(cancelled, input.id, at(1.5), 'weather');
 assert.equal(cancelled.loans[0].state, 'cancelled');
 assert.equal(depart(cancelled, input.id, at(2)), null);
+assert.deepEqual(cancelled.released.at(-1), {id:input.id, at:at(1.5), reason:'cancelled-before-departure', slot:'van-1'});
 
 state = schedule(state, input.id, at(1), at(2), 'van-1');
 assert.equal(depart(state, input.id, at(0.5)), null, 'departure cannot happen before the booked slot');

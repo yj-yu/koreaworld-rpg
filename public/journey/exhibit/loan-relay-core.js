@@ -145,7 +145,15 @@ export function extend(state, id, at, days, reason) {
 
 export function cancel(state, id, at, reason = 'player') {
   if (!nonEmpty(reason)) return null;
-  return transition(state, id, ['requested', 'scheduled'], 'cancelled', at, {reason});
+  const loan = find(state, id);
+  if (!loan) return null;
+  const next = transition(state, id, ['requested', 'scheduled'], 'cancelled', at, {reason});
+  if (!next) return null;
+  const scheduled = loan.events.find(row => row.type === 'scheduled');
+  if (!scheduled) return next;
+  return {...next, released: [...next.released, {
+    id, at, reason: 'cancelled-before-departure', slot: scheduled.slot,
+  }]};
 }
 
 export function returnLoan(state, id, at, condition = 'intact') {
