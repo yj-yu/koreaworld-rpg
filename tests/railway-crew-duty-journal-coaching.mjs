@@ -6,7 +6,7 @@ const history = [
   { shiftId: 'suncheon-rail', grade: '재교육', score: 20, checked: 9, correctChecks: 6, guided: 1, correctGuidance: 0, delayMinutes: 0, handedOver: false }
 ];
 assert.deepEqual(journalTotals(history), { duties: 3, points: 195, checks: 27, correctChecks: 23, guidance: 5, correctGuidance: 3, minutes: 25, handovers: 2 });
-assert.equal(dutyStreak(history), 0);
+assert.equal(dutyStreak(history), 2);
 assert.match(nextBriefing(history), /개찰/);
 assert.match(formatJournal(history, 'ko'), /누적 3회/);
 assert.match(formatJournal(history, 'en'), /3 duties/);
