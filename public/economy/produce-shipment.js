@@ -180,6 +180,25 @@ function apiFor(s) {
         cancelledQuantity: rows.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
       };
     },
+    getOperationalSummary() {
+      const shipments = Object.values(s.shipments);
+      return {
+        openShipments: shipments.filter(openStatus).length,
+        readyToSettle: shipments.filter(x => x.status === STATUS.DELIVERED).length,
+        reassigned: shipments.filter(x => x.reassignedFrom).length,
+        cancelled: shipments.filter(x => x.status === STATUS.CANCELLED).length,
+        marketDays: s.markets.map(m => {
+          const rows = shipments.filter(x => x.marketId === m.id);
+          return {
+            id: m.id, label: m.label, day: m.day, countyId: m.countyId,
+            openQuantity: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
+            deliveredQuantity: rows.reduce((n, x) => n + x.delivered, 0),
+            dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+            remainingCapacity: capacity(s, m.id),
+          };
+        }),
+      };
+    },
     listLedger() { return s.ledger.map(pub); },
     serialize() { return JSON.stringify(s); },
   };
