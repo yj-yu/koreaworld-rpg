@@ -2193,7 +2193,7 @@
   "/ 도장": "/ Seal",
   "달그릇 공방 다시 시도": "Retry Moonware studio",
   "{0}층 흙을": "Clay from level {0}",
-  "단계": "Stage",
+  "단계": "steps",
   "목표 열/공기": "Target heat/air",
   "손실": "Loss",
   "{0} 등록 장소를 배경으로 한 가상 공방입니다. 실제 소장품이나 행사 정보와 무관합니다.": "Fictional studio inspired by registered venues in {0}. These are not actual exhibits or events.",
@@ -16487,7 +16487,7 @@
   "우산 챙겼어? 난 비 오는 날 양말 젖는 게 제일 싫어.": "Got an umbrella? I hate wet socks more than anything.",
   "와, 지금 그 차 봤어요? 저러다 큰일 나겠어요.": "Wow, did you see that car just now? They're going to cause an accident.",
   "와이셔츠 세탁": "Dress shirt cleaning",
-  "완료": "Done",
+  "완료": "Complete",
   "완벽해요": "Perfect",
   "왜, 오늘 기분 별로야? 무슨 일 있었어?": "Why, not feeling great today? Did something happen?",
   "외로움": "Loneliness",
@@ -57129,5 +57129,10 @@
   "순회 거리": "Route distance",
   "예상 일수": "Estimated days",
   "경로가 준비되었습니다": "The route is ready",
-  "접근 불가 현장": "Inaccessible sites"
+  "접근 불가 현장": "Inaccessible sites",
+  "보고서 미리 보기": "Preview report",
+  "안전 순서": "Safety order",
+  "예산 확인": "Budget check",
+  "접근성 확인": "Accessibility check",
+  "검토": "Review"
 }

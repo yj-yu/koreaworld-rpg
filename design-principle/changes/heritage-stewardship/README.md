@@ -11,8 +11,9 @@
 3. 사진, 관리인 기록, 방문자 제보를 확인해 네 가지 문제를 조사한다.
 4. 기록과 안전 차단을 먼저 놓고 배수, 지붕, 안내판, 경사로 보수 순서를 계획한다.
 5. 여러 현장을 잇는 경로의 거리와 예상 일수, 접근 불가 현장을 확인한다.
-6. 예산을 넘지 않는지 확인하고 계절 보고서를 저장한다.
-7. 닫았다가 다시 열어 같은 현장과 진행 상황을 복구한다.
+6. 점검 결과와 선택한 보수 순서를 보고서 미리 보기로 확인한다.
+7. 예산을 넘지 않는지 확인하고 계절 보고서를 저장한다.
+8. 닫았다가 다시 열어 같은 현장과 진행 상황을 복구한다.
 
 ## 현실성 경계
 
@@ -29,6 +30,7 @@
 - node tests/local-heritage-steward-route.mjs
 - node tests/local-heritage-steward-merge.mjs
 - node tests/local-heritage-steward-ui.mjs
+- node tests/local-heritage-steward-report.mjs
 - node scripts/i18n-extract.mjs --missing
 - node tests/i18n-coverage.mjs
 - npm run perf:quick

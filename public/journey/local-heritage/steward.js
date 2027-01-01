@@ -2,6 +2,7 @@ import { element, button, select, openDirectory, tr } from '../directory-control
 import { createCase, siteById, sites, seasons, repairKinds, inspectIssue, addRepair, scorePlan } from './steward-model.js';
 import { buildAccessibleRoute, scheduleSeason, travelModes } from './steward-route.js';
 import { readSave, writeSave } from './steward-save.js';
+import { buildReport, reportChecklist, serializeReport } from './steward-report.js';
 
 function siteLabel(site) { return site.name + ' / ' + site.district; }
 
@@ -92,6 +93,18 @@ export function openStewardship(province = '') {
     repair.onchange = () => { add.disabled = !repair.value; };
     const result = scorePlan(state);
     element('p', output, tr('계획 점수') + ': ' + result.score + ' / 100');
+    const reportButton = button(output, tr('보고서 미리 보기'), () => {
+      const route = buildAccessibleRoute(selectedIds(), selectedIds()[0], modeSelect.value);
+      const report = buildReport({ ...state, ...result, updatedAt: Date.now() }, route);
+      const preview = element('pre', output);
+      preview.className = 'md-report';
+      preview.textContent = serializeReport(report);
+      for (const item of reportChecklist(report)) {
+        const line = element('small', output, tr(item.label) + ': ' + item.value);
+        line.dataset.complete = item.done ? 'true' : 'false';
+      }
+    });
+    reportButton.className = 'md-wide';
     if (result.reasons.length) element('small', output, result.reasons.join(' / '));
     const finish = button(output, tr('현장 보고서 저장'), () => {
       state = { ...state, ...result, completed: result.complete };
