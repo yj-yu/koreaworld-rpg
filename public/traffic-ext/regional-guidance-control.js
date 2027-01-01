@@ -18,7 +18,10 @@ export function activeWindow(control, now = Date.now()) {
 }
 
 const controlLabel = control => control?.label || control?.name || control?.id || 'temporary road control';
-const normalizeTurns = turns => [...(turns || [])].filter(pair =>
+const turnPair = pair => Array.isArray(pair) ? pair : pair && typeof pair === 'object'
+  ? [pair.from ?? pair.in ?? pair.incoming, pair.to ?? pair.out ?? pair.outgoing]
+  : pair;
+const normalizeTurns = turns => [...(turns || [])].map(turnPair).filter(pair =>
   typeof pair === 'number' && Number.isFinite(pair) ||
   Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)
 ).map(pair => Array.isArray(pair) ? [pair[0], pair[1]] : pair);
@@ -49,8 +52,9 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     for (const control of works.values()) {
       if (!activeWindow(control, time)) continue;
       for (const pair of control.turns || []) {
-        if (Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1])) blocked.add(pair[0] * PAIR + pair[1]);
-        else if (typeof pair === 'number') blocked.add(pair);
+        const normalized = turnPair(pair);
+        if (Array.isArray(normalized) && Number.isFinite(normalized[0]) && Number.isFinite(normalized[1])) blocked.add(normalized[0] * PAIR + normalized[1]);
+        else if (typeof normalized === 'number') blocked.add(normalized);
       }
     }
     return blocked;
@@ -125,9 +129,9 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       if (isBlocked(arriving, exit, time)) {
         blocked.push(exit);
         blockedBy.push(...activeControls(time).filter(control =>
-          (control.turns || []).some(pair => Array.isArray(pair)
-            ? pair[0] === arriving.id && pair[1] === exit.id
-            : pair === arriving.id * PAIR + exit.id)
+          (control.turns || []).some(pair => { const normalized = turnPair(pair); return Array.isArray(normalized)
+            ? normalized[0] === arriving.id && normalized[1] === exit.id
+            : normalized === arriving.id * PAIR + exit.id; })
         ).map(control => ({ id: control.id, label: controlLabel(control) })));
       } else legal.push(exit);
     }

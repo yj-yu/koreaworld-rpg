@@ -107,9 +107,11 @@ self.onmessage = async ({ data }) => {
       { roads, regional: true }];
     const blockedTurns = new Set();
     for (const control of options?.regionalControls || []) {
-      for (const pair of control.turns || []) {
-        if (Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1])) blockedTurns.add(pair[0] * PAIR + pair[1]);
-        else if (typeof pair === 'number') blockedTurns.add(pair);
+      for (const pair of control.turns || control.turnPairs || []) {
+        const normalized = Array.isArray(pair) ? pair : pair && typeof pair === 'object'
+          ? [pair.from ?? pair.in ?? pair.incoming, pair.to ?? pair.out ?? pair.outgoing] : pair;
+        if (Array.isArray(normalized) && Number.isFinite(normalized[0]) && Number.isFinite(normalized[1])) blockedTurns.add(normalized[0] * PAIR + normalized[1]);
+        else if (typeof normalized === 'number') blockedTurns.add(normalized);
       }
     }
     way = findWay(streetGraph(routeRounds(sets, list)), from, to, { ...options, blockedTurns });

@@ -81,3 +81,12 @@ test('control removal restores normal guidance after a reroute', async () => {
 });
 
 console.log('[PASS] regional guidance control: time windows, legal detours, deviation recovery, persistence and restore');
+
+
+test('normalises object turn records without changing the stable pair key', () => {
+  const g = createRegionalGuidance({ now: () => Date.parse('2027-01-02T03:00:00Z') });
+  g.publish({ id: 'object-work', active: true, turns: [{ from: 1, to: 3 }, { in: 1, out: 4 }] });
+  assert.equal(g.isBlocked(incoming, right), true);
+  assert.equal(g.isBlocked(incoming, left), true);
+  assert.deepEqual(g.snapshot().activeControls[0].turns, [[1, 3], [1, 4]]);
+});

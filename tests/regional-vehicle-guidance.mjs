@@ -89,3 +89,10 @@ test('live vehicle entry point invokes the recovery adapter on deviation and exp
   assert.match(routeSource, /sent = -Infinity/);
   assert.match(routeSource, /activeControlLabels: snapshot\\.activeControls\\.map/);
 });
+
+
+test('worker accepts turnPairs aliases used by regional construction feeds', async () => {
+  const workerSource = await readFile(new URL('../public/nav/street-route-worker.js', import.meta.url), 'utf8');
+  assert.match(workerSource, /control\.turns \|\| control\.turnPairs/);
+  assert.match(workerSource, /pair\.from \?\? pair\.in/);
+});
