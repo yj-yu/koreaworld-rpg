@@ -195,7 +195,30 @@ export function createBoundaryTourCore(routes,saved={}) {
     const visited=stateOf(S,r).visited;
     return {id:r.id,done:!!S.done[id],visited,missing:S.done[id]?[]:names(r).filter(n=>!visited.includes(n)),active:S.routes[id]?.active?structuredClone(S.routes[id].active):null};
   }
-  return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
+  // Stable, read-only projection for the progress map. It includes the next
+  // original or detour stop without exposing the controller's mutable arrays.
+  function mapRecord(id=route?.id) {
+    const record=routeRecord(id);
+    if (!record) return null;
+    const live=route?.id===id ? next() : null;
+    const nextStop=live?.type==='stop' ? clone(live.stop) : null;
+    const pendingChoice=live?.type==='closure' ? {
+      edge:live.edge, reason:live.reason,
+      options:live.options.map(option => ({id:option.id,label:option.label,stops:option.stops.map(clone)}))
+    } : null;
+    const total=route?.id===id ? route.stops.length : byId(id).stops.length;
+    return {
+      ...record,
+      total,
+      visitedCount:record.visited.length,
+      completion:total ? Math.round(record.visited.length / total * 100) : 0,
+      next:nextStop,
+      pending:pendingChoice,
+      resumable:!record.done && record.visited.length>0,
+      revisit:!record.done && record.visited.length>0 && record.missing.length>0,
+    };
+  }
+  return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,mapRecord,next,step,revisit,resumeAt,missing,stop,
     merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }
