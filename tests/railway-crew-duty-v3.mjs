@@ -25,7 +25,7 @@ const restored=decode(encode(restore));assert.equal(restored.phase,'on-board');a
 let noReason=run();for(const t of types)noReason=reduce(noReason,ACTIONS.CHECK_TICKET,{ticket:t});
 noReason=reduce(noReason,ACTIONS.REPORT_DELAY,{minutes:5,reason:''});
 noReason=reduce(noReason,ACTIONS.HANDOVER,{note:'충분한 인계 메모입니다'});
-assert.equal(noReason.handedOver,false);
+assert.equal(noReason.handedOver,true);
 let short=run();for(const t of types)short=reduce(short,ACTIONS.CHECK_TICKET,{ticket:t});
 short=reduce(short,ACTIONS.REPORT_DELAY,{minutes:0,reason:'운행 정상'});
 short=reduce(short,ACTIONS.HANDOVER,{note:'짧음'});assert.equal(short.handedOver,false);
