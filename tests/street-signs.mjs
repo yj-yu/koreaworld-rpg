@@ -34,6 +34,14 @@ assert.deepEqual([...files].filter(f => f.includes('-')), [], 'no letters of an 
   for (const [bad, what] of [[{ b: [1, 3, 5, 4], bg: 'fff', t: [['A', 'fff']] }, /one colour/], [{ b: [5, 3, 1, 4], bg: 'fff' }, /width/], [{ b: [1, 3, 5, 4], bg: 'zzz' }, /colour/], [{ b: [1, 3, 5, 4], bg: 'fff', t: [['02 777-1234', '222']] }, /lettering/], [{ b: [1, 3, 5, 4], bg: 'fff', size: 2 }, /unknown/], [{ k: 'lit' }, /kind/]]) assert.throws(() => sign(bad, new Map()), what);
 }
 
+// Two rows of name boards on a low shop storey come down together and never into each other
+{
+  const two = sign({ b: [1, 2, 5, 3], bg: 'fff', t: [['아래', '222']] }, new Map()), up = sign({ b: [1, 3.1, 5, 4.1], bg: 'fff', t: [['위', '222']] }, new Map());
+  real.add('rows', { tiles: { '9,9': [[4510, 4500, 0, -20, 0, [two, up]]] } });
+  const got = real.place('9,9', [[4500, 4500, 0, 2.4, 2.4, 9, 0, -1, 1, 0, 20, {}, 1]], [], () => null).map(i => i[4]).sort();
+  assert.ok(got.length === 2 && got[0] >= 1.6 && Math.abs(got[1] - got[0] - 1.1) < .01, String(got));
+}
+
 // In the game: a wall of 30 m, recorded from u 0 to 20. The list has one shop that hangs there, one that does not and one further on
 const row = s => sign(s, new Map());
 real.add('test', { tiles: { '0,0': [[115, 200, 0, 0, [0, 20], [

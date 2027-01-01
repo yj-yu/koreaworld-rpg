@@ -66,9 +66,10 @@ export function place(tile, faces, shops, hitB, H) {
     f.real = w; w.found = f[10];
     const L = w.len || f[10], flip = f[8] * w.nz - f[9] * w.nx < 0, named = new Set(); // the wall may be listed from its other end
     // The shop storey of the game is rarely as high as the real one: the signs of a shop wall move up or down together until its name boards lie on the band over the windows
-    let at = 0, sum = 0, lift = 0;
-    if (f === near && f[12]) for (const [, y, sw, sh, , side, name] of w.signs) if (name && !side && y > 1.9 && y + sh / 2 < 5.6) { at += (y + sh / 2) * sw; sum += sw; }
+    let at = 0, sum = 0, lift = 0, low = 9;
+    if (f === near && f[12]) for (const [, y, sw, sh, , side, name] of w.signs) if (name && !side && y > 1.9 && y + sh / 2 < 5.6) { at += (y + sh / 2) * sw; sum += sw; low = Math.min(low, y); }
     if (sum) lift = Math.max(-1.3, Math.min(.8, f[4] - .5 - f[2] - at / sum));
+    if (lift < 0) lift = Math.min(0, Math.max(lift, 1.6 - low)); // rows of boards keep their distance
     for (const [u, y0, sw, sh, off, side, name, cat, shop, age, floor, parts] of w.signs) {
       const y = y0 < 1.6 ? y0 : Math.max(1.6, y0 + lift);
       const mid = (f[10] - L) / 2 + u, t = flip ? f[10] - mid : mid, yB = f[2] + y;
