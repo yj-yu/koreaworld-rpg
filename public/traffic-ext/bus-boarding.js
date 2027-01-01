@@ -525,8 +525,12 @@ export function createBusBoarding(c) {
     P.set(x, bus.motion[5] + FLOOR, z); st.yaw = atan2(ox - x, oz - z);
     step = { kind: 'out', bus, gate, spawn: bus.spawnN, t: 0, y0, x, z };
     st.seat = control; hold(bus, 2.5);
-    c.toast?.(c.fmt(say, { no })); if (isCoach(bus) && c.service?.()) c.service().wish = '';
-    G()?.interact?.busAlight?.(bus.__kwAirportTrip, { stop: c.service?.()?.wish || '', time: c.service?.()?.minute });
+    c.toast?.(c.fmt(say, { no }));
+    const exitService = c.service?.();
+    const exitStop = exitService?.wish || '';
+    const exitTime = exitService?.minute;
+    if (isCoach(bus) && exitService) exitService.wish = '';
+    G()?.interact?.busAlight?.(bus.__kwAirportTrip, { stop: exitStop, time: exitTime });
     return true;
   }
   function ring() {
