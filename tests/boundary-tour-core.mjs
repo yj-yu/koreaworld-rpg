@@ -52,3 +52,16 @@ assert.equal(finishedGame.open(reverseRoutes[0].id,{revisit:true}),null);
 assert.equal(finishedGame.revisit(reverseRoutes[0].id),null);
 assert.deepEqual(finishedGame.missing(reverseRoutes[0].id),[]);
 console.log('Boundary reverse-edge, cancellation, merge conflict, and no-reward replay passed');
+
+
+const persisted={boundary:{routes:{[routes[0].id]:{visited:['A','B'],active:{direction:1,hub:'A',detours:[]}}},
+  closed:{},done:{}}};
+const restored=createBoundaryTourCore(routes,persisted);
+assert.ok(restored.resumeSaved(routes[0].id,{hub:'A'}));
+assert.deepEqual(restored.snapshot().visited,['A','B']);
+assert.deepEqual(restored.snapshot().missing,['C','D','E']);
+assert.equal(restored.snapshot().next.stop.name,'C');
+restored.stop();
+assert.equal(restored.snapshot().active,null);
+assert.deepEqual(restored.snapshot().missing,[]);
+console.log('Boundary saved-resume snapshot passed');
