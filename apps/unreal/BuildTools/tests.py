@@ -603,6 +603,17 @@ class LocalTools(unittest.TestCase):
         g = dict(id="exhibits/posters/0", category="prop", display=[-1, 2, 0, 99875.5, 3200], variants=[base])
         prepare.check_display(g)
         prepare.check_display({**g, "variants": [dict(tier="detail", package="local"), base]})
+        pavilion = dict(material="prop", sourceNode="KP Taebong Pavilion")
+        tile = dict(material="prop", sourceNode="Taebong cover tiles", nanite=True)
+        roof = dict(tier="detail", baseHash="a"*64, parts=[pavilion, tile])
+        site = {**g, "id": "exhibits/taebong/0", "variants": [roof, dict(tier="base", parts=[pavilion])]}
+        prepare.check_display(site)
+        with self.assertRaises(ValueError):
+            prepare.check_display({**site, "id": g["id"]})
+        for bad in [[], [tile, pavilion], [pavilion, {**tile, "maps": {"color": 1}}],
+                    [pavilion, {**tile, "nanite": False}], [pavilion, {**tile, "yardSlot": 1}]]:
+            with self.assertRaises(ValueError):
+                prepare.check_display({**site, "variants": [{**roof, "parts": bad}, site["variants"][-1]]})
         for position in [None, [], [0, 0, 0, 0], [False, 0, 0, 0, 0], [0, 1.5, 0, 0, 0],
                          [0, -1000, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, -100000, 0, 0],
                          [0, 0, 0, 100000, 0], [0, 0, 0, -1, 0], [0, 0, 0, 0, float("nan")]]:

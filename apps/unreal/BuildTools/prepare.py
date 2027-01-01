@@ -495,6 +495,14 @@ def check_display(group):
            and -100000 < point[2] <= 0 and 0 <= point[3] < 100000 and abs(point[4]) <= 400000,
            "Incorrect street display anchor")
     for variant in group["variants"]:
+        if "baseHash" in variant:
+            parts = variant.get("parts", [])
+            ensure(name == "exhibits/taebong/0" and variant.get("tier") == "detail" and len(parts) == 2
+                   and parts[0].get("sourceNode") == "KP Taebong Pavilion"
+                   and parts[1].get("sourceNode") == "Taebong cover tiles" and parts[1].get("material") == "prop"
+                   and parts[1].get("nanite") is True and not parts[1].get("maps")
+                   and not ({"alpha", "shopFinish", "paneGrid", "seatPlan", "yardSlot", "lampRamp",
+                             "officeBands", "windbreak", "lobby"} & parts[1].keys()), "Unexpected pavilion detail")
         if variant.get("tier") != "base":
             continue
         parts = variant.get("parts", [])
@@ -699,7 +707,8 @@ def check_pack(directory):
                 ensure(expected == check_seats(directory, seats[0]["seatPlan"], base.get("parkSeats")),
                        "Seat plan belongs to a different stand")
             if "baseHash" in variant:
-                ensure((hall or park or yard or name.startswith("models/heroes/")) and variant["tier"] == "detail" and
+                ensure((hall or park or yard or name.startswith("models/heroes/") or name == "exhibits/taebong/0")
+                       and variant["tier"] == "detail" and
                        variant["baseHash"] == base["sourceHash"] and variant["parts"][:-additions] == base["parts"] and
                        all(part not in base["parts"] for part in variant["parts"][-additions:]),
                        "Stale or duplicated landmark detail")

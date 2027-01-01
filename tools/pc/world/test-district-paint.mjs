@@ -154,6 +154,40 @@ async function compatibility() {
     ...flags,tool('districts.cpp'),'-o',here('read')],{stdio:'inherit'});
   execFileSync(here('read'),[directory],{stdio:'inherit'});
 }
+async function roof(id,glb,entry,nodes) {
+  const {addPavilion}=await import('./pavilion.mjs');
+  const base={tier:'base',sourceHash:entry.sha256,credit:entry.credit,license:entry.license,
+    parts:[{sourceNode:nodes[0].getName()}]};
+  const variants=[base];
+  let saves=0;
+  function parts(name,tier,info,category,_,doc) {
+    ++saves;
+    assert.deepEqual([name,tier,category],[id,'detail','prop']);
+    const [node]=doc.getRoot().listNodes();
+    const [prim]=node.getMesh().listPrimitives();
+    const mesh=encodeMesh(node,prim,false,null,false);
+    assert.equal(node.getName(),'Taebong cover tiles');
+    assert.equal(mesh.readUInt32LE(8)/3,234840);
+    return {tier,sourceHash:info.sha256,parts:[{sourceNode:node.getName()}]};
+  }
+  const cook=(list,hit)=>addPavilion(id,glb,list,parts,{get:()=>hit});
+  assert.deepEqual(await cook(variants),base.parts);
+  assert.equal(variants.length,2);
+  const [detail]=variants;
+  assert.equal(detail.baseHash,base.sourceHash);
+  assert.notEqual(detail.sourceHash,base.sourceHash);
+  assert.deepEqual(detail.parts,[...base.parts,{sourceNode:'Taebong cover tiles'}]);
+  assert.equal(variants.at(-1),base);
+  const replacement={tier:'detail',package:'native'};
+  const custom=[replacement,base];
+  assert.equal(await cook(custom),undefined);
+  assert.deepEqual(custom,[replacement,base]);
+  const restored=[base];
+  assert.equal(await cook(restored,detail),detail.parts);
+  assert.equal(restored[0],detail);
+  assert.equal(saves,1);
+}
+
 async function displays() {
   const rows=displaySites(),ids=new Set(),sheets=new Set();
   const all=process.argv.includes('--all');
@@ -169,6 +203,7 @@ async function displays() {
     const [tx,tz,north,east,up]=placement,{x,y=0,z}=sample[i].site;
     assert.ok(Math.hypot(tx*1000+east/100-x,tz*1000-north/100-z,up/100-y)<1e-8);
     const nodes=(await readModel(glb,id)).getRoot().listNodes();
+    if (id==='exhibits/taebong/0') await roof(id,glb,entry,nodes);
     assert.ok(nodes.length>0 && nodes.length<=8);
     for (const node of nodes) for (const part of node.getMesh().listPrimitives()) {
       const map=part.getMaterial().getBaseColorTexture();

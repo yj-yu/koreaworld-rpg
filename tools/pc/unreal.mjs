@@ -228,6 +228,13 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         for (const part of reused??[]) { triangles+=part.indices/3; ++count; }
       } catch (error) { console.warn('Keeping the outdoor base model',id,error.message); }
     }
+    if (id==='exhibits/taebong/0') {
+      try {
+        const {addPavilion}=await import('./world/pavilion.mjs');
+        const reused=await addPavilion(id,generated.get(id),variants,parts,cache);
+        for (const part of reused??[]) { triangles+=part.indices/3; ++count; }
+      } catch (error) { console.warn('Keeping the original pavilion',id,error.message); }
+    }
     if (id !== manifest.light && !assets.base?.parkCut && !generated.has(id) && !variants.some(v => v.tier === 'detail')) {
       try {
         const hero=id.startsWith('models/heroes/');
