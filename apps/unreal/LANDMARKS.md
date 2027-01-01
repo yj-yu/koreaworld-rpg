@@ -25,6 +25,10 @@
 
 공통 식을 고칠 때는 [에디터 변환 규칙](Source/KOOPWorldEditor/KOOPWorldEditor.Build.cs)과 `bridges.mjs`가 게임과 같은 소스를 읽는지 봅니다. `python3 apps/unreal/BuildTools/shaders.py`와 `npm run test:pc-weather -- --sanitize`로 셰이더와 날씨 연동을 확인합니다. 마포대교 아래에서는 맑을 때와 비가 올 때의 교각 반사를 비교하고, 수면을 비스듬히 보며 타일 경계를 넘습니다. 화면 밖의 반사는 엔진 설정과 장치에 따라 달라집니다.
 
+**반포 분수와 경관 조명**은 [게임의 다리](../../public/app-ext/han-river.js)에서 가져옵니다. 조명 띠는 중점이 있는 타일 한 곳에 둡니다. 양쪽 분수의 분사 방향, 수위, 색과 점등량을 유지합니다. [운영 시간](../../src/hanriver.js)과 강수 여부를 공용 게임이 확인합니다. 언리얼 시네마틱에서는 원본 물줄기 한 구간을 세 구간으로 나눠 같은 궤적을 더 부드럽게 그립니다. 꺼진 구간은 숨깁니다. 바탕 지형의 충돌, 그림자, 보행 판정에 넣지 않습니다.
+
+아래 반포대교 명령에서 맑은 밤 21시 35분에 두 방향을 살펴봅니다. 같은 자리에서 21시 51분이나 비가 올 때 다리 조명만 남는지 확인합니다. 한낮 12시 5분에는 분수만 보입니다. 타일을 벗어났다가 돌아와도 조명이나 분수가 겹치지 않아야 합니다. [변환 검사](BuildTools/bridges.mjs)는 조명과 분수의 원본 정점, 셰이더와 타일 배정을 비교합니다. C++ 컴파일러가 있으면 `--native`를 붙여 데이터를 읽어 생성한 면의 인덱스도 봅니다.
+
 ### 장면별 확인
 
 - **동대문디자인플라자**에서 같은 시간과 위치로 `--base` 유무를 비교합니다. 시네마틱과 Nanite를 켜면 [웹 원본](../../scripts/blender/gen_ddp.py)의 `DDP_Skin` 줄눈을 따라 판 끝이 안으로 접힙니다. 낮에는 타공판과 막힌 판의 위치, 비가 오면 금속의 반사, 밤에는 조명이 켜진 판을 비스듬히 지날 때 구멍 안쪽으로 움직이는 빛을 봅니다. 16.5 mm 접힘, 4 mm 구멍 안쪽 벽과 28 mm 뒤의 확산판은 표현용 추정치입니다. 원본의 두 번째 UV가 정하는 조명과 어두운 지붕을 유지합니다. 변환 로그에서 `KOOP_DDP`를 확인합니다. 지원되지 않는 장치, 도안이 달라진 원본과 전용 교체 모델은 이 가공을 건너뜁니다.
@@ -67,6 +71,10 @@ Cut triangles at 1 km intervals with matching positions, colours, normals and su
 **Water** uses the [shared shader](../../data/shaders/streamer-shaders/hanWater.f.glsl) for waves, short wind ripples, raindrops, shallow sediment and the filter that reduces distant glints. Keep the cross-river UV and metric east and south coordinates. A cinematic view receives one `HAN1` sample for wind response, rain, cloud and shade. The time-of-day palette comes from the original material. Unreal supplies scene and sky reflections, absorption and scattering through Single Layer Water. Bed depth and sand are visual estimates. Waves leave the water level and collisions unchanged.
 
 After changing the shared maths, verify that the [editor rules](Source/KOOPWorldEditor/KOOPWorldEditor.Build.cs) and `bridges.mjs` still read the same source as the game. Run `python3 apps/unreal/BuildTools/shaders.py` and `npm run test:pc-weather -- --sanitize` to check both shader targets and the weather link. Under Mapo Bridge, compare pier reflections on clear and rainy days. Look across the water at a grazing angle while crossing a tile boundary. Reflections outside the view depend on the device and engine settings.
+
+**Banpo fountain and bridge lights** use the [game's bridge geometry](../../public/app-ext/han-river.js). Assign each light strip to its midpoint tile once. Keep the source directions for the two curtains, water level, colours and light levels. The game checks the [schedule](../../src/hanriver.js) and precipitation. The Unreal cinematic view divides each original flight interval into three steps along the same trajectory. Hide inactive sections. Leave the ground mesh, shadows and movement queries unchanged.
+
+Use the Banpo command below to inspect both sides at 21:35 in dry weather. At 21:51 or in rain only the bridge lights should remain. At 12:05 check the fountain without the lights. Leave the tile and return to check for duplicates. The [converter test](BuildTools/bridges.mjs) compares source geometry, shader inputs and tile ownership. With a C++ compiler, pass `--native` to check face indices after decoding.
 
 ### Scene checks
 
@@ -114,6 +122,7 @@ npm run pc:dev -- --direct --place ddp --graphics cinematic --at 2026-09-12T21:0
 npm run pc:dev -- --direct --place ddp --graphics cinematic --at 2026-09-12T21:00:00+09:00
 npm run pc:dev -- --direct --lat 37.53385748 --lon 126.93701517 --graphics cinematic --at 2026-09-12T16:00:00+09:00
 npm run pc:dev -- --direct --lat 37.53385748 --lon 126.93701517 --graphics cinematic --weather rain --at 2026-09-12T18:40:00+09:00
+npm run pc:dev -- --direct --lat 37.51561004 --lon 126.99598326 --graphics cinematic --weather clear --at 2026-09-12T21:35:00+09:00
 npm run pc:dev -- --paired --graphics cinematic
 ```
 

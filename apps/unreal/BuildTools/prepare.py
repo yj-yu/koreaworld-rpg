@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import math
@@ -526,6 +527,44 @@ def han_revision():
     return hashlib.sha256("\n".join(shaders.han_text()).encode()).hexdigest()[:16]
 
 
+def check_river_shows(shows, revision):
+    ensure(isinstance(shows, dict) and shows.get("revision") == revision and
+           isinstance(shows.get("lamps"), list) and len(shows["lamps"]) <= 256,
+           "Invalid Han show source")
+
+    def decode(row, count):
+        ensure(isinstance(row, list) and len(row) == count and
+               all(type(i) is int and abs(i) <= 1024 for i in row[:2]) and
+               isinstance(row[-1], str) and 0 < len(row[-1]) <= 120152, "Invalid Han light batch")
+        try:
+            payload = base64.b64decode(row[-1], validate=True)
+        except ValueError:
+            raise ValueError("Invalid Han strip encoding") from None
+        return row[0], row[1], payload
+
+    seen = set()
+    total = 0
+    for row in shows["lamps"]:
+        tx, tz, blob = decode(row, 3)
+        total += len(blob) // 44
+        ensure((tx, tz) not in seen and 0 < len(blob) <= 2048 * 44 and len(blob) % 44 == 0 and
+               total <= 8192, "Invalid Han strip count")
+        seen.add((tx, tz))
+        for x, y, z, u, v, w, a, b, c, size, _, _, _, pad in struct.iter_unpack("<10f4B", blob):
+            ensure(all(abs(value) < 1e6 for value in (x, u, z, w)) and -10 <= y <= 500 and -10 <= v <= 500 and
+                   (x + u) // 2000 == tx and (z + w) // 2000 == tz and
+                   .0001 <= a*a + b*b + c*c <= 1e6 and 0 < size <= 2 and not pad and
+                   all(abs(d) <= .008 for d in (u-x-a, v-y-b, w-z-c)), "Invalid Han light axis")
+    if "jets" in shows:
+        tx, tz, blob = decode(shows["jets"], 5)
+        n, m = shows["jets"][2:4]
+        ensure(type(n) is int and type(m) is int and 0 < n <= 512 and 2 <= m <= 48 and
+               len(blob) == 40 * (n+1), "Invalid Banpo curtain")
+        for x, y, z, dx, dz in struct.iter_unpack("<5f", blob):
+            ensure(abs(x) < 1e6 and abs(z) < 1e6 and -10 <= y <= 500 and x // 1000 == tx and z // 1000 == tz and
+                   abs(dx*dx + dz*dz - 1) < .001, "Invalid Banpo nozzle")
+
+
 def check_river(data):
     present = any(group["id"].startswith("exhibits/han-") for group in data["groups"])
     ensure(("river" in data) == present, "Incomplete Han artwork")
@@ -542,7 +581,13 @@ def check_river(data):
     ensure(isinstance(river, dict) and type(river.get("bridges")) is int and 0 < river["bridges"] <= 512 and
            light_level(river.get("level")) and river["level"] <= 100 and
            isinstance(river.get("palette"), list) and len(river["palette"]) == 3, "Invalid Han palette")
+    if "shows" in river:
+        ensure(all(p.get("hanSource") for p in parts), "Missing Han strip revision")
+        check_river_shows(river["shows"], han_revision())
     for phase in river["palette"]:
+        if "shows" in river:
+            ensure(isinstance(phase, dict) and isinstance(phase.get("jet"), list) and len(phase["jet"]) == 2 and
+                   all(light_level(c) and c <= 1 for c in phase["jet"]), "Invalid Banpo spray palette")
         ensure(isinstance(phase, dict) and isinstance(phase.get("water"), list) and len(phase["water"]) == 4 and
                isinstance(phase.get("light"), list) and len(phase["light"]) == 2 and
                all(light_level(c) and c <= 4 for c in phase["light"]),

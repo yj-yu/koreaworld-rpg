@@ -597,6 +597,22 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_shop({"id": "ordinary", "variants": [base]})
 
+    def test_han_shows(self):
+        import base64
+        encode = lambda data: base64.b64encode(data).decode("ascii")
+        line = struct.pack("<10f4B", 980, 6, -3, 1040, 8, -4, 60, 2, -1, .25, 134, 172, 215, 0)
+        nozzle = struct.pack("<5f", 1520, 22, 5730, 1, 0)
+        row = [1, -1, encode(line)]
+        jets = [1, 5, 2, 12, encode(nozzle * 6)]
+        valid = dict(lamps=[row], jets=jets, revision="known")
+        prepare.check_river_shows(valid, "known")
+        for patch in (dict(lamps=[row, row]), dict(lamps=[[0, -1, row[-1]]]), dict(lamps=[[1, -1, "bad!"]]),
+                      dict(lamps=[[1, -1, encode(line[:-1])]]), dict(revision="other"),
+                      dict(jets=[1, 5, 2, 0, jets[-1]]), dict(jets=[1, 5, 1, 12, jets[-1]]),
+                      dict(jets=[1, 5, 2, 12, encode(nozzle[:12] + b"\0" * 8 + nozzle * 5)])):
+            with self.assertRaises(ValueError):
+                prepare.check_river_shows(valid | patch, "known")
+
     def test_han(self):
         part = dict(material="prop", sourceNode="han-water", han=True, twoSided=False, nanite=False,
                     recalcNormals=False, vertices=3, indices=3)

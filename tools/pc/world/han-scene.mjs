@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { parentPort,workerData } from 'node:worker_threads';
 import { Scene } from 'three';
+import { riverShows } from './han-shows.mjs';
 import { setHanRiverData,setHanWaterShader } from '../../../src/hanriver.js';
 import { HAN_BRIDGE_PROFILES } from '../../../src/han-geo.js';
 import { buildHanRiverSystem } from '../../../src/han-river-build.js';
@@ -89,14 +90,16 @@ export function riverScene(tiles) {
     // The browser sets both its water palette and the steel emission in
     // update. There is no clock or independent light table in the bake.
     const palette=[];
+    const jets=named('banpo-rainbow-fountain').material.uniforms;
     for (const phase of ['day','sunset','night']) {
       system.update(0,null,phase);
       palette.push({light:water.material.uniforms.uF.value.toArray().slice(1),
+        jet:[jets.uA.value,jets.uN.value],
         water:water.material.uniforms.uC.value.map(c=>c.toArray()),
         emission:steel.material.emissive.toArray().map(v=>v*steel.material.emissiveIntensity)});
     }
     const finish=m=>[m.material.roughness,m.material.metalness];
-    return {bridges:system.bridgeCount,level:system.waterY,quads,palette,
+    return {bridges:system.bridgeCount,level:system.waterY,quads,palette,shows:riverShows(system,tiles),
       deck:finish(deck),steel:finish(steel),cells:grid.close()};
   } finally {system.dispose();}
 }

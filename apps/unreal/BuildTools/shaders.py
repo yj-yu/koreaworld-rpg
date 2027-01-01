@@ -18,9 +18,10 @@ SHARED = {
     "Wetness": "float", "SnowCover": "float",
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys", "Skyline span"}
-VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals"}
+VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals",
+                         "Bridge spread", "Banpo launch"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
-PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
+PACKED = {"Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
           "Lobby trace", "Office trace", "Office horizontal", "Office vertical",
           "Turned grain", "Turned pigment", "Turned finish",
           "Shop weather", "Shop pigment", "Shop finish",
@@ -42,6 +43,10 @@ EXTRA = {
     "Windbreak transmission": {"Ribbon":"float2", "Colour":"float3", "Season":"float"},
     "Skyline span": STRIP,
     "Skyline motion": STRIP | {"NightAmount":"float"},
+    "Bridge spread": {"Eye":"float3", "uv":"float2", "Along":"float2", "Metric":"float2", "Tint":"float3"},
+    "Bridge light": {"vTube":"float3", "vColour":"float3", "NightAmount":"float"},
+    "Banpo launch": {"uv":"float2", "aO":"float2", "uT":"float"},
+    "Banpo veil": {"Ribbon":"float2", "Flight":"float3", "Metric":"float2", "NightAmount":"float", "Coverage":"float"},
     "Skyline radiance": {"Metric":"float2", "Span":"float4", "Tint":"float3", "NightAmount":"float"},
     "Shop weather": {"SurfaceNormal":"float3", "DepthM":"float", "WidthM":"float", "HeightM":"float"},
     "Shop pigment": {"DyeR":"float", "DyeG":"float", "DyeB":"float", "Film":"float4", "Metal":"float"},
@@ -136,7 +141,8 @@ def han_text(header=HEADER):
     if (project / "Inputs/Unreal/World.json").is_file():
         shaders = app = project / "BuildTools/StreetShaders"
     paths = [shaders / f"hanWater.concrete.{i}.glsl" for i in range(4)] + [
-        app / "han-river.js", app / "mapo-bridge.js", shaders / "hanWater.f.glsl"]
+        app / "han-river.js", app / "mapo-bridge.js", shaders / "hanWater.f.glsl",
+        shaders / "hanWater.beam.0.glsl", shaders / "hanWater.beam.1.glsl"]
     return [p.read_text(encoding="utf-8-sig") for p in paths]
 
 
@@ -175,12 +181,28 @@ def han_replace(body, rules):
     return body
 
 
+def han_show_source(text, rules, adapt):
+    common, cuts = rules.split("static string Shows(", 1)
+    src = {"river": text[4], "vert": text[7], "frag": text[8]}
+    for name, key, pattern in re.findall(r'string (\w+) = Slice\((\w+), @"([^"]+)"\);', cuts):
+        src[name] = re.search(pattern, src[key], re.S)[1]
+    src["shift"] = han_replace(src["shift"], cuts)
+    src["launch"] = (src["launch"].replace("vec3 p=position;", "vec3 p=vec3(0.,0.,0.);")
+                     .replace("dance(", "Show.dance("))
+    src["spray"] = re.sub(r"\b(n|mod)\(", r"Mist.\1(", src["spray"])
+    if "modelViewMatrix" in src["shift"] or "position" in src["launch"]:
+        raise ValueError("Check the river coordinate transforms")
+    names = re.findall(r'Literal\("(\w+)", DisplayTypes\((\w+)\)\)', cuts)
+    return {key: adapt(han_replace(src[var], common), True) for key, var in names}
+
+
 def han_sources(header):
     text = han_code(header)
     deck, steel = han_layers(header)
     rules = header.with_name("KOOPWorldEditor.Build.cs").read_text(encoding="utf-8")
     rules = rules.split("internal static class KoopHanSource", 1)[1]
     rules, water = rules.split("static string Tide(", 1)
+    water, shows = water.split("static string DisplayTypes(", 1)
     slope, common = water.split("static string TideTypes(", 1)
     waves, current = han_water(text[6], water)
     current = han_replace(current, slope)
@@ -195,6 +217,7 @@ def han_sources(header):
         return re.sub(number, r"\g<1>f", body) + "\n"
 
     return {"HanFunctions": adapt(text[0][text[0].index("float castHash"):], True),
+            **han_show_source(text, shows, adapt),
             "HanWaves": adapt(han_replace(waves, common), True),
             "HanCurrent": adapt(han_replace(current, common), True),
             "HanDeck": adapt(deck), "HanSteel": adapt(steel)}
@@ -217,7 +240,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name.startswith(("Skyline ", "Windbreak ")):
+        if name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ")):
             args = EXTRA[name]
         params = ", ".join(ty + " " + key for key, ty in args.items())
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
@@ -229,6 +252,16 @@ def expressions(header=HEADER):
         arguments = ", ".join(args)
         declarations = ""
         pixel = {"float4":"result", "float3":"float4(result, 1)", "float2":"float4(result, 0, 1)", "float":"float4(result.xxx, 1)"}[ret]
+        if name in ("Bridge spread", "Banpo launch"):
+            code = "Shift" if name == "Bridge spread" else "Launch"
+            pins = re.findall(r'Output\('+code+r',TEXT\("(\w+)"\),CMOT_Float3\);', text)
+            if pins != (["vTube", "vColour"] if code == "Shift" else ["Flight"]):
+                raise ValueError("Missing Han motion outputs")
+            for key in pins:
+                params += ", out float3 " + key
+                arguments += ", " + key
+                declarations += "float3 " + key + ";\n    "
+            pixel = "float4(result + " + " + ".join(pins) + ", 1)"
         if name in ("Lobby sample", "Street lettering"):
             resources = "Texture2D Sheet; SamplerState SheetSampler;"
         if name == "Plaza aluminium":

@@ -119,7 +119,8 @@ internal static class KoopHanSource
             Path.Combine(shaders, "hanWater.concrete.0.glsl"), Path.Combine(shaders, "hanWater.concrete.1.glsl"),
             Path.Combine(shaders, "hanWater.concrete.2.glsl"), Path.Combine(shaders, "hanWater.concrete.3.glsl"),
             Path.Combine(app, "han-river.js"), Path.Combine(app, "mapo-bridge.js"),
-            Path.Combine(shaders, "hanWater.f.glsl")
+            Path.Combine(shaders, "hanWater.f.glsl"),
+            Path.Combine(shaders, "hanWater.beam.0.glsl"), Path.Combine(shaders, "hanWater.beam.1.glsl")
         };
     }
 
@@ -224,6 +225,58 @@ internal static class KoopHanSource
         return Adapt(body, false);
     }
 
+    // A screen-facing strip and a ballistic sheet leave the browser
+    // builder collapsed. Their source programs supply the motion, falloff
+    // and colour. Hand the remaining clip transform and blending to UE.
+    static string DisplayTypes(string body)
+    {
+        foreach (var pair in new (string, string)[] {
+            ("vec2(.0001)", "float2(.0001,.0001)"),
+            ("vec4", "float4"),
+            ("inversesqrt(", "rsqrt("),
+            ("mod(", "wrapTime("),
+            ("uF.z", "NightAmount"),
+            ("vec2 point=", "vec2 spotXY="),
+            ("dot(point,point)", "dot(spotXY,spotXY)"),
+            ("gl_FragColor=", "return "),
+            ("return;", ""),
+            ("discard;", "return float4(0,0,0,0);"),
+            ("vY-uW", "Metric.x+Flight.z"),
+            ("uN)", "NightAmount)"),
+            ("uN*", "NightAmount*"),
+            ("uA*", "Coverage*"),
+        }) body = body.Replace(pair.Item1, pair.Item2);
+        return Adapt(body, false);
+    }
+
+    static string Shows(string river, string vert, string frag)
+    {
+        string jet = Slice(river, @"\bconst jetMat\s*=.*?vertexShader:\s*\x60([^\x60]+)\x60,");
+        string foam = Slice(river, @"\bconst jetMat\s*=.*?fragmentShader:\s*\x60([^\x60]+)\x60,");
+        string shift = Slice(vert, @"void main\(\)\{\s*(.*?)(?=\s*gl_Position=)");
+        string lamp = Slice(frag, @"void main\(\)\{\s*(.*)\}\s*$");
+        string dance = Slice(jet, @"(float dance\(.*?)\s*void main");
+        string launch = Slice(jet, @"void main\(\)\{(.*?)(?=\s*v=vec3)");
+        string random = Slice(foam, @"(float h\(.*?)\s*void main");
+        string spray = Slice(foam, @"void main\(\)\{\s*(.*)\}\s*$");
+        foreach (var pair in new (string, string)[] {
+            ("(modelViewMatrix*vec4(position,1.)).xyz", "float3(Eye.y,Eye.z,-Eye.x)*.01"),
+            ("line=mat3(modelViewMatrix)*axis, side=cross(q,line)", "side=cross(q,axis)"),
+            ("q+=", "q="),
+            ("vColour=color", "vColour=Tint"),
+        }) shift = shift.Replace(pair.Item1, pair.Item2);
+        launch = launch.Replace("vec3 p=position;", "vec3 p=vec3(0.,0.,0.);").Replace("dance(", "Show.dance(");
+        spray = Regex.Replace(spray, @"\b(n|mod)\(", "Mist.$1(");
+        if (shift.Contains("modelViewMatrix") || launch.Contains("position"))
+            throw new BuildException("Check the river coordinate transforms");
+        return KoopSignSource.Literal("HanStrip", DisplayTypes(shift)) +
+            KoopSignSource.Literal("HanLamp", DisplayTypes(lamp)) +
+            KoopSignSource.Literal("HanDance", DisplayTypes(dance)) +
+            KoopSignSource.Literal("HanLaunch", DisplayTypes(launch)) +
+            KoopSignSource.Literal("HanDroplets", DisplayTypes(random)) +
+            KoopSignSource.Literal("HanSpray", DisplayTypes(spray));
+    }
+
     public static string Header(string[] inputs)
     {
         string[] raw = Array.ConvertAll(inputs, p => File.ReadAllText(p).Replace("\r\n", "\n"));
@@ -242,6 +295,7 @@ internal static class KoopHanSource
             "inline constexpr const TCHAR* HanRevision = TEXT(\"" + key.Substring(0, 16).ToLowerInvariant() + "\");\n" +
             KoopSignSource.Literal("HanFunctions", Adapt(methods, false)) +
             KoopSignSource.Literal("HanDeck", Adapt(deck, true)) +
-            KoopSignSource.Literal("HanSteel", Adapt(frame, true)) + Tide(raw[6]) + "}\n";
+            KoopSignSource.Literal("HanSteel", Adapt(frame, true)) + Tide(raw[6]) +
+            Shows(raw[4],raw[7],raw[8]) + "}\n";
     }
 }

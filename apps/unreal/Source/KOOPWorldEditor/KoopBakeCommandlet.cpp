@@ -701,6 +701,20 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
             if (!BakeMaterial(Source,Recipe,TEXT("_P")+Key)) return 2;
         }
     }
+    if (World->HasField(TEXT("river")) && World->GetObjectField(TEXT("river"))->HasField(TEXT("shows")))
+    {
+        const auto& Shows=World->GetObjectField(TEXT("river"))->GetObjectField(TEXT("shows"));
+        if (Shows->GetStringField(TEXT("revision"))!=KoopMaterials::HanRevision) return 2;
+        const FString Suffix=FString(TEXT("_H"))+KoopMaterials::HanRevision+KoopSurfaces::Suffix();
+        for (const auto* Name:{TEXT("beams"),TEXT("banpo")})
+        {
+            auto Strip=MakeShared<FJsonObject>();
+            Strip->SetStringField(TEXT("material"),Name);
+            Strip->SetBoolField(TEXT("twoSided"),true);
+            Strip->SetStringField(TEXT("alpha"),TEXT("Blend"));
+            if (!BakeMaterial(Source,Strip,Suffix)) return 2;
+        }
+    }
     // A fitted character uses vertex colour plus roughness in the alpha
     // channel. No user data or local models enter cooked content.
     if (World->GetArrayField(TEXT("groups")).ContainsByPredicate([](const auto& Value)

@@ -164,7 +164,9 @@ def unreal(arc):
     for i in range(3):
         name = f"lettering.{i}.glsl"
         arc.add(ROOT, "data/shaders/streamer-shaders/" + name, "BuildTools/StreetShaders/" + name)
-    for name in [f"hanWater.concrete.{i}.glsl" for i in range(4)] + ["hanWater.f.glsl"]:
+    han = [f"hanWater.concrete.{i}.glsl" for i in range(4)] + ["hanWater.f.glsl"] + [
+        f"hanWater.beam.{i}.glsl" for i in range(2)]
+    for name in han:
         arc.add(ROOT, "data/shaders/streamer-shaders/" + name, "BuildTools/StreetShaders/" + name)
     for name in ("han-river.js", "mapo-bridge.js"):
         arc.add(ROOT, "public/app-ext/" + name, "BuildTools/StreetShaders/" + name)

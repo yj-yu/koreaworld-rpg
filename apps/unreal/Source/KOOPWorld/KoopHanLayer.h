@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "KoopLayers.h"
+#include "KoopHanEffects.h"
 #include "KoopSurfaces.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -16,8 +17,10 @@ struct FKoopHanLayer
         FLinearColor Glow=FLinearColor::Black;
         FLinearColor Deep=FLinearColor(.042f,.114f,.122f),Body=FLinearColor(.084f,.188f,.195f);
         float Lamps=0.f;
+        float Coverage=.9f,Tint=0.f;
     };
     FLight Lights[3];
+    KoopHanShow::FView Shows;
     bool bReady=false;
     KoopLayers::River State{};
     TWeakObjectPtr<UMaterialInstanceDynamic> Shared[int32(Kind::Count)];
@@ -51,6 +54,12 @@ struct FKoopHanLayer
                 !Phase->TryGetArrayField(TEXT("water"),Water) || !Water || Water->Num()!=4 ||
                 !Phase->TryGetArrayField(TEXT("light"),Levels) || !Levels || Levels->Num()!=2 ||
                 !Channel(*Levels,1,Data[I].Lamps)) return false;
+            if ((*River)->HasField(TEXT("shows")))
+            {
+                const FRow* Jet=nullptr;
+                if (!Phase->TryGetArrayField(TEXT("jet"),Jet) || !Jet || Jet->Num()!=2 ||
+                    !Channel(*Jet,0,Data[I].Coverage) || !Channel(*Jet,1,Data[I].Tint)) return false;
+            }
             // The renderer supplies reflected sky and directional light.
             // Keep the two source colour stops for the body of the river.
             for (int32 K=0; K<2; ++K)
@@ -66,8 +75,18 @@ struct FKoopHanLayer
     }
     void ClearSession()
     {
+        Shows.Clear();
         State={};
         for (auto& Handle:Shared) Handle.Reset();
+    }
+    void Display(uint32 Phase,float Night,bool bOutside)
+    {
+        if (Shows.Revision.IsEmpty()) return;
+        const float T=FMath::Clamp(Night,0.f,1.f);
+        const float Gain=Phase<3u ? Lights[Phase].Lamps : FMath::Lerp(Lights[0].Lamps,Lights[2].Lamps,T);
+        const float Tint=Phase<3u ? Lights[Phase].Tint : FMath::Lerp(Lights[0].Tint,Lights[2].Tint,T);
+        Shows.Update(bOutside ? Gain : 0.f,bOutside && State.Jets!=0,Tint,
+                     Phase<3u ? Lights[Phase].Coverage : Lights[0].Coverage);
     }
     void Current(UMaterialInstanceDynamic* Mat) const
     {

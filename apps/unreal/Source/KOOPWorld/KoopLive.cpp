@@ -217,6 +217,7 @@ struct FSiteInstances
     FString Asset;
     KoopLandmark::Schedule Clock;
     KoopSkyline::FStrip Lamps;
+    TSharedPtr<KoopHanShow::FPatch> River;
     TArray<FTransform> Transforms;
     bool bTree=false;
     int32 VisibleFrom=KoopScenery::Streets;
@@ -1713,6 +1714,12 @@ void FKoopLiveView::PrefetchProps()
     };
     for (const auto& Set : Upload->Props)
     {
+        if (Set.River)
+        {
+            const FString Path=Han.Shows.Package(Set.River->bJets);
+            if (FPackageName::DoesPackageExist(Path)) Include(Path);
+            continue;
+        }
         const auto Group=Catalog.FindRef(Set.Asset);
         if (!Group) continue;
         if (Set.Lamps && !bBaseOnly && FPackageName::DoesPackageExist(KoopSkyline::FView::Package()))
@@ -1752,6 +1759,12 @@ void FKoopLiveView::PrefetchProps()
 
 void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,FVector Offset)
 {
+    if (Set.River)
+    {
+        if (bCinematic && !bBaseOnly && Staging.IsValid())
+            Han.Shows.Stage(Owner,*Staging.Get(),*Set.River);
+        return;
+    }
     auto& Prepared=TileUpload.Prepared;
     FKoopSeatLayer Stand;
     FKoopEaveLayer Trim;
@@ -2139,6 +2152,24 @@ bool AKoopController::LinkLocalGame()
     Live->ReadPaint(Document);
     if (Document->HasField(TEXT("river")) && !Live->Han.Read(Document))
         UE_LOG(LogTemp,Warning,TEXT("KO-OP: Invalid Han lighting, using unlit spans"));
+    if (Live->Han.bReady && Live->bCinematic && !Live->bBaseOnly)
+    {
+        const auto& River=Document->GetObjectField(TEXT("river"));
+        if (River->HasField(TEXT("shows")))
+        {
+            TArray<TSharedPtr<KoopHanShow::FPatch>> Sections;
+            if (Live->Han.Shows.Read(*River,Sections))
+            {
+                for (const auto& Strip:Sections)
+                {
+                    auto& Set=Live->Displays.FindOrAdd(Strip->Tile).AddDefaulted_GetRef();
+                    Set.VisibleFrom=Strip->bJets ? KoopScenery::District : KoopScenery::Vista;
+                    Set.River=Strip;
+                }
+            }
+            else UE_LOG(LogTemp,Warning,TEXT("KO-OP: Invalid Han lamp or nozzle strips, keeping the crossings"));
+        }
+    }
     if (!Live->Districts.Read(Document)) Live->Districts.Reset();
     for (const auto& V : Document->GetArrayField(TEXT("groups")))
     {
@@ -2353,6 +2384,7 @@ void AKoopController::TickLocalGame()
             L.Han.Conditions(Outside && Layers.HasRiver ? Layers.Han : KoopLayers::River{});
             L.Weather(1.f-Daylight,Outside ? Air.Wet : 0.f,Outside ? Air.Snow : 0.f,
                 Outside && F.Weather==2 ? Layers.Atmosphere.Density : 0.f);
+            L.Han.Display(L.SitePhase,L.Night,Outside);
             if (L.bCinematic && !L.bBaseOnly)
                 L.Pavement.Apply(L.Materials.FindRef(int32(KoopLive::Surface::Road)).Get(),
                                   Outside && Layers.HasGround ? &Layers.Ground : nullptr);

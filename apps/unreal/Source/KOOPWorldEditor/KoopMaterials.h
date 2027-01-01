@@ -94,6 +94,100 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         S->UpdateParameterGuid(true, true);
         return S;
     };
+    if (Style==TEXT("banpo") || Style==TEXT("beams"))
+    {
+        const bool bJets=Style==TEXT("banpo");
+        M->SetShadingModel(MSM_Unlit);
+        M->BlendMode=bJets ? BLEND_AlphaComposite : BLEND_Additive;
+        M->TranslucencyPass=MTP_BeforeDOF;
+        M->bUsedWithNanite=false;
+        auto* UV0=Node<UMaterialExpressionTextureCoordinate>(M,-1550,-1400);
+        auto* UV1=Node<UMaterialExpressionTextureCoordinate>(M,-1550,-1260);
+        auto* UV2=Node<UMaterialExpressionTextureCoordinate>(M,-1550,-1120);
+        UV1->CoordinateIndex=1;
+        UV2->CoordinateIndex=2;
+        auto* Strength=Param(TEXT("Night"),0.f,130);
+        auto Custom=[&](const TCHAR* Title,const FString& Code,int32 Y)
+        {
+            auto* E=Node<UMaterialExpressionCustom>(M,-870,Y);
+            E->Description=Title;
+            E->Code=Code;
+            E->OutputType=CMOT_Float3;
+            E->Inputs.Reset();
+            return E;
+        };
+        auto Interpolator=[&](UMaterialExpression* E,int32 Pin,int32 Y)
+        {
+            auto* V=Node<UMaterialExpressionVertexInterpolator>(M,-620,Y);
+            V->Input.Connect(Pin,E);
+            return V;
+        };
+        UMaterialExpressionCustom* Pixel=nullptr;
+        if (bJets)
+        {
+            // Evaluate the dance at emission, including negative launch
+            // times during the first 2.75 s. GLSL mod differs from fmod.
+            const FString Curtain = TEXT(
+                "struct FHanShow {\n"
+                "    float wrapTime(float x,float period){ return x-period*floor(x/period); }\n");
+            const FString Start = TEXT(
+                "};\nFHanShow Show;\n");
+            const FString Fine = TEXT(
+                "};\nFHanShow Mist;\n"
+                "float3 v=float3(Ribbon.x,Flight.xy);\n");
+            auto* Launch=Custom(TEXT("Banpo launch"),Curtain + HanDance + Start + HanLaunch + TEXT(
+                "Flight=float3(t,uT-t,p.y);\n"
+                "return float3(-p.z,p.x,p.y)*100.f;\n"),-970);
+            Input(Launch,TEXT("uv"),UV0);
+            Input(Launch,TEXT("aO"),UV1);
+            Input(Launch,TEXT("uT"),Node<UMaterialExpressionTime>(M,-1480,-860));
+            Output(Launch,TEXT("Flight"),CMOT_Float3);
+            Data->WorldPositionOffset.Connect(0,Launch);
+            Pixel=Custom(TEXT("Banpo veil"),Curtain + HanDroplets + Fine + HanSpray + TEXT("\n"),-270);
+            Input(Pixel,TEXT("Ribbon"),UV0);
+            Input(Pixel,TEXT("Flight"),Interpolator(Launch,1,-750));
+            Input(Pixel,TEXT("Metric"),UV2);
+            Input(Pixel,TEXT("NightAmount"),Strength);
+            Input(Pixel,TEXT("Coverage"),Param(TEXT("JetAlpha"),.9f,290));
+        }
+        else
+        {
+            auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-1480,-890);
+            Eye->WorldPositionShaderOffset=WPT_CameraRelativeNoOffsets;
+            const FString LightAxis = TEXT(
+                "float3 axis=float3(Along,Metric.x);\n");
+            auto* Shift=Custom(TEXT("Bridge spread"),LightAxis + HanStrip + TEXT(
+                "return float3(-q.z,q.x,q.y)*100.f;\n"),-960);
+            Input(Shift,TEXT("Eye"),Eye);
+            Input(Shift,TEXT("uv"),UV0);
+            Input(Shift,TEXT("Along"),UV1);
+            Input(Shift,TEXT("Metric"),UV2);
+            Input(Shift,TEXT("Tint"),Node<UMaterialExpressionVertexColor>(M,-1500,-730));
+            Output(Shift,TEXT("vTube"),CMOT_Float3);
+            Output(Shift,TEXT("vColour"),CMOT_Float3);
+            Data->WorldPositionOffset.Connect(0,Shift);
+            Pixel=Custom(TEXT("Bridge light"),HanLamp + TEXT("\n"),-240);
+            Input(Pixel,TEXT("vTube"),Interpolator(Shift,1,-640));
+            Input(Pixel,TEXT("vColour"),Interpolator(Shift,2,-500));
+            Input(Pixel,TEXT("NightAmount"),Strength);
+        }
+        Pixel->OutputType=CMOT_Float4;
+        Pixel->MaterialExpressionEditorX=-410;
+        // The original spray is premultiplied. Do not multiply it by
+        // coverage a second time. Bridge strips return unit opacity.
+        auto Channel=[&](bool bAlpha,int32 Y)
+        {
+            auto* Component=Node<UMaterialExpressionComponentMask>(M,-170,Y);
+            Component->Input.Connect(0,Pixel);
+            Component->R=Component->G=Component->B=!bAlpha;
+            Component->A=bAlpha;
+            return Component;
+        };
+        Data->EmissiveColor.Connect(0,Channel(false,-410));
+        Data->Opacity.Connect(0,Channel(true,-230));
+        M->PostEditChange();
+        return;
+    }
     if (Style==TEXT("skyline"))
     {
         // One depth-tested additive pass per lit building. UV0 contains

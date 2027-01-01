@@ -3,6 +3,11 @@
 // depart from the approximate crossing axis. No editor or live game.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync,rmSync,writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { compile } from '../../../scripts/lib/cxx.mjs';
 import { createHash } from 'node:crypto';
 import { python } from '../../../scripts/lib/python.mjs';
 import { hanRevision } from '../../../tools/pc/world/han-inputs.mjs';
@@ -99,14 +104,68 @@ function surface(x,z,name) {
 const original=source(),ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
 // Compare the actual template after the game's onBeforeCompile hook
 // with the bodies supplied to the editor translation. Include Mapo data.
+function checkShows() {
+  const {lamps,jets,revision}=river.shows;
+  assert.equal(revision,paint);
+  const rows=[];
+  let lines=0;
+  function record(x,z,n,m,text) {
+    const bytes=Buffer.from(text,'base64'),head=Buffer.alloc(20);
+    [x,z,n,m,bytes.length].forEach((v,i)=>head.writeInt32LE(v,4*i));
+    rows.push(head,bytes);
+    return bytes;
+  }
+  const originals=new Map();
+  const lights=original.group.getObjectByName('han-bridge-lights').geometry;
+  const {position,axis,color,uv}=lights.attributes;
+  for (let i=0;i<position.count;i+=4) {
+    const key=[...position.array.subarray(3*i,3*i+6),...axis.array.subarray(3*i,3*i+3),
+      -uv.getX(i),...color.array.subarray(3*i,3*i+3)].join();
+    originals.set(key,(originals.get(key)??0)+1);
+  }
+  for (const [x,z,text] of lamps) {
+    const b=record(x,z,0,0,text);
+    for (let i=0;i<b.length;i+=44) {
+      const key=[...Array.from({length:10},(_,k)=>b.readFloatLE(i+4*k)),...b.subarray(i+40,i+43)].join();
+      assert.ok(originals.get(key)>0);
+      originals.set(key,originals.get(key)-1);
+      ++lines;
+    }
+  }
+  assert.equal(lines*6,lights.index.count);
+  const source=original.group.getObjectByName('banpo-rainbow-fountain').geometry;
+  const [x,z,n,m,text]=jets;
+  const b=record(x,z,n,m,text);
+  assert.equal(12*n*m,source.index.count);
+  for (let i=0;i<2*(n+1);++i) {
+    const base=i*(m+1);
+    for (const [k,v] of [source.attributes.position.getX(base),source.attributes.position.getY(base),
+      source.attributes.position.getZ(base),source.attributes.aO.getX(base),source.attributes.aO.getY(base)].entries())
+      assert.equal(b.readFloatLE(i*20+4*k),v);
+  }
+  if (!process.argv.includes('--native') && !process.argv.includes('--sanitize')) return;
+  const dir=mkdtempSync(join(tmpdir(),'koop-han-'));
+  try {
+    const src=fileURLToPath(new URL('han-shows.cpp',import.meta.url));
+    const exe=join(dir,'check'+(process.platform==='win32'?'.exe':''));
+    const file=join(dir,'rows.bin');
+    writeFileSync(file,Buffer.concat(rows));
+    const flags=process.argv.includes('--sanitize')?
+      ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']:['-O3'];
+    compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,src,'-o',exe],{stdio:'inherit'});
+    execFileSync(exe,[file],{stdio:'inherit'});
+  } finally {rmSync(dir,{recursive:true,force:true});}
+}
+
 function checkPaint() {
   const digest=text=>createHash('sha256').update(text.replaceAll('\r\n','\n')).digest('hex');
   const expected=JSON.parse(execFileSync(python,['-B','-c',`
-import hashlib, json
+import hashlib, json, re
 import prepare, shaders
 deck, steel = shaders.han_layers(shaders.HEADER)
 stamp = lambda s: hashlib.sha256(s.encode()).hexdigest()
-water = shaders.han_code(shaders.HEADER)[6]
+data = shaders.han_code(shaders.HEADER)
+water = data[6]
 normal = 'vec3(g.x*.16,1.,g.y*.16)'
 assert water.count(normal) == 1
 wind = water.replace(normal, 'vec3(g.x*.16*uWave,1.,g.y*.16*uWave)')
@@ -115,7 +174,10 @@ assert 'Waves.rainSlope(' in adapted['HanCurrent']
 assert 'mul(Waves.vn(mul(R,RoadTag)' in adapted['HanCurrent']
 assert 'g.x*.16f*uWave,1.f,g.y*.16f*uWave' in adapted['HanCurrent']
 assert 'repeatAt(' in adapted['HanWaves'] and 'texelFetch' not in adapted['HanWaves']
-print(json.dumps([prepare.han_revision(), stamp(deck), stamp(steel), stamp('uniform float uWave;\\n'+wind)]))
+jet = data[4].split("const jetMat", 1)[1]
+source = [re.search(key + r"Shader:\\s*\\x60([^\\x60]+)\\x60", jet)[1] for key in ("vertex", "fragment")]
+print(json.dumps([prepare.han_revision(), stamp(deck), stamp(steel), stamp('uniform float uWave;\\n'+wind),
+                  *map(stamp, data[7:9]), *map(stamp, source)]))
 `],{cwd:new URL('.',import.meta.url),encoding:'utf8'}));
   const deck=original.group.getObjectByName('han-bridge-decks');
   const steel=original.group.children.find(m=>m.isMesh && !m.name);
@@ -128,7 +190,11 @@ print(json.dumps([prepare.han_revision(), stamp(deck), stamp(steel), stamp('unif
     return digest(paint.replace('#include <roughnessmap_fragment>\n',''));
   });
   const riverShader=original.group.getObjectByName('han-water').material.fragmentShader;
-  assert.deepEqual([paint,...result,digest(riverShader)],expected);
+  const show=['han-bridge-lights','banpo-rainbow-fountain'].flatMap(name=>{
+    const {vertexShader,fragmentShader}=original.group.getObjectByName(name).material;
+    return [digest(vertexShader),digest(fragmentShader)];
+  });
+  assert.deepEqual([paint,...result,digest(riverShader),...show],expected);
 }
 let worst=0;
 function compare(x,z,name) {
@@ -142,6 +208,7 @@ function compare(x,z,name) {
 try {
   assert.equal(original.waterY,river.level);
   checkPaint();
+  checkShows();
   assert.equal(original.bridgeCount,river.bridges);
   for (const [i,b] of HAN_BRIDGE_PROFILES.entries()) {
     const lines=H.railSpans?.[i];

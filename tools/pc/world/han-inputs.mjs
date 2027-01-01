@@ -10,6 +10,7 @@ export const hanShaders=[
   ...[0,1,2,3].map(i=>'data/shaders/streamer-shaders/hanWater.concrete.'+i+'.glsl'),
   'public/app-ext/han-river.js','public/app-ext/mapo-bridge.js',
   'data/shaders/streamer-shaders/hanWater.f.glsl',
+  ...[0,1].map(i=>'data/shaders/streamer-shaders/hanWater.beam.'+i+'.glsl'),
 ];
 
 export function hanRevision(folder=root) {

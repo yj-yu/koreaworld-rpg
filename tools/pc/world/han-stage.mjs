@@ -51,7 +51,7 @@ export function hanDocument(meshes) {
 // concrete and steel colours even in a reader without the optional shaders.
 export async function stageHan(tiles,cache,parts) {
   if (tiles?.size===0) return {groups:[]};
-  const {cells,palette,level,deck,steel,bridges}=await bakeHan(tiles);
+  const {cells,palette,level,deck,steel,bridges,shows}=await bakeHan(tiles);
   const revision=hanRevision();
   const groups=[];
   for (const {tx,tz,meshes} of cells) {
@@ -78,5 +78,5 @@ export async function stageHan(tiles,cache,parts) {
       groups.push({id:name,category:'prop',display:[tx,tz,-50000,50000,0],variants:[art],reused:!!hit});
     }
   }
-  return {groups,river:groups.length?{palette,level,bridges}:undefined};
+  return {groups,river:groups.length?{palette,level,bridges,shows:{revision,...shows}}:undefined};
 }

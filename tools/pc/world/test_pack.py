@@ -162,7 +162,9 @@ class MaterialTests(unittest.TestCase):
                 for name in ("han-river.js", "mapo-bridge.js"):
                     self.assertEqual(z.read("KOOP/BuildTools/StreetShaders/" + name),
                                      (exporter.ROOT / "public/app-ext" / name).read_bytes())
-                for name in [f"hanWater.concrete.{i}.glsl" for i in range(4)] + ["hanWater.f.glsl"]:
+                han = [f"hanWater.concrete.{i}.glsl" for i in range(4)] + ["hanWater.f.glsl"] + [
+                    f"hanWater.beam.{i}.glsl" for i in range(2)]
+                for name in han:
                     self.assertEqual(z.read("KOOP/BuildTools/StreetShaders/" + name),
                                      (exporter.ROOT / "data/shaders/streamer-shaders" / name).read_bytes())
                 for preset in ("graphics.json", "cinematic.json"):
