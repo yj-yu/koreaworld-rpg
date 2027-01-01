@@ -1,5 +1,6 @@
 #include "../Source/KOOPWorld/Public/KoopReliefLevels.h"
 #include "../Source/KOOPWorldEditor/KoopJeongjeon.h"
+#include "../Source/KOOPWorldEditor/KoopPine.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -77,8 +78,37 @@ static void Check(const View& Wood,bool Street)
              <<" turned columns, "<<Cut.Indices/3<<" triangles\n";
 }
 
+static void Pine()
+{
+    using namespace KoopPine;
+    std::vector<std::uint8_t> Map(Bytes),Other(Bytes);
+    assert(!Paint(nullptr,Bytes) && !Paint(Map.data(),Bytes-1));
+    assert(Paint(Map.data(),Bytes) && Paint(Other.data(),Bytes) && Map==Other);
+    int Fibre=0,Along=0,Checks=0,Slope=0;
+    for (int J=0;J<Edge;++J) for (int I=0;I<Edge;++I)
+    {
+        const int K=4*(J*Edge+I);
+        const int Across=4*(J*Edge+(I+1)%Edge);
+        const int Up=4*(((J+1)%Edge)*Edge+I);
+        Fibre+=std::abs(int(Map[K])-int(Map[Across]));
+        Along+=std::abs(int(Map[K])-int(Map[Up]));
+        Slope+=int(Map[K+2])-128;
+        if (Map[K+3]>128) ++Checks;
+    }
+    assert(Fibre>6*Along && Checks>1000 && Checks<9000 && std::abs(Slope)<10000);
+    for (int I=0;I<128;++I)
+    {
+        const double U=I/128.,V=I/64.-.5;
+        const auto A=Sample(U,V),B=Sample(U+1.,V),C=Sample(U,V+1.);
+        for (const auto& Q:{B,C})
+            assert(std::abs(A.Height-Q.Height)+std::abs(A.Crack-Q.Crack)+std::abs(A.Stain-Q.Stain)<1.e-8);
+    }
+    std::cout<<"[PASS] Periodic pine "<<Bytes<<" bytes shared across 40 shafts\n";
+}
+
 int main()
 {
+    Pine();
     std::ifstream In("jeongjeon-timber.kwm",std::ios::binary);
     assert(In);
     std::vector<std::uint8_t> Bytes((std::istreambuf_iterator<char>(In)),std::istreambuf_iterator<char>());

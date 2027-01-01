@@ -51,6 +51,7 @@
 #include "KoopObservatoryWash.h"
 #include "KoopHallLight.h"
 #include "KoopJeongjeon.h"
+#include "KoopJeongjeonFinish.h"
 #include "KoopPalaceFinish.h"
 #include "KoopPalaceRelief.h"
 #include <type_traits>
@@ -311,6 +312,11 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
             if (!Mask) return nullptr;
         }
         if (!KoopPalaceFinish::Bind(Material,Profile,Mask)) return nullptr;
+    }
+    if (Finish==KoopSurfaces::EFinish::JeongjeonTimber)
+    {
+        auto* Grain=BakeDetailMap(TEXT("Pine"),KOOP_PINE_KEY,KoopPine::Edge,true,KoopPine::Paint);
+        if (!KoopJeongjeonFinish::Bind(Material,Grain)) return nullptr;
     }
     if (Part->HasField(TEXT("shrineBounce")) && !KoopHallLight::Bind(Material,*Part)) return nullptr;
     if (bObservatory && !KoopObservatoryWash::Bind(Material)) return nullptr;
@@ -707,7 +713,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const bool bGallery=Finish==KoopSurfaces::EFinish::Gallery;
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
     // Untextured landmarks share a material per finish.
-    const FString Graph=(bSteel || bGallery || bShrineTimber) ? FString() :
+    const FString Graph=(bSteel || bGallery) ? FString() :
+        bShrineTimber ? KoopSurfaces::MeshRevision(*Part,FString())+KoopSurfaces::ReliefSuffix(Finish,*Part) :
         (bBeacon || bObservatory) ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
@@ -715,7 +722,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
                   const auto* Raster,const KoopGate::Surface* Distant=nullptr,float SourceSize=0.f)
     {
         UMaterialInterface* Material=nullptr;
-        if (bSteel || bGallery || bShrineTimber)
+        if (bSteel || bGallery)
         {
             // Untextured geometry shares the existing vertex paint and PBR settings.
             const FString BasePath=ContentRoot+Original+TEXT(".")+Original;

@@ -167,7 +167,10 @@ public class KOOPWorld : ModuleRules
             EditorSource("KoopPalaceFrame.h")) + "ULL");
         PublicDefinitions.Add("KOOP_PALACE_CARVING_KEY=0x" + SourceKey(Tablet + EditorSource("KoopTabletLods.h") +
             EditorSource("KoopPalaceRelief.h")) + "ULL");
-        PublicDefinitions.Add("KOOP_JEONGJEON_KEY=0x" + SourceKey(Tablet + EditorSource("KoopJeongjeon.h")) + "ULL");
+        string Pine = Granite + EditorSource("KoopPine.h");
+        PublicDefinitions.Add("KOOP_PINE_KEY=0x" + SourceKey(Pine) + "ULL");
+        PublicDefinitions.Add("KOOP_JEONGJEON_KEY=0x" + SourceKey(Pine + Tablet + EditorSource("KoopJeongjeon.h") +
+            EditorSource("KoopJeongjeonFinish.h")) + "ULL");
         PublicDefinitions.Add("KOOP_SHRINE_LIGHT_KEY=0x" + SourceKey(EditorSource("KoopHallLight.h")) + "ULL");
         string Masonry = GatePanels + Granite + EditorSource("KoopGateStoneFinish.h");
         string Observatory = Masonry + EditorSource("KoopGraniteWear.h") +
