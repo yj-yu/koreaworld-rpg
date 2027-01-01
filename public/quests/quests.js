@@ -292,7 +292,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     }
     else if (actM.id === harvestId && a.startsWith('harvest:')) captureHarvest(a.slice(8));
     else if (a === 'snap') capturePhoto(); else if (a === 'tm') toggleTimeMachineEra();
-    else if (a === 'cancel') { actM = null; upMark(); upHud(true); onToast?.(QT.cancel); }
+    else if (a === 'cancel') { if (actM?.id === harvestId && harvest) { const r = harvest.cancel(state.orchardHarvest, actM, english()); state.orchardHarvest = r.state; save(); onToast?.(r.message); } else onToast?.(QT.cancel); actM = null; upMark(); upHud(true); }
     e.target.blur?.();
   };
 
@@ -658,7 +658,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       loadHarvest().then(() => {
         if (token !== cityTok || !open || tab !== QI[21]) return;
         const page = harvest.summary(state.orchardHarvest, walk.today(), english());
-        card({ id: harvestId, name: page.title, tip: page.tip }, page.got);
+        const journal = (page.journal || []).slice(-4).map(row => `${row.season} ${row.weather} ${row.grade}(${row.quality})`).join(' · ');
+        card({ id: harvestId, name: page.title, tip: page.tip + (page.nextSeason ? (english() ? ' Next visit: ' + page.nextSeason + '.' : ' 다음 방문: ' + page.nextSeason + '.') : '') + (journal ? ' ' + journal : '') }, page.got);
       }, () => {
         if (token === cityTok && open && tab === QI[21]) onToast?.(english()
           ? 'Reopen Photos to retry the harvest.' : '사진 미션을 다시 열면 수확을 불러옵니다.');
