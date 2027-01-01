@@ -1,0 +1,154 @@
+const STATES = ['requested', 'scheduled', 'inTransit', 'displayed', 'extended', 'returned', 'cancelled'];
+const MAX_EXTENSION_DAYS = 14;
+const MAX_VISITS = 10000;
+
+const integer = value => Number.isInteger(value) && value >= 0;
+const nonEmpty = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 120;
+const copy = value => JSON.parse(JSON.stringify(value));
+
+function event(type, at, details = {}) {
+  return {type, at, ...details};
+}
+
+function validDate(value) {
+  return integer(value) && value <= 8640000000000000;
+}
+
+function validLoan(loan) {
+  return loan && nonEmpty(loan.id) && nonEmpty(loan.title) && nonEmpty(loan.owner) &&
+    nonEmpty(loan.origin) && nonEmpty(loan.destination) && STATES.includes(loan.state) &&
+    validDate(loan.requestedAt) && validDate(loan.dueAt) && loan.dueAt > loan.requestedAt &&
+    Array.isArray(loan.events) && loan.events.length <= 64 &&
+    loan.events.every(row => nonEmpty(row.type) && validDate(row.at));
+}
+
+function baseLoan(input) {
+  if (!input || !nonEmpty(input.id) || !nonEmpty(input.title) || !nonEmpty(input.owner) ||
+      !nonEmpty(input.origin) || !nonEmpty(input.destination) || !validDate(input.requestedAt) ||
+      !validDate(input.dueAt) || input.dueAt <= input.requestedAt) return null;
+  return {
+    id: input.id,
+    title: input.title,
+    owner: input.owner,
+    origin: input.origin,
+    destination: input.destination,
+    requestedAt: input.requestedAt,
+    dueAt: input.dueAt,
+    state: 'requested',
+    extensionDays: 0,
+    events: [event('requested', input.requestedAt, {origin: input.origin, destination: input.destination})],
+  };
+}
+
+function update(state, loan) {
+  const loans = state.loans.map(row => row.id === loan.id ? loan : row);
+  return {...state, loans};
+}
+
+function find(state, id) {
+  return state?.loans?.find(loan => loan.id === id) || null;
+}
+
+function transition(state, id, allowed, next, at, details = {}) {
+  if (!validDate(at)) return null;
+  const loan = find(state, id);
+  if (!loan || !allowed.includes(loan.state) || at < loan.requestedAt) return null;
+  const changed = {...loan, state: next, events: [...loan.events, event(next, at, details)]};
+  return update(state, changed);
+}
+
+export function empty(region) {
+  if (!nonEmpty(region)) return null;
+  return {version: 1, region, loans: [], visits: [], released: []};
+}
+
+export function request(state, input) {
+  if (!state || state.version !== 1) return null;
+  const loan = baseLoan(input);
+  if (!loan || find(state, loan.id)) return null;
+  return {...state, loans: [...state.loans, loan]};
+}
+
+export function schedule(state, id, departureAt, arrivalAt, slot) {
+  if (!nonEmpty(slot) || !validDate(departureAt) || !validDate(arrivalAt) || arrivalAt < departureAt) return null;
+  const loan = find(state, id);
+  if (!loan || loan.state !== 'requested' || departureAt < loan.requestedAt) return null;
+  return transition(state, id, ['requested'], 'scheduled', departureAt, {arrivalAt, slot});
+}
+
+export function depart(state, id, at) {
+  return transition(state, id, ['scheduled'], 'inTransit', at);
+}
+
+export function display(state, id, at, layout) {
+  if (!nonEmpty(layout)) return null;
+  const loan = find(state, id);
+  if (!loan || loan.state !== 'inTransit') return null;
+  const scheduled = loan.events.find(row => row.type === 'scheduled');
+  if (!scheduled || !validDate(at) || at < scheduled.arrivalAt) return null;
+  return transition(state, id, ['inTransit'], 'displayed', at, {layout});
+}
+
+export function extend(state, id, at, days, reason) {
+  if (!integer(days) || days < 1 || days > MAX_EXTENSION_DAYS || !nonEmpty(reason)) return null;
+  const loan = find(state, id);
+  if (!loan || !['displayed', 'extended'].includes(loan.state) || !validDate(at) || at > loan.dueAt) return null;
+  if (loan.extensionDays + days > MAX_EXTENSION_DAYS) return null;
+  const dueAt = loan.dueAt + days * 86400000;
+  if (!validDate(dueAt)) return null;
+  const changed = {
+    ...loan,
+    state: 'extended',
+    dueAt,
+    extensionDays: loan.extensionDays + days,
+    events: [...loan.events, event('extended', at, {days, reason, dueAt})],
+  };
+  return update(state, changed);
+}
+
+export function cancel(state, id, at, reason = 'player') {
+  if (!nonEmpty(reason)) return null;
+  return transition(state, id, ['requested', 'scheduled'], 'cancelled', at, {reason});
+}
+
+export function returnLoan(state, id, at, condition = 'intact') {
+  if (!nonEmpty(condition)) return null;
+  const loan = find(state, id);
+  if (!loan || !['displayed', 'extended'].includes(loan.state) || !validDate(at)) return null;
+  const late = at > loan.dueAt;
+  const changed = {...loan, state: 'returned', events: [...loan.events, event('returned', at, {condition, late})]};
+  return update({...state, released: [...state.released, {id, at}]}, changed);
+}
+
+export function visit(state, id, viewer, at, token) {
+  if (!nonEmpty(viewer) || !nonEmpty(token) || !validDate(at) || state.visits.length >= MAX_VISITS) return null;
+  const loan = find(state, id);
+  if (!loan || !['displayed', 'extended', 'returned'].includes(loan.state) || at < loan.requestedAt) return null;
+  if (state.visits.some(row => row.token === token)) return state;
+  return {...state, visits: [...state.visits, {token, loanId: id, viewer, at, region: state.region}]};
+}
+
+export function restore(raw, region) {
+  if (raw == null) return empty(region);
+  if (typeof raw !== 'string' || raw.length > 196608) return null;
+  let value;
+  try { value = JSON.parse(raw); } catch { return null; }
+  if (!value || value.version !== 1 || value.region !== region || !Array.isArray(value.loans) ||
+      !Array.isArray(value.visits) || !Array.isArray(value.released) || value.loans.length > 512 ||
+      value.visits.length > MAX_VISITS || !value.loans.every(validLoan)) return null;
+  const ids = new Set();
+  if (value.loans.some(loan => ids.has(loan.id) || (ids.add(loan.id), false))) return null;
+  const visits = value.visits.filter(row => nonEmpty(row.token) && nonEmpty(row.loanId) &&
+    nonEmpty(row.viewer) && validDate(row.at) && ids.has(row.loanId));
+  return {version: 1, region, loans: copy(value.loans), visits: copy(visits), released: copy(value.released)};
+}
+
+export function summary(state) {
+  if (!state || state.version !== 1) return null;
+  const counts = Object.fromEntries(STATES.map(name => [name, 0]));
+  for (const loan of state.loans) if (counts[loan.state] !== undefined) counts[loan.state]++;
+  return {region: state.region, total: state.loans.length, counts, visits: state.visits.length,
+    released: state.released.length, active: state.loans.filter(loan => ['displayed', 'extended'].includes(loan.state)).length};
+}
+
+export const states = STATES;
