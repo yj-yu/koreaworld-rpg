@@ -22,6 +22,9 @@ function normalize(saved) {
   const j = saved.trailJournal;
   if (!j.endings || typeof j.endings !== 'object' || Array.isArray(j.endings)) j.endings = {};
   if (!j.completed || typeof j.completed !== 'object' || Array.isArray(j.completed)) j.completed = {};
+  for (const [routeId, records] of Object.entries(j.completed)) {
+    if (!Array.isArray(records)) delete j.completed[routeId];
+  }
   if (j.active && (!j.active.routeId || !Number.isInteger(j.active.segment) || j.active.segment < 0 || j.active.segment > SEGMENTS)) j.active = null;
   return j;
 }
@@ -53,7 +56,7 @@ export function createTrailJournal(saved = {}) {
   const endingsFor = routeId => Object.keys(j.endings).filter(k => k.startsWith(clean(routeId) + '|')).map(k => k.split('|')[1]);
   // Completed observations are immutable history: the latest record is used for
   // review, while ending keys remain the reward idempotency boundary.
-  const historyFor = routeId => (j.completed[clean(routeId)] || []).map(record => ({
+  const historyFor = routeId => (Array.isArray(j.completed[clean(routeId)]) ? j.completed[clean(routeId)] : []).map(record => ({
     ...record, score: {...record.score}, notes: [...record.notes], choices: [...record.choices],
   }));
   const review = routeId => {
