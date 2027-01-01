@@ -1,3 +1,4 @@
+import { createBusTripState } from './bus-trip-state.js';
 // 지방 버스 타기 칸 (DOM 없음, node 테스트 가능): 지방 도시에서 시내버스를 타면(B 키, traffic.riding) 노선 차례(planRegionalBuses seq)를 따라
 // 다음 정류장 NEXT_N 곳과 남은 거리, 그리고 교통카드를 찍은 작은 '요금 냄' 도장. 정류장 이름은 정류장 자료(public/korea/bs_*.json, 노선 계획이
 // 가장자리에 붙인 e.sn)를 placeName 으로 줄인 일반 지명(앞,건너편 같은 위치 말과 상호 같은 말은 뺌), 못 줄이면 그 이름이 가리키는 종류(STOP_KIND),
@@ -164,8 +165,10 @@ export function createBusRide(saved, cityNames = {}) {
   if (!saved.busFare || typeof saved.busFare !== 'object' || Array.isArray(saved.busFare)) saved.busFare = {};
   const S = saved.busFare;
   let ride = null, boardedTrip = null;
+  const tripState = createBusTripState(saved.busTrip, snapshot => { saved.busTrip = snapshot; });
   // 돌려줌: { boarded, ride } boarded 는 이번에 새로 탐(도장)
   function step(riding, cityId, now = Date.now(), trip = null) {
+    tripState.observe(riding, trip, now);
     // The traffic snapshot is new on every poll. Only busTrip persists
     // through boundary crossings, route rebuilds and gaps in city coverage.
     const sameTrip = trip && trip === boardedTrip;
@@ -188,7 +191,7 @@ export function createBusRide(saved, cityNames = {}) {
     return { boarded: true, ride };
   }
   const taps = city => (Number.isInteger(S[city]) ? S[city] : 0);
-  return { step, taps, get ride() { return ride; } };
+  return { step, taps, state: tripState, get ride() { return ride; } };
 }
 
 // 화면 칸: 제목, 다음 정류장 줄, 교통카드 도장(글은 따로 감싸 영어 화면 문장 번역이 맞게)
