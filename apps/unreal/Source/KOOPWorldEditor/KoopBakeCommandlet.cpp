@@ -24,6 +24,8 @@
 #include "KoopChannelLetters.h"
 #include "KoopNamsan.h"
 #include "KoopJamsilCurtain.h"
+#include "KoopYeouidoGlass.h"
+#include "KoopYeouidoFinish.h"
 #include "KoopJamsilSteel.h"
 #include "KoopJamsilLights.h"
 #include "KoopBeaconDrum.h"
@@ -238,6 +240,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::JamsilCurtain ? &Outdoor : nullptr);
     if (Finish==KoopSurfaces::EFinish::JamsilCurtain && !KoopJamsilFinish::Bind(Material,Outdoor)) return nullptr;
+    if (Finish==KoopSurfaces::EFinish::Yeouido && !KoopYeouidoFinish::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::JamsilLights && !KoopJamsilLenses::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Lighthouse && !KoopBeaconFinish::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight")))
@@ -608,6 +611,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
     const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
     const bool bLenses=Finish==KoopSurfaces::EFinish::JamsilLights;
+    const bool bGold=Finish==KoopSurfaces::EFinish::Yeouido;
     const bool bGallery=Finish==KoopSurfaces::EFinish::Gallery;
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
     // The untextured beacon material is shared by all registered sites.
@@ -633,7 +637,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
         const bool bLit=Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight"));
         const bool bCoastal=bBeacon || bGallery;
-        const float SourceScreen=bSteel ? .83f : bLenses ? .54f : Distant ? .31f : 0.f;
+        const float SourceScreen=bSteel ? .83f : bLenses ? .54f : bGold ? .26f : Distant ? .31f : 0.f;
         FMeshNaniteSettings Nanite;
         if (bCoastal)
         {
@@ -692,6 +696,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         const TCHAR* Label=Finish==KoopSurfaces::EFinish::Plaza ? TEXT("KOOP_DDP") :
             Finish==KoopSurfaces::EFinish::Namsan ? TEXT("KOOP_NAMSAN") :
             Finish==KoopSurfaces::EFinish::JamsilCurtain ? TEXT("KOOP_JAMSIL_CURTAIN") :
+            bGold ? TEXT("KOOP_YEOUIDO") :
             bSteel ? TEXT("KOOP_JAMSIL_STEEL") :
             bBeacon ? TEXT("KOOP_BEACON") :
             bGallery ? TEXT("KOOP_GALLERY") :
@@ -754,6 +759,11 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Image.WrapS || Image.WrapT) return false;
         if (bDay) Paint=Image;
         if (bWindows) Windows=Image;
+    }
+    if (bGold)
+    {
+        KoopYeouido::Curtain Wall,Compact;
+        return Wall.Form(Input,Paint) && Compact.Form(Input,Paint,true) && Save(Wall,nullptr,&Compact);
     }
     if (bLenses)
     {

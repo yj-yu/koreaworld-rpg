@@ -75,6 +75,16 @@ try {
   writeFileSync(join(out,'tower.kwm'),encodeMesh(mast,painted,true,surfaceCoordinates(painted)));
   const concrete=painted.getMaterial(),axis=concrete.getBaseColorTextureInfo();
   writeFileSync(join(out,'tower.kwt'),await encodeTexture(concrete.getBaseColorTexture().getImage(),0,axis.getWrapS(),axis.getWrapT()));
+  const yeouido=await readModel(readFileSync(join(root,'public/models/heroes/63-building.glb')),'models/heroes/63-building');
+  const [goldNode,goldPane]=yeouido.getRoot().listNodes().flatMap(n=>
+    (n.getMesh()?.listPrimitives()??[]).filter(p=>p.getMaterial()?.getName()==='Gold reflective glass').map(p=>[n,p]))[0];
+  const gold=goldPane.getMaterial(),goldInfo=gold.getBaseColorTextureInfo();
+  assert.equal(goldInfo.getTexCoord(),0);
+  assert.equal(gold.getEmissiveTextureInfo().getTexCoord(),1);
+  assert.equal(gold.getEmissiveTexture(),gold.getBaseColorTexture());
+  writeFileSync(join(out,'gold.kwm'),encodeMesh(goldNode,goldPane,true,surfaceCoordinates(goldPane)));
+  writeFileSync(join(out,'gold.kwt'),await encodeTexture(gold.getBaseColorTexture().getImage(),0,
+    goldInfo.getWrapS(),goldInfo.getWrapT()));
   const jamsil=await readModel(readFileSync(join(root,'public/models/heroes/lotte-tower.glb')),'models/heroes/lotte-tower');
   const steel=jamsil.getRoot().listNodes().find(n=>n.getName()==='Jamsil_Structure');
   const [member]=steel.getMesh().listPrimitives();
@@ -154,8 +164,8 @@ try {
     }
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'jamsil-steel', 'jamsil-lights']) {
-    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='clouds'||probe==='curtain'||probe==='beacons'||probe==='gallery'||probe.startsWith('jamsil-')?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
+    compile(['-std=c++17','-Wall','-Wextra','-Werror',...(probe==='clouds'||probe==='yeouido'||probe==='curtain'||probe==='beacons'||probe==='gallery'||probe.startsWith('jamsil-')?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
     run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }
   run(process.execPath, [join(tools, 'skips.mjs'), 'shots.bin'], out);

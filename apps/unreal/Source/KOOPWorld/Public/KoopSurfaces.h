@@ -320,7 +320,7 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel, JamsilLights, Lighthouse, Gallery };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel, JamsilLights, Lighthouse, Gallery, Yeouido };
 
 inline bool JamsilMaps(const FJsonObject& Part,bool bLights)
 {
@@ -394,6 +394,24 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
         return Pick!=EFinish::Original && OriginalJamsilPart(Group,Variant,Part,Node) ? Pick : EFinish::Original;
     }
     if (Variant.GetStringField(TEXT("tier"))!=TEXT("base")) return EFinish::Original;
+    if (Id==TEXT("models/heroes/63-building"))
+    {
+        // The vestibules share this atlas. Only the original metallic
+        // curtain has both the day chart and the mirrored office chart.
+        double Metal=0.;
+        if (Part.GetStringField(TEXT("material"))!=TEXT("prop") || !Part.GetBoolField(TEXT("nanite")) ||
+            Part.GetBoolField(TEXT("twoSided")) || !Part.HasField(TEXT("lampTint")) ||
+            Part.HasField(TEXT("alpha")) || Part.HasField(TEXT("paneGrid")) ||
+            !Part.TryGetNumberField(TEXT("metal"),Metal) || Metal<.3 || Metal>.55 ||
+            !Part.HasTypedField<EJson::Object>(TEXT("maps"))) return EFinish::Original;
+        auto Maps=Part.GetObjectField(TEXT("maps"));
+        if (Maps->Values.Num()!=2 || !Maps->HasTypedField<EJson::Object>(TEXT("albedo")) ||
+            !Maps->HasTypedField<EJson::Object>(TEXT("glow"))) return EFinish::Original;
+        const auto Day=Maps->GetObjectField(TEXT("albedo")),Light=Maps->GetObjectField(TEXT("glow"));
+        if (Day->GetNumberField(TEXT("uv"))==0. && Light->GetNumberField(TEXT("uv"))==1. &&
+            Day->GetStringField(TEXT("hash"))==Light->GetStringField(TEXT("hash"))) return EFinish::Yeouido;
+        return EFinish::Original;
+    }
     if (const auto* Site=Lighthouse(Id))
     {
         FString Node;
@@ -461,6 +479,11 @@ inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
     {
         constexpr uint64 Stamp=KOOP_BEACON_KEY;
         return FString::Printf(TEXT("_Beacon%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
+    if (Finish==EFinish::Yeouido)
+    {
+        constexpr uint64 Stamp=KOOP_YEOUIDO_KEY;
+        return FString::Printf(TEXT("_Yeouido%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (Finish==EFinish::JamsilLights)
     {
@@ -530,7 +553,8 @@ inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,con
     // Explicit raster LODs keep these within budget without Nanite.
     if (Finish==EFinish::ChannelLetters || Finish==EFinish::Lighthouse ||
         Finish==EFinish::Gallery || Finish==EFinish::JamsilCurtain ||
-        Finish==EFinish::JamsilLights || Finish==EFinish::JamsilSteel || Finish==EFinish::Namsan)
+        Finish==EFinish::JamsilLights || Finish==EFinish::JamsilSteel ||
+        Finish==EFinish::Namsan || Finish==EFinish::Yeouido)
         return Finish;
     return Finish!=EFinish::Original && AllowNaniteDetail(bDetail) ? Finish : EFinish::Original;
 }

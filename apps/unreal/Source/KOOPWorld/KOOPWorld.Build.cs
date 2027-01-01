@@ -122,6 +122,8 @@ public class KOOPWorld : ModuleRules
         string GalleryKey = ReliefKey("KoopCoastalLods.h", "KoopLatheCells.h", "KoopGalleryRail.h", Stations);
         PublicDefinitions.Add("KOOP_GALLERY_KEY=0x" + GalleryKey + "ULL");
         PublicDefinitions.Add("KOOP_BEACON_KEY=0x" + BeaconKey + "ULL");
+        string YeouidoKey = ReliefKey("KoopYeouidoGlass.h", "KoopYeouidoFinish.h");
+        PublicDefinitions.Add("KOOP_YEOUIDO_KEY=0x" + YeouidoKey + "ULL");
         string SteelKey = ReliefKey("KoopJamsilPanels.h", "KoopJamsilSteel.h");
         string LensKey = ReliefKey("KoopJamsilPanels.h", "KoopJamsilLights.h", "KoopJamsilLenses.h");
         PublicDefinitions.Add("KOOP_JAMSIL_STEEL_KEY=0x" + SteelKey + "ULL");
