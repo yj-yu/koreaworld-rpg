@@ -90,8 +90,8 @@ export function openRailObservation(options = {}, cd = {}) {
     const arrivals = obs.saved.arrivals.slice(-6).reverse();
     if (!arrivals.length) element('small', recent, tr('역에 도착하면 방문 기록이 남습니다.'));
     for (const item of arrivals) button(recent, item.station + ' · ' + (item.first ? tr('첫 방문') : tr('재방문')), () => render(item.station));
-    const choices = obs.saved.choiceHistory.slice(-5).reverse();
-    for (const item of choices) {
+    const choiceHistory = obs.saved.choiceHistory.slice(-5).reverse();
+    for (const item of choiceHistory) {
       const row = element('div', history, null, 'ro-choice');
       element('small', row, tr('선택한 다음 목적지') + ' · ' + item.from + ' → ' + item.station);
     }
