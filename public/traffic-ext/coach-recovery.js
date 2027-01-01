@@ -259,21 +259,24 @@ export function createCoachRecovery({
     transfer.status = 'boarded'; revision++; persist(); return true;
   }
 
-  function markTransferFailed({ clock = now(), reason = '환승 실패', alternatives: list = [] } = {}) {
+  function markTransferFailed({
+    clock = now(), reason = '환승 실패', alternatives: list = [], missedBus = '',
+  } = {}) {
     if (!transfer || transfer.status === 'boarded' || transfer.status === 'completed') return null;
     transfer.status = 'missed'; transfer.reason = String(reason).slice(0, 40); transfer.failedAt = clock;
-    // Do not offer the departure we just missed again from a stale arrival board.
-    const missedBus = transfer.rebookedAs || selection?.replacement;
-    const onward = missedBus ? list.filter(row =>
-      String(row?.bus ?? row?.id ?? row?.key) !== missedBus) : list;
+    // The live stalled vehicle is the strongest identity. Fall back to the
+    // previously selected replacement for a restored browser session.
+    const missedId = String(missedBus || transfer.rebookedAs || selection?.replacement || '');
+    const onward = missedId ? list.filter(row =>
+      String(row?.bus ?? row?.id ?? row?.key) !== missedId) : list;
     const result = rebook(onward, { stop: transfer.toStop, target: transfer.target, clock });
     if (result.choice) transfer.status = 'rebooked';
     persist(); return { transfer: { ...transfer }, ...result };
   }
 
-  function checkTransfer(clock = now(), list = []) {
+  function checkTransfer(clock = now(), list = [], missedBus = '') {
     if (!transfer || transfer.status !== 'planned' || !finite(transfer.departAt) || clock <= transfer.departAt) return null;
-    return markTransferFailed({ clock, alternatives: list });
+    return markTransferFailed({ clock, alternatives: list, missedBus });
   }
 
   function completeTransfer() {
