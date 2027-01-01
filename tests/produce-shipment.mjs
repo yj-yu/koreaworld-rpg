@@ -39,7 +39,7 @@ assert.equal(restored.state.cash, 240000);
 assert.equal(restored.state.shipments[reserved.id].status, STATUS.SETTLED);
 assert.equal(restored.getMarketDayCard('goseong-5-15').shipments[0].status, STATUS.SETTLED);
 
-const unlimited = createProduceShipmentBook({ plan: { marketDays: [{ id: 'unlimited', day: '2027-01-20' }] }, inventory: [{ id: 'x', available: 2, unitPrice: 1 }] });
+const unlimited = createProduceShipmentBook({ plan: { marketDays: [{ id: 'unlimited', day: '2027-01-20', capacity: Infinity }] }, inventory: [{ id: 'x', available: 2, unitPrice: 1 }] });
 const unlimitedRestored = restoreProduceShipmentBook(unlimited.serialize());
 assert.equal(unlimitedRestored.listMarketDays()[0].remainingCapacity, Infinity);
 
