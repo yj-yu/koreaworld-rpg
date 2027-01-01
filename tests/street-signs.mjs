@@ -1,0 +1,60 @@
+// Shop signs as they really hang (data/street-signs/, public/props-ext/street-signs.js). Run: node tests/street-signs.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { SIGNED } from '../public/props-ext/street-signs-list.js';
+import * as real from '../public/props-ext/street-signs.js';
+import { faceOf, outputs, sign, SIGNED as KEYS, wallsOf } from '../scripts/street-signs/build.mjs';
+import { bakeGlyphSign, planChunkSigns, countSignVerts, buildSignChunkMesh, setRealSigns } from '../src/signs.js';
+const at = p => new URL('../' + p, import.meta.url), json = p => JSON.parse(fs.readFileSync(at(p), 'utf8'));
+
+// What the game reads is what was recorded
+for (const [p, body] of outputs()) assert.equal(fs.readFileSync(at(p), 'utf8'), body, `${p}: run node scripts/street-signs/build.mjs`);
+assert.deepEqual(Object.keys(SIGNED), KEYS); assert.ok(KEYS.includes('myeongdong'));
+const files = new Set(fs.readdirSync(at('public/data/street-signs/fonts/')).filter(f => f.endsWith('.woff2')));
+for (const k of KEYS) {
+  const { fonts, tiles } = json(`public/data/street-signs/${k}.json`), signs = Object.values(tiles).flat().flatMap(w => w[5]);
+  for (const [, f] of fonts) assert.ok(files.delete(f), `${k} ${f}`);
+  assert.equal(signs.length, wallsOf(k).reduce((s, w) => s + w.signs.length, 0)); assert.ok(signs.length > 40, k);
+  for (const s of signs) for (const p of s[11]) if (p[0] === 'T') assert.ok(!/0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}/.test(p[1].replace(/[\x00-\x1f]/g, '')), 'no telephone number');
+  const size = fs.statSync(at(`public/data/street-signs/${k}.json`)).size; assert.ok(size < 420e3, `${k} ${size}`);
+}
+assert.deepEqual([...files].filter(f => f.includes('-')), [], 'no letters of an older record left');
+
+// Writing it down: shares become metres, letters go to the face that has them, mistakes are named
+{
+  const row = sign({ b: [1, 3, 5, 4], k: 'lit', bg: 'fff', t: [['CAFE', '222', 'sans', .25, .5, .5, .4]], shop: '카페' }, new Map());
+  assert.deepEqual(row.slice(0, 9), [3, 3, 4, 1, 0, 0, '카페', 5, '카페']);
+  const t = row[11].find(p => p[0] === 'T'); assert.deepEqual([t[2], t[3], t[4]], [-1, 0, 1.6]);
+  assert.deepEqual(faceOf('가', 'sans'), ['gothic', false]); assert.deepEqual(faceOf('鍋', 'brush')[0], 'ming'); assert.deepEqual(faceOf('A', 'cond'), ['cond', false]);
+  for (const [bad, what] of [[{ b: [1, 3, 5, 4], bg: 'fff', t: [['A', 'fff']] }, /one colour/], [{ b: [5, 3, 1, 4], bg: 'fff' }, /width/], [{ b: [1, 3, 5, 4], bg: 'zzz' }, /colour/], [{ b: [1, 3, 5, 4], bg: 'fff', t: [['02 777-1234', '222']] }, /lettering/], [{ b: [1, 3, 5, 4], bg: 'fff', size: 2 }, /unknown/], [{ k: 'lit' }, /kind/]]) assert.throws(() => sign(bad, new Map()), what);
+}
+
+// In the game: a wall of 30 m, recorded from u 0 to 20. The list has one shop that hangs there, one that does not and one further on
+const row = s => sign(s, new Map());
+real.add('test', { tiles: { '0,0': [[115, 200, 0, 0, [0, 20], [
+  row({ b: [1, 3, 5, 3.9], k: 'lit', bg: 'f6f6f0', t: [['바른약국', '2a6', 'gothic']], shop: '바른약국' }),
+  row({ b: [6, 3, 9, 3.9], k: 'letters', t: 'COFFEE', ink: 'eee', face: 'wide' }),
+  row({ b: [6, 5, 9, 8], bg: '335', ad: 1, p: [['disc', .5, .5, .3, 'fa3']] }),
+  row({ s: [12, 4, 6, .8], k: 'lit', f: 'soft', bg: 'c22', t: [['PHARMACY', 'fff', 'sans', .5, .5, .6, .9, { turn: 1 }]] })]],
+  [140, 250, 90, 6, 0, [row({ s: [3, 2.1, 2.6, .5], f: 'disc', bg: '432', t: [['차', 'eee', 'brush']] })]]] } });
+const pip = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) !== (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
+const pts = [100, 200, 130, 200, 130, 212, 100, 212], ctx = { tileKey: '0,0', blds: [{ pts, x0: 100, x1: 130, z0: 200, z1: 212, y: 0, base: 0, top: 13, h: 13, k: 2 }], pip, heightAt: () => 0 };
+const shops = () => [[126, 199.6, 0, 2, '바른약국'], [118, 199.6, 0, 0, '없어진식당'], [104, 199.6, 0, 0, '남은식당']];
+const names = on => { setRealSigns(on ? real : null); return planChunkSigns(shops(), ctx); };
+assert.ok(!names(false).some(i => i.real));
+const plan = names(true), mine = plan.filter(i => i.real), rest = plan.filter(i => !i.real);
+assert.equal(mine.length, 5); assert.ok(rest.some(i => i[8] === '남은식당'), 'beyond the recorded part the game hangs its own'); assert.ok(!plan.some(i => i[8] === '없어진식당'));
+// From the street the left end of a wall that looks north lies to the east
+const first = mine.find(i => i[8] === '바른약국'), x = first[0][0] + first[0][8] * first[1]; assert.ok(Math.abs(x - 127) < .01, `${x}`);
+assert.equal(first[7], 2); assert.equal(first.tenant[4], '바른약국'); assert.equal(plan.filter(i => i[8] === '바른약국').length, 1);
+assert.deepEqual(mine.map(i => i[6]), [1, 1, 6, 5, 5]);
+assert.ok(real.onReal(127, 200, 0, -1)); assert.ok(!real.onReal(103, 200, 0, -1)); assert.ok(!real.onReal(127, 212, 0, 1)); assert.ok(real.onReal(140, 250, 1, 0));
+const hanok = mine.at(-1); assert.ok(Math.abs(hanok[0][0] + hanok[0][8] * 3 - 140) < .01 && hanok[4] === 2.1, 'a wall with a length stays where it was written');
+const ATLAS = { glyph: () => 1, adv: () => .9, uv(s, o) { o.fill(.5); }, solidUv(o) { o.fill(.5); }, word: () => [1, 60, 40], wordUv(e, o) { o.fill(.5); } };
+const makeCount = () => Object.assign(Object.fromEntries(['pos', 'norm', 'uv', 'col', 'em', 'idx'].map(k => [k, new Float32Array(1e5)])), { v: 0, i: 0 });
+// The count of corners is exact, the numbers are sound, everything lies before the wall
+for (const it of mine) { const B = makeCount(); bakeGlyphSign(B, it, ATLAS); assert.ok(B.v > 0); assert.deepEqual(countSignVerts([it]), [B.v, B.i], it[8]); }
+const g = buildSignChunkMesh(shops(), () => 0, .08, ctx).geometry, P = g.attributes.position.array;
+assert.ok(P.length > 300 && P.every(Number.isFinite));
+setRealSigns(null);
+console.log(`street signs: ${KEYS.map(k => `${k} ${wallsOf(k).length} walls, ${wallsOf(k).reduce((s, w) => s + w.signs.length, 0)} signs`).join('; ')}`);

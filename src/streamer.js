@@ -41,7 +41,7 @@ import {
   TERRAIN_TILE_SIZE, terrainTileKey,
   decodeTerrainTile, prepareSurvey, refineSteps, fineHeight, encodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd, quadFlip, quadH,
 } from './chunk-format.js';
-import { buildSignChunkMesh, createSignChunkTask, setSignBoards, setSignBrands, setSignFaces } from './signs.js';
+import { buildSignChunkMesh, createSignChunkTask, setRealSigns, setSignBoards, setSignBrands, setSignFaces } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { getWorkerBridges, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls, nearDeckWalls } from './han-geo.js';
@@ -2845,7 +2845,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // Share a file between shop lookups, arrivals and the sign queue. A
   // failed read stays pending for the next visit, never an empty street.
   // Real colours of the signs of a shopping street have to be there before the first of them hangs.
-  const boardsP = import(/* @vite-ignore */ new URL('props-ext/street-boards.js', document.baseURI).href).then(m => (setSignBoards(m.paintAt), m.want), () => 0);
+  const boardsP = import(/* @vite-ignore */ new URL('props-ext/street-boards.js', document.baseURI).href).then(m => (setSignBoards(m.paintAt), setRealSigns(m.real), m.want), () => 0);
   const seoulShops = tileFiles(UI.lods.high.cap, async (k, signal) => {
     const paint = boardsP.then(want => want && want(...k.split(',').map(Number)));
     const {sFile, s} = manifest.chunks[k];

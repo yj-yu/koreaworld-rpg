@@ -8,7 +8,7 @@ import { DataTexture, RedFormat, UnsignedByteType, LinearMipmapLinearFilter } fr
 
 export const GLYPH_CELL = 64;
 const INK = 50;
-const COLS = 64, W = COLS * GLYPH_CELL, MAX_ROWS = 64, SLICE = 8, STRIP = 16;
+const COLS = 64, W = COLS * GLYPH_CELL, MAX_ROWS = 64, SLICE = 8, STRIP = 16, FULL = 3200;
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
 // Extra faces of the shop signs, `look.faces.files` in public/data/sign-brands.json. A letter of face n has the key '\x01'..'\x0f' + letter.
@@ -122,6 +122,8 @@ function makeAtlas() {
       let s = map.get(ch);
       if (s !== undefined) return s;
       if (ch.length === 1 && ch !== ' ' && base.includes(ch)) { map.set(ch, s = this.glyph('\t' + ch)); return s; }
+      // Nearly full: a further letter of a street with its real signs comes in the bold gothic, which most of them share already
+      if (next > FULL && ch.length === 2 && ch[0] !== '\x07' && ch[0] !== '\t' && /[!-~가-힣]/.test(ch[1])) { map.set(ch, s = this.glyph('\t' + ch[1])); return s; }
       if (next >= rows * COLS) { if (rows >= MAX_ROWS) return 0; grow(); }
       s = next++;
       adv[s] = ch === ' ' ? .3 : draw(ch, s);

@@ -450,6 +450,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     for (const s of layout(wall, height, [...[...names].sort((a, b) => hash(a) - hash(b)), ...guess.filter(n => !names.has(n))], taken, open, step, ground - base, bands, grid, id)) {
       // The floor bands of a modelled building are not known, so its trades hang on boxes only.
       if (close.length && !s.side && s.id !== s.name) continue;
+      if (globalThis.__realWall?.(wall.ax + wall.rx * s.t, wall.az + wall.rz * s.t, wall.nx, wall.nz)) continue;
       if (underArcade(wall.ax + wall.rx * s.t + wall.nx * .5, wall.az + wall.rz * s.t + wall.nz * .5)) continue; // behind the white panels of Namdaemun's roof
       // A stack shares one probe per three floors. Wide names are probed one by one.
       const at = s.side ? s.t.toFixed(1) + '|' + Math.floor(s.y / 10.8) : s;
@@ -516,7 +517,7 @@ export function createFloorSigns({ atlas, THREE }, scene) {
     const stores = storeFronts(scene.getObjectByName('seoul-convenience-front'), px, pz);
     const open = []; // boards with a trade word are shops one can enter (city-interact.js)
     for (const { front, data } of tiles) words += yield* shopWords(front, [...data.rects || [], ...stores, ...globalThis.__motels?.rects || []], px, pz, (x, z, nx, nz, d, word, w, y, h, dark, free) => {
-      if (inMarket(x, z, y - h * .8)) return;
+      if (inMarket(x, z, y - h * .8) || globalThis.__realWall?.(x, z, nx, nz)) return; // a recorded wall (street-signs.js)
       if (free && globalThis.__signBake) tradeBoard(street, x, z, nx, nz, d, word, free, y);
       else text(street, x, z, nx, nz, d, word, w, y, h, dark ? LIGHT : DARK);
       street.rects.push(x, z, y - h * .8, y + h * .8, w / 2, nx, nz);
