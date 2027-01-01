@@ -8,6 +8,7 @@
 #include "KoopRoster.h"
 #include "KoopTowerLight.h"
 #include "KoopRainbow.h"
+#include "KoopMoon.h"
 #include "KoopStreet.h"
 #include "KoopOnsong.h"
 #include "KoopSiteSeason.h"
@@ -231,6 +232,7 @@ struct Frame
     bool HasTower=false;
     float Skyline=-1.f; // Absent on older links. Zero is an explicit lights-out.
     KoopRainbow::Pair Rainbow{};
+    KoopMoon::Disc Moon{};
     Air Atmosphere{};
     bool HasAir=false;
     River Han{};
@@ -278,7 +280,7 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        constexpr U32 MaxLayers=23;
+        constexpr U32 MaxLayers=24;
         if (Length>Size-16 || !N || N>MaxLayers || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
         U32 Seen[MaxLayers]{};
@@ -328,6 +330,12 @@ struct Frame
                 std::memcpy(&Result.Tower,Data+Cursor,Bytes);
                 if (!Result.Tower.Valid()) return false;
                 Result.HasTower=true;
+            }
+            else if (!std::memcmp(Tag,"LUN1",4))
+            {
+                if (Bytes!=sizeof(Result.Moon)) return false;
+                std::memcpy(&Result.Moon,Data+Cursor,Bytes);
+                if (!Result.Moon.Valid(Result.Base.State)) return false;
             }
             else if (!std::memcmp(Tag,"RBW1",4))
             {
@@ -504,7 +512,8 @@ struct Frame
             (Result.Match.Info.Kind==KoopMatch::Dome)!=(Result.Tour.Id!=0))) return false;
         if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver || Result.HasTower) && InScene) return false;
         if (Result.Rainbow.Amount && (InScene || !Result.HasAir)) return false;
-        if (N>11u+U32(Result.Rainbow.Amount>0)+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
+        if (Result.Moon.Distance && InScene) return false;
+        if (N>11u+U32(Result.Moon.Distance>0)+U32(Result.Rainbow.Amount>0)+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
               U32(Result.Windbreaks.Count!=0)+U32(Result.Onsong.Rows!=nullptr)+
               U32(Result.Sites.Active!=0)+U32(Result.FineRoster.Rows!=nullptr)+U32(Result.HasTower)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;
         if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count ||

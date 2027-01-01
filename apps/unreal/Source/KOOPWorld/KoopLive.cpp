@@ -11,6 +11,7 @@
 #include "KoopSunAim.h"
 #include "KoopCloudLayer.h"
 #include "KoopRainbowLayer.h"
+#include "KoopMoonLayer.h"
 #include "KoopTransportLayer.h"
 #include "KoopActivityLayer.h"
 #include "KoopSkylineLayer.h"
@@ -78,6 +79,9 @@ using FJsonLink = TSharedPtr<FJsonObject>;
 static TAutoConsoleVariable<int32> ShowRainbow(
     TEXT("r.KOOP.Rainbow"),1,
     TEXT("Show the original game's primary and secondary bows after a shower."));
+static TAutoConsoleVariable<int32> ShowMoon(
+    TEXT("r.KOOP.Moon"),1,
+    TEXT("Paint the game moon from the same observations as the telescope."));
 static TAutoConsoleVariable<int32> VolumeClouds(
     TEXT("r.KOOP.Clouds"),1,
     TEXT("Trace the game's live cloud cover in the cinematic and 1080p views. 0 keeps atmospheric haze only."));
@@ -672,6 +676,7 @@ struct FKoopLiveView
     KoopSkyline::FView Skyline;
     KoopClouds::Layer Clouds;
     KoopRainbow::Layer Rainbow;
+    KoopMoon::Layer Lunar;
     struct FTowerWash
     {
         TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
@@ -823,6 +828,7 @@ struct FKoopLiveView
         // require the secondary scene and a working pose material.
         uint32 Capability=4u;
         if ((Features&KoopLayers::WeatherData) && Rainbow.Ready()) Capability|=512u;
+        if ((Features&KoopLayers::WeatherData) && Lunar.Ready()) Capability|=1024u;
         // Namsan has the same wash projection on its authored raster levels.
         if ((Features&KoopLayers::SkylineData) && bCinematic && !bBaseOnly &&
             Catalog.Contains(TEXT("models/heroes/namsan-tower"))) Capability|=16u;
@@ -954,6 +960,7 @@ struct FKoopLiveView
         Skyline={};
         Clouds.Reset();
         Rainbow.Hide();
+        Lunar.Reset();
         Tower={};
         Lamps.Empty();
         SitePhase=3u;
@@ -2359,7 +2366,8 @@ bool AKoopController::LinkLocalGame()
     if (bCinematic && !Live->bBaseOnly)
     {
         Live->Clouds.Open(this,Sun.Get(),Realtime.IsValid());
-        Live->Rainbow.Open(this);
+        Live->Rainbow.Open(this,KoopSurfaces::RainbowName(),-10);
+        Live->Lunar.Open(this,KoopSurfaces::MoonName(),-20);
     }
     if (!Live->bInspect)
     {
@@ -2526,6 +2534,7 @@ void AKoopController::TickLocalGame()
             const bool Outside=!L.bInside && !L.bCutaway;
             L.Clouds.Apply(F,Now,Air.Cloud,Outside && VolumeClouds.GetValueOnGameThread()!=0);
             L.Rainbow.Apply(Layers.Rainbow,LivePoint(F.View.Eye),Outside && ShowRainbow.GetValueOnGameThread()!=0);
+            L.Lunar.Apply(Moon.Get(),L.Folder,F,Layers.Moon,Outside && ShowMoon.GetValueOnGameThread()!=0,Now);
             L.SiteSeason.Apply(Outside && !L.bBaseOnly ? Layers.Sites : KoopSiteSeason::State{});
             if (L.Onsong.Apply(this,Outside && !L.bBaseOnly ? Layers.Onsong : KoopOnsong::Batch{},
                 [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);},

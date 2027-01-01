@@ -53,6 +53,36 @@ int main(int Argc,char** Argv)
     KoopLayers::Frame Layers;
     auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};
     {
+        const auto Data=Read(Home+"/Full.kxl");
+        const auto Map=Read(Home+"/Full.kml");
+        assert(Parse(Read(Home+"/PlainMoon.kxl")) && Layers.Moon.Distance>0 && !Layers.Moon.Revision);
+        assert(Parse(Data) && Layers.HasAir && Layers.Moon.Valid(Layers.Base.State));
+        const auto D=Layers.Moon;
+        const auto Session=Layers.Base.State.Session;
+        assert(D.Z>.98f && D.Opacity==1.f && D.Revision);
+        const auto Match=[&](const Bytes& Sheet){
+            return KoopMoon::Matches(Sheet.data(),Sheet.size(),Session,D.Revision);
+        };
+        assert(Match(Map) && !Match(Read(Home+"/Moon.kml")));
+        assert(!KoopMoon::Matches(Map.data(),Map.size(),Session+1,D.Revision));
+        assert(!KoopMoon::Matches(Map.data(),Map.size()-1,Session,D.Revision));
+        for (unsigned Offset : {0,4,8,12})
+        {
+            auto Bad=Map;
+            Bad[Offset]^=1;
+            assert(!Match(Bad));
+        }
+        for (unsigned Offset : {4,8,12,16,20,24,28,32})
+        {
+            auto Bad=Data;
+            const float Unavailable=std::numeric_limits<float>::quiet_NaN();
+            std::memcpy(Bad.data()+Bad.size()-sizeof(D)+Offset,&Unavailable,sizeof(float));
+            assert(!Parse(Bad) && !Layers.Moon.Distance);
+        }
+        assert(Parse(Read(Home+"/Arc.kxl")) && !Layers.Moon.Distance);
+        std::cout<<"PASS lunar phase, matching texture, date jump, stale file and invalid transforms\n";
+    }
+    {
         const auto Data=Read(Home+"/Arc.kxl");
         assert(Parse(Data) && Layers.HasAir);
         const auto Pair=Layers.Rainbow;

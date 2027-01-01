@@ -22,7 +22,7 @@ VERTEX_STAGE = VERTEX | {"Skyline motion", "Weather motion", "Windbreak shear", 
                          "Bridge spread", "Banpo launch", "Sports motion", "Sports normals",
                          "Sports body", "Sports facing"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
-PACKED = {"Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
+PACKED = {"Lunar disc", "Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
           "Lobby trace", "Office trace", "Office horizontal", "Office vertical",
           "Turned grain", "Turned pigment", "Turned finish",
           "Shop weather", "Shop pigment", "Shop finish",
@@ -31,6 +31,7 @@ PACKED = {"Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade nor
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Lunar disc": {"DiscUV":"float2", "Sunward":"float3", "Spin":"float3", "Ready":"float"},
     "Rainbow dispersion": {"Disc":"float2", "First":"float3", "Second":"float3", "Plane":"float3"},
     "Cloud water": {"Here":"float3", "Relative":"float3", "Current":"float3", "Fine":"float"},
     "Yeouido glazing": {"Profile":"float", "Chart":"float2", "FaceNormal":"float3", "Eye":"float3",
@@ -263,6 +264,7 @@ def expressions(header=HEADER):
     text += header.with_name("KoopBeaconFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopYeouidoFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopJamsilLenses.h").read_text(encoding="utf-8")
+    text += header.with_name("KoopMoonMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopRainbowMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopCloudMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopJamsilFinish.h").read_text(encoding="utf-8")
@@ -284,7 +286,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Rainbow dispersion", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Lunar disc", "Rainbow dispersion", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)
@@ -299,6 +301,8 @@ def expressions(header=HEADER):
             ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
+        if name == "Lunar disc":
+            resources = "Texture2D Plate; SamplerState PlateSampler;"
         if name == "Cloud water":
             resources = "Texture3D<float4> Cells; SamplerState CellsSampler;"
         if name == "Supporter atlas":

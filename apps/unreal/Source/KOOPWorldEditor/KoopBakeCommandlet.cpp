@@ -33,6 +33,7 @@
 #include "KoopCoastalLods.h"
 #include "KoopCloudMaterial.h"
 #include "KoopRainbowMaterial.h"
+#include "KoopMoonMaterial.h"
 #include "KoopCloudAssets.h"
 #include "KoopBeaconFinish.h"
 #include "KoopJamsilLenses.h"
@@ -76,13 +77,13 @@ bool SaveGenerated(UObject* Asset)
     return UPackage::SavePackage(Package, Asset, *Filename, Opt);
 }
 
-bool BakeRainbow()
+bool BakeSky(const FString& Name,void (*Paint)(UMaterial*))
 {
-    const FString Name=KoopSurfaces::RainbowName(),Path=ContentRoot+Name;
+    const FString Path=ContentRoot+Name;
     if (FPackageName::DoesPackageExist(Path))
         return LoadObject<UMaterial>(nullptr,*(Path+TEXT(".")+Name))!=nullptr;
     auto* M=NewObject<UMaterial>(CreatePackage(*Path),*Name,RF_Public|RF_Standalone);
-    KoopRainbow::Paint(M);
+    Paint(M);
     FAssetCompilingManager::Get().FinishAllCompilation();
     return SaveGenerated(M);
 }
@@ -1120,7 +1121,9 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         Weather->SetStringField(TEXT("material"),TEXT("weather"));
         Weather->SetBoolField(TEXT("twoSided"),true);
         Weather->SetStringField(TEXT("alpha"),TEXT("Blend"));
-        if (!BakeMaterial(Source,Weather,Revision) || !BakeClouds() || !BakeRainbow()) return 2;
+        if (!BakeMaterial(Source,Weather,Revision) || !BakeClouds() ||
+            !BakeSky(KoopSurfaces::RainbowName(),KoopRainbow::Paint) ||
+            !BakeSky(KoopSurfaces::MoonName(),KoopMoon::Paint)) return 2;
         auto Skyline=MakeShared<FJsonObject>();
         Skyline->SetStringField(TEXT("material"),TEXT("skyline"));
         Skyline->SetBoolField(TEXT("twoSided"),true);

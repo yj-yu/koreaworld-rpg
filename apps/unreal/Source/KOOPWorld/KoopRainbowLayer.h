@@ -1,17 +1,12 @@
 #pragma once
 #include "KoopRainbow.h"
-#include "KoopSurfaces.h"
-#include "GameFramework/Actor.h"
-#include "Materials/MaterialInstanceDynamic.h"
+#include "KoopSkySheet.h"
 #include "Math/RotationMatrix.h"
-#include "ProceduralMeshComponent.h"
 
 namespace KoopRainbow
 {
-class Layer
+class Layer : public FKoopSkySheet
 {
-    TWeakObjectPtr<UProceduralMeshComponent> Mesh;
-    TWeakObjectPtr<UMaterialInstanceDynamic> Dye;
     Pair Previous;
 
     static void Upload(UProceduralMeshComponent* Component,const Pair& Arcs)
@@ -37,33 +32,6 @@ class Layer
     }
 
 public:
-    bool Ready() const {return Mesh.IsValid() && Dye.IsValid();}
-
-    void Open(AActor* Owner)
-    {
-        const FString Name=KoopSurfaces::RainbowName(),Path=TEXT("/Game/KOOP/Generated/V4/")+Name;
-        auto* Parent=LoadObject<UMaterialInterface>(nullptr,*(Path+TEXT(".")+Name),nullptr,LOAD_NoWarn);
-        if (!Parent) return;
-        auto* Component=NewObject<UProceduralMeshComponent>(Owner);
-        auto* Instance=UMaterialInstanceDynamic::Create(Parent,Component);
-        if (!Instance) return;
-        Owner->AddInstanceComponent(Component);
-        Component->SetMobility(EComponentMobility::Movable);
-        Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Component->SetCanEverAffectNavigation(false);
-        Component->SetCastShadow(false);
-        Component->SetVisibility(false);
-        Component->SetMaterial(0,Instance);
-        Component->RegisterComponent();
-        Mesh=Component;
-        Dye=Instance;
-    }
-
-    void Hide()
-    {
-        if (auto* Component=Mesh.Get(); Component && Component->IsVisible()) Component->SetVisibility(false);
-    }
-
     void Apply(const Pair& Arcs,const FVector& Eye,bool Outside)
     {
         if (!Ready()) return;

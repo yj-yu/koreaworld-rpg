@@ -118,6 +118,7 @@ public class KOOPWorld : ModuleRules
         PublicDefinitions.Add("KOOP_CLOUD_MATERIAL_KEY=0x" + SkyKey(Clouds) + "ULL");
         string Rainbow = SkySource("KoopRainbowMaterial.h");
         PublicDefinitions.Add("KOOP_RAINBOW_KEY=0x" + SkyKey(Rainbow) + "ULL");
+        PublicDefinitions.Add("KOOP_MOON_KEY=0x" + SkyKey(SkySource("KoopMoonMaterial.h")) + "ULL");
 
         string Stations = Path.Combine(ModuleDirectory, "Public", "KoopBeaconSites.h");
         string BeaconKey = ReliefKey("KoopCoastalLods.h", "KoopLatheCells.h", "KoopBeaconDrum.h", "KoopBeaconFinish.h", Stations);
