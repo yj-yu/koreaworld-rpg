@@ -53,8 +53,10 @@ function generated(station,line,to,weekend) {
   out.push({station,to,depart:24*60+8,duration:out[0]?.duration||30,days:['weekday'],id:base+'-after-midnight'});
   return out;
 }
+const nameOf = value => typeof value === 'string' ? value : value?.name || '';
 function services(station, leg, kind) {
-  const explicit=LAST.filter(x=>x.station===station && (!leg || !leg.to || x.to===leg.to) && x.days.includes(isWeekend(kind)?'weekend':'weekday'));
+  const stationName=nameOf(station), toName=nameOf(leg?.to);
+  const explicit=LAST.filter(x=>x.station===stationName && (!toName || x.to===toName) && x.days.includes(isWeekend(kind)?'weekend':'weekday'));
   if (explicit.length) return explicit;
   return generated(stationName,leg?.line,toName,isWeekend(kind));
 }
