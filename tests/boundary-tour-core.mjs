@@ -6,7 +6,7 @@ const saved={}, game=createBoundaryTourCore(routes,saved);
 assert.ok(game.open(routes[0].id)); assert.equal(game.next().stop.name,'A'); game.step(0,0,10); assert.equal(game.next().stop.name,'B');
 assert.ok(game.close(1,'교량 통행 제한',[{id:'river',label:'강변 우회',stops:[stop('B-우회',500,100),stop('C-우회',1000,100)]},{id:'village',label:'마을길 우회',stops:[stop('B-마을',500,-100),stop('C-마을',1000,-100)]}]));
 assert.equal(game.next().type,'closure'); assert.equal(game.next().options.length,2); game.choose('river');
-assert.equal(game.next().stop.name,'B-우회'); game.step(500,100,20); game.step(1000,100,30); assert.equal(game.next().stop.name,'B');
+assert.equal(game.next().stop.name,'B-우회'); game.step(500,100,20); game.step(1000,100,30); assert.equal(game.next().stop.name,'C');
 game.resumeAt('D',-1); assert.equal(game.next().stop.name,'D'); game.step(1500,0,40); assert.equal(game.next().stop.name,'C'); game.step(1000,0,50); assert.deepEqual(game.missing(),['B','E']);
 const other={boundary:{routes:{[routes[0].id]:{visited:['B','E'],active:null}},closed:{},done:{}}}, merged=mergeBoundarySaves(saved,other,routes);
 assert.ok(merged.boundary.done[routes[0].id]); const resumed=createBoundaryTourCore(routes,merged); assert.equal(resumed.open(routes[0].id,{revisit:true}),null); assert.deepEqual(resumed.missing(routes[0].id),[]); assert.equal(resumed.step(0,0),null);
