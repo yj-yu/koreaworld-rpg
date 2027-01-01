@@ -33,7 +33,7 @@ export function ridePanel(G, toast) {
       timer = setInterval(poll,500);
       poll();
     },
-    cancelDrop() { drop = null; },
+    cancelDrop() { clearDrop(trafficNow()?.busTrip); },
     checkBus
   };
   const busBox = D.createElement('div');

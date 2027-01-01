@@ -98,7 +98,7 @@ export function nextStops(r, n = NEXT_N, withRoute = false) {
         const d = Math.max(0, Math.round(acc + e.stopS));
         if (!repeated || (withRoute && announcedRepeat(r, out, e, i, d))) {
           names?.add(name);
-          out.push(withRoute ? { name, d, edge:e, at:e.stopS, raw:e.sn } : { name, d });
+          out.push(withRoute ? { name, d, edge:e, at:e.stopS, raw:e.sn, index:i } : { name, d });
         } else if (!seen) seen = new Set();
         seen?.add(e);
       }
@@ -158,6 +158,7 @@ export function dropState(stop, r, trip, ahead) {
   if (!bus?.active || bus.spawnN !== trip.spawn || bus.off || bus.respawn ||
       !r?.seq || r.e?.dead || stop.edge.stopS !== stop.at || stop.edge.sn !== stop.raw ||
       bus.edge !== r.e) return 'lost';
+  if (Number.isInteger(stop.index) && r.i !== stop.index) return 'waiting';
   if (sameKerb(stop, r.e) && (r.seq[r.i] !== r.e || serves(r.calls, r.e, r.i))) {
     if (r.s > stop.at + 2) return 'lost';
     if (Math.abs(stop.at - r.s) <= 2) {

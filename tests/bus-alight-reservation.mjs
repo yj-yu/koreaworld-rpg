@@ -3,14 +3,15 @@ import { createBusAlightReservation } from '../public/journey/bus-alight.js';
 
 const api = createBusAlightReservation();
 const trip = {};
-const first = { edge: { sn: '환승센터' }, at: 40, raw: '환승센터', name: '환승센터' };
-const second = { edge: { sn: '환승센터' }, at: 240, raw: '환승센터', name: '환승센터' };
+const loopEdge = { sn: '환승센터' };
+const first = { edge: loopEdge, at: 40, raw: '환승센터', name: '환승센터', index: 2 };
+const second = { edge: loopEdge, at: 40, raw: '환승센터', name: '환승센터', index: 8 };
 const third = { edge: { sn: '중앙시장' }, at: 320, raw: '중앙시장', name: '중앙시장' };
 const stops = [first, second, third];
 
 assert.equal(api.reserve(trip, first).at, 40);
 assert.equal(api.snapshot(trip).raw, '환승센터');
-assert.equal(api.consume(trip, second), null, 'same name at a later visit is not the first reservation');
+assert.equal(api.consume(trip, second), null, 'same road edge at a later loop index is not the first reservation');
 assert.ok(api.current(trip));
 assert.equal(api.consume(trip, first).at, 40);
 assert.equal(api.current(trip), null);

@@ -4,7 +4,8 @@
 function sameStop(a, b) {
   if (!a || !b) return false;
   if (a.edge && b.edge && a.edge === b.edge) return true;
-  return a.at === b.at && a.raw === b.raw && a.name === b.name;
+  return a.at === b.at && a.raw === b.raw && a.name === b.name &&
+    (!Number.isInteger(a.index) || !Number.isInteger(b.index) || a.index === b.index);
 }
 
 function tripOf(trip) {
@@ -36,6 +37,7 @@ export function createBusAlightReservation() {
       raw: stop.raw ?? stop.edge?.sn ?? null,
       name: String(stop.name || stop.edge?.sn || '다음 정류장'),
       next: !!stop.next,
+      index: Number.isInteger(stop.index) ? stop.index : null,
     };
     return attach(t, reservation);
   }
@@ -66,7 +68,7 @@ export function createBusAlightReservation() {
   function snapshot(trip) {
     const r = current(trip);
     if (!r) return null;
-    return { name: r.name, raw: r.raw, at: r.at, next: r.next };
+    return { name: r.name, raw: r.raw, at: r.at, next: r.next, index: r.index };
   }
 
   // 저장 후 새 busTrip이 생겼을 때 현재 노선의 정류장 배열로 안전하게 재연결한다.
@@ -74,7 +76,8 @@ export function createBusAlightReservation() {
     const t = tripOf(trip);
     if (!t || !saved || !Array.isArray(stops)) return null;
     if (saved.next) return reserveNext(t);
-    const match = stops.find(s => s && s.raw === saved.raw && s.at === saved.at && s.name === saved.name);
+    const match = stops.find(s => s && s.raw === saved.raw && s.at === saved.at && s.name === saved.name &&
+      (!Number.isInteger(saved.index) || s.index === saved.index));
     return match ? reserve(t, match) : null;
   }
 
