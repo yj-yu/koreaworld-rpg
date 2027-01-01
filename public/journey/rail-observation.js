@@ -16,9 +16,15 @@ export function openRailObservation(options = {}, cd = {}) {
   const style = element('style', dialog); style.textContent = css;
   const root = element('div', dialog, null, 'rail-observe');
   root.tabIndex = -1;
-  const obs = createRailObservations(RAIL_DATA, cd.railObservation);
+  const key = 'koop.rail-observation.v1';
+  let previous = cd.railObservation;
+  if (!previous) {
+    try { previous = JSON.parse(localStorage.getItem(key)); } catch {}
+  }
+  const obs = createRailObservations(RAIL_DATA, previous || {});
   const save = () => {
     cd.railObservation = obs.saved;
+    try { localStorage.setItem(key, JSON.stringify(cd.railObservation)); } catch {}
     options.onChange?.(cd.railObservation);
     cd.save?.();
   };

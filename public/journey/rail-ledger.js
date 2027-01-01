@@ -6,7 +6,7 @@ import { openRailObservation } from './rail-observation.js';
 
 const source = new URL('./rail-ledger.json', import.meta.url);
 
-function mount(view, options, rail, profiles, root) {
+function mount(view, options, rail, profiles, root, cd) {
   const stamps = rail.saved;
   const stations = [...profiles.keys()];
   const picker = stationPicker(stations, options.position, window.__i18n);
@@ -77,7 +77,7 @@ export function openRailLedger(options, cd) {
       const data = await read(source, controller.signal, 12288);
       if (!dialog.open) return;
       const profiles = unpackLedger(data, cd.rail);
-      mount(view, options, cd.rail, profiles, root);
+      mount(view, options, cd.rail, profiles, root, cd);
       status.hidden = true;
     } catch {
       if (!dialog.open) return;
