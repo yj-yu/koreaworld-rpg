@@ -7,7 +7,7 @@ import { createProduceShipmentBook, restoreProduceShipmentBook, normalizeFieldPl
 
 const SAVE_KEY = 'seoulworld-rpg.field-shipment.v1';
 const PLAN_KEY = 'seoulworld-rpg.field-plan.v1';
-const esc = value => String(value ?? '').replace(/[&<>"]/g, c => '&#${c.charCodeAt(0)};');
+const esc = value => String(value ?? '').replace(/[&<>\"]/g, c => '&#' + c.charCodeAt(0) + ';');
 const won = value => Math.round(value || 0).toLocaleString('ko-KR') + '원';
 const byId = (root, prefix, id) => root.querySelector('[data-field="' + prefix + id.replace(/[^\w-]/g, '') + '"]');
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
@@ -70,7 +70,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
       '<div>' + (open.length ? open.map(x => '<div class="card"><strong>' + esc(x.cropName) + '</strong><span class="pill">' + esc(x.status) + '</span><br><span class="muted">' + esc(x.marketId) + ' · 예약 ' + x.reserved + ' · 인도 ' + x.delivered + ' · 잔여 ' + x.remaining + ' · 단가 ' + won(x.unitPrice) + '</span><div class="actions">' +
         (x.remaining ? '<input data-field="deliver-' + esc(x.id) + '" inputmode="numeric" type="number" min="1" max="' + x.remaining + '" value="' + x.remaining + '" aria-label="인도 수량"><button data-action="deliver" data-id="' + esc(x.id) + '">부분 인도</button>' : '') +
         '<select data-field="reassign-' + esc(x.id) + '" aria-label="재배정 장날">' + marketOptions() + '</select><button class="secondary" data-action="reassign" data-id="' + esc(x.id) + '">재배정</button>' +
-        '<button class="danger" data-action="cancel" data-id="' + esc(x.id) + '">취소</button></div></div>' : '<div class="card muted">진행 중인 출하가 없습니다. 다음 장날 물량을 예약해 보세요.</div>') + '</div>' +
+        '<button class="danger" data-action="cancel" data-id="' + esc(x.id) + '">취소</button></div></div>') : '<div class="card muted">진행 중인 출하가 없습니다. 다음 장날 물량을 예약해 보세요.</div>') + '</div>' +
       '<div class="card"><strong>완료·정산 기록</strong>' + (shipments.filter(x => x.status === STATUS.SETTLED || x.status === STATUS.CANCELLED).slice(-5).reverse().map(x => '<br><span class="muted">' + esc(x.cropName) + ' · ' + esc(x.status) + ' · ' + (x.paid ? won(x.paid) : '재고 반환') + '</span>').join('') || '<br><span class="muted">아직 기록이 없습니다.</span>') + '</div>';
   }
   function open() { ensure(); style(); if (!panel) { panel = document.createElement('section'); panel.id = 'koop-field-shipment'; document.body.appendChild(panel); panel.addEventListener('click', onClick); panel.addEventListener('change', e => { if (e.target.dataset.field === 'market') selectedMarket = e.target.value; }); } panel.hidden = false; render(); return api; }
