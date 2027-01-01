@@ -26,7 +26,7 @@ const T = {
   bus: ['시내버스', '{no}번 버스'],
   soonC: '{no} 버스 곧 도착', etaC: '{no} 버스 약 {m}분 뒤 도착', openC: '{no} 버스 문이 열렸어요. 앞문으로 타세요', to: '행선지 고르기', toSet: '행선지: {to}', fly: '{to}까지 건너뛰기', flown: '⏩ {to}에 도착했어요', across: '{to} 버스는 길 건너 정류장에서 타요', stop: '버스 정류장', left: '버스가 떠났어요. 다음 버스를 기다려 주세요', armed: '🚏 버스가 문을 열면 앞문으로 걸어가 타요. 움직이면 취소돼요',
   rang: '🔔 하차벨을 눌렀어요. 다음 정류장에서 문이 열려요', last: ['🚏 종점이에요. 모두 내려 주세요', '🚏 이 버스는 여기까지만 가요. 앞쪽 길이 아직 이어져 있지 않아요'],
-  blocked: '앞문까지 갈 수 없어요. 조금 옮겨 서 보세요',
+  blocked: '앞문까지 갈 수 없어요. 조금 옮겨 서 보세요', marketPick: '장날 임시 정류장 선택', marketPicked: '장날 임시 정류장 이용 중', marketRestore: '정상 노선으로 복귀', marketDate: '{date} · 문암 정류장 우회 · 임시 정류장까지 {m}m 걷기',
 };
 
 // 정류장 e로 이어지는 길을 거꾸로 훑는다. 돌려줌: Map(길 -> { n 다음 길, d 이 길 끝에서 정류장까지 m, q 그 사이 신호등 수 })
@@ -554,7 +554,7 @@ export function createBusBoarding(c) {
   let spot = [0, 0];
 
   // ---- 안내 막대 ----
-  let bar, style, text, row, btn, jump, dest, shown = '';
+  let bar, style, text, row, btn, jump, dest, market, shown = '';
   function build() {
     const D = document, css = D.createElement('style');
     css.textContent = `#bus-bar{position:fixed;left:50%;bottom:max(52px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:grid;gap:8px;width:max-content;min-width:min(260px,calc(100vw - 24px));max-width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:9px 10px 10px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.4 system-ui,sans-serif;color:#f5fbff;background:#0b1d30ed;box-shadow:0 4px 16px #0003}
@@ -570,7 +570,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     jump = D.createElement('button'); jump.type = 'button'; jump.className = 'on'; jump.hidden = true;
     jump.addEventListener('click', e => { e.stopPropagation(); jump.blur(); skip(); });
     dest = D.createElement('button'); dest.type = 'button'; dest.className = 'on'; dest.hidden = true;
-    dest.addEventListener('click', e => {
+    market = D.createElement('button'); market.type = 'button'; market.className = 'on'; market.hidden = true;\n    market.addEventListener('click', e => {\n      e.stopPropagation(); market.blur();\n      const S = c.service?.(), M = S?.marketDay; if (!M) return;\n      const state = M.toggle();\n      c.toast?.(tr(state.alternate ? T.marketPicked : T.marketRestore));\n      view();\n    });\n    dest.addEventListener('click', e => {
       e.stopPropagation(); dest.blur();
       if (c.rider()) return fly();
       // Retry expired timetable reads on an explicit open, never on HUD refresh.
@@ -581,13 +581,13 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       const list = priced(), S = c.service?.();
       picker.toggle(list, S?.wish || '', S?.target, S?.minute, passengerAge());
     });
-    row = D.createElement('div'); row.append(jump, dest, btn); bar.append(text, row); D.body.append(bar);
+    row = D.createElement('div'); row.append(jump, dest, market, btn); bar.append(text, row); D.body.append(bar);
   }
   const brief = s => place(shortStop(s)); // 단추에는 '시외버스터미널' 같은 뒷말을 뺀다
   const placed = s => s ? place(s) : tr(T.stop);
   function view() {
     const bus = c.rider();
-    let head = '', line = '', act = '', on = false, skippable = false, to = '';
+    let head = '', line = '', act = '', on = false, skippable = false, to = '';\n    const marketState = !bus && stop ? c.service?.()?.marketDay?.notice(stop.sn || '') : null;
     if (bus) {
       const o = open(bus) >= .5;
       act = o ? 'off2' : c.trip()?.bell ? 'rung' : 'bell'; on = act === 'rung'; head = say('bus', bus);
@@ -606,7 +606,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
           skippable = canSkip(soon[0]); none = !soon.length && !call;
           line = [call && !call.came ? line : '', ...later.map(coming)].filter(Boolean).join(', ') || tr(T[none ? 'off' : 'look']);
         }
-        act = none ? '' : armed ? 'waiting' : 'wait'; on = armed;
+        act = none ? '' : armed ? 'waiting' : 'wait'; on = armed;\n        if (marketState) {\n          const label = tr(T.marketDate).replace('{date}', marketState.label).replace('{m}', marketState.walkMeters);\n          line = label + (marketState.alternate ? ' · ' + tr(T.marketPicked) : '');\n        }
         if (reach().length) { const w = c.service().wish; if (far(w)) { line = tr(T.across).replace('{to}', brief(w)); act = ''; skippable = false; } to = w ? tr(T.toSet).replace('{to}', brief(w)) : tr(T.to); }
       }
     }
@@ -618,12 +618,12 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     // A short walk across the stop may end before any notice is due.
     // Build the hidden bar and its listeners only with the first message.
     if (!bar && !bus && !act && !line) return;
-    const key = head + '|' + line + '|' + act + skippable + to;
+    const key = head + '|' + line + '|' + act + skippable + to + '|' + (marketState?.alternate ?? '');
     if (key === shown) return;
     if (!bar) build();
     shown = key; bar.hidden = !!host || !act && !line; if (bar.dataset) bar.dataset.fold = act === 'on' || act === 'off2' ? '' : 1; // 문이 열려 있을 때는 접지 않는다(ui/messages.js)
     text.replaceChildren(head); if (line) { const s = document.createElement('small'); s.textContent = line; text.append(s); }
-    dest.hidden = !to; if (to) dest.textContent = to; dest.className = bus ? '' : 'on';
+    dest.hidden = !to; if (to) dest.textContent = to; dest.className = bus ? '' : 'on';\n    market.hidden = !marketState;\n    if (marketState) { market.textContent = tr(marketState.alternate ? T.marketRestore : T.marketPick); market.className = marketState.alternate ? 'go' : 'on'; }
     jump.hidden = !skippable; if (skippable) jump.textContent = tr(T.skip);
     btn.hidden = !act; btn.className = on ? 'on' : 'go';
     if (act) { btn.textContent = tr(T[act]); if (act !== 'rung') { const k = document.createElement('kbd'); k.textContent = 'B'; if (host) btn.prepend(k); else btn.append(k); } }
@@ -722,7 +722,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       clearPlaces();
       btn?.remove?.();
       dest?.remove?.();
-      bar?.remove();
+      bar?.remove();\n      market?.remove();
       style?.remove?.();
       picker.close();
     },
