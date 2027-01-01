@@ -581,7 +581,7 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
     const { hour, dt, fleet, rider, want, spare } = o;
     px = o.x; pz = o.z;
     const h = hour * 60;
-    marketDay.tick({ minute: h });
+    marketDay.tick({ day: o.calendarDay ?? o.date, minute: h });
     const jump = Number.isNaN(T) || abs(((h - hour0 + DAY * 1.5) % DAY) - DAY / 2) > 5 || h !== hour0 && abs(((h - T + DAY * 1.5) % DAY) - DAY / 2) > 45; // 시각을 멈춰 둔 하늘에서는 버스 시계만 간다
     if (jump) { T = h; ahead = 0; done.clear(); jumped = true; } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; days = [days[1], days[2], (days[2] + 1) % 7]; } }
     hour0 = h; if (o.days?.some((d, i) => d !== days[i])) days = o.days;
