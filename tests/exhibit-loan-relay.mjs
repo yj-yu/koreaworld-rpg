@@ -26,6 +26,7 @@ assert.equal(cancelled.loans[0].state, 'cancelled');
 assert.equal(depart(cancelled, input.id, at(2)), null);
 
 state = schedule(state, input.id, at(1), at(2), 'van-1');
+assert.equal(depart(state, input.id, at(0.5)), null, 'departure cannot happen before the booked slot');
 state = depart(state, input.id, at(2));
 assert.equal(display(state, input.id, at(1.5), 'south-gallery'), null, 'arrival must be complete');
 state = display(state, input.id, at(3), 'south-gallery');
@@ -49,4 +50,4 @@ assert.equal(restore(encoded, 'gyeongnam'), null, 'a region cannot restore anoth
 assert.equal(restore('{bad', 'jeonnam'), null);
 assert.equal(summary(state).counts.returned, 1);
 
-console.log('museum loan relay: 19 assertions passed');
+console.log('museum loan relay: 20 assertions passed');
