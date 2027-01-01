@@ -128,6 +128,8 @@ export function ridePanel(G, toast) {
     // Only the passenger we actually gave the seat to can help. A transfer,
     // a different body or turning off the card quietly withdraws consent.
     const help = seat?.guided && seat.ride === traffic?.busTrip && traffic.toggleBusRide;
+    const circular = journey?.circular;
+    const persistTrip = () => journey?.snapshot?.();
     const stops = nextStops(rd, undefined, !!help);
     const c = local ? { title:busTitle(rd.showNo ?? rd.lineNo), stops:[] } :
       rideCard(ride, stops, ride.city);
@@ -140,8 +142,10 @@ export function ridePanel(G, toast) {
       toast?.('정류장이 바뀌어 자동 하차를 취소했어요.');
       if (local || reminder) return checkBus(x,z,now);
     } else if (status === 'open' && (!traffic.boarding || traffic.busDoor(seat.ride.bus) >= .5)) {
-      const name = drop.name, away = seat.away;
+      const name = drop.name, away = seat.away, visit = drop.visit;
       drop = null;
+      if (circular && Number.isSafeInteger(visit)) circular.alight(visit);
+      persistTrip();
       traffic.toggleBusRide();
       if (!traffic.busTrip && away) toast?.(`${name}에 도착했어요.`);
       else if (!traffic.busTrip) {
@@ -192,7 +196,7 @@ export function ridePanel(G, toast) {
       refresh();
     };
     else if (drop) busBox.querySelector('button').onclick = () => {
-      if (seat === busSeat) drop = null;
+      if (seat === busSeat) { drop = null; circular?.cancelReservation?.(); persistTrip(); }
       refresh();
     };
     else if (local && picks) busBox.querySelector('button.stop').onclick = () => {
@@ -208,7 +212,11 @@ export function ridePanel(G, toast) {
         // A stale tap must never select a new stop in the same row.
         const state = dropState(stops[i],r,traffic.busTrip,nextStops(r,undefined,true));
         if (!seat.left && seat === G.npc?.busSeat && seat.ride === traffic.busTrip && !drop && picks &&
-            (state === 'waiting' || state === 'near')) drop = stops[i];
+            (state === 'waiting' || state === 'near')) {
+          drop = stops[i];
+          if (Number.isSafeInteger(drop.visit)) circular?.reserve?.(drop.visit);
+          persistTrip();
+        }
         else toast?.('정류장이 바뀌어 자동 하차를 취소했어요.');
         refresh();
       };
