@@ -5,7 +5,8 @@ The table in `areas.mjs` lists streets with custom wall colours, heights and sho
 | File | What it holds |
 |---|---|
 | `walls.json` | `{"buildings":[{"id":"0_1/12","at":[x,z],"n":"name","wall":"#c8b49a","roof":"#..","accent":"#..","style":"panel, stone, brick or glass","detail":["crown","band","fins","sign"],"floors":5,"bayWidth":3.4,"windows":"bays, punched, ribbon, balcony, grid, panel, piers, frames, columns or stripe","look":"what was seen","estimated":["roof"],"source":"road view of Kakao Map, 2026-06"}]}`. `id` = tile and number of the building, `at` = mean of its corners. `roof`, `accent`, `detail`, `floors`, `bayWidth` and `windows` may be left out |
-| `fronts.json` | the shop walls, as in [FRONTS.md](../snu-station/FRONTS.md). `note` begins with `road view of Kakao Map` or `estimate` |
+| `fronts.json` | the shop walls, as in [FRONTS.md](../snu-station/FRONTS.md). `note` begins with `road view of Kakao Map` or `estimate`. `keepers`: `[{"at":[x,z],"face":246,"trade":"fruit"}]`, somebody who stands beside goods that were seen outside, 1 m in front of the wall |
+| `boards.json` | optional, `{"boards":[[x, z, face, "248", "ddd", "raised"]]}`: board and letter colour of a shop bay as seen on the road view, `raised` for single raised letters. The sign that hangs there takes them, also one of an invented shop. Brands keep their own |
 | `heights.json` | optional, `{"rows":[{"id","n","was","to","est":true,"source"}]}`: only heights the map lacks or guessed |
 
 `frames`, `columns` and `stripe` are for new apartment estates. A wall more blue than red is read as glass, the test refuses it. The road view is looked at only, no picture of it goes into the repository.
@@ -32,7 +33,7 @@ node scripts/recolor-hlod.mjs --area KEY                    # the far blocks tak
 node tests/streets.mjs && node tests/storefronts.mjs
 ```
 
-Written by these commands, never by hand: `public/data/street-walls/`, `public/data/storefronts/`, `public/props-ext/street-areas-list.js`, `public/chunks/c_*.bin`, `public/chunks/hlod.bin`. After a merge conflict in one of them take the version of `main` and run the commands again.
+Written by these commands, never by hand: `public/data/street-walls/`, `public/data/street-boards/`, `public/data/storefronts/`, `public/props-ext/street-areas-list.js`, `public/chunks/c_*.bin`, `public/chunks/hlod.bin`. After a merge conflict in one of them take the version of `main` and run the commands again.
 
 ## In the game
 

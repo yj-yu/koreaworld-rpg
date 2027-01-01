@@ -14,6 +14,17 @@ const read = p => fs.existsSync(at(p)) ? fs.readFileSync(at(p), 'utf8') : null, 
 export const wallsOf = k => (read(`data/streets/${k}/walls.json`) ? json(`data/streets/${k}/walls.json`).buildings : []);
 const STYLE = { panel: 1, stone: 2, brick: 3, glass: 4 }, DETAIL = { crown: 1, band: 2, fins: 4, sign: 8 }; // as in src/worker-init-data.js, tests/streets.mjs compares
 const WINDOWS = { bays: 1, punched: 2, ribbon: 3, balcony: 4, grid: 6, panel: 7, piers: 8, frames: 9, columns: 10, stripe: 11 };
+const lum = c => [...c].reduce((s, v, i) => s + parseInt(v, 16) * 17 * [.3, .59, .11][i], 0);
+// A colour read off a small picture is mixed with the letters and the haze: a clear hue gets a fifth more of it (estimate).
+// Never brighter than e or darker than 2 of 15: such a board glows by day and is a hole at night.
+const soft = c => { const v = [...c].map(x => parseInt(x, 16)), l = lum(c) / 17, k = Math.max(...v) - Math.min(...v) > 2 ? 1.2 : 1; return v.map(x => Math.max(2, Math.min(14, Math.round(l + (x - l) * k))).toString(16)).join(''); };
+/** boards.json: [x, z, face in degrees, board, letters, "raised"] at the middle of each shop bay, colours of three digits. Letters that hardly differ from the board were misread */
+export const boardsOf = k => (read(`data/streets/${k}/boards.json`) ? json(`data/streets/${k}/boards.json`).boards : []).flatMap(([x, z, face, board, letters, raised]) => {
+  const [x0, x1, z0, z1] = AREAS[k].box; // a long wall may reach over the edge
+  if (!(face >= 0 && face <= 360) || [board, letters].some(c => !/^[0-9a-f]{3}$/i.test(c)) || raised && raised !== 'raised' || x < x0 - 30 || x > x1 + 30 || z < z0 - 30 || z > z1 + 30) throw new Error(`${k} board at ${x}, ${z}`);
+  const b = soft(board), i = soft(letters);
+  return Math.abs(lum(b) - lum(i)) < 45 ? [] : [[x, z, face, '#' + b, '#' + i, ...raised ? [1] : []]];
+});
 export function row(e, key) {
   const who = `${key} ${e.id ?? e.at} ${e.n}`;
   let point;
@@ -47,7 +58,9 @@ export function modelsOver(x, z) {
 export function outputs() {
   const out = new Map();
   for (const k of BUILT) out.set(`public/data/street-walls/${k}.json`, '{"walls":[\n' + wallsOf(k).map(e => JSON.stringify(row(e, k))).join(',\n') + '\n]}\n');
-  out.set(LIST, '// Written by scripts/streets/build.mjs: the areas of data/streets/ and their boxes [x0, x1, z0, z1]. Do not edit.\nexport const STREETS = {\n' + Object.keys(AREAS).map(k => (AREAS[k].regional ? `  // ${AREAS[k].ko}\n` : '') + (BUILT.includes(k) ? `  ${k}: ${JSON.stringify(AREAS[k].box)},\n` : '')).join('') + '};\n');
+  const painted = BUILT.filter(k => read(`data/streets/${k}/boards.json`));
+  for (const k of painted) out.set(`public/data/street-boards/${k}.json`, '{"boards":[\n' + boardsOf(k).map(b => JSON.stringify(b)).join(',\n') + '\n]}\n');
+  out.set(LIST, '// Written by scripts/streets/build.mjs: the areas of data/streets/ and their boxes [x0, x1, z0, z1]. Do not edit.\nexport const STREETS = {\n' + Object.keys(AREAS).map(k => (AREAS[k].regional ? `  // ${AREAS[k].ko}\n` : '') + (BUILT.includes(k) ? `  ${k}: ${JSON.stringify(AREAS[k].box)},\n` : '')).join('') + `};\n// Those with the colours of their signs\nexport const BOARDS = ${JSON.stringify(painted)};\n`);
   return out;
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
@@ -70,7 +83,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     for (const k of BUILT) if (read(`data/streets/${k}/heights.json`)) left += raiseRows({ file: `data/streets/${k}/heights.json`, tag: k + '-heights', check });
     if (check && left) process.exitCode = 1;
   } else {
-    fs.mkdirSync(at('public/data/street-walls/'), { recursive: true });
+    for (const d of ['street-walls', 'street-boards']) fs.mkdirSync(at(`public/data/${d}/`), { recursive: true });
     for (const [p, text] of outputs()) {
       const same = read(p) === text; if (same) continue;
       if (check) { console.error(`${p} is behind data/streets: run node scripts/streets/build.mjs`); process.exitCode = 1; } else fs.writeFileSync(at(p), text);

@@ -122,6 +122,14 @@ export const STREETS = {
   godeok: [12800,15900,700,2300],
   macheon: [14300,15800,7150,8500],
   geumho: [3350,4500,1650,2900],
+  eonju: [4950,5850,7600,8450],
+  hakdong: [4255,4995,5300,6145],
+  sangwangsimni: [4105,4950,100,900],
+  bomun: [3500,4195,-2200,-1005],
+  seokchon: [10000,10695,6650,7550],
+  citizensforest: [5000,5950,10300,11100],
+  miayeok: [3850,4650,-7050,-6250],
+  banghwa: [-14950,-14150,-850,-50],
   hyochang: [-2000,-905,2100,3005],
   yongmun: [-2000,-955,3005,3750],
   huam: [-645,345,1250,2100],
@@ -359,3 +367,5 @@ export const STREETS = {
   // 해운대해변로와 전통시장
   busanhaebeach: [192780,193400,266750,268000],
 };
+// Those with the colours of their signs
+export const BOARDS = ["eonju","hakdong","sangwangsimni","bomun","seokchon","citizensforest","miayeok","banghwa"];

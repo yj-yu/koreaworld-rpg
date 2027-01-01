@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { FITTINGS, HOODS, KINDS, LAMPS, OUT, S, WINDOWS, rnd } from '../../public/props-ext/storefront-kit.js';
 import { AREAS, DISTRICTS, FILES, WALL_REACH } from '../../public/props-ext/storefronts.js';
+import { WORK } from '../../public/markets/merchants.js';
 import { LINE } from '../../public/props-ext/sharosu-gil.js';
 import { areaOf as jongnoArea } from '../jongno/areas.mjs';
 import { areaOf as gangnamArea } from '../gangnam/areas.mjs';
@@ -111,13 +112,20 @@ export function check(area, j) {
     seen.push(w);
     for (const o of w.bays || []) if (o) { if (!o.k) bad.push(`${at}: a bay without k`); for (const [k, v] of Object.entries(o)) if (!(FIELD[k] ? FIELD[k](v) : ['c', 'c2', 'hc', 'tc', 'trim', 'pc', 'bc', 'lc'].includes(k) && HEX.test(v))) bad.push(`${at}: ${k} = ${JSON.stringify(v)}`); }
   }
+  // shopkeepers seen beside goods outside (public/props-ext/street-keepers.js)
+  for (const [i, q] of (j.keepers || []).entries()) {
+    const at = `${area} keeper ${q.at}`, off = w => { const f = w.face * Math.PI / 180, dx = q.at[0] - w.at[0], dz = q.at[1] - w.at[1]; return [dx * Math.sin(f) - dz * Math.cos(f), Math.abs(dx * Math.cos(f) + dz * Math.sin(f))]; };
+    if (!(q.trade in WORK)) bad.push(`${at}: trade ${q.trade}`);
+    if (!j.walls.some(w => Math.abs(w.face - q.face) < 1 && off(w)[0] > .7 && off(w)[0] < 1.4 && off(w)[1] < w.bays.length * 3)) bad.push(`${at}: not in front of a shop`);
+    if (j.keepers.some((p, k) => k < i && Math.hypot(p.at[0] - q.at[0], p.at[1] - q.at[1]) < 3)) bad.push(`${at}: twice`);
+  }
   return bad;
 }
 // one line a wall, so that two people's changes show as single lines
 export const print = j => '{\n' + Object.entries(j).filter(([k]) => k !== 'walls').map(([k, v]) => JSON.stringify(k) + ': ' + JSON.stringify(v) + ',\n').join('') + '"walls": [\n' + j.walls.map(w => JSON.stringify(w)).join(',\n') + '\n]\n}\n';
 // Keep the survey marker only where a fitted lane could cover a recorded front.
 const lanes = AREAS.filter(a => a.estimated);
-export const small = j => JSON.stringify({ walls: j.walls.filter(w => w.bays.some(Boolean)).map(({ at, face, bays, note }) => {
+export const small = j => JSON.stringify({ ...j.keepers?.length && { keepers: j.keepers }, walls: j.walls.filter(w => w.bays.some(Boolean)).map(({ at, face, bays, note }) => {
   const wall = { at, face, bays }, [x, z] = at;
   if (/^road view of Kakao Map,/i.test(note) && lanes.some(({ box: b }) =>
     x >= b[0] - WALL_REACH && x <= b[1] + WALL_REACH && z >= b[2] - WALL_REACH && z <= b[3] + WALL_REACH)) wall.surveyed = true;

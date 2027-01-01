@@ -139,7 +139,7 @@ function wallMap() {
 // and their retry timers. Only a file that leaves the set is cancelled.
 function streetFiles(publish) {
   const active = new Map(), pending = new Set();
-  let index = wallMap();
+  let index = wallMap(), people = null;
   async function load(file, delay = 5000) {
     const { name, controller: { signal } } = file;
     try {
@@ -149,7 +149,7 @@ function streetFiles(publish) {
       if (signal.aborted) return;
       if (!Array.isArray(data?.walls) || data.walls.some(w => !Array.isArray(w?.at) || !Array.isArray(w.bays))) throw Error(name);
       index.add(data, file.order);
-      file.data = data;
+      file.data = data; people = null;
     } catch {
       if (!signal.aborted) {
         file.at = performance.now() + delay;
@@ -162,7 +162,9 @@ function streetFiles(publish) {
   }
   return {
     loaded: name => !!active.get(name)?.data,
+    keepers() { return people ||= [...active.values()].flatMap(f => f.data?.keepers || []); },
     select(files) {
+      people = null;
       for (const [name, file] of active) if (!files.includes(name)) {
         active.delete(name);
         pending.delete(file);
@@ -312,6 +314,15 @@ export function createStorefronts({ THREE }, scene) {
       if (e?.group?.userData.shopGeo?.id !== geo || e?.signMesh?.id !== signs) return false;
     }
     return true;
+  }
+  // Shopkeepers beside the goods outside, only where a file of this street names them.
+  let folk = null, folkLoad = null, folkRetry = 0;
+  function keepers() {
+    const rows = district.keepers();
+    if (!rows.length) { folk?.set(rows); return; }
+    if (folk) { folk.set(rows); folk.step(); return; }
+    if (folkLoad || performance.now() < folkRetry) return;
+    folkLoad = import('./street-keepers.js').then(m => { if (!dead) folk = m.streetKeepers(); }).catch(() => { folkRetry = performance.now() + 5000; }).finally(() => { folkLoad = null; });
   }
   // Every bay with a front: [x, z, width, the quad, index of the bay, its front]. Worked out once for each loaded wall geometry.
   let read = new WeakMap();
@@ -510,7 +521,7 @@ export function createStorefronts({ THREE }, scene) {
     useUpper(null);
     useLane(null);
     here = null; spots = [];
-    district.select([]);
+    district.select([]); folk?.set([]);
     drop();
   }
   function tick(budget = 1.2) {
@@ -539,6 +550,7 @@ export function createStorefronts({ THREE }, scene) {
       return p.x > x0 - pad && p.x < x1 + pad && p.z > z0 - pad && p.z < z1 + pad;
     }) || null);
     district.retry();
+    keepers();
     if (!find && !detail) return;
     night.value = g.streamer.relief.night?.value ?? 0;
     // Keep the last drawing through a pending upload. Once all its walls
@@ -590,5 +602,5 @@ export function createStorefronts({ THREE }, scene) {
   stats.tick = tick;
   const loop = () => { if (dead) return; raf = nextTurn(loop); tick(); };
   if (typeof requestAnimationFrame === 'function') raf = nextTurn(loop);
-  return { tick, get mesh() { return mesh; }, dispose() { dead = true; dropTurn(raf); leave(); show.m?.dispose(); delete globalThis.__storefronts; } };
+  return { tick, get mesh() { return mesh; }, dispose() { dead = true; dropTurn(raf); leave(); folk?.dispose(); show.m?.dispose(); delete globalThis.__storefronts; } };
 }

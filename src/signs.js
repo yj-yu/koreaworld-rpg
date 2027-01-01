@@ -1034,6 +1034,8 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed, officeGlass, pl
       candidates = placed.slice(0, fixed).concat(rest.filter(it => it[0] === gallery[0]), rest.filter(it => it[0] !== gallery[0]));
     }
   }
+  // A side sign takes the colours seen on the shop's board.
+  const own = (row, it) => { it.paint = row[6] === 1 && seen(row); extra.push(it); };
   // No inferred vertical or rooftop copies for known placements.
   for (let i = fixed, e0 = extra.length; i < placed.length && extra.length - e0 < vMax; i++) {
     if (!(i & 63)) yield;
@@ -1046,7 +1048,7 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed, officeGlass, pl
       for (const te of [t + hw - .1, t - hw + .1]) {
         const x = f[0] + f[8] * te, z = f[1] + f[9] * te;
         if (te < .64 || te > f[10] - .64 || f[5] < y0 + s + .5 || vs.some(v => Mabs(v - te) < 1.2) || hitB(x + f[6] * 1.1, z + f[7] * 1.1, f[11], y0) || !pip(x - f[6] * .18, z - f[7] * .18, f[11].pts)) continue;
-        vs.push(te); extra.push([f, te, .3, s, y0, y0 + s, 5, cat, name, 1, null, null, hungOf(cat, name)]);
+        vs.push(te); own(row, [f, te, .3, s, y0, y0 + s, 5, cat, name, 1, null, null, hungOf(cat, name)]);
         break;
       }
       continue;
@@ -1060,7 +1062,7 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed, officeGlass, pl
     if (col) {
       const s0 = bladeBottom(f, Mmax(col[1] + .25, y0), vh), xc = f[0] + f[8] * col[0], zc = f[1] + f[9] * col[0];
       if (s0 + vh + .5 < f[5] && !hitB(xc + f[6] * 1.1, zc + f[7] * 1.1, f[11], s0 + vh) && !hitB(xc + f[6] * .25, zc + f[7] * .25, f[11], s0 + vh)) {
-        col[1] = s0 + vh; col[2]++; extra.push([f, col[0], .3, vh, s0, s0 + vh, 5, cat, name, 1]); continue;
+        col[1] = s0 + vh; col[2]++; own(row, [f, col[0], .3, vh, s0, s0 + vh, 5, cat, name, 1]); continue;
       }
     }
     // Only compact an overheight blade on a measured shopfront.
@@ -1081,7 +1083,7 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed, officeGlass, pl
       for (const o of [f[14], f[15]]) if (o) for (const [a, b] of o) if (te + .3 > a && te - .3 < b) ok = 0;
       const x = f[0] + f[8] * te, z = f[1] + f[9] * te;
       if (!ok || !pip(x - f[6] * .18, z - f[7] * .18, f[11].pts) || hitB(x + f[6] * 1.1, z + f[7] * 1.1, f[11], y0) || [-.3, 0, .3].some(e => hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], y0) || !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts))) continue;
-      vs.push(te); vc.push([te, y1, 1]); extra.push([f, te, .3, vh, y0, y1, 5, cat, name, 1]);
+      vs.push(te); vc.push([te, y1, 1]); own(row, [f, te, .3, vh, y0, y1, 5, cat, name, 1]);
       break;
     }
   }
@@ -1167,11 +1169,16 @@ const boardOf = (h, row = 1) => LOOK.boards?.[parseInt(LOOK.picks[row][h % LOOK.
 const flex = () => LOOK.flex || [['#efeeea', '#1f3a66']];
 // 채널 글자를 받치는 갈바 판과 글자 색(추정)
 const trays = () => LOOK.tray || [['#293643', '#f8f6f0']];
+// The board and letters seen on the road view at that shop front, [board, letters, raised], or false. Found by place (public/props-ext/street-boards.js),
+// so an invented shop hangs in the real colours of its front as well. A brand keeps its own look.
+let paintAt = null;
+export const setSignBoards = f => { paintAt = f; };
+const seen = it => { const f = it[0]; return it.paint ??= !!paintAt && !it[10] && !BRAND_STYLE[it[8]] && it[6] === 1 && paintAt(f[0] + f[8] * it[1], f[1] + f[9] * it[1], f[6], f[7]) || false; };
 // Streets of small cafes and studios: Seongsu, Yeonnam, Hannam, Garosu-gil, Seochon, Mangwon as [x, z, radius] in metres. Six boards in ten there
 // (estimate; one in twelve elsewhere) are plain sheet, wood or plaster with small single letters set apart on it. Places and colours: `look` in public/data/sign-brands.json, eight sheets.
 function calm(it) {
   const name = it[8];
-  if (!LOOK.sheets || pharmacy(it[7], name) || /분식|떡볶|국밥|식당|의원$|부동산/.test(name)) return false;
+  if (!LOOK.sheets || seen(it) || pharmacy(it[7], name) || /분식|떡볶|국밥|식당|의원$|부동산/.test(name)) return false;
   const roll = (hashStr(name) >>> 16) % 100;
   if (roll < 8 || roll >= 60) return roll < 8;
   const f = it[0];
@@ -1194,8 +1201,8 @@ function layoutOf(it) {
   const [f, , , , , , fl, cat, name] = it;
   if (it[13] === SLIM || cat === 9 && !faced) return null;
   if (!faced || !name || fl !== 1 || !f[12] || it[10] || BRAND_STYLE[name] || pharmacy(cat, name) || calm(it)) return null;
-  const h = hashStr(name), t = tradeOf(name), m = (h >>> 24) % 16, sheet = HOMELY.test(name) ? m < 6 ? 2 : m < 8 ? 1 : 0 : m < 4 ? 1 : 0;
-  const v = h >>> 18, ink = !sheet && v % 5 < 3; // ink: printed film, no raised letters
+  const h = hashStr(name), t = tradeOf(name), m = (h >>> 24) % 16, own = seen(it), sheet = own ? 0 : HOMELY.test(name) ? m < 6 ? 2 : m < 8 ? 1 : 0 : m < 4 ? 1 : 0;
+  const v = h >>> 18, ink = own ? !own[2] : !sheet && v % 5 < 3; // ink: printed film, no raised letters
   const o = { sheet, ink, edge: ink && v % 9 < 1, icon: t ? '\x07' + t[1] : '', sub: t ? t[v & 32 ? 2 : 3] : '', split: v % 4, right: v & 64, from: headOf(it.lettering || name) };
   const r = v % 16;
   // Raised letters on sheet or planks stand alone or with one small line. A film can carry a tag, strips, rows of trade words and an emblem.
@@ -1222,6 +1229,8 @@ function signStyle(it) {
   if (br) return { style: 'panel', bg: br[0], face: br[1], accent: br[1], sp: br[2] };
   const h = hashStr(name);
   if (fl === 1 && f[25] && !pharmacy(cat, name)) return { style: 'win', face: LOOK.pane?.[h % 4] || PLAIN[0], bare: 1 }; // letters stuck on the glass
+  const own = fl === 1 && seen(it);
+  if (own) return { style: 'panel', plain: 1, bg: own[0], face: own[1], accent: own[1] };
   // 위층 유리에는 시트 글자를, 외벽 띠에는 알루미늄 테두리 판을 붙인다.
   if ((fl === 2 || fl === 3) && cat !== 1 && cat !== 5 && h % 5 < 3) {
     // Keep the palette index unsigned.
@@ -1365,7 +1374,7 @@ function bakeVertical(B, it, atlas) {
   const out = .12 + half + mount, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, th = .17;
   frameUv(atlas);
   // Upright boxes are mostly charcoal or white too, a few in the shop's colour
-  const br = BRAND_STYLE[name], h = hashStr(name), [bg, ink] = br || boardOf(h >>> 3, 7);
+  const br = BRAND_STYLE[name], h = hashStr(name), [bg, ink] = br || seen(it) || boardOf(h >>> 3, 7);
   const bgC = lin(bg), faceC = lin(ink);
   // box는 (법선 n', 반폭 축 r'=(n'z,-n'x))로 그리므로 n'=외벽 접선, r'=±외벽 법선이 됩니다
   const round = roundBlade(it);
@@ -1544,7 +1553,7 @@ function bakeHung(B, it, atlas) {
   const [f, t, , s, yB, yT, , , name, , , , shape] = it, nx = f[6], nz = f[7], tx = f[8], tz = f[9], m = mix(name);
   frameUv(atlas);
   const wide = shape === 6 ? .2 : Mmin(.39, s * .45), out = .16 + wide, cx = f[0] + tx * t + nx * out, cz = f[1] + tz * t + nz * out, x0 = f[0] + tx * t, z0 = f[1] + tz * t, iron = lin('#1b1c1e');
-  const tr = tradeOf(name), icon = tr && '\x07' + tr[1], [bg, ink] = HOMELY.test(name) ? LOOK.planks[m % LOOK.planks.length] : boardOf(m >>> 4), bgC = lin(bg), inkC = lin(ink), chars = letters(it).filter(c => c !== ' ');
+  const tr = tradeOf(name), icon = tr && '\x07' + tr[1], [bg, ink] = seen(it) || (HOMELY.test(name) ? LOOK.planks[m % LOOK.planks.length] : boardOf(m >>> 4)), bgC = lin(bg), inkC = lin(ink), chars = letters(it).filter(c => c !== ' ');
   // The arm over it with a stay below, and the plate on the wall.
   const arm = (y, len) => { for (const e of [1, -1]) quad(B, x0 + nx * len / 2, z0 + nz * len / 2, tx * e, tz * e, .012, -len / 2, len / 2, y, y + .035, _su, iron, 0); quad(B, x0, z0, nx, nz, .02, -.05, .05, y - .16, y + .1, _su, iron, 0); };
   if (shape === 4) { // the picture itself, cut from sheet
@@ -1663,7 +1672,7 @@ function bakeSmallBox(B, it, atlas) {
   const [f, t, , s, yB, yT, , , name, , , , shape] = it, nx = f[6], nz = f[7], tx = f[8], tz = f[9], r = s / 2, th = .09;
   const cx = f[0] + tx * t + nx * (.16 + r), cz = f[1] + tz * t + nz * (.16 + r), ym = (yB + yT) / 2;
   frameUv(atlas);
-  const h = hashStr(name), rx = pharmacy(it[7], name), [bg, ink] = rx ? ['#efeeea', h & 8 ? '#a8262a' : '#1b6b47'] : boardOf(h >>> 3), bgC = lin(bg), inkC = lin(ink), steel = lin('#33373a'), rim = shape === 2 ? lin(bg, .5) : lin(ALU);
+  const h = hashStr(name), rx = pharmacy(it[7], name), [bg, ink] = seen(it) || (rx ? ['#efeeea', h & 8 ? '#a8262a' : '#1b6b47'] : boardOf(h >>> 3)), bgC = lin(bg), inkC = lin(ink), steel = lin('#33373a'), rim = shape === 2 ? lin(bg, .5) : lin(ALU);
   const ax = f[0] + tx * t + nx * .1, az = f[1] + tz * t + nz * .1;
   for (const y of shape === 2 ? [ym] : [yB + .1, yT - .16]) for (const e of [1, -1]) quad(B, ax, az, tx * e, tz * e, .025, -.12, .12, y, y + .05, _su, steel, 0);
   quad(B, f[0] + tx * t, f[1] + tz * t, nx, nz, .02, -.07, .07, ym - .16, ym + .16, _su, steel, 0);
