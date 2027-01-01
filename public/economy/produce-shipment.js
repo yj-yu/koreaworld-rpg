@@ -100,7 +100,7 @@ function apiFor(s) {
       if (qty > capacity(s, marketId)) throw new Error('Market-day capacity exceeded');
       const id = 'shipment-' + (++s.sequence);
       lot.available -= qty;
-      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, lotId: lot.id, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null };
+      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, lotId: lot.id, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null, reassignments: [] };
       event(s, 'reserved', id, { quantity: qty, marketId: m.id, cropId: lot.cropId });
       return pub(s.shipments[id]);
     },
@@ -128,7 +128,10 @@ function apiFor(s) {
       if (target.id === x.marketId) return pub(x);
       if (x.remaining > capacity(s, target.id, x.id)) throw new Error('Target market-day capacity exceeded');
       const from = x.marketId; x.marketId = target.id; x.countyId = target.countyId; x.reassignedFrom = from;
-      event(s, 'reassigned', x.id, { from, to: target.id, reason: String(reason) }); return pub(x);
+      if (!Array.isArray(x.reassignments)) x.reassignments = [];
+      x.reassignments.push({ from, to: target.id, reason: String(reason), at: new Date().toISOString() });
+      event(s, 'reassigned', x.id, { from, to: target.id, reason: String(reason), hop: x.reassignments.length });
+      return pub(x);
     },
     settle({ shipmentId }) {
       const x = findShipment(s, shipmentId);
@@ -185,7 +188,7 @@ function apiFor(s) {
       return {
         openShipments: shipments.filter(openStatus).length,
         readyToSettle: shipments.filter(x => x.status === STATUS.DELIVERED).length,
-        reassigned: shipments.filter(x => x.reassignedFrom).length,
+        reassigned: shipments.reduce((n, x) => n + (Array.isArray(x.reassignments) ? x.reassignments.length : (x.reassignedFrom ? 1 : 0)), 0),
         cancelled: shipments.filter(x => x.status === STATUS.CANCELLED).length,
         marketDays: s.markets.map(m => {
           const rows = shipments.filter(x => x.marketId === m.id);
