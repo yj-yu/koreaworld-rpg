@@ -8,6 +8,7 @@ import { COACH, coachImport, createBusTiles, dayOf, countOf, minuteAt, joinCoach
 import { regionsNear } from './bases.js';
 import { busPath, snapStop } from './regional.js';
 import { atCoachPoint, coachCallScale, remainingCoachCalls, replaceRideRoute } from './bus-net.js';
+import { createHampyeongMarketService } from './hampyeong-market-day.js';
 
 const { abs, ceil, floor, hypot, max, min, round } = Math;
 const NEAR = 2600, FAR = 9000;   // 이 안에 걸치는 타일을 받는다(m). FAR: 버스에 타 있을 때
@@ -165,9 +166,11 @@ export function arcAt(p, d) {
   return a < p.arc.at(-1) + p.seq.at(-1).L ? a : NaN;
 }
 
-export function createBusService({ origin, get, loadTimetable = () => import('./coach-real.js') }) {
+export function createBusService({ origin, get, loadTimetable = () => import('./coach-real.js'), marketDay: marketOptions = {} }) {
   const runs = new WeakMap(), done = new Map();
+  const marketDay = createHampyeongMarketService(marketOptions);
   let ver = 0, passes = [], T = NaN, day = 0, hour0 = NaN, days = [0, 1, 2], ahead = 0, cand = [], tickT = 0, px = 0, pz = 0, web = null, ride = null;
+  let currentDate = null;
 
   // ---- 자료 ----
   // Batch changes until the planner checks the version. A slow tile on a
@@ -255,6 +258,9 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
     const tago = real && ix ? realTimes() : null; tago?.sweep(); // 실제 버스 시간표를 켰을 때만: 고속, 시외버스의 출발 시각을 TAGO 자료로 바꾼다 (coach-real.js)
     if (ix) for (const [id, r] of joinCoach(ix, coaches, area)) { tago?.times(r); R.set(id, r); } yield;
     if (air) for (const r of R.values()) air.amend(r, SPEED[r.kind] || 5.5); // 공항에 있을 때만: 공항공사가 실은 시각 (airport-bus.js)
+    // 함평 장날은 노선 계획 단계에서만 정류장을 바꾼다. 승차 중 하차 판정은
+    // bus-boarding.js/KW07의 책임으로 남기고, 계획·안내·재방문이 같은 상태를 읽게 한다.
+    for (const r of R.values()) marketDay.decorate(r, { date: currentDate, minute: now() });
     for (const r of R.values()) {
       const S = r.stops.filter(s => inside(s, r)); if (!S.length) continue;
       if (r.coach && S.every(s => s.via) && r.id !== my) { const k = S.map(s => s.x + ',' + s.z).join(), n = alike.get(k) || 0; alike.set(k, n + 1); if (n >= ALIKE) continue; }
@@ -577,6 +583,8 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
   /** 0.5초마다: 버스 시계, 노선 밖으로 나간 버스 거두기, 정류장에서 기다리는 사람 앞으로 올 버스의 자리 비우기 */
   function tick(o) {
     const { hour, dt, fleet, rider, want, spare } = o;
+    if (o.date !== undefined) currentDate = o.date;
+    marketDay.sync({ date: currentDate, minute: T + ahead });
     px = o.x; pz = o.z;
     const h = hour * 60, jump = Number.isNaN(T) || abs(((h - hour0 + DAY * 1.5) % DAY) - DAY / 2) > 5 || h !== hour0 && abs(((h - T + DAY * 1.5) % DAY) - DAY / 2) > 45; // 시각을 멈춰 둔 하늘에서는 버스 시계만 간다
     if (jump) { T = h; ahead = 0; done.clear(); jumped = true; } else { T += dt / 60; if (T >= DAY) { T -= DAY; day++; days = [days[1], days[2], (days[2] + 1) % 7]; } }
@@ -655,7 +663,7 @@ export function createBusService({ origin, get, loadTimetable = () => import('./
   return {
     /** 공항 버스 덧자료 { amend(노선, 표정 속도), fare(기점, 행선지) } (airport-bus.js가 공항에 있는 동안 붙였다 뗀다). 바뀌면 노선을 다시 놓는다 */
     get air() { return air; }, set air(v) { if (air !== v) { air = v; cityReset(); ver++; } },
-    tick, plan, planSteps, due, start, headway,
+    tick, plan, planSteps, due, start, headway, marketDay,
     clear() { cityReset(); clear(); },
     dispose() { disposeTiles(); timetable.clear(); CR?.release(); cityReset(); clear(); },
     load(x, z) { cityReset(); load(x, z); },
