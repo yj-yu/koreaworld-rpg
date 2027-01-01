@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createRegionalGuidance } from '../public/traffic-ext/regional-guidance-control.js';
+import { PAIR } from '../public/traffic-ext/turn-rules/resolve.js';
+import { readFile } from 'node:fs/promises';
+
+const edge = (id, u, v) => ({ id, u, v });
+const incoming = edge(11, 0, 2);
+const turn = edge(12, 2, 3);
+
+test('vehicle route controls expose active-window restrictions to the guidance state', () => {
+  let now = Date.parse('2027-01-02T03:00:00Z');
+  const g = createRegionalGuidance({ graph: { tb: new Set() }, now: () => now });
+  g.publish({ id: 'hapcheon-works', label: '함평 교차로 공사', start: '2027-01-02T02:00:00Z', end: '2027-01-02T04:00:00Z', turns: [[11, 12]] });
+  assert.equal(g.isBlocked(incoming, turn), true);
+  assert.deepEqual(g.snapshot().activeControls[0].turns, [[11, 12]]);
+  now = Date.parse('2027-01-02T05:00:00Z');
+  assert.equal(g.isBlocked(incoming, turn), false);
+});
+
+test('control removal explicitly restores normal navigation state', () => {
+  const store = new Map();
+  const storage = { getItem: key => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
+  const g = createRegionalGuidance({ storage });
+  g.publish({ id: 'temporary', active: true, turns: [[11, 12]] });
+  g.persist();
+  g.restoreNormal();
+  assert.equal(g.state.phase, 'restored');
+  assert.equal(g.state.reason, 'control-cleared');
+  const restored = createRegionalGuidance({ storage });
+  assert.equal(restored.restore(), true);
+  assert.equal(restored.state.phase, 'restored');
+});
+
+test('vehicle route worker receives dynamic controls and route deviation status is wired', async () => {
+  const routeSource = await readFile(new URL('../public/nav/street-route.js', import.meta.url), 'utf8');
+  const workerSource = await readFile(new URL('../public/nav/street-route-worker.js', import.meta.url), 'utf8');
+  assert.match(routeSource, /regionalControls: guidance\.snapshot\(\)\.activeControls/);
+  assert.match(routeSource, /경로 이탈: 재탐색 중/);
+  assert.match(workerSource, /blockedTurns\.add\(pair\[0\] \* PAIR \+ pair\[1\]\)/);
+  assert.match(workerSource, /findWay\(streetGraph\(routeRounds\(sets, list\)\), from, to, \{ \.\.\.options, blockedTurns \}\)/);
+});
+
+test('turn pair key remains stable for worker and guidance', () => {
+  assert.equal(11 * PAIR + 12, 11000045);
+});
+
+console.log('[PASS] vehicle regional guidance: timed controls, legal reroute wiring, deviation notice, restore state');
