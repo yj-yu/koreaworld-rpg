@@ -324,6 +324,12 @@ const ensureEcon = () => econRequest ||= import(/* @vite-ignore */ new URL('econ
   return null;
 });
 
+// 오일장 농산물 출하: 경제 모듈과 분리된 예약/인도/정산 활동. 패널을 실제로 열 때만 받는다.
+let fieldShipmentRequest;
+const ensureFieldShipment = () => fieldShipmentRequest ||= import(/* @vite-ignore */ new URL('economy/field-shipment.js', D.baseURI).href)
+  .then(m => m.createFieldShipment({ toast }))
+  .catch(() => { fieldShipmentRequest = null; return null; });
+
 // 지방 도시 도착 배너,발견 목록,도장: 번들 밖 모듈(public/journey), 서울 밖에 처음 나갔을 때 한 번 받음
 const ensureCity = once(() => {
   const requestedAt = performance.now();
@@ -1375,7 +1381,7 @@ const G = {
   get ui() { return R.ui; }, ensureUi,
   get modalOpen() { return !!(R.ui?.isOpen || anyOpen()); },
   areaAt: (x, z) => { const q = toLL(x, z), n = detectSeoulDistrictStrict(...q)?.name; return n ? { sido: '서울', gu: n } : krDong?.at(...q) ?? null; },
-  setSkinMode, makePerson, getPerson, toggleCar, flyTo, phone: togglePhone, economy: ensureEcon, zeroHitch, THREE, online: univOnline, manifest, st, teleport, safeTeleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, wadeAt: cgcFloorAt, bounds, renderer, scene, camera, keys, tick, velVec,
+  setSkinMode, makePerson, getPerson, toggleCar, flyTo, phone: togglePhone, economy: ensureEcon, fieldShipment: ensureFieldShipment, zeroHitch, THREE, online: univOnline, manifest, st, teleport, safeTeleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, wadeAt: cgcFloorAt, bounds, renderer, scene, camera, keys, tick, velVec,
 };
 ensKeys.forEach((k, i) => { G['ensure' + k[0].toUpperCase() + k.slice(1)] = ensFns[i]; }); G.ensureInteract = ensureInteract;
 Object.defineProperty(G, 'interact', { get: () => R.interact });
