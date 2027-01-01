@@ -30,6 +30,19 @@ function absoluteMinute(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+// A clock string is normally a minute within the current operating day.
+// When a journey already crossed midnight, a smaller HH:MM is the following
+// day; without this normalization recovery could jump back before the train
+// that was just missed.
+function relativeMinute(value, reference = 0) {
+  const minute = absoluteMinute(value, reference);
+  if (typeof value === 'string' && /^\d{1,2}:/.test(value) &&
+      reference >= DAY && minute < DAY && reference - minute > 6 * 60) {
+    return minute + DAY;
+  }
+  return minute;
+}
+
 function normalize(service, index) {
   const stops = asStops(service);
   const policy = service.schedule || {};
@@ -173,14 +186,16 @@ export function createRegionalTransferPlanner({ services = [], stations = [], tr
 
   function recover(planResult, now, options = {}) {
     if (!planResult || !planResult.origin || !planResult.destination) return { status: 'invalid', alternatives: [] };
-    const current = absoluteMinute(now, planResult.departAt);
+    const current = relativeMinute(now, planResult.departAt);
     const recovered = plan(planResult.origin, planResult.destination, { ...options, departAt: current, alternativeLimit: options.alternativeLimit ?? 3 });
     return { ...recovered, recovered: true, missedAt: current, replacedArrival: planResult.arrival };
   }
 
   function saveJourney(state) {
-    const payload = { version: 1, origin: asId(state?.origin), destination: asId(state?.destination),
-      departAt: absoluteMinute(state?.departAt, 0), selected: state?.selected || null, missedAt: state?.missedAt ?? null };
+    const payload = { version: 2, origin: asId(state?.origin), destination: asId(state?.destination),
+      departAt: absoluteMinute(state?.departAt, 0), weekend: !!state?.weekend,
+      transferMin: Math.max(0, clampInt(state?.transferMin, transferMin)),
+      selected: state?.selected || null, missedAt: state?.missedAt ?? null };
     if (!payload.origin || !payload.destination) throw new TypeError('journey endpoints required');
     return JSON.stringify(payload);
   }
@@ -188,8 +203,14 @@ export function createRegionalTransferPlanner({ services = [], stations = [], tr
   function restoreJourney(serialized) {
     let payload;
     try { payload = typeof serialized === 'string' ? JSON.parse(serialized) : serialized; } catch { return null; }
-    if (!payload || payload.version !== 1 || !payload.origin || !payload.destination) return null;
-    return { ...payload, plan: plan(payload.origin, payload.destination, { departAt: payload.departAt, alternativeLimit: 3 }) };
+    if (!payload || ![1, 2].includes(payload.version) || !payload.origin || !payload.destination) return null;
+    const options = { departAt: payload.departAt, weekend: !!payload.weekend,
+      transferMin: payload.transferMin, alternativeLimit: 3 };
+    const selected = payload.selected;
+    const planResult = selected?.status === 'planned' &&
+      selected.origin === payload.origin && selected.destination === payload.destination &&
+      Array.isArray(selected.legs) ? selected : plan(payload.origin, payload.destination, options);
+    return { ...payload, plan: planResult };
   }
 
   function connections(from, options = {}) {
@@ -204,7 +225,7 @@ export function createRegionalTransferPlanner({ services = [], stations = [], tr
 
   function journeyStatus(result, now) {
     if (!result?.legs?.length) return result?.status === 'already-there' ? 'arrived' : result?.status || 'invalid';
-    const at = absoluteMinute(now, result.departAt);
+    const at = relativeMinute(now, result.departAt);
     if (at >= result.arrival) return 'arrived';
     const missed = result.legs.find(leg => at > leg.departure && at < leg.arrival);
     if (missed) return 'on-board';
