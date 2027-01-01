@@ -63,6 +63,11 @@ public class KOOPWorld : ModuleRules
         ExternalDependencies.Add(Gate);
         byte[] Carving = Encoding.UTF8.GetBytes(File.ReadAllText(Gate).Replace("\r\n", "\n"));
         string Tablet = Convert.ToHexString(SHA256.HashData(Carving));
+        string Returns = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopChannelLetters.h");
+        ExternalDependencies.Add(Returns);
+        string Contours = Tablet + File.ReadAllText(Returns).Replace("\r\n", "\n");
+        string LetterKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Contours)));
+        PublicDefinitions.Add("KOOP_LETTER_KEY=0x" + LetterKey.Substring(0, 16) + "ULL");
         // Refresh only the affected gate parts for a change to one
         // material. All three also use the common KOOP_SURFACE_KEY.
         string GatePaint(string Part)

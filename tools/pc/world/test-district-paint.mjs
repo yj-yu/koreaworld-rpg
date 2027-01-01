@@ -297,7 +297,9 @@ async function boards() {
       if (cell.recorded) {
         assert.ok(cell.recorded<=cell.signs);
         recorded.set(key,cell.recorded);
+        if ([0,1].includes(tx) && [0,1].includes(tz)) assert.equal(cell.raised,true);
       }
+      if (!cell.recorded) assert.equal(cell.raised,false);
       signs+=cell.signs;
       painted+=cell.painted;
       triangles+=cell.indices.length/3;

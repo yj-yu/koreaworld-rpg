@@ -106,6 +106,11 @@
 - 상호, 벽면, 글꼴은 브라우저의 `public/data/street-signs`와 `street-signs-list.js`에서만 편집합니다. 원본과 같은 500 m 셀과 주변 290 m 검색으로 벽면을 찾습니다. 벽이나 공간이 맞지 않으면 원본의 제외 판정을 유지합니다.
 - PC 동기화는 로컬에서 같은 글꼴과 글자 그리기 함수를 사용합니다. 조사 간판은 동서 경계를 원점에, 남북 중앙을 원점에 맞춘 8 km 구역 단위로 모읍니다. 일반 간판과 다른 구역의 글자 위치가 연쇄적으로 바뀌지 않게 합니다. 글꼴이나 조사 자료가 바뀌면 간판 캐시를 갱신합니다. `npm run test:pc-district-paint`로 명동 네 셀과 기존 보문 배치를 함께 확인합니다.
 
+### 돌출 글자
+
+- `raisedLetters`는 조사 자료에 깊이가 지정된 셀에만 붙입니다. 상호별 모델을 만들지 않습니다. 원본이 그린 앞면과 두 뒷면이 같은 글자이고 지정된 깊이 비율과 일치할 때만 윤곽을 잇습니다. 작은 활자, 평면 인쇄, 가장자리가 잘린 마스크는 원본을 유지합니다.
+- 언리얼 시네마틱의 가까운 단계는 원본 알파 경계를 따라 획의 바깥과 속공간에 옆면을 만들고 모서리를 최대 1.6 mm 둥글립니다. 기존 조명과 젖은 표면 처리를 공유합니다. 전환은 화면에서 셀이 차지하는 크기로 정하고 먼 단계와 기본 모드는 기존 메시를 사용합니다. 재생성에 실패하면 원본 패키지를 엽니다.
+
 ### 전시장 층 전환
 
 - 벡스코 제1전시장과 제2전시장에서는 [전시장 공용 코드](../../public/places/forum-space.js)가 로비와 각 방을 표시한다. 로컬 PC 연결도 그 그룹 순서와 표시 상태를 그대로 따른다. 문턱, 승강기, 동선과 충돌 처리는 원본에 둔다. 간판 글자, 화면 내용, 사람 이름과 저장 데이터는 이 경로에 싣지 않는다.
@@ -215,6 +220,11 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Edit names, walls and fonts once in the browser sources under `public/data/street-signs` and `street-signs-list.js`. Use the same 500 m cells and 290 m neighbour lookup. Retain the source decisions on unmatched walls and crowded facades.
 - PC sync uses the local font subsets and the original canvas routines. Keep surveyed lettering in 8 km areas with an east boundary and a north midpoint at the origin. This keeps unrelated areas and the ordinary sign sheet stable across local edits. Font and survey changes invalidate the sign cache. Run `npm run test:pc-district-paint` to check four Myeongdong cells alongside the existing Bomun placement.
+
+### Channel letters
+
+- Set `raisedLetters` only for cells with depth in the survey. Keep one source for each name. Join a face to its two darker impressions only when all four corners, the glyph and the source depths agree. Leave small type, flat print and clipped masks alone.
+- In the close Unreal cinematic level, trace both the outer stroke and the counters at the original alpha cutoff. Roll the rim by at most 1.6 mm. Share the weather material and light mask. The original is the far level by cell screen size and the fallback for base mode or unavailable packages.
 
 ### Convention floors
 

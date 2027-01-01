@@ -287,7 +287,7 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber };
+enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters };
 
 // Do not match on a material name alone. Only an original base part
 // with the registered texture layout can acquire a relief.
@@ -296,6 +296,9 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
     if (Variant.HasField(TEXT("package")) || Variant.GetStringField(TEXT("tier"))!=TEXT("base"))
         return EFinish::Original;
     const FString Id=Group.GetStringField(TEXT("id"));
+    bool bRaised=false;
+    if (Id.StartsWith(TEXT("exhibits/seoul-")) && Group.TryGetBoolField(TEXT("raisedLetters"),bRaised) &&
+        bRaised && Lettering(Part)) return EFinish::ChannelLetters;
     if (Id==TEXT("models/heroes/ddp")) return PlazaSkin(Part) ? EFinish::Plaza : EFinish::Original;
     if (Id!=TEXT("models/heroes/gwanghwamun-gate") && Id!=TEXT("models/heroes/sungnyemun") &&
         Id!=TEXT("models/heroes/heunginjimun")) return EFinish::Original;
@@ -327,6 +330,11 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
 
 inline FString ReliefSuffix(EFinish Finish)
 {
+    if (Finish==EFinish::ChannelLetters)
+    {
+        constexpr uint64 Stamp=KOOP_LETTER_KEY;
+        return FString::Printf(TEXT("_Rim%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+    }
     if (Finish==EFinish::GateTimber)
     {
         constexpr uint64 Stamp=KOOP_TIMBER_KEY;
@@ -358,6 +366,8 @@ inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,con
     if (bYard) return EFinish::Yard;
     if (!bDetail) return EFinish::Original;
     const EFinish Finish=Relief(Group,Variant,Part);
+    // The two sign levels use a masked material and ordinary raster LODs.
+    if (Finish==EFinish::ChannelLetters) return Finish;
     return Finish!=EFinish::Original && AllowNaniteDetail(bDetail) ? Finish : EFinish::Original;
 }
 UStaticMesh* LoadPart(const FJsonObject& Part,EFinish Finish=EFinish::Original);

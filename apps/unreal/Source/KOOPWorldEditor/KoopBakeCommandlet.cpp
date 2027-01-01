@@ -19,6 +19,7 @@
 #include "KoopLettering.h"
 #include "KoopPlazaFold.h"
 #include "KoopGateRelief.h"
+#include "KoopChannelLetters.h"
 #include "KoopGateTiles.h"
 #include "KoopGateTimber.h"
 #include "Engine/Texture2D.h"
@@ -467,7 +468,61 @@ bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
 
 // An optional Nanite package under the hash of this exact KWM, texture
 // set and folding rule. BakePart has already saved the plain source first.
-bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,KoopSurfaces::EFinish Finish)
+bool SignOrigin(const FJsonObject& Group,KoopLettering::Frame& Letters)
+{
+    const TArray<TSharedPtr<FJsonValue>>* Display=nullptr;
+    if (!Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/seoul-")) ||
+        !Group.TryGetArrayField(TEXT("display"),Display) || !Display || Display->Num()!=5) return false;
+    double Origin[5];
+    for (int32 I=0;I<5;++I)
+    {
+        const auto& Field=(*Display)[I];
+        if (!Field.IsValid() || Field->Type!=EJson::Number || !Field->TryGetNumber(Origin[I])) return false;
+    }
+    return Letters.Open(Origin);
+}
+
+bool BakeChannelLetters(const FString& Directory,const FJsonObject& Part,const FJsonObject& Group,
+                        const FString& Name,const FString& Original)
+{
+    KoopLettering::Frame Frame;
+    if (!SignOrigin(Group,Frame)) return false;
+    const FString Plate=Part.GetObjectField(TEXT("maps"))->GetObjectField(TEXT("albedo"))->GetStringField(TEXT("name"));
+    if (!Plate.StartsWith(TEXT("T_1_")) || !IsDigest(Plate.Mid(4),24)) return false;
+    TArray<uint8> Mask,Data;
+    KoopGeometry::View Input;
+    KoopTexture::View Image;
+    if (!FFileHelper::LoadFileToArray(Mask,*FPaths::Combine(Directory,TEXT("Textures"),Plate+TEXT(".kwt"))) ||
+        !Image.Open(Mask.GetData(),Mask.Num(),true) || Image.Mode!=3 ||
+        !FFileHelper::LoadFileToArray(Data,*FPaths::Combine(Directory,TEXT("Meshes"),Part.GetStringField(TEXT("name"))+TEXT(".kwm"))) ||
+        !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part.GetNumberField(TEXT("vertices")) ||
+        Input.Indices!=Part.GetNumberField(TEXT("indices"))) return false;
+    KoopChannelLetters::Mesh Rim;
+    if (!Rim.Form(Input,Image)) return false;
+    // The original has just been baked and is the fallback on every
+    // platform. Both levels use its material, UVs and weather parameters.
+    const FString BasePath=ContentRoot+Original+TEXT(".")+Original;
+    auto* Base=LoadObject<UStaticMesh>(nullptr,*BasePath);
+    if (!Base || !Base->GetMaterial(0)) return false;
+    auto* Package=CreatePackage(*(ContentRoot+Name));
+    auto* Mesh=NewObject<UStaticMesh>(Package,*Name,RF_Public|RF_Standalone);
+    Mesh->GetStaticMaterials().Add(FStaticMaterial(Base->GetMaterial(0),SlotName,SlotName));
+    Mesh->bAutoComputeLODScreenSize=false;
+    // The bounds cover up to a 500 m cell. Keep the full sheet as the
+    // distant level. Never simplify the lettering with mesh reduction.
+    if (!AddLevel(Mesh,Rim,0,false,false,1.f,0,false,&Frame) ||
+        !AddLevel(Mesh,Input,1,false,false,.82f,0,false,&Frame)) return false;
+    TArray<FText> Errors;
+    Mesh->Build(true,&Errors);
+    FAssetCompilingManager::Get().FinishAllCompilation();
+    for (const auto& Error:Errors) UE_LOG(LogTemp,Warning,TEXT("%s: %s"),*Name,*Error.ToString());
+    if (!Mesh->GetRenderData() || Mesh->GetNumLODs()<2 || !Errors.IsEmpty()) return false;
+    UE_LOG(LogTemp,Display,TEXT("KOOP_SIGN_RIMS glyphs=%u close=%u far=%u"),Rim.Letters,Rim.Indices/3,Input.Indices/3);
+    return SaveGenerated(Mesh);
+}
+
+bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,KoopSurfaces::EFinish Finish,
+                const FJsonObject& Group)
 {
     const FString Source=Part->GetStringField(TEXT("name"));
     const FString Original=Source+KoopSurfaces::MeshRevision(*Part,FString());
@@ -476,6 +531,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     if (FPackageName::DoesPackageExist(Path))
         return LoadObject<UStaticMesh>(nullptr,*(Path+TEXT(".")+Name))!=nullptr;
 
+    if (Finish==KoopSurfaces::EFinish::ChannelLetters)
+        return BakeChannelLetters(Directory,*Part,Group,Name,Original);
     const FString Graph=TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish);
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet)
     {
@@ -661,20 +718,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     if (Part->HasField(TEXT("windbreak")) && !bWindbreak) return false;
     KoopLettering::Frame Letters;
     const bool bLettering=Part->HasField(TEXT("lettering"));
-    if (bLettering)
-    {
-        const TArray<TSharedPtr<FJsonValue>>* Display=nullptr;
-        if (!KoopSurfaces::Lettering(*Part) || Part->GetStringField(TEXT("lettering"))!=KoopMaterials::InkRevision ||
-            !Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/seoul-")) ||
-            !Group.TryGetArrayField(TEXT("display"),Display) || !Display || Display->Num()!=5) return false;
-        double Origin[5];
-        for (int32 I=0;I<5;++I)
-        {
-            const auto& Field=(*Display)[I];
-            if (!Field.IsValid() || Field->Type!=EJson::Number || !Field->TryGetNumber(Origin[I])) return false;
-        }
-        if (!Letters.Open(Origin)) return false;
-    }
+    if (bLettering && (!KoopSurfaces::Lettering(*Part) ||
+        Part->GetStringField(TEXT("lettering"))!=KoopMaterials::InkRevision || !SignOrigin(Group,Letters))) return false;
     if (Part->HasField(TEXT("hanSource")) &&
         (Part->GetStringField(TEXT("hanSource"))!=KoopMaterials::HanRevision ||
          !Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/han-")) ||
@@ -904,7 +949,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
                     return 2;
                 }
                 const auto Finish=KoopSurfaces::Relief(*Group->AsObject(),*Variant->AsObject(),*Part->AsObject());
-                if (Finish!=KoopSurfaces::EFinish::Original && !BakeRelief(Source,Part->AsObject(),Finish))
+                if (Finish!=KoopSurfaces::EFinish::Original && !BakeRelief(Source,Part->AsObject(),Finish,*Group->AsObject()))
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the original surface on %s"),*Group->AsObject()->GetStringField(TEXT("id")));
                 if (!BakeEaves(Source,Giwa,*Variant->AsObject(),*Part->AsObject()))
                     UE_LOG(LogTemp,Warning,TEXT("Keeping the painted eaves on %s"),*Group->AsObject()->GetStringField(TEXT("id")));

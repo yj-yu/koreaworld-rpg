@@ -207,7 +207,9 @@ function bake({tx,tz,items},atlas) {
     finish[2*j]=mesh.em[j];
     finish[2*j+1]=Math.max(0,mesh.norm[n+3]/127);
   }
-  return {tx,tz,signs:items.length,recorded:items.filter(it=>it.real).length,painted:items.filter(it=>it.paint).length,
+  const raised=items.some(it=>it.real?.parts.some(p=>p[0]==='T' && p[10]>0));
+  return {tx,tz,signs:items.length,recorded:items.filter(it=>it.real).length,
+    painted:items.filter(it=>it.paint).length,raised,
     xyz,normals,finish,colors:mesh.col,uv:mesh.uv,indices:boardFaces(mesh.idx,xyz,normals)};
 }
 

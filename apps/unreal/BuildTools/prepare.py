@@ -657,6 +657,8 @@ def check_display(group):
         ensure(not any("han" in p or "hanSource" in p for v in group["variants"] for p in v.get("parts", [])),
                "Unexpected river binding")
     street = name.startswith("exhibits/seoul-")
+    if "raisedLetters" in group:
+        ensure(street and group["raisedLetters"] is True, "Invalid channel letter binding")
     if not street:
         ensure(not any("lettering" in p for v in group["variants"] for p in v.get("parts", [])),
                "Unexpected shop sign binding")

@@ -2,6 +2,7 @@
 #include "../Source/KOOPWorld/Public/KoopMesh.h"
 #include "../Source/KOOPWorldEditor/KwtReader.h"
 #include "../Source/KOOPWorldEditor/KoopLettering.h"
+#include "../Source/KOOPWorldEditor/KoopChannelLetters.h"
 #include "../Source/KOOPWorldEditor/KoopSupportMould.h"
 #include "../Source/KOOPWorldEditor/KoopFieldFinish.h"
 #include <stdexcept>
@@ -204,6 +205,68 @@ static bool SupporterCheck(char** paths)
     return true;
 }
 
+// A square letter with a counter. Its two shoulders follow the same
+// measured offsets as a named, raised sign in street-signs.js.
+static bool CheckLetters(std::vector<std::uint8_t>& Sheet)
+{
+    using namespace KoopChannelLetters;
+    const auto Pixel=[&](Id X,Id Y)->auto& { return Sheet[24+4096*Y+X]; };
+    Pixel(32,32)=255;
+    for (Id Y=8;Y<56;++Y) for (Id X=8;X<56;++X)
+        if (X<18 || X>=46 || Y<18 || Y>=46) Pixel(64+X,Y)=255;
+    KoopTexture::View Mask;
+    if (!Mask.Open(Sheet.data(),Sheet.size(),true) || Trace(Mask,64,0).size()!=2 ||
+        !Trace(Mask,0,0).empty() || !Trace(Mask,4096,0).empty()) return false;
+    std::vector<std::uint8_t> Data(16+12*sizeof(Point)+18*4);
+    const Id Header[4]={0x314d574b,12,18,14};
+    std::memcpy(Data.data(),Header,16);
+    const float Offset[3]={0.f,4.5f,8.5f};
+    for (Id I=0;I<3;++I)
+    {
+        for (Id J=0;J<4;++J)
+        {
+            Point P{};
+            P.P[0]=(J==1 || J==2) ? 64.f : 0.f;
+            P.P[1]=Offset[I]; P.P[2]=J<2 ? 64.f : 0.f;
+            P.N[1]=-1.f;
+            P.UV[0]=(64.f+P.P[0])/4096.f; P.UV[1]=(64.f-P.P[2])/4096.f;
+            P.Tags[0]=I ? 0.f : 1.25f; P.Tags[1]=.4f;
+            P.Colour[0]=float(3-I)*.24f; P.Colour[3]=1.f;
+            std::memcpy(Data.data()+16+sizeof(Point)*(4*I+J),&P,sizeof(P));
+        }
+        const Id B=4*I,Indices[6]={B,B+1,B+2,B,B+2,B+3};
+        std::memcpy(Data.data()+16+12*sizeof(Point)+I*24,Indices,24);
+    }
+    KoopGeometry::View Input;
+    Mesh Close;
+    if (!Input.Open(Data.data(),Data.size()) || !Close.Form(Input,Mask) || Close.Letters!=1 ||
+        Close.Indices<=18 || Close.Vertices<=12) return false;
+    for (Id I=0;I<Input.Vertices;++I)
+    {
+        const auto Original=Input.At(I);
+        if (std::memcmp(&Original,&Close.At(I),sizeof(Point))) return false;
+    }
+    bool Hole=false,Outside=false;
+    for (Id I=18;I<Close.Indices;I+=3)
+    {
+        const auto& A=Close.At(Close.Index(I));
+        const auto& B=Close.At(Close.Index(I+1));
+        const auto& C=Close.At(Close.Index(I+2));
+        const auto Area=Cross(Delta(Position(B),Position(A)),Delta(Position(C),Position(A)));
+        if (Dot(Area,Normal(A))>=0 || A.Tags[0]!=0.f || A.Tags[1]!=.4f || Length(Normal(A))<.99) return false;
+        Hole|=A.P[0]>17.f && A.P[0]<19.f && A.N[0]>.99f;
+        Outside|=A.P[0]>7.f && A.P[0]<9.f && A.N[0]<-.99f;
+    }
+    // A neighbouring mark touching the glyph, or one mismatched plate,
+    // must leave just the original artwork.
+    Pixel(64,32)=255;
+    if (Mesh{}.Form(Input,Mask)) return false;
+    Pixel(64,32)=0;
+    const float Shift=4.9f;
+    std::memcpy(Data.data()+16+sizeof(Point)*4+4,&Shift,4);
+    return Hole && Outside && !Mesh{}.Form(Input,Mask);
+}
+
 int main(int argc, char** argv)
 {
     if (argc==8 && std::string(argv[1])=="--supporters") return SupporterCheck(argv+2) ? 0 : 23;
@@ -263,6 +326,7 @@ int main(int argc, char** argv)
         Sheet.back()=217;
         if (Image.Open(Sheet.data(),Sheet.size()) || !Image.Open(Sheet.data(),Sheet.size(),true) ||
             Image.Pixels[4096u*4096u-1]!=217 || Image.Open(Sheet.data(),Sheet.size()-1,true)) return 29;
+        if (!CheckLetters(Sheet)) return 31;
         Sheet[16]=0;
         if (Image.Open(Sheet.data(),Sheet.size(),true)) return 30;
     }
