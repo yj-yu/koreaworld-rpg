@@ -433,8 +433,39 @@ export function mergeShared(file, ...sides) {
   return { conflicts, data: text === undefined ? undefined : Buffer.from(text) };
 }
 
+// Git can join two copies of a translation on distant lines. Compare decoded strings
+// but keep the original spelling and order of the first entry. The dictionary is
+// formatted with one pair per line. Other forms still pass through the full check.
+export const DICTIONARY = 'public/i18n/en.json';
+export function sayOnce(text) {
+  const seen = new Map(), lines = [];
+  let clash, previous;
+  for (const line of text.split('\n')) {
+    const pair = /^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")(,?)\s*$/.exec(line);
+    if (pair) {
+      let key, value;
+      try {
+        key = JSON.parse(pair[1]);
+        value = JSON.parse(pair[2]);
+      } catch {
+        // Malformed input belongs to the dictionary check. Keep the original bytes.
+        return { text, clash };
+      }
+      if (seen.get(key) === value) {
+        if (!pair[3]) lines[previous] = lines[previous].replace(/,\s*$/, '');
+        continue;
+      }
+      if (seen.has(key)) clash ??= key;
+      seen.set(key, value);
+      previous = lines.length;
+    }
+    lines.push(line);
+  }
+  return { text: lines.join('\n'), clash };
+}
+
 // Lists that many PRs add to at once. Both the merge train and scripts/merge-main.mjs settle them with mergeShared.
-const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json', 'public/i18n/en.json', 'public/i18n/keep-ko.json', 'scripts/project-atlas/labels.json',
+const LISTS = ['public/data/landmarks-meta.json', 'public/data/world-static.json', DICTIONARY, 'public/i18n/keep-ko.json', 'scripts/project-atlas/labels.json',
   REGISTRY, NORTH, PINS, 'public/data/landmark-tree-clear.json',
   REGIONAL_NAMES, SKYLINE, 'public/chunks/manifest.json', 'public/data/arch-map/index.json', 'public/data/twin/validation.json', 'public/data/korea-atlas.json',
   'public/data/worker-tables.json', 'data/real-shops.json', 'audit/inventory.json'];

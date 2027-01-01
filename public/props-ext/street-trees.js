@@ -344,8 +344,8 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
   }
   const lowSpec = () => !!G()?.mobile?.lowSpecActive || new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 
-  function sort(camera) {
-    const { x, z } = camera.position, rows = [], reach = lowSpec() ? FAR_LOW : FAR, phone = !!G()?.mobile?.enabled;
+  function sort({ x, z }) {
+    const rows = [], reach = lowSpec() ? FAR_LOW : FAR, phone = !!G()?.mobile?.enabled;
     // Riverside parks: branches in full only within RIVER metres. The radius shrinks step by step on the way there.
     // Inside the planted woods of public/nature (lake-woods.js, park-woods.js) the trunks in front hide the rest: branches in full within 11 m, every
     // twig within 4.5 m, and both grow to those of a park between 6 and 14 m from
@@ -586,7 +586,11 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
       catch (error) { console.warn('Street tree warmup skipped', error); }
     }
     listen();
-    let changed = !(Math.hypot(camera.position.x - cx, camera.position.z - cz) < STEP);
+    // Keep the high detail tree list centred on the pilot in flight.
+    // A turn or zoom moves the eye around the same trees. Repack when
+    // the pilot moves, but still cull the view and the shadow each turn.
+    const st = G()?.st, focus = st?.mode === 'fly' && st.pos || camera.position;
+    let changed = !(Math.hypot(focus.x - cx, focus.z - cz) < STEP);
     findPools(); growNext();
     for (const species of SPECIES) for (const half of ['C', 'T']) {
       const slot = species + half, im = pools[slot];
@@ -594,7 +598,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
       if (im.geometry !== kit[species][half]) im.geometry = kit[species][half];
       if (half === 'C' && seen[slot] !== im.instanceMatrix.version) { seen[slot] = im.instanceMatrix.version; changed = true; }
     }
-    if (changed) sort(camera);
+    if (changed) sort(focus);
     const gpu = renderer?.drawsLists !== undefined;
     inView(camera, changed, gpu);
     castAll = gpu || !sun || !(sun.shadow.camera.layers.mask & 1 << SUN) || now - borrowed < 1000 || globalThis.__koopTreeCast === 0;

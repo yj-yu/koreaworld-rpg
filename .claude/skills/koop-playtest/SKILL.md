@@ -12,6 +12,8 @@ description: Reproduce KO-OP gameplay bugs through player input and verify the e
 1. 먼저 플레이어가 겪는 증상을 한 문장으로 쓴다. 장소, 시작 상태, 입력, 기대하는 변화를 기록한다. 예를 들어 강에서 연습 물고기를 한 마리 잡으면 재미가 한 번 올라야 한다.
 2. 경로를 고른다. 장소 등록과 진입은 `node tests/activity-entrances.mjs`, 휴대전화와 상호작용 버튼은 Chromium을 준비하고 `node tests/activity-phone.mjs`로 재현한다. 후자는 강을 가정한 시험 장면이다. 배포 지도에서 낚시터가 보인다는 증거로 쓰지 않는다.
 3. 입력 직전과 직후 값을 비교한다. 낚시 예제는 `__game.life.state.n.fun`과 저장된 `seoulworld-rpg.life.v1`의 `n.fun`이 함께 80에서 95가 된다. 안내를 다시 열어도 보상이 중복되지 않아야 한다. 취소, 범위 이탈, 최대치 도달도 바뀐 경로에 맞춰 확인한다.
+   - 식사라면 `node scripts/ci-tests.mjs only visit-gwangjang-order.mjs visit-tongin-refund.mjs`로 마지막 한 입을 집었을 때와 입에 닿았을 때를 구분한다. 통인시장에서 중간에 일어나면 집던 반찬이 도시락에 남아야 한다. `node tests/visit-pause.mjs`로 이탈과 연속 입력도 확인한다.
+   - `node tests/visit-insadong-interrupt.mjs`로 간식을 들고 이동한 뒤 이전 동작이 새 방문에 보상을 주는지 본다. `node tests/visit-hanbok.mjs`에서는 결제, 옷 갈아입기, 반납 중 실제로 옷을 입은 순간에만 재미가 오른다.
 4. 실제 장면에서는 `npm run dev`로 서버를 띄우고 새 브라우저 문맥을 쓴다. 좌표로 접근해도 마지막 행동은 플레이어 입력으로 한다. 로딩이 사라지고 프레임이 진행됐는지 확인한다. 소품도 배치된 뒤에 관찰한다. 화면 문제라면 입력 전후 같은 카메라로 캡처하고 조작 버튼이 대상을 가리는지 본다.
 5. 메뉴를 닫고 다시 움직인다. PC에서는 키를 뗀 뒤의 프레임, 터치에서는 버튼에서 손을 뗀 뒤의 프레임까지 본다. 같은 저장을 다시 불러와야 하는 기능은 새로 연 세션에서도 값을 확인한다. 기존 사용자의 저장을 바꾸지 않는다.
 
@@ -25,6 +27,11 @@ description: Reproduce KO-OP gameplay bugs through player input and verify the e
 2. `public/ui/nearby.js`가 고른 화면의 `#use-action`과 다른 행동 목록을 확인한다. 실제 게임 프레임을 진행시킨다. `__loopHook`에서 물리만 갱신하면 이 버튼이 갱신되지 않는다. 선택이 바뀌는 사례는 `node tests/nearby-actions.mjs`로 확인한다.
 3. 보이는 버튼 가운데의 `document.elementFromPoint`가 버튼이나 그 안의 요소인지 확인한다. 야외에서 F키와 휴대폰 손 모양 버튼을 시험한다. 실내로 들어가면 그곳의 안내와 나가기 버튼을 다시 찾는다.
 
+연속 입력과 촬영은 중간 상태까지 본다.
+
+- `node tests/visit-jegi-input.mjs`에서 제기를 집다 취소한 뒤 다시 시작한다. 한 번 찬 직후 가까운 행동을 강제로 다시 찾지 말고 F, 화면 버튼, E를 번갈아 누른다. 유효한 판에서는 다음 입력이 이어져야 하고, 실패하거나 이동한 뒤에는 이전 버튼이 새 판을 건드리지 않아야 한다.
+- `node tests/visit-pause.mjs`로 셔터와 다음 화면 사이에 포즈를 취소하거나 촬영 지점을 벗어난다. 사진, 도장, 재미가 모두 없어야 한다. 마지막 북촌 사진이 완성되면 곧장 떠나도 완주 경험치를 받고, 같은 사진을 다시 찍으면 재미만 한 번 오른다.
+
 UI를 바꿨으면 [디자인 원칙](../../../design-principle/ui-ux/README.en.md)과 `AGENTS.md`의 검수를 따른다. 입력, 화면, 실제 상태, 저장값 중 처음 틀린 단계를 고친다. 화면만 갱신하고 보상 함수가 두 번 불리는 문제를 남기지 않는다.
 
 환선굴 입구에서는 `public/ui/things-to-do.js`의 실제 이동을 거쳐 발판과 지형이 모두 로드된 뒤 거리와 발 높이를 확인한다. 지형 높이만 대입하면 매표소 발판 아래에 서서 입장 범위 밖으로 밀릴 수 있다.
@@ -36,6 +43,8 @@ UI를 바꿨으면 [디자인 원칙](../../../design-principle/ui-ux/README.en.
 1. Write one player-visible symptom. Pin the place, initial state, input and expected effect. A practice catch on the river should reward the player once.
 2. For registration and entry use `node tests/activity-entrances.mjs`. For phone actions and interaction buttons use `node tests/activity-phone.mjs` with Chromium installed. Its river is a fixture. Check placement separately in the streamed world.
 3. Read the live and saved values on both sides of the input. In the fishing fixture, `__game.life.state.n.fun` and `n.fun` in `seoulworld-rpg.life.v1` both go from 80 to 95. Reopening the prompt must not pay again. Check cancellation, leaving range and the cap where relevant.
+   - Run `node scripts/ci-tests.mjs only visit-gwangjang-order.mjs visit-tongin-refund.mjs` to distinguish lifting the last bite from eating it. Getting up before eating should leave the portion in the Tongin lunch box. Use `node tests/visit-pause.mjs` to check interruptions and duplicate input.
+   - Run `node tests/visit-insadong-interrupt.mjs` to check that a snack from an earlier visit cannot reward the next one. In `node tests/visit-hanbok.mjs`, fun rises when the outfit appears. Check payment and return separately.
 4. Start `npm run dev` in a fresh browser context. Coordinates can shorten the approach. Use player input for the last action. Wait for the loading overlay to clear, a new world frame and the relevant prop placement. For visual bugs, compare the same camera before and after the action, including any HUD obstruction.
 5. Close the menu and move again. Observe a frame after key or touch release. For persistent effects, open another session with the same test save. Keep personal saves untouched.
 
@@ -48,6 +57,11 @@ For a missing street prompt, trace the following steps.
 1. Compare `__game.interact.current` from `public/interact/city-interact.js` with the source text of `button.ci-prompt`. Outdoors, `src/ui/exploration.css` hides that source button under `body.nearby-mode`.
 2. Check the visible `#use-action` chosen by `public/ui/nearby.js` and the other actions menu. Advance the normal game loop. A physics-only `__loopHook` skips the button update. Check changes of target with `node tests/nearby-actions.mjs`.
 3. Check that `document.elementFromPoint` at the visible button's center hits the button or a descendant. Try F and the phone's hand button outdoors. Locate the new prompt and exit button on entering an interior.
+
+Check the time between inputs and between the shutter and the captured frame.
+
+- Use `node tests/visit-jegi-input.mjs` to cancel a pickup and start again. After a kick, alternate F, the on-screen button and E without forcing a nearby scan. Keep accepting beats in the same round. A missed kick or trip must retire the old button before another round.
+- Use `node tests/visit-pause.mjs` to cancel a pose or leave the viewpoint before the next frame. Expect no photo, stamp or fun. Finishing the last Bukchon view grants completion XP even on immediate departure. Repeating the shot earns fun once without the XP.
 
 Follow [the design rules](../../../design-principle/ui-ux/README.en.md) and `AGENTS.md` for UI work. Isolate the first divergence among input, display, simulation and storage. Check that one interaction produces one effect.
 

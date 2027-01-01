@@ -307,20 +307,24 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>5.5?.6:sK>4.5?1.15:sK>1.5
       if (valid()) short();
       return false;
     }
-    return valid();
+    if (!valid()) return false;
+    bun = { current, tea: kind === 'tea', ice: kind === 'ice', deg: kind === 'ice' ? 50 : C.HOT,
+      left: C.BITES, at: [c.x, c.y + 1.2, c.z], burnt: 0, t: 0, rest: 0 };
+    drawBun(); G().hands?.carry?.('cup');
+    return true;
   }
   async function buyTea(c) { if (busy || bun) return; busy = true; try {
     if (!await receive(c, 'tea', .3, () => K.say('찻값이 모자라요. {w}원입니다.', { w: PRICE.tea.toLocaleString() }))) return;
-    cue('puddle', .1); cue('card_pay', .25); bun = { tea: 1, deg: C.HOT, left: C.BITES, at: [c.x, c.y + 1.2, c.z], burnt: 0, t: 0, rest: 0 }; drawBun(); G().hands?.carry?.('cup'); K.say('대추차 한 잔이 손을 녹입니다. 불어 식히거나, 돌에 앉아 천천히 마셔 보세요.'); face(); } finally { busy = false; } }
+    cue('puddle', .1); cue('card_pay', .25); K.say('대추차 한 잔이 손을 녹입니다. 불어 식히거나, 돌에 앉아 천천히 마셔 보세요.'); face(); } finally { busy = false; } }
   function sip() { // hot tea burns like the syrup does
     const how = C.bite(bun.deg); G().hands?.react?.('sip', { seconds: 1.3 }); if (how === 'burn') { bun.burnt++; bun.deg -= 9; G().hands?.react?.('surprise', { seconds: 1.3 }); K.say('앗, 혀를 데겠어요! 호호 불어 가며 마셔요.'); shake(); face(); return; }
     bun.left--; cue('puddle', .05); if (bun.left > 0) { if (bun.left === C.BITES - 1) K.say(how === 'cold' ? '식은 대추차도 진하고 달아요.' : '진하고 달아요. 가슴까지 따뜻해집니다.'); return; }
-    const sat = bun.sat; endBun(); K.reward(sat ? 25 : 12); K.say(sat ? '돌에 앉아 거리를 보며 한 잔을 다 비웠어요. 이런 게 인사동이지요.' : '한 잔을 다 비웠어요. 손끝이 따뜻합니다.');
+    const sat = bun.sat; endBun(); K.fun(); K.reward(sat ? 25 : 12); K.say(sat ? '돌에 앉아 거리를 보며 한 잔을 다 비웠어요. 이런 게 인사동이지요.' : '한 잔을 다 비웠어요. 손끝이 따뜻합니다.');
   }
   async function buyIce(c) { if (busy || bun) return; busy = true; try {
     if (!await receive(c, 'ice', .2, () => K.say('아이스크림 값이 모자라요. {w}원입니다.', { w: PRICE.ice.toLocaleString() }))) return;
-    cue('card_pay', .25); bun = { ice: 1, deg: 50, left: C.BITES, at: [c.x, c.y + 1.2, c.z], burnt: 0, t: 0 }; drawBun(); G().hands?.carry?.('cup'); } finally { busy = false; } }
-  function lick() { bun.left--; G().hands?.react?.('snack', { seconds: 1.6 }); cue('step_snow', .08, undefined, undefined, { rate: 1.9 }); if (bun.left > 0) { drawBun(); if (bun.left === C.BITES - 2) { const m = K.kst().getUTCMonth(); K.say(m > 10 || m < 2 ? '이가 시려요! 그래도 겨울에 먹는 아이스크림은 천천히 녹네요.' : '달고 시원해요. 녹기 전에 얼른!'); if (m > 10 || m < 2) { shake(); G().hands?.react?.('warm', { seconds: 1.6 }); } } return; } endBun(); K.reward(10); K.say('콘 끝까지 바삭하게 다 먹었어요.'); }
+    cue('card_pay', .25); } finally { busy = false; } }
+  function lick() { bun.left--; G().hands?.react?.('snack', { seconds: 1.6 }); cue('step_snow', .08, undefined, undefined, { rate: 1.9 }); if (bun.left > 0) { drawBun(); if (bun.left === C.BITES - 2) { const m = K.kst().getUTCMonth(); K.say(m > 10 || m < 2 ? '이가 시려요! 그래도 겨울에 먹는 아이스크림은 천천히 녹네요.' : '달고 시원해요. 녹기 전에 얼른!'); if (m > 10 || m < 2) { shake(); G().hands?.react?.('warm', { seconds: 1.6 }); } } return; } endBun(); K.fun(); K.reward(10); K.say('콘 끝까지 바삭하게 다 먹었어요.'); }
   function drawBun() { const old = bun.o; bun.o = K.show(bun.tea ? cupModel(bun.left) : bun.ice ? coneModel(bun.left) : bunModel(bun.left)); if (old) K.drop(old); }
   function endBun() { if (!bun) return; if (bun.o) K.drop(bun.o); bun = null; G().hands?.carry?.(null); bar?.remove(); bar = null; }
   async function buy(c) {
@@ -328,20 +332,20 @@ else totalEmissiveRadiance+=diffuseColor.rgb*uGlow*(sK>5.5?.6:sK>4.5?1.15:sK>1.5
     try {
       if (!await receive(c, 'hotteok', .35, () => K.say('호떡 값이 모자라요. {w}원입니다.', { w: PRICE.hotteok.toLocaleString() }))) return;
       cue('card_pay', .25);
-      bun = { deg: C.HOT, left: C.BITES, at: [c.x, c.y + 1.2, c.z], burnt: 0, t: 0 }; drawBun(); G().hands?.carry?.('cup'); K.say('뜨거워요! 속에 든 설탕물이 펄펄 끓습니다. 호호 불어 식혀 드세요.'); face(); } finally { busy = false; }
+      K.say('뜨거워요! 속에 든 설탕물이 펄펄 끓습니다. 호호 불어 식혀 드세요.'); face(); } finally { busy = false; }
   }
   let bar = null, barS = '';
   function face() { // two small buttons while it is too hot to be sensible: E blows, this one bites anyway
     const want = bun && C.bite(bun.deg) === 'burn' && K.onFoot(); if (!want) { bar?.remove(); bar = null; return; } if (bar) return; bar = document.createElement('button'); bar.type = 'button'; bar.id = 'insa-bite'; bar.textContent = '🔥 ' + (bun.tea ? L('그냥 마시기') : L('그냥 베어 물기')); bar.style.cssText = 'position:fixed;left:50%;bottom:calc(196px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:41;min-height:44px;padding:8px 16px;border:1px solid #ffffff40;border-radius:22px;background:#3a1a10d9;color:#ffe9c9;font:600 14px system-ui;cursor:pointer'; for (const e of ['pointerdown', 'touchstart', 'mousedown']) bar.addEventListener(e, q => q.stopPropagation()); bar.onclick = e => { e.stopPropagation(); bar.blur(); bite(); }; document.body.append(bar); }
   function puff() { if (busy || !bun) return; bun.deg = C.blow(bun.deg); G().hands?.react?.('sip', { seconds: .9 }); cue('wind', .12, undefined, undefined, { dur: .55, rate: 1.8, lp: 1800 }); if (C.bite(bun.deg) !== 'burn') K.say(bun.tea ? '마시기 좋게 식었어요.' : '딱 좋게 식었어요. 이제 한 입!'); face(); }
   function bite() {
-    if (busy || !bun) return; if (bun.ice) return lick(); if (bun.tea) return sip(); const how = C.bite(bun.deg); bun.left--; G().hands?.react?.('snack', { seconds: 1.6 });
+    if (busy || !bun) return; if (!bun.current()) return endBun(); if (bun.ice) return lick(); if (bun.tea) return sip(); const how = C.bite(bun.deg); bun.left--; G().hands?.react?.('snack', { seconds: 1.6 });
     if (how === 'burn') { bun.burnt++; bun.deg -= 9; bun.left++; cue('sizzle', .1, undefined, undefined, { dur: .4 }); G().hands?.react?.('surprise', { seconds: 1.3 }); K.say(bun.burnt > 1 ? '앗 뜨거워! 입천장이 데겠어요. 조금만 더 기다려요.' : '앗 뜨거워! 꿀 같은 설탕물이 흘러나왔어요.'); shake(); face(); return; }
     cue('step_snow', .16, undefined, undefined, { rate: 1.5 }); if (bun.left > 0) { drawBun(); if (bun.left === C.BITES - 1) K.say(how === 'cold' ? '식어서 조금 딱딱하지만 고소해요.' : '겉은 바삭, 속은 계피 설탕과 씨앗이 가득!'); return; }
-    const good = how === 'good' && !bun.burnt; endBun(); K.kept.hotteok = (K.kept.hotteok || 0) + 1; K.save(); K.reward(good ? 25 : 12); K.say(good ? '손끝까지 따뜻해졌어요. 하나도 데지 않고 다 먹었네요!' : '다 먹었어요. 손가락에 묻은 설탕까지 싹싹!');
+    const good = how === 'good' && !bun.burnt; endBun(); K.kept.hotteok = (K.kept.hotteok || 0) + 1; K.save(); K.fun(); K.reward(good ? 25 : 12); K.say(good ? '손끝까지 따뜻해졌어요. 하나도 데지 않고 다 먹었네요!' : '다 먹었어요. 손가락에 묻은 설탕까지 싹싹!');
   }
   let shakeT = 0; const shake = () => { shakeT = .35; };
-  function bunStep(dt) { if (!bun) return; if (st().mode !== 'walk' || G().interact?.inside) { endBun(); return; } bun.t += dt; if (bun.tea && st().seat && !busy) { bun.sat = 1; if (C.bite(bun.deg) !== 'burn' && (bun.rest += dt) > 3.2) { bun.rest = 0; sip(); if (!bun) return; } else if (C.bite(bun.deg) === 'burn' && (bun.rest += dt) > 2.2) { bun.rest = 0; puff(); } } if (!bun.ice) bun.deg = C.cool(bun.deg, dt * (hypot(G().velVec?.x || 0, G().velVec?.z || 0) < .3 ? 1 : 1.25), 3); if (bun.o) { const h = wrist(), P = st().pos, y = st().yaw; if (h?.R && h.E) { h.R.updateWorldMatrix(true, false); const a = h.R.matrixWorld.elements, b = h.E.matrixWorld.elements, l = hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) || 1; for (let i = 0; i < 3; i++) bun.at[i] = a[12 + i] + (a[12 + i] - b[12 + i]) / l * .09; bun.at[1] += .035; } else { bun.at[0] = P.x + sin(y) * .35 - cos(y) * .2; bun.at[1] = P.y + 1.15; bun.at[2] = P.z + cos(y) * .35 + sin(y) * .2; } shakeT = max(0, shakeT - dt); bun.o.position.set(bun.at[0], bun.at[1] + sin(shakeT * 60) * .02 * shakeT, bun.at[2]); bun.o.rotation.y = y; } if (bar && C.bite(bun.deg) !== 'burn') { face(); K.say(bun.tea ? '마시기 좋게 식었어요.' : '딱 좋게 식었어요. 이제 한 입!'); } }
+  function bunStep(dt) { if (!bun) return; if (!bun.current() || st().mode !== 'walk' || G().interact?.inside) { endBun(); return; } bun.t += dt; if (bun.tea && st().seat && !busy) { bun.sat = 1; if (C.bite(bun.deg) !== 'burn' && (bun.rest += dt) > 3.2) { bun.rest = 0; sip(); if (!bun) return; } else if (C.bite(bun.deg) === 'burn' && (bun.rest += dt) > 2.2) { bun.rest = 0; puff(); } } if (!bun.ice) bun.deg = C.cool(bun.deg, dt * (hypot(G().velVec?.x || 0, G().velVec?.z || 0) < .3 ? 1 : 1.25), 3); if (bun.o) { const h = wrist(), P = st().pos, y = st().yaw; if (h?.R && h.E) { h.R.updateWorldMatrix(true, false); const a = h.R.matrixWorld.elements, b = h.E.matrixWorld.elements, l = hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) || 1; for (let i = 0; i < 3; i++) bun.at[i] = a[12 + i] + (a[12 + i] - b[12 + i]) / l * .09; bun.at[1] += .035; } else { bun.at[0] = P.x + sin(y) * .35 - cos(y) * .2; bun.at[1] = P.y + 1.15; bun.at[2] = P.z + cos(y) * .35 + sin(y) * .2; } shakeT = max(0, shakeT - dt); bun.o.position.set(bun.at[0], bun.at[1] + sin(shakeT * 60) * .02 * shakeT, bun.at[2]); bun.o.rotation.y = y; } if (bar && C.bite(bun.deg) !== 'burn') { face(); K.say(bun.tea ? '마시기 좋게 식었어요.' : '딱 좋게 식었어요. 이제 한 입!'); } }
 
   // ---- brush and knife. The body stands at the table while the hands are busy.
   async function sit(point, run) {

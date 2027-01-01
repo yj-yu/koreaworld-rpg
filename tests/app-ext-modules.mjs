@@ -144,7 +144,7 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/lib/picture-strips.js')).sendInStrips, 'function');
   } else if (f === 'public/app-ext/far-shadow.js') {
     // City-wide shade and lamp light patch the same shader text.
-    assert.deepEqual(imps, ['./street-glow.js', './lm-shadow.js', './still-shadow.js', './cloud-shade.js']);
+    assert.deepEqual(imps, ['./street-glow.js', './lm-shadow.js', './deck-shade.js', './still-shadow.js', './cloud-shade.js']);
     assert.equal(typeof (await import('../public/app-ext/street-glow.js')).createStreetGlow, 'function');
     assert.equal(typeof (await import('../public/app-ext/cloud-shade.js')).createCloudShade, 'function');
   } else if (f === 'public/app-ext/shade-eye.js') {
@@ -153,7 +153,7 @@ for (const f of walk('public/app-ext')) {
     assert.equal(typeof (await import('../public/app-ext/shade-eye.js')).start, 'function');
   } else if (f === 'public/app-ext/street-glow.js') {
     // By day the lamp map's place in the shader carries the shade of buildings. A phone that turns the sun's shadow on fetches the kept shadow.
-    assert.deepEqual(imps, ['./block-shade.js', './still-shadow.js']);
+    assert.deepEqual(imps, ['./block-shade.js', './still-shadow.js', './deck-shade.js']);
   } else if (f === 'public/app-ext/fleet-aircraft.js') {
     // The baked aircraft shapes, the cockpit instruments and the hull contact points are public siblings.
     assert.deepEqual(imps, ['./craft-pack.js', './fleet-contacts.js', './flight-panel.js', './small-cockpit.js']);

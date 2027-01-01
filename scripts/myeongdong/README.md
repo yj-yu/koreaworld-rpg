@@ -27,6 +27,6 @@ node tests/myeongdong-walls.mjs && node tests/storefronts.mjs
 - A front whose `note` names the road view has the kind, colour and awning of the shop that stood there. Which bay it fills is an estimate. All other notes begin with `estimate`.
 - Behind scaffolding in June 2026, so left as they were: 1_0/196 (its wall), 1_0/361, 1_1/131.
 - Shops change often here. Correct one line, run `fronts.mjs`.
-- No logos, no names of chains and no brand colours: names come from the signs of the game.
+- No logos, no names of chains and no brand colours: names come from the signs of the game. The signs themselves are recorded from the road view in `data/street-signs/myeongdong/` ([how](../street-signs/README.md)), so far along 명동8길: there they carry the names that hang in the street, without logos.
 
 The wall shader reads a wall that is more blue than red as its own cladding palette. A real glass wall therefore says `glass`. Any other wall stays just below that line. Never use the window patterns `frames`, `columns` and `stripe` here: they belong to new apartment estates, and the game puts a stone porch before every such building.

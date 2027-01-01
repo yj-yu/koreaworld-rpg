@@ -67,9 +67,13 @@ for (let i = 0; i < 8; i++) {
   assert.ok(f[0][1].includes(extra.name), 'no missing shadow during handoff');
 }
 frame(16); f = frame(); assert.ok(!f.at(-1)[1].includes(extra.name), 'and is kept once it was found');
-// Reuse the moored ship's sun depth on both renderers.
+// Keep the same casters without allocating another list at every poll.
+const unchanged = still.list;
+frame(600);
+assert.equal(still.list, unchanged);
+// Reuse the ship and the fixed street silhouettes on both renderers.
 // Leaving the beach drops it from both lists, including its reserved layer.
-for (const name of ['coast-jangsa']) {
+for (const name of ['coast-jangsa','bus-stops-shadow','speed-signs-shadow']) {
   const light = mesh(name), casters = new StillCasters();
   casters.update(scene);
   const stamp = casters.stamp;
@@ -99,6 +103,28 @@ for (let i = 0; i < 12; i++) { tower.rotation.y += .02; tower.updateMatrixWorld(
 assert.ok(frame().at(-1)[1].includes(tower.name), 'a carousel is drawn live');
 for (let i = 0; i < 25; i++) frame(500);
 assert.ok(!frame().at(-1)[1].includes(tower.name) && !frame().at(-1)[1].includes(boxes.name), 'what came to rest is kept again (the shared boxes change often while a street loads)');
+// The middle and low presets both use a 1024 map. Turning the sun's shadow
+// off and on in the same place must restart the copy, even if no tile moved.
+{
+  const old = still.count;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.map = null;
+  frame(200); frame(); frame();
+  assert.equal(still.count, old + 1);
+  for (const pause of [16, 700]) {
+    const before = still.count;
+    sun.castShadow = false;
+    still.update(tiles, now += pause);
+    assert.equal(still.list.length, 0);
+    assert.equal(tower.layers.mask, 1);
+    sun.castShadow = true;
+    frame(); frame(); frame();
+    assert.equal(still.count, before + 1, 'resume with the same size without redrawing buildings forever');
+    assert.deepEqual(frame(), [['sun', moving]]);
+  }
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.map = null;
+  frame(200); frame(); frame();
+}
 still.enabled = false; f = frame(); assert.equal(f.length, 1); assert.equal(f[0][1].length, all + 1);
 // A phone asks for 16 bit depth: the map made before (24 bits) is made anew, since the copy needs the same kind on both sides.
 still.bits = 16; frame(); assert.equal(sun.shadow.map.depthTexture.type, THREE.UnsignedShortType); assert.equal(sun.shadow.map.texture.format, THREE.RedFormat);

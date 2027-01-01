@@ -1,6 +1,7 @@
 // The wide building shadow: shader pairing, cached redraws and devices without shadows.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { deckFaces } from '../public/app-ext/deck-shade.js';
 import { createFarShadow, patchChunks, reach } from '../public/app-ext/far-shadow.js';
 
 const squeeze = s => s.replace(/[ \t]+/g, ' ').replace(/ ?([=+*?:,;(){}<>&-]) ?/g, '$1');
@@ -72,4 +73,118 @@ assert.equal(far.light.visible, false, 'no second light where shadows are off');
 assert.equal(step(5000), false);
 sun.castShadow = true;
 assert.equal(step(5000), true, 'redrawn when shadows return');
+
+// Nothing changed after the last turn. Only the actual inputs of the
+// wide map should wake it, including late uploads and reused slots.
+const poll = () => { now += 14000; return step(5000); };
+for (let i = 0; i < 4; i++) assert.equal(poll(), false, 'a minute without a recurring shadow spike');
+wall.userData.farVersion = 1;
+assert.equal(poll(), true, 'late wall in an existing page');
+assert.equal(poll(), false);
+tower.position.z += 3; tower.updateMatrixWorld();
+assert.equal(poll(), true, 'landmark put on its ground');
+const nextTower = mesh(marks, false, true);
+tower.removeFromParent();
+assert.equal(poll(), true, 'a replacement with the same part count');
+marks.visible = false; assert.equal(poll(), true);
+assert.equal(poll(), false, 'invisible parts stay out');
+marks.visible = true; assert.equal(poll(), true);
+nextTower.geometry = new THREE.BoxGeometry();
+assert.equal(poll(), true);
+nextTower.geometry.attributes.position.needsUpdate = true;
+assert.equal(poll(), true, 'vertices rewritten in place');
+nextTower.geometry.setDrawRange(0, 12);
+assert.equal(poll(), true);
+nextTower.removeFromParent();
+assert.equal(poll(), true, 'last landmark removed');
+assert.equal(poll(), false);
+shadow.map = {}; step(5000);
+shadow.map = {};
+assert.equal(step(5000), true, 'same size but no old depth');
+step(5000);
+const crowd = new THREE.Group(); crowd.userData.farShadow = 1;
+for (let i = 0; i < 210; i++) mesh(crowd, false, true);
+scene.add(crowd); assert.equal(poll(), true);
+assert.equal(poll(), true, 'keep periodic refreshes on dense, unbatched models');
+scene.remove(crowd); assert.equal(poll(), true);
+assert.equal(poll(), false, 'a normal street goes quiet again');
+
+// On WebGL, a busy close pass can reclaim the first few frames. This
+// renderer asks for a new close map forever, as in very fast flight.
+{
+  const road = new THREE.Scene(), gl = { blitFramebuffer() {} };
+  const web = {
+    shadowMap: { enabled: true, render() {} }, domElement: {}, getContext: () => gl,
+    state: { buffers: { depth: { getReversed: () => false } } },
+    properties: { get() {} }, initRenderTarget() {},
+  };
+  const day = new THREE.DirectionalLight();
+  day.castShadow = true; road.add(day, day.target);
+  const sky = createFarShadow({ THREE, scene: road, sun: day, renderer: web, version: () => version });
+  function move(x, dt = 16) {
+    now += dt;
+    sky.light.shadow.needsUpdate = false;
+    day.target.position.x = x; day.position.copy(day.target.position).addScaledVector(dir, 500);
+    return sky.update(x, 0, 0, 0, dir, now);
+  }
+  assert.equal(move(0), true, 'initial load cannot wait');
+  assert.equal(move(81, 450), false);
+  assert.equal(move(82), false);
+  assert.equal(move(83), false);
+  assert.equal(move(84), true, 'never more than three frames behind');
+  assert.equal(move(981, 450), true, 'faraway jump cannot wait');
+  const held = globalThis.__koopStill;
+  held.bits = 16;
+  assert.equal(move(981), true, 'the old copy was replaced');
+  held.enabled = false;
+  assert.equal(move(1060, 450), true, 'no wait without the copy');
+}
+
+
+// Only spans with measured heights cast. A straight ramp collapses,
+// while a crest or a bend in either edge needs its intermediate pair.
+const ramp = { pts: [[0, 0], [8, 0], [16, 0]], w: 8, ys: [4, 5, 6], bridge: true };
+assert.equal(deckFaces([{ ...ramp, bridge: false }, { ...ramp, ys: [3] }]), null);
+const flat = deckFaces([ramp]);
+assert.equal(flat.pos.length, 12);
+assert.equal(flat.idx.length, 6);
+assert.ok(Math.abs(flat.pos[1] - 3.72) < .001 && flat.pos[2] === 4 && flat.pos[5] === -4);
+for (const road of [{ ys: [4, 6, 6] }, { pts: [[0, 0], [8, 1], [16, 0]] }])
+  assert.equal(deckFaces([{ ...ramp, ...road }]).idx.length, 12);
+const pair = deckFaces([ramp, ramp]);
+assert.ok(pair.idx.slice(0, 6).every(i => i < 4) && pair.idx.slice(6).every(i => i >= 4));
+
+// Exercise the far shadow itself. Looking away, tile arrivals in
+// another neighbourhood and eviction without a commit all differ.
+let rows = [ramp], calls = 0;
+const game = globalThis.__game;
+globalThis.__game = { streamer: { roadsOfChunk(i, j) { calls++; return i === 0 && j === 0 ? rows : null; } } };
+try {
+  const find = () => scene.getObjectByName('viaduct-shade');
+  step(5000); assert.ok(!find(), 'unvisited bridge');
+  step(5);
+  const proxy = find(), g = proxy.geometry;
+  assert.ok(has(proxy) && proxy.layers.test(sun.shadow.camera.layers));
+  assert.ok(!proxy.layers.test(new THREE.Layers()) && proxy.castShadow);
+  assert.equal(g.drawRange.count, 6);
+  const reads = calls, revision = proxy.userData.still.version;
+  for (let i = 0; i < 24; i++) far.update(5, 20, 0, 0, dir, now += 16);
+  assert.equal(calls, reads, 'no road reads between polls');
+  version++; step(5);
+  assert.equal(proxy.userData.still.version, revision);
+  rows = [{ ...ramp, ys: [5, 6, 7] }]; version++; step(5);
+  assert.equal(find().geometry, g);
+  assert.equal(proxy.userData.still.version, revision + 1);
+  assert.ok(g.boundingBox.min.y > 4.7);
+  let disposed = 0;
+  for (const o of [g, proxy.material]) o.addEventListener('dispose', () => { disposed++; });
+  const previous = rows;
+  rows = null; step(5);
+  assert.equal(disposed, 2); assert.ok(!find(), 'evicted without a new tile');
+  rows = previous; version++; step(5);
+  assert.ok(find() && find() !== proxy);
+  sun.castShadow = false; step(5); assert.ok(!find(), 'disabled');
+  sun.castShadow = true; step(5); assert.ok(find(), 'back on');
+  step(5000); assert.ok(!find(), 'left the district');
+} finally { globalThis.__game = game; }
 console.log('[PASS] far shadow: paired sampling, static casters only, cached redraws, off without shadows');

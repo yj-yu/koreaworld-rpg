@@ -68,16 +68,27 @@ try {
       while (pending().includes(6)) await fire(6);
       const s = m.shops[0]; pos.set(s.x,0,s.z); m.step(.6);
       assert.ok(g.streamer.collider.outdoorVisitors);
-      await m.snack(s)(); assert.equal(m.state.plate.left,3);
-      for (let bite=0; bite<3; bite++) {
-        const out=[]; m.near(pos.x,pos.z,out);
-        const job=out[0].run();
-        if (bite<2) { await fire(1500); await fire(1300); await job; continue; }
-        leave(); const before = cues.length;
-        for (const ms of [1500,1300]) if (pending().includes(ms)) await fire(ms);
-        await job; assert.equal(cues.length,before); empty();
-        assert.equal(g.streamer.collider.outdoorVisitors,undefined);
+      const acts = [];
+      g.life = { act:k => acts.push(k) };
+      for (const finish of [true,false]) {
+        await m.snack(s)(); assert.equal(m.state.plate.left,3);
+        for (let bite=0; bite<3; bite++) {
+          const out=[]; m.near(pos.x,pos.z,out);
+          const job=out[0].run();
+          await out[0].run(); // A duplicate press during the animation does nothing.
+          if (bite===2 && !finish) {
+            leave(); const before = cues.length;
+            for (const ms of [1500,1300]) if (pending().includes(ms)) await fire(ms);
+            await job; assert.equal(cues.length,before); empty();
+            assert.equal(g.streamer.collider.outdoorVisitors,undefined);
+          } else {
+            await fire(1500); await fire(1300); await job;
+          }
+          assert.deepEqual(acts, finish && bite===2 ? ['fun'] : []);
+        }
+        acts.length = 0;
       }
+      delete g.life;
     },
     async seochonCoins() {
       const before = debit;
@@ -109,15 +120,21 @@ try {
       globalThis.performance = old[0][1];
     },
     async guardsShot() {
-      for (const complete of [false,true]) {
+      for (const end of ['leave', 'return', 'cancel', 'finish', 'repeat']) {
+        const repeat = end === 'repeat', complete = end === 'finish' || repeat, acts = [], xp = [];
+        g.life = { act: k => acts.push(k) };
         const {m,leave,K} = await openGuard();
+        K.reward = n => xp.push(n);
         const i = m.figures.findIndex(f => f.on && !f.go); assert.notEqual(i,-1);
         const f = m.figures[i]; pos.set(f.x+.82,0,f.z+.06);
         const job = m.photo(i);
+        await m.photo(i); // A repeated press cannot start a second exposure.
         for (let frame=0; frame<60; frame++) st.seat(.05);
         await fire(50); await fire(1600); await fire(0);
         assert.ok(pending().includes('frame'));
         const before = captures;
+        if (end === 'return') { interruptVisitors(st); await fire('frame'); }
+        if (end === 'cancel') { g.hands.stop(); await fire('frame'); }
         if (complete) {
           await fire('frame'); await fire(1200);
           for (let frame=0; frame<20 && st.seat; frame++) st.seat(.05);
@@ -126,20 +143,33 @@ try {
         leave();
         if (pending().includes('frame')) await fire('frame');
         if (pending().includes(1200)) await fire(1200);
-        await job; assert.equal(captures,before + +complete); assert.equal(K.kept.photo,complete ? 1 : undefined);
+        await job; assert.equal(captures,before + +complete); assert.equal(K.kept.photo,repeat ? 2 : complete ? 1 : undefined);
+        assert.deepEqual(xp, end === 'finish' ? [20] : []);
+        assert.deepEqual(acts, complete ? ['fun'] : []); delete g.life;
         empty();
       }
     },
     async bukchon() {
-      const before = captures, v = VIEWS[0]; pos.set(v.x,0,v.z); st.camYaw = -v.h * Math.PI / 180;
-      for (const complete of [false,true]) {
+      const v = VIEWS[0]; pos.set(v.x,0,v.z); st.camYaw = -v.h * Math.PI / 180;
+      for (const end of ['leave', 'return', 'move', 'finish', 'repeat']) {
+        const before = captures, repeat = end === 'repeat', complete = end === 'finish' || repeat, acts = [], xp = [];
+        g.life = { act: k => acts.push(k) };
         const {m,leave,K} = open('bukchon',bukchon);
+        K.reward = n => xp.push(n);
+        // The last stamp and bonus must belong to the photographer even if they leave at once.
+        if (end === 'finish') K.kept.views = Object.fromEntries(VIEWS.slice(1).map(v => [v.n,1]));
         await m.stand(1); assert.equal(m.cam.r,'ok'); const result = m.shoot();
+        await m.shoot();
         await fire(0); assert.ok(pending().includes('frame'));
+        if (end === 'return') { interruptVisitors(st); await fire('frame'); }
+        if (end === 'move') { pos.x += 30; await fire('frame'); pos.x -= 30; }
         if (complete) { await fire('frame'); assert.ok(K.kept.views[1]); }
         leave(); if (pending().includes('frame')) await fire('frame');
         await result; assert.equal(g.cj.fp,false);
         assert.equal(captures,before + +complete); assert.equal(!!K.kept.views?.[1],complete);
+        assert.equal(xp.reduce((sum,n) => sum+n,0), end === 'finish' ? 170 : 0);
+        assert.equal(!!K.kept.all,complete);
+        assert.deepEqual(acts, complete ? ['fun'] : []); delete g.life;
         empty();
       }
     },

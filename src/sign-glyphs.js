@@ -8,7 +8,7 @@ import { DataTexture, RedFormat, UnsignedByteType, LinearMipmapLinearFilter } fr
 
 export const GLYPH_CELL = 64;
 const INK = 50;
-const COLS = 64, W = COLS * GLYPH_CELL, MAX_ROWS = 64, SLICE = 8, STRIP = 16;
+const COLS = 64, W = COLS * GLYPH_CELL, MAX_ROWS = 64, SLICE = 8, STRIP = 16, SPARE = 160;
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
 // Extra faces of the shop signs, `look.faces.files` in public/data/sign-brands.json. A letter of face n has the key '\x01'..'\x0f' + letter.
@@ -128,6 +128,13 @@ function makeAtlas() {
       map.set(ch, s);
       dirty = true;
       return s;
+    },
+    // A line of a recorded sign. When the sheet is nearly full and has not all its letters, the whole line comes in the bold gothic, which most signs
+    // share already: never two faces in one name. Chinese, Japanese and the pictures of trades stay, the gothic has none.
+    run(chars) {
+      let more = 0;
+      for (const c of chars) if (c !== ' ' && !map.has(c)) more++;
+      return !more || next + more <= MAX_ROWS * COLS - SPARE ? chars : chars.map(c => c.length === 2 && c[0] !== '\x07' && /[!-~가-힣]/.test(c[1]) ? '\t' + c[1] : c);
     },
     // A short line of plain letters over four cells of one row: one quad instead of one a letter. Returns [slot, width / height] or null.
     word(text) {

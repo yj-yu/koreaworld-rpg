@@ -163,7 +163,11 @@ export function create(K) {
     changed(set);          // not waited for: the counter answers again at once
   });
   async function changed(set) {
-    const end0 = K.kept.on; for (let t = 0; t < 400 && !dead && K.kept.on === end0 && !dressed(); t++) await pause(K.signal, 100); if (dead || K.kept.on !== end0 || !dressed()) return;
+    const end0 = K.kept.on, owner = samePlayer(K);
+    const active = () => !dead && owner() && K.kept.on === end0 && wearing() === set;
+    for (let t = 0; t < 400 && active() && !dressed(); t++) await pause(K.signal, 100);
+    if (!active() || !dressed()) return;
+    K.fun();
     cue('shop_chime', .35); const end = new Date(K.kept.on + 9 * 36e5).toISOString().slice(11, 16); K.say('{name}, 다 입었어요. {t}까지 돌려주세요. 고궁은 무료입장이에요', { name: L(set.name), t: end });
     greet(set.sex === 'f' ? '어머, 정말 잘 어울리세요! 궁에서 사진 많이 찍으세요.' : '맵시가 좋으시네요! 궁에서 사진 많이 찍으세요.', 'clap'); K.reward(20); G().hands?.react('sleeve', { seconds: 2.4 });
   }

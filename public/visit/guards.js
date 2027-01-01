@@ -5,6 +5,7 @@
 // Everything here is one skinned mesh (one draw): each figure has eight stiff parts, a part is a bone. At most three guards near the
 // player are real bodies (black trousers stand for the high boots); their hat, belt and weapon stay parts of the same mesh and follow the joints.
 import { defer, pause } from './pause.js';
+import { visitor } from '../lib/visitor.js';
 import * as R from './guards-core.js';
 import { room } from '../street/encounter-rules.js';
 import { GESTURES } from '../people/gestures.js';
@@ -310,18 +311,23 @@ export function create(K) {
   let shot = false;
   async function photo(i) {
     const f = F[i]; if (shot || game || !K.onFoot() || !f.on || f.go) return; shot = true; const p = P(), x = lx(p.x, p.z), s = x >= f.x ? 1 : -1, sx = f.x + s * .82, sz = f.z + .06, st = G().st, cam = [st.camYaw, st.camPitch]; let on = false, done = false; const cj = G().cj; if (cj?.fp && cj.setFp) cj.setFp(false, true);
-    const go = G().hands.do('v_sign', { x: X(sx, sz + .5), y: gate.y + f.y + 1.3, z: Z(sx, sz + .5) }, { stand: { x: X(sx, sz), z: Z(sx, sz) }, facing: gate.yaw + f.yaw, side: s > 0 ? 'L' : 'R', reach: .45, hold: .2, until: () => done || dead, touch: () => { on = true; } }).catch(() => false).then(ok => { done = true; return ok; });
-    while (!on && !done && !dead) await wait(.05); if (on && !dead) {
+    const current = visitor(K), posing = () => !dead && !done && current() && G().hands?.busy;
+    const go = G().hands.do('v_sign', { x: X(sx, sz + .5), y: gate.y + f.y + 1.3, z: Z(sx, sz + .5) }, { stand: { x: X(sx, sz), z: Z(sx, sz) }, facing: gate.yaw + f.yaw, side: s > 0 ? 'L' : 'R', reach: .45, hold: .2, mustFinish: true, valid: current, until: () => done || dead, touch: () => { on = true; } }).catch(() => false).then(ok => { done = true; return ok; });
+    while (!on && posing()) await wait(.05);
+    if (on && posing()) {
       st.camYaw = gate.yaw + f.yaw - s * .12; st.camPitch = .10; st.lastMouse = performance.now(); await wait(1.6);
-      if (!done && !dead) { globalThis.__koopSfx?.cue?.('shutter', .6); const fl = D.createElement('div'); fl.className = 'gd-fl'; D.body.append(fl); defer(K.signal, 320, () => fl.remove());
-        await print();
-        if (!dead && !done) { const k = K.kept, first = !k.photo; k.photo = (k.photo || 0) + 1; K.save(); K.say(first ? '찰칵. 수문군은 눈 한 번 깜빡이지 않았습니다' : '찰칵. 광화문 수문군과 한 장 더'); if (first) K.reward(20); await wait(1.2); }
+      if (posing()) { globalThis.__koopSfx?.cue?.('shutter', .6); const fl = D.createElement('div'); fl.className = 'gd-fl'; D.body.append(fl); defer(K.signal, 320, () => fl.remove());
+        await print(posing);
+        if (posing()) {
+          const k = K.kept, first = !k.photo; k.photo = (k.photo || 0) + 1; K.save(); K.fun();
+          K.say(first ? '찰칵. 수문군은 눈 한 번 깜빡이지 않았습니다' : '찰칵. 광화문 수문군과 한 장 더'); if (first) K.reward(20); await wait(1.2);
+        }
       }
-      if (!dead && !done) { st.camYaw = cam[0]; st.camPitch = cam[1]; }
+      if (posing()) { st.camYaw = cam[0]; st.camPitch = cam[1]; }
     } done = true; await go; shot = false;
   }
-  async function print() {
-    if (!await pause(K.signal) || !await pause(K.signal, 'frame') || dead) return;
+  async function print(current) {
+    if (!await pause(K.signal) || !await pause(K.signal, 'frame') || dead || !current()) return;
     try { const src = G().renderer.domElement, c = D.createElement('canvas'), h = src.height * .8, wide = min(src.width, h * 4 / 3); c.width = 400; c.height = 400 * h / wide | 0; const x = c.getContext('2d'); x.drawImage(src, (src.width - wide) / 2, src.height * .12, wide, h, 0, 0, c.width, c.height); const px = x.getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 0; i < px.length; i += 4004) lit = max(lit, px[i]); if (lit > 8) { c.className = 'gd-pic'; c.setAttribute('aria-hidden', 'true'); D.body.append(c); defer(K.signal, 4500, () => c.remove()); } } catch { /* the picture is lost, the moment is not */ }
   }
 

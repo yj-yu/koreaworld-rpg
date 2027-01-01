@@ -2053,7 +2053,12 @@ export async function createCityInteract(g) {
     if (seatAt && !cur) { if (seatAt.path) seatAt.leave ||= Math.max(.05, seatAt.t); else stand(); return true; }
     if (!cur) return !!inside || !!st.home?.active || !!globalThis.__game?.visit?.reservesKey;
     if (cur.kind === 'till') { till?.press(); return true; } // the prompt stays: a press only hurries or answers
-    const c = cur; cur = null; prompt.style.display = 'none'; lastPh = null;
+    // A rhythm game keeps the displayed action between beats. Recheck both
+    // the round and the visitor before letting another press reach it.
+    const c = cur, repeat = c.kind === 'visit' && c.repeatWhile;
+    if (repeat && c.run(c) !== false && repeat()) return true;
+    cur = null; prompt.style.display = 'none'; lastPh = null;
+    if (repeat) { scanT = 0; return true; }
     if (c.kind === 'taxi' && !canHail(st.pos)) return true;
     if (!inside && !c.run && byHand(c)) return true;
     (c.run || act[c.kind])?.(c);

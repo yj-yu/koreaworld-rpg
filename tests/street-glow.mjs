@@ -111,4 +111,30 @@ const size = glow.target.width;
 sun.castShadow = renderer.shadowMap.enabled = false;
 assert.equal(step(60), true, 'drawn again at the other size'); assert.ok(glow.light.visible && lights.mapped && glow.target.width <= size / 2);
 assert.equal(step(60), false);
+
+// A phone can move from Low to High, and back to Low before either
+// module arrives. On the next visit use only the current road tiles.
+{
+  const world = new THREE.Scene(), game = globalThis.__game;
+  const phone = createFarShadow({ THREE: { ...THREE, ShaderChunk: { lights_fragment_begin: '' } }, scene: world, sun, renderer });
+  const rows = [{ pts: [[0, 0], [8, 0]], ys: [4, 5], w: 8, bridge: true }];
+  let reads = 0;
+  globalThis.__game = { streamer: { roadsOfChunk(i, j) { reads++; return i === 0 && j === 0 ? rows : null; } } };
+  try {
+    const shadow = () => world.getObjectByName('viaduct-shade');
+    const visit = (on, x) => {
+      sun.castShadow = renderer.shadowMap.enabled = on;
+      phone.update(x, 4, 0);
+    };
+    visit(false, 0); visit(true, 0); visit(false, 5000);
+    await Promise.all([import('../public/app-ext/still-shadow.js'), import('../public/app-ext/deck-shade.js')]);
+    visit(false, 0);
+    assert.equal(reads, 0); assert.ok(!shadow(), 'late import while off');
+    visit(true, 5000); assert.ok(!shadow());
+    visit(true, 0); assert.ok(shadow());
+    visit(false, 0); assert.ok(!shadow());
+    visit(true, 0); assert.ok(shadow());
+    visit(true, 5000); assert.ok(!shadow());
+  } finally { globalThis.__game = game; }
+}
 console.log('street glow: ok');

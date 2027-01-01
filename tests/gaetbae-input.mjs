@@ -1,7 +1,7 @@
 // Gap between a used ferry offer, the city's next E scan and the F/touch HUD.
 // Exercise the actual app, visit registration, moving deck, wallet and both handlers.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { nearbyDom } from './helpers/nearby-dom.mjs';
 import * as THREE from 'three';
 import { createCityInteract } from '../public/interact/city-interact.js';
 import { createVisit } from '../public/visit/index.js';
@@ -10,16 +10,7 @@ import { THINGS, goThing } from '../public/ui/things-to-do.js';
 import { mountNearby } from '../public/ui/nearby.js';
 import { BOOTH, START, DECK, FARE } from '../public/visit/east/gaetbae/plan.js';
 
-const el = () => ({ style:{ setProperty() {} }, dataset:{}, append() {}, appendChild() {}, setAttribute() {},
-  classList:{ add() {}, remove() {}, toggle() {}, contains:() => false }, matches:() => false, querySelector:() => ({}),
-  set innerHTML(html) { this.childNodes = [{textContent: html.replace(/<[^>]*>/g,'')}]; }, click() { this.onclick(); } });
-const nodes = [], ids = { 'use-action':el(), 'use-more':el(), 'use-list':el() };
-globalThis.document = { baseURI:new URL('../public/', import.meta.url).href, body:el(), head:el(), addEventListener() {},
-  createElement() { const e = el(); nodes.push(e); return e; }, getElementById:k=>ids[k],
-  querySelector:q=>nodes.find(e=>e.className === q.slice(1)) };
-Object.assign(globalThis, { window:globalThis, __god:{s:{},sv(){}}, addEventListener(){}, requestAnimationFrame(){},
-  fetch:async url=>new Response(readFileSync(url)) });
-
+const ids = nearbyDom();
 // Isolate the ferry from the nearby lighthouse. Keep the app's actual map pin.
 const p = PLACES.find(p => p.id === 'gaetbae'), { x, z } = p;
 const sites = PLACES.splice(0, PLACES.length, p);

@@ -497,21 +497,28 @@ void main() {
 
 // Alone in the place of the wide shadow (far-shadow.js), which loads this file itself.
 export function createFarShadow({ THREE, scene, sun, renderer, version }) {
-  let glow, still = null, asked = false;
+  let glow, still, decks, asked = false;
   try { glow = patchGlow(THREE.ShaderChunk) && createStreetGlow({ THREE, scene, sun, renderer }); } catch (e) { console.warn('Street glow', e); }
   // Phones start without the sun's shadow, so far-shadow.js and its kept shadow of still things (still-shadow.js) never came, and a
   // phone set to High drew every house, tower and box into the shadow map in every frame (Gangnam: about 240,000 triangles). The kept
   // shadow comes now, the first time the sun casts. It adds no light, so no shader changes; the wide far shadow stays a computer's.
   // Both maps hold 16 bit depth here: 24 MB in all at 2048 instead of the 32 MB of three's own map (four colour bytes, 24 bit depth).
-  const keep = () => {
-    if (still) still.update(version?.());
-    else if (!asked && sun.castShadow && renderer.isWebGLRenderer) {
+  const keep = (x, z) => {
+    const on = sun.castShadow && renderer.shadowMap.enabled && renderer.isWebGLRenderer;
+    if (on && !asked) {
       asked = true;
       import('./still-shadow.js').then(m => { still = m.createStillShadow({ THREE, scene, sun, far: null, renderer, bits: 16 }); }).catch(e => console.warn('Kept shadow', e));
+      import('./deck-shade.js').then(m => { decks = m.createDeckShade(THREE, scene, sun); }).catch(e => console.warn('Deck shade', e));
     }
+    // Build only on an enabled frame with the *current* roads, even if
+    // the player changed quality or left the bridge during the import.
+    if (!decks && !still) return;
+    const v = version?.(), now = performance.now();
+    decks?.(on && globalThis.__game?.streamer, x, z, v, now);
+    still?.update(v, now);
   };
   if (!glow && !renderer.isWebGLRenderer) return null;
-  return { light: glow?.light, count: 0, update: (x, y, z, altitude, dir) => { glow?.update?.(x, y, z, undefined, undefined, dir); keep(); } };
+  return { light: glow?.light, count: 0, update: (x, y, z, altitude, dir) => { glow?.update?.(x, y, z, undefined, undefined, dir); keep(x, z); } };
 }
 
 // Building shade by day also opens the eye: shade-eye.js lifts the exposure there. It starts itself in the game.

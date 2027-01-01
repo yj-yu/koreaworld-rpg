@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { alignShaderKeys, GENERATED, groupOf, isSharedList as isList, keepParts, mergeShared, recountRegistry, REGISTRY } from './lib/json-merge.mjs';
+import { alignShaderKeys, DICTIONARY, sayOnce, GENERATED, groupOf, isSharedList as isList, keepParts, mergeShared, recountRegistry, REGISTRY } from './lib/json-merge.mjs';
 
 // The branch you stand in, so that a branch older than this script can run a copy from elsewhere.
 const ROOT = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -91,6 +91,18 @@ for (const group of make ? [] : GENERATED.filter(group => [...open].some(file =>
     open.delete(file);
   }
   console.log(`${group.name}: main's copy kept${left.length ? ', except in ' + left.join(', ') : ''}. A PR of its own brings it up to date (scripts/generated-files.mjs).`);
+}
+
+// Distant insertions in en.json can be a semantic conflict even after a clean Git merge.
+if (both.has(DICTIONARY) && !open.has(DICTIONARY) && git('ls-files', '--stage', '--', DICTIONARY).startsWith('100644 ')) {
+  const data = git('show', ':' + DICTIONARY), once = sayOnce(data);
+  if (once.clash !== undefined) {
+    console.log(`${DICTIONARY}: two translations for ${JSON.stringify(once.clash)}. Resolve the duplicates, run node tests/i18n-dictionary.mjs and stage the file before committing.`);
+    open.add(DICTIONARY);
+  } else if (once.text !== data) {
+    fs.writeFileSync(path.join(ROOT, DICTIONARY), once.text);
+    git('add', DICTIONARY);
+  }
 }
 
 // Git can merge two equal header increments as one while keeping both new rows.

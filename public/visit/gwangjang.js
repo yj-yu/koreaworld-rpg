@@ -121,7 +121,7 @@ export function create(K) {
       const paid = await K.pay(F.won, valid);
       if (!valid()) return;
       if (!paid) { cue('switch', .2); K.say('돈이 모자라요. {n}원이 필요해요', { n: won(F.won) }); return; }
-      cue('card_pay', .45); K.say('{name} {unit} {n}원을 냈어요', { name: L(F.name), unit: L(F.unit), n: won(F.won) }); meal = { s, f, F, t: 0, stage: 'cook', left: F.bites, from: W(s, f === 'bindae' && s.kind === 'bindae' ? -.35 : itemX(s, i), f === 'bindae' && s.kind === 'bindae' ? .80 : TOP + .06, f === 'bindae' && s.kind === 'bindae' ? -.66 : .60) };
+      cue('card_pay', .45); K.say('{name} {unit} {n}원을 냈어요', { name: L(F.name), unit: L(F.unit), n: won(F.won) }); meal = { s, f, F, current, t: 0, stage: 'cook', left: F.bites, from: W(s, f === 'bindae' && s.kind === 'bindae' ? -.35 : itemX(s, i), f === 'bindae' && s.kind === 'bindae' ? .80 : TOP + .06, f === 'bindae' && s.kind === 'bindae' ? -.66 : .60) };
       if (F.hot) cue('sizzle', .4, undefined, undefined, { dur: F.cook }); talk.tell(s.cook, f === 'bindae' ? '바로 부쳐서 바삭할 때 드릴게요!' : f === 'noodle' ? '면 바로 썰어 넣을게요. 국물이 뜨거워요!' : '금방 담아 드릴게요!');
     } finally { busy = false; chair.pay = null; }
   }
@@ -129,7 +129,7 @@ export function create(K) {
     const m = meal; if (!m || m.stage !== 'eat' || chop.busy || !m.left) return; const T = table(m.s), n = m.F.bites, i = m.left - 1, a = (i + .5) * 2 * PI / n, o = m.f === 'bindae' ? [sin(a) * .05, .02, cos(a) * .05] : spotOf(m.f, m.f === 'gimbap' ? i * 2 : i, n), c = cos(m.s.yaw), q = sin(m.s.yaw), from = [T.plate[0] + c * o[0] + q * o[2], T.plate[1] + o[1] + .012, T.plate[2] - q * o[0] + c * o[2]];
     chop.bite(from, m.F.dip ? [T.dip[0], T.dip[1] + .025, T.dip[2]] : null, PC[m.f], () => {
       cue(m.f === 'noodle' ? 'puddle' : 'switch', .12, undefined, undefined, { rate: m.f === 'noodle' ? 1.8 : 2.2 }); if (m.left > 0) return; m.stage = 'done'; m.t = 0;
-      const k = K.kept; k.ate ||= {}; const first = !k.ate[m.f]; k.ate[m.f] = (k.ate[m.f] || 0) + 1; K.save(); K.reward(first ? 25 : 8); G().hands && K.say(TASTE[m.f]); talk.tell(m.s.cook, '맛있게 드셨어요? 또 오세요!');
+      const k = K.kept; k.ate ||= {}; const first = !k.ate[m.f]; k.ate[m.f] = (k.ate[m.f] || 0) + 1; K.save(); K.fun(); K.reward(first ? 25 : 8); G().hands && K.say(TASTE[m.f]); talk.tell(m.s.cook, '맛있게 드셨어요? 또 오세요!');
     }, m.f === 'bindae' ? .62 : 1); m.left--;
   }
   const TASTE = { bindae: '겉은 바삭하고 속은 녹두가 고소해요. 양파 간장과 잘 어울려요', gimbap: '작아서 자꾸 손이 가요. 겨자 간장이 코를 톡 쏴요', tteok: '쌀떡이 쫄깃하고 매콤해요', noodle: '손으로 썬 면이 들쭉날쭉 쫄깃하고 국물이 시원해요', mandu: '속이 꽉 차서 육즙이 뜨거워요', sundae: '당면과 선지가 든 순대, 소금에 찍어 먹어요' };
@@ -210,6 +210,7 @@ export function create(K) {
       if (dead || !mesh) return; U.t.value = (U.t.value + dt) % 1000; talk.step(dt); const P = G().st.pos;
       if ((slow -= dt) <= 0) { slow = .5; roof.step(); near0 = min(...stalls.map(s => hypot(s.x - P.x, s.z - P.z))); mesh.visible = near0 < 250; const h = K.hour(), on = R.foodOpen(h); if (on !== open) { open = on; const f = mesh.userData.fixed; mesh.geometry.setDrawRange(0, on ? Infinity : f); } U.n.value = on ? nightOf() : -.3; folk.step(on && near0 < 45); lampsOn(on && U.n.value > .3 && near0 < 200);
         if (on && near0 < 9 && (sizzleT -= .5) <= 0) { sizzleT = 7; const s = stalls.filter(q => q.kind === 'bindae').sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z))[0]; cue('sizzle', .16, s.x, s.z, { dur: 6.5 }); } }
+      if (meal && (!meal.current() || G().st.seat !== seat.c)) seat.c.end();
       if (meal) { meal.t += dt; if (meal.stage === 'cook' && meal.t > meal.F.cook) { meal.stage = 'eat'; cue('kiosk_tap', .2, undefined, undefined, { rate: .8 }); } }
       if (job?.on && !job.paid) { if (job.hop) job.hop.t += dt; const b = R.cook(job.g, dt); if (b >= 0) talk.tell(helper.cook, '이건 탔네, 내가 뺄게요!', 2.2); if (R.griddleDone(job.g) && !(job.hop && job.hop.t < .8)) { finishJob(false); const c = job.c; setTimeout(() => { if (!dead && !c.over) { c.end(); } }, 900); } }
       if (near0 < 16) draw(dt); else if (H.triangles) { H.begin(0, 0, 0); H.end(); }

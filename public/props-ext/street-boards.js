@@ -2,6 +2,8 @@
 //   data/streets/<area>/boards.json). src/streamer.js waits for the files of a tile before it hangs the signs, src/signs.js asks for the colours by place.
 import { BOARDS, STREETS } from './street-areas-list.js';
 import { streetsNear } from './street-areas.js';
+import * as real from './street-signs.js';
+export { real };
 const have = new Map(), coming = new Map(), REACH = 2.3, cell = v => Math.floor(v / 4), key = (a, b) => a * 65536 + b, near = Object.fromEntries(BOARDS.map(k => [k, STREETS[k]]));
 export function add(k, { boards }) {
   const grid = new Map();
@@ -18,6 +20,7 @@ export function want(tx, tz) {
       .then(j => add(k, j)).catch(() => {}).finally(() => coming.delete(k)));
     return coming.get(k);
   });
+  const signs = real.want(tx, tz); if (signs) wait.push(signs);
   return wait.length ? Promise.all(wait) : undefined;
 }
 /** [board, letters, raised] of the shop front there that looks the same way */

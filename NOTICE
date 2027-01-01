@@ -39,6 +39,9 @@ License summary (see LICENSE, LICENSE-DATA.md and docs/ASSETS.md for full terms)
   Sans, Jua, East Sea Dokdo, Song Myung, Do Hyeon, Nanum Pen Script and
   Noto Emoji, SIL Open Font License 1.1, see
   public/data/sign-fonts/OFL.txt.
+- Lettering of the recorded street signs (public/data/street-signs/fonts/):
+  subsets of fonts from Google Fonts, SIL Open Font License 1.1, Roboto Slab
+  Apache License 2.0, see public/data/street-signs/fonts/OFL.txt.
 - Namdaemun Market lettering (public/markets/fonts/*.woff2): subsets of Black
   Han Sans, East Sea Dokdo, Song Myung, Do Hyeon, Gothic A1, Nanum Myeongjo,
   Yeon Sung, Jua and Kaisei Tokumin, SIL Open Font License 1.1, see

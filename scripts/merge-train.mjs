@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join as join_ } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { overlap, plan, readsBuild } from './ci-tests.mjs';
-import { alignShaderKeys, groupOf, isSharedList, keepParts, mergeShared, recountRegistry, REGISTRY } from './lib/json-merge.mjs';
+import { alignShaderKeys, DICTIONARY, sayOnce, groupOf, isSharedList, keepParts, mergeShared, recountRegistry, REGISTRY } from './lib/json-merge.mjs';
 
 export const label = 'ready to merge';
 // Works on branches that are older than the script too.
@@ -166,7 +166,7 @@ export function missing(ours, theirs) {
 
 const ownFile = e => /not our ref/.test(e.stderr);
 
-function join(base, head, message, waits = false) {
+function join(base, head, message) {
   let tree;
   try { tree = git('-c', 'merge.renames=false', 'merge-tree', '--write-tree', '--no-messages', '-z', base, head).split('\0')[0]; }
   catch (e) {
@@ -180,8 +180,10 @@ function join(base, head, message, waits = false) {
     if (!tree) return null;
   }
   const said = tidy(base, head, tree);
-  if (said.clash) console.log(`Two English texts for ${said.clash} with ${head}`);
-  if (said.clash && waits) return null;
+  if (said.clash !== undefined) {
+    console.log(`Two English texts for ${JSON.stringify(said.clash)} with ${head}`);
+    return null;
+  }
   return git('commit-tree', said.tree, '-p', base, '-p', head, '-m', message);
 }
 
@@ -251,25 +253,7 @@ export function within(commit, base) {
   try { git('merge-base', '--is-ancestor', commit, base); return true; } catch (e) { if (e.status === 1) return false; throw e; }
 }
 
-// Two PRs can each add the same Korean text to the dictionary. Git joins that without a word, on two lines apart, and the tests of the
-// dictionary then fail for the whole group (2026-12-24: PR 1417 with 1424, and 1441). The same line twice is kept once. With two
-// different English texts the second PR waits (`clash`).
-const DICTIONARY = 'public/i18n/en.json';
-export function sayOnce(text) {
-  const seen = new Map(), lines = [];
-  let clash;
-  for (const line of text.split('\n')) {
-    const [, key, value, comma] = /^\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")(,?)\s*$/.exec(line) || [];
-    if (key && seen.get(key) === value) {
-      if (!comma) lines.push(lines.pop().replace(/,\s*$/, '')); // the last entry went, so the one before it ends the list
-      continue;
-    }
-    if (key && seen.has(key)) clash ??= JSON.parse(key);
-    if (key) seen.set(key, value);
-    lines.push(line);
-  }
-  return { text: lines.join('\n'), clash };
-}
+export { sayOnce };
 // Count shared entries even if Git joined the lines cleanly. Read no new
 // registry blob when the result is already the file of one side.
 function tidy(base, head, tree) {
@@ -305,7 +289,7 @@ export function assemble(base, prs) {
   const aboard = [], alone = [], later = [];
   let tip = base;
   for (const pr of prs) {
-    const next = join(tip, pr.head.sha, `Merge pull request #${pr.number} from ${pr.head.label.replace(':', '/')}\n\n${pr.title}`, tip !== base);
+    const next = join(tip, pr.head.sha, `Merge pull request #${pr.number} from ${pr.head.label.replace(':', '/')}\n\n${pr.title}`);
     if (next) { tip = next; aboard.push(pr); }
     else if (tip === base || !join(base, pr.head.sha, 'try')) alone.push(pr);
     else later.push(pr);
@@ -333,7 +317,7 @@ export function clashes(base, a, b) {
   if (!pairs.has(key)) {
     const files = pr => new Set(git('diff', '--name-only', base + '...' + pr.head.sha).split('\n')), mine = files(a);
     const first = [...files(b)].some(f => mine.has(f)) && join(base, a.head.sha, 'try');
-    pairs.set(key, !!first && !!join(base, b.head.sha, 'try') && !join(first, b.head.sha, 'try', true));
+    pairs.set(key, !!first && !!join(base, b.head.sha, 'try') && !join(first, b.head.sha, 'try'));
   }
   return pairs.get(key);
 }

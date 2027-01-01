@@ -70,7 +70,12 @@ for (const s of SHOPS) assert.ok(real.some(q => Math.hypot(q[0] - s.x, q[1] - s.
     follow(8, /9시/);
     await follow(12, /꺼내기/).run(); assert.ok(m.held);
     const price = R.price(2, R.setOf(m.held));
+    const acts = [];
+    g.life = { act:k => acts.push(k) };
+    g.getPerson = () => ({ children:[{ userData:{ look:{ wear:[{ name:'jeogori' }] } } }] });
     await follow(12, /2시간 빌리기/).run(); assert.ok(m.wearing);
+    delete g.getPerson;
+    assert.deepEqual(acts, ['fun'], 'wearing the rental completes the activity');
     follow(12, /한복 돌려주기/); await follow(21, /반납함/).run();
     assert.deepEqual(debits, [price]); debits.length = 0;
 
@@ -132,6 +137,7 @@ for (const s of SHOPS) assert.ok(real.some(q => Math.hypot(q[0] - s.x, q[1] - s.
     const stale = action(); assert.match(stale.label, /4시간 빌리기/);
     g.npc.life.n.uuid = 'next'; await use(stale); m.step(.6);
     assert.equal(m.held, null); assert.equal(debits.length, R.SETS.length);
+    assert.deepEqual(acts, ['fun'], 'no second reward on return, cancelled rental or pending outfit');
     m.dispose(); assert.equal(m.destination(), null);
   } finally {
     K.clear(); [globalThis.__game, globalThis.__god, globalThis.document] = old;

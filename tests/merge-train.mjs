@@ -413,6 +413,28 @@ try {
   const said = assemble(spoken, [say(30, '  "산": "Mountain",'), say(31, '', '  "산": "Hill",'), say(32, '', '  "산": "Mountain",')]);
   assert.deepEqual([said.aboard, said.later, said.alone].map(l => l.map(p => p.number)), [[30, 32], [31], []]);
   assert.equal(execFileSync('git', ['show', said.tip + ':public/i18n/en.json'], { encoding: 'utf8' }), words('  "산": "Mountain",')['public/i18n/en.json'], 'once, and the rest as it was');
+  // Main already landed the first translation. The conflicting PR must leave even at the front of a fresh group.
+  const onto = said.aboard[0].head.sha, conflict = said.later[0], same = said.aboard[1];
+  for (const queue of [[conflict, same], [same, conflict]]) {
+    const group = assemble(onto, queue);
+    assert.deepEqual([group.aboard, group.later, group.alone].map(l => l.map(p => p.number)), [[32], [], [31]]);
+    assert.equal(git('show', group.tip + ':public/i18n/en.json'), words('  "산": "Mountain",')['public/i18n/en.json'].trim());
+  }
+  assert.equal(clashes(onto, conflict, same), false, 'a PR that conflicts with main cannot hold another PR');
+  assert.equal(sayOnce('{\n "a": "one",\n "\\u0061": "two"\n}\n').clash, 'a');
+  assert.deepEqual(sayOnce('{\n "a": "one",\n "\\u0061": "\\u006fne"\n}\n'), { text: '{\n "a": "one"\n}\n', clash: undefined });
+  // A local merge uses the same rule. Matching translations leave one entry. A conflict stays visible for review.
+  const mergeOnto = pr => {
+    git('checkout', '-q', '--detach', pr.head.sha);
+    return execFileSync(process.execPath, [join(start, 'scripts/merge-main.mjs'), onto], { encoding: 'utf8' });
+  };
+  mergeOnto(same);
+  assert.equal(git('show', 'HEAD:public/i18n/en.json'), words('  "산": "Mountain",')['public/i18n/en.json'].trim());
+  assert.throws(() => mergeOnto(conflict), e => e.status === 1 && e.stdout.includes('two translations for "산"'));
+  assert.equal(git('rev-parse', 'HEAD'), conflict.head.sha);
+  assert.equal(git('rev-parse', 'MERGE_HEAD'), onto);
+  assert.equal(git('show', ':public/i18n/en.json'), words('  "산": "Mountain",', '  "산": "Hill",')['public/i18n/en.json'].trim());
+  git('merge', '--abort');
   // Main moved under a group that passed: it rides on from the new main at once, and only when nobody aboard conflicts.
   const d1 = branch(5, { 'x.md': '1' }), d2 = branch(6, { 'y.md': '1' }), docs = assemble(old, [d1, d2]);
   git('checkout', '-q', '--detach', old);

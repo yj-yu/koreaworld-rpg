@@ -11,7 +11,7 @@
 // A/B: __koopStill.enabled = false, __koopStill.bits = 24.
 const KEPT = 26, WAIT = 150, LOOK = 500, RESTLESS = 6, CALM = 10000;
 // Props in the street, by the names their makers give them. Both renderers go by this list. City tiles and landmarks carry userData.farShadow.
-export const PROPS = /^(?!.*(-tree|cyclist|npc|crowd|hull|rider))(.+-levels|street-(boxes|clutter)|crossing-bollards|(bus-stops|speed-signs|conv-tables|ground-boxes)-(std|far|hi)|lm-shadow-batch|coast-jangsa)$/;
+export const PROPS = /^(?!.*(-tree|cyclist|npc|crowd|hull|rider))(.+-levels|street-(boxes|clutter)|crossing-bollards|(bus-stops|speed-signs|conv-tables|ground-boxes)-(std|far|hi|shadow)|lm-shadow-batch|coast-jangsa)$/;
 
 // A mesh with its own instance attributes says so itself: userData.still = { version }, raised with every change.
 const stands = o => !!o.userData.still || PROPS.test(o.name);
@@ -19,25 +19,31 @@ const stands = o => !!o.userData.still || PROPS.test(o.name);
 export const holds = (want, held, half) => Math.hypot(want.x - held.x, want.y - held.y, want.z - held.z) < half / 12;
 
 // What would show in the map, as numbers: `was` itself while nothing changed, 0 while hidden. A change means the kept map is out of date.
-const seen = new Float64Array(20);
 export function mark(o, was) {
-  let shown = o.parent ? 1 : 0;
-  for (let p = o; p && shown; p = p.parent) if (!p.visible) shown = 0;
-  if (!shown) return 0;
-  // The whole matrix: a thing may also turn or grow where it stands.
-  seen.set(o.matrixWorld.elements);
-  seen[16] = o.count ?? 1; seen[17] = o.instanceMatrix?.version ?? o.userData.still?.version ?? 0; seen[18] = o.geometry.id; seen[19] = o.geometry.index?.version ?? 0;
-  if (was) { let i = 0; while (i < 20 && was[i] === seen[i]) i++; if (i === 20) return was; }
-  return seen.slice();
+  if (!o.parent) return 0;
+  for (let p = o; p; p = p.parent) if (!p.visible) return 0;
+  const m = o.matrixWorld.elements, count = o.count ?? 1;
+  const version = o.instanceMatrix?.version ?? o.userData.still?.version ?? 0;
+  const id = o.geometry.id, index = o.geometry.index?.version ?? 0;
+  // The whole matrix matters. Most frames need no copy at all.
+  if (was && count === was[16] && version === was[17] && id === was[18] && index === was[19]) {
+    let i = 0;
+    while (i < 16 && m[i] === was[i]) i++;
+    if (i === 16) return was;
+  }
+  const seen = new Float64Array(20);
+  seen.set(m);
+  seen[16] = count; seen[17] = version; seen[18] = id; seen[19] = index;
+  return seen;
 }
 
 export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 }) {
   const gl = renderer.getContext?.(), props = renderer.properties, shadow = sun.shadow;
   if (!props?.get || !gl?.blitFramebuffer || !renderer.shadowMap?.render) return null;
   const light = new THREE.DirectionalLight(0, 0), kept = light.shadow, dir = new THREE.Vector3(), now3 = new THREE.Vector3();
-  const captured = new WeakMap();
+  const captured = new WeakMap(), targets = [[shadow, 'sun'], [far, 'far']];
   const held = { at: new THREE.Vector3(), from: new THREE.Vector3(), dir: new THREE.Vector3(), half: 0, size: 0 };
-  let list = [], marks = new Map(), restless = new WeakMap(), changed = new WeakMap(), enabled = true, rest = 0, stale = true, looked = -1e9, drawn = -1e9, failed = false, off = [], count = 0, version;
+  let list = [], marks = new Map(), restless = new WeakMap(), changed = new WeakMap(), enabled = true, rest = 0, stale = true, looked = -1e9, drawn = -1e9, failed = false, count = 0, version;
   light.name = 'still-shadow';
   kept.camera.layers.set(KEPT);
   // A chunk can finish uploading after update(), without changing the mesh
@@ -67,25 +73,36 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
     s.map = t; s.camera.updateProjectionMatrix();
     renderer.initRenderTarget(t); // a picture may be drawn with it before the first shadow pass
   }
-  const show = () => { for (const o of off) o.castShadow = true; off = []; };
-
+  const next = [], off = [];
+  const show = () => { for (const o of off) o.castShadow = true; off.length = 0; };
+  function add(o) {
+    // A street prop which was changing as it loaded can settle later.
+    if (restless.get(o) >= RESTLESS && looked - changed.get(o) < CALM) return;
+    o.layers.enable(KEPT);
+    next.push(o);
+  }
+  function part(o) {
+    if (o.isMesh && o.castShadow && !o.isSkinnedMesh && !o.customDepthMaterial) add(o);
+  }
+  const same = (o, i) => list[i] === o;
   function collect(now) {
     looked = now;
-    const next = [];
     for (const root of scene.children) {
-      const all = root.userData.farShadow;
-      if (all) root.traverse(o => { if (o.isMesh && o.castShadow && !o.isSkinnedMesh && !o.customDepthMaterial) next.push(o); });
+      if (root.userData.farShadow) root.traverse(part);
       else {
-        if (stands(root)) { if (root.isMesh && root.castShadow) next.push(root); }
-        for (const o of root.children) if (o.isMesh && o.castShadow && !o.isSkinnedMesh && (o.isBatchedMesh && !o.customDepthMaterial && root.name === 'chunk-streamer' || stands(o))) next.push(o);
+        if (root.isMesh && root.castShadow && stands(root)) add(root);
+        for (const o of root.children) if (o.isMesh && o.castShadow && !o.isSkinnedMesh && (o.isBatchedMesh && !o.customDepthMaterial && root.name === 'chunk-streamer' || stands(o))) add(o);
       }
     }
-    // While a street loads its shared boxes change many times a second. They stood still for good afterwards, but were drawn live until
-    // the next start: ask again after a while.
-    list = next.filter(o => !((restless.get(o) || 0) >= RESTLESS && now - changed.get(o) < CALM));
-    const had = marks; marks = new Map();
-    for (const o of list) { o.layers.enable(KEPT); marks.set(o, had.get(o)); }
-    for (const o of had.keys()) if (!marks.has(o)) { o.layers.disable(KEPT); if (had.get(o)) stale = true; }
+    // With the same objects in the same order keep the list and all
+    // saved marks. look() still checks every transform on every update.
+    if (next.length !== list.length || !next.every(same)) {
+      const had = marks; marks = new Map();
+      list = next.slice();
+      for (const o of list) marks.set(o, had.get(o));
+      for (const o of had.keys()) if (!marks.has(o)) { o.layers.disable(KEPT); if (had.get(o)) stale = true; }
+    }
+    next.length = 0;
   }
   function look(now) {
     for (const o of list) {
@@ -148,9 +165,19 @@ export function createStillShadow({ THREE, scene, sun, far, renderer, bits = 24 
     // After the game has placed the sun for this frame.
     update(tiles, now = performance.now()) {
       show();
-      if (!sun.castShadow || !renderer.shadowMap.enabled) { if (kept.map) { kept.map.dispose(); kept.map = null; held.good = false; rest = 0; } return; }
+      if (!sun.castShadow || !renderer.shadowMap.enabled) {
+        // Release the street we left, including its meshes. Low and medium
+        // share a map size, so size alone cannot restart the copy on return.
+        if (kept.map || list.length || held.half) {
+          kept.map?.dispose(); kept.map = null;
+          for (const o of list) o.layers.disable(KEPT);
+          list = []; marks.clear(); looked = -1e9;
+          held.half = rest = 0; lost();
+        }
+        return;
+      }
       // A map three made for itself before this module came (a phone turning shadows on) has 24 bit depth: the copy needs the same kind.
-      for (const [s, name] of [[shadow, 'sun'], [far, 'far']]) if (s && s.map?.depthTexture?.type !== (bits === 16 ? 1012 : 1014)) { s.map?.dispose(); map(s, name); }
+      for (const [s, name] of targets) if (s && s.map?.depthTexture?.type !== (bits === 16 ? 1012 : 1014)) { s.map?.dispose(); map(s, name); }
       if (!enabled) return;
       const half = shadow.camera.right;
       dir.subVectors(sun.position, sun.target.position).normalize();

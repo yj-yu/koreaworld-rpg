@@ -258,6 +258,7 @@ export function createSignStreet({ atlas, THREE }, scene, area) {
       const probed = new Map();
       let lamps = 0;
       for (const s of plan) {
+        if (globalThis.__realWall?.(wall.ax + wall.rx * s.t, wall.az + wall.rz * s.t, wall.nx, wall.nz)) continue; // recorded one by one (street-signs.js)
         const wide = s.form === 'flat' || s.form === 'film' || s.form === 'window', at = wide ? s : s.t.toFixed(1) + '|' + Math.floor(s.y / 7.2);
         if (!probed.has(at)) probed.set(at, yield* wallOffset(hero, wall, s.t, ground + s.y + s.h / 2));
         const off = probed.get(at);

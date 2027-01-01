@@ -10,7 +10,8 @@
 // by the black second light, so scenes with two real suns are unaffected.
 import { createStreetGlow, patchGlow } from './street-glow.js';
 import { createLmShadow } from './lm-shadow.js';
-import { createStillShadow } from './still-shadow.js';
+import { createDeckShade } from './deck-shade.js';
+import { createStillShadow, mark } from './still-shadow.js';
 import { patchCloud, createCloudShade } from './cloud-shade.js';
 
 const LAYER = 28, SIZE = 2048;
@@ -98,18 +99,49 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
   // Landmark parts cast through one batch per side (lm-shadow.js).
   const lms = createLmShadow({ THREE, scene, renderer });
   // What stands still is kept from frame to frame in the detailed map as well.
+  const decks = createDeckShade(THREE, scene, sun);
   const still = createStillShadow({ THREE, scene, sun, far: shadow, renderer });
 
   const from = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), at = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   let half = 0, cx = 1e9, cz = 1e9, seen = -1, last = -1e9, count = 0;
 
-  // Vehicles, people and swaying trees must not leave a frozen shadow.
-  function tag() {
-    for (const root of scene.children) {
-      const all = root.userData.farShadow;
-      if (all) root.traverse(o => { if (o.isMesh) o.layers[o.castShadow ? 'enable' : 'disable'](LAYER); });
-      else for (const o of root.children) if (o.isBatchedMesh && o.castShadow) o.layers.enable(LAYER);
+  // A tile can finish uploading in place, without changing the number
+  // of commits. Check the actual casters at the old 15 s interval. A
+  // quiet street should not pay for the wide map just because time passed.
+  let polled = -1e9, pass = 0, total = 0, n, dirty, map, deferred = 0;
+  const records = new WeakMap();
+  function tag(o) {
+    if (!o.isMesh || !o.visible) return;
+    if (!o.castShadow) { o.layers.disable(LAYER); return; }
+    o.layers.enable(LAYER);
+    // For more than 192 visible casters keep the old periodic refresh.
+    // This bounds both work on a redraw and the number of matrices stored.
+    if (n >= 192) { dirty = true; return; }
+    let r = records.get(o);
+    const state = mark(o, r?.state);
+    if (!state) return;
+    n++;
+    if (!r) records.set(o, r = {});
+    const g = o.geometry, pos = g.attributes.position?.version;
+    const tile = o.userData.farVersion, range = g.drawRange;
+    if (r.pass !== pass || r.state !== state || r.pos !== pos || r.tile !== tile ||
+        r.start !== range.start || r.count !== range.count || r.visible !== o.material.visible) {
+      dirty = true;
+      r.state = state; r.pos = pos; r.tile = tile;
+      r.start = range.start; r.count = range.count; r.visible = o.material.visible;
     }
+    r.pass = pass + 1;
+  }
+  function changed(now) {
+    n = 0; dirty = false;
+    for (const root of scene.children) {
+      if (!root.visible) continue;
+      if (root.userData.farShadow) root.traverseVisible(tag);
+      else for (const o of root.children) if (o.isBatchedMesh && o.castShadow) tag(o);
+    }
+    polled = now; pass++;
+    dirty ||= n !== total; total = n;
+    return dirty;
   }
   renderer.domElement.addEventListener?.('webglcontextrestored', () => { last = -1e9; half = 0; });
 
@@ -120,14 +152,27 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
       clouds?.update(x, z, altitude, dir, now);
       glow?.update?.(x, y, z, now, undefined, dir);
       lms.update();
-      still?.update(version(), now);
+      const v = version();
+      if (decks(light.castShadow && globalThis.__game?.streamer, x, z, v, now)) seen = -1;
+      still?.update(v, now);
       shadow.intensity = sun.shadow.intensity;
-      if (!light.castShadow) { half = 0; return false; }
-      const S = reach(altitude, half), v = version(), age = now - last;
-      const moved = S !== half || Math.hypot(x - cx, z - cz) > S * .1 || from.dot(dir) < .99999;
-      // New tiles arrive in bursts. Landmarks have no counter, so look again
-      // now and then even when nothing is known to have changed.
-      if (!moved && !(v !== seen && age > 1500) && age < 15000 || age < 400 && S === half) return false;
+      if (!light.castShadow) { half = deferred = 0; map = null; return false; }
+      const S = reach(altitude, half), age = now - last;
+      // Changing depth precision can replace a target at the same size.
+      const fresh = S !== half || map && map !== shadow.map;
+      map = shadow.map;
+      if (!fresh) {
+        if (age < 400) return false;
+        const step = Math.hypot(x - cx, z - cz), dot = from.dot(dir);
+        const due = step > S * .1 || dot < .99999 || v !== seen && age > 1500;
+        if (!due && now - polled < 15000) { deferred = 0; return false; }
+        // Let the detailed map go first when both are due. Never wait on
+        // a jump, a new sky, an empty map, or more than three frames.
+        // The first two close passes are live, the third fills the copy.
+        if (still?.anew && step < S * .15 && dot > .9999 && deferred++ < 3) return false;
+        if (!changed(now) && !due) { deferred = 0; return false; }
+      } else changed(now);
+      deferred = 0;
       half = S; cx = x; cz = z; seen = v; last = now; from.copy(dir); count++;
       const texel = 2 * S / SIZE, depth = 800 + 1.5 * S;
       // Snap in the plane of the map, or edges would crawl at every redraw.
@@ -138,7 +183,6 @@ export function createFarShadow({ THREE, scene, sun, renderer, version }) {
       light.target.position.copy(at); light.position.copy(at).addScaledVector(dir, depth);
       cam.left = cam.bottom = -S; cam.right = cam.top = S; cam.far = 2 * depth; cam.updateProjectionMatrix();
       shadow.bias = -.0002; shadow.normalBias = 1.2 * texel;
-      tag();
       return shadow.needsUpdate = true;
     },
   };

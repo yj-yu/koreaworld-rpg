@@ -28,6 +28,8 @@ try {
   await loadQuestMeta();
   const wallet = createQuestManager({scene,st,manifest:{origin:{},grid:{},chunks:{}},heightAt:()=>0});
   const g = globalThis.__game = { scene,st,camera:new THREE.PerspectiveCamera(),clockH:()=>12,heightAt:()=>0,surfaceAt:()=>0,ensureQuests:async()=>wallet };
+  const acts = [];
+  g.life = { act:k => acts.push(k) };
   const K = makeKit({THREE,scene,place:{id:'seochon'}}); globalThis.__god = {s:{},sv(){}};
   const m = create(K);
   assert.equal(m.destination(),null);
@@ -68,6 +70,23 @@ try {
   assert.equal(wallet.stats().won,12000); assert.equal(b.coins,0);
   assert.equal(wallet.stats().xp,0); assert.equal(b.food.length,3);
   await next.back(); assert.equal(wallet.stats().won,12000);
+  assert.deepEqual(acts, [], 'changing and refunding coins are not the meal');
+  for (let i = 0; i < 24 && !next.mesh; i++) await new Promise(resolve => setTimeout(resolve,8));
+  assert.ok(next.mesh);
+  function sit() {
+    const t = next.tables[0];
+    st.pos.set(t.x,0,t.z); next.sit(t);
+    for (let i=0; i<80 && !st.seat.on; i++) st.seat(.1);
+    assert.ok(st.seat.on);
+  }
+  sit();
+  for (let i=0; i<5; i++) { next.bite(); next.step(3); }
+  assert.equal(b.food.at(-1).left,1);
+  next.bite(); st.seat.end();
+  assert.deepEqual(acts, []);
+  assert.equal(b.food.at(-1).left,1, 'an interrupted bite stays in the box');
+  sit(); next.bite(); next.step(3); next.bite(); next.step(3);
+  assert.deepEqual(acts, ['fun']);
   next.dispose(); wallet.dispose(); assert.equal(scene.children.length,0);
 } finally {
   for (const [k,v] of old) if (v === undefined) delete globalThis[k]; else globalThis[k] = v;

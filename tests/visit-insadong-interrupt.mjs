@@ -74,4 +74,23 @@ try {
   const m = open(), job = m.buy(stall); hand.resolve(true); await job;
   assert.equal(cash,48000); assert.equal(held,'cup'); assert.equal(scene.children.length,1);
   m.dispose(); assert.equal(held,null); assert.equal(scene.children.length,0); assert.equal(shown.size,0);
+  assert.deepEqual(acts, [], 'buying or leaving a snack is not finishing it');
+  for (const action of ['buy', 'buyTea', 'buyIce', 'buy']) {
+    const shop = open(), purchase = shop[action](stall);
+    hand.resolve(true); await purchase;
+    const bites = shop.bun.left;
+    if (!shop.bun.ice) {
+      shop.bite();
+      assert.equal(shop.bun.left, bites, 'too hot to swallow');
+      for (let i = 0; i < 5; i++) shop.puff();
+    }
+    for (let i = 1; i < bites; i++) shop.bite();
+    assert.deepEqual(acts, []);
+    shop.bite(); shop.bite(); shop.dispose();
+    assert.deepEqual(acts.splice(0), ['fun'], action);
+  }
+  const late = open(), ice = late.buyIce(stall); hand.resolve(true); await ice;
+  for (let i = late.bun.left; i > 1; i--) late.bite();
+  st.tpFrom = pos.clone(); late.bite(); late.dispose();
+  assert.deepEqual(acts, [], 'the last bite cannot cross into a new visit');
 } finally { for (const [k,v] of old) if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }

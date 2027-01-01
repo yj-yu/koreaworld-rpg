@@ -42,10 +42,26 @@ const draw = page => { page.onBeforeRender(null, scene, camera); return [...page
   assert.deepEqual(draw(page), [2, 2, 1], 'low quality: standard up close, nothing past two pixels');
   await wait(); assert.equal(asked, 0, 'low quality never fetches the detailed version');
   sun.castShadow = true;
+  const light = new THREE.OrthographicCamera(-100, 100, 100, -100, .1, 3000);
+  light.updateMatrixWorld();
+  const shade = (eye = camera) => {
+    page.onBeforeShadow(null, page, eye, light);
+    return Array.from(page._multiDrawCounts.slice(0, page._multiDrawCount), n => n / 36);
+  };
+  assert.deepEqual(shade(), [2, 2, 1]); await wait();
+  assert.equal(asked, 0, 'a shadow never fetches the detailed model');
   assert.deepEqual(draw(page), [2, 2, 1]); await wait();
   assert.equal(asked, 1);
   assert.deepEqual(draw(page), [5, 2, 1]);
   camera.fov = 20; camera.updateProjectionMatrix();
+  assert.deepEqual(shade(), [2, 2, 1], 'zoomed shadows keep the same range and shape');
+  const orbit = camera.clone();
+  orbit.position.z = -34; orbit.updateMatrixWorld();
+  assert.deepEqual(shade(orbit), [2, 2, 1]);
+  assert.deepEqual(shade(light), [2, 2, 1], 'no main camera during a copy');
+  sun.target.position.z = -34; sun.target.updateMatrixWorld();
+  assert.deepEqual(shade(), [2, 2, 2, 1], 'the light moved');
+  sun.target.position.z = 0; sun.target.updateMatrixWorld();
   assert.deepEqual(draw(page), [5, 5, 5, 1], 'zooming in brings the better versions and the smallest prop back');
   camera.fov = 60; camera.updateProjectionMatrix();
   assert.ok(Math.abs(page._colorsTexture.image.data[4] - 1 / 8) < 1e-6);
@@ -223,6 +239,78 @@ for (const dispose of [false, true]) {
   delete globalThis.__koopRest;
   scene.remove(A, B);
 }
+
+// Static split props use the same points in every shadow pass, even
+// when the colour pass crops a tier or looks through a narrow lens.
+for (const name of ['bus-stops','speed-signs']) {
+  const mesh = new THREE.InstancedMesh(box(2), new THREE.MeshBasicMaterial(), 2);
+  mesh.name = name; mesh.castShadow = mesh.receiveShadow = true;
+  mesh.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, -23));
+  mesh.setMatrixAt(1, new THREE.Matrix4().makeTranslation(0, 0, -105));
+  const far = box(1);
+  far.userData.solid = far.index.count - 6;
+  scene.add(mesh);
+  const levels = attachLevels({ THREE, scene, mesh, split: true, hi: () => box(3), far });
+  await wait();
+  const fov = camera.fov, where = camera.position.clone();
+  const draw = () => { camera.updateProjectionMatrix(); camera.updateMatrixWorld(); scene.onBeforeRender(null, scene, camera); };
+  draw();
+  const tier = scene.getObjectByName(name+'-std'), other = scene.getObjectByName(name+'-far');
+  assert.equal(tier.castShadow,false,'colour LOD must not change the shadow');
+  assert.equal(other.castShadow,false);
+  const source = scene.getObjectByName(name+'-shadow');
+  assert.equal(source.instanceMatrix, mesh.instanceMatrix);
+  assert.equal(source.count,2);
+  assert.ok(source.castShadow && source.layers.test(sun.shadow.camera.layers) && !source.layers.test(camera.layers));
+  source.onBeforeShadow(); assert.equal(far.drawRange.count,far.userData.solid); source.onAfterShadow();
+  assert.equal(far.drawRange.count,Infinity);
+  for (const d of [80,20,0]) {
+    camera.fov = d === 20 ? 12 : 65;
+    camera.position.set(0,0,-d); draw();
+    assert.equal(source.count,2);
+    assert.equal(source.instanceMatrix.version,0);
+  }
+  mesh.count = 1; mesh.instanceMatrix.needsUpdate = true; draw();
+  assert.equal(source.count,1); assert.equal(source.instanceMatrix.version,1);
+  camera.fov=fov; camera.position.copy(where); draw();
+  levels.dispose(); assert.equal(source.parent,null); scene.remove(mesh);
+}
+
+// An earlier stop can retire while a newer one still needs the scene.
+// Check that the last departure leaves the original callback in place.
+{
+  const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), base = [], material = new THREE.MeshBasicMaterial();
+  const before = world.onBeforeRender = function (...args) { base.push([this, ...args]); };
+  function add(name) {
+    const mesh = new THREE.InstancedMesh(box(2), material, 1);
+    mesh.name = name;
+    mesh.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 0, -12));
+    world.add(mesh);
+    const levels = attachLevels({ THREE, scene: world, mesh, split: true, far: box(1) });
+    return () => { levels.dispose(); world.remove(mesh); };
+  }
+  const leaveA = add('bus-stops'), leaveB = add('speed-signs');
+  await wait();
+  leaveA();
+  world.onBeforeRender(null, world, camera, 7);
+  assert.equal(base.length, 1);
+  assert.ok(base[0][0] === world && base[0][2] === world && base[0][3] === camera && base[0][4] === 7);
+  assert.ok(world.children.some(m => m.name.startsWith('speed-signs-') && m.count));
+  leaveB();
+  assert.equal(world.children.length, 0);
+  assert.equal(world.onBeforeRender, before, 'no disposed stop remains in the next frame');
+  const leaveC = add('street');
+  await wait();
+  const first = world.onBeforeRender, other = world.onBeforeRender = function () { first.apply(this, arguments); };
+  const leaveD = add('shelter');
+  await wait();
+  leaveC(); leaveD();
+  assert.equal(world.onBeforeRender, other);
+  other.call(world, null, world, camera);
+  assert.equal(base.length, 2, 'a later hook still reaches the original once');
+  assert.equal(world.children.length, 0);
+}
+
 // Morphing meshes are split over three instanced meshes that keep each instance's weight.
 {
   const m = make(), mesh = new THREE.InstancedMesh(box(2), m.material, 8);

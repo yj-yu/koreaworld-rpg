@@ -129,8 +129,11 @@ export function createShellPool(root, scene, present, fast, horizon, now = () =>
   // One depth map can outlive several occupants of a buffer slot.
   // Check the light's box only when a casting range enters or leaves.
   function change(r, gone) {
-    const held = r.page.held;
-    if (!held || !r.ok || !r.cast) return;
+    if (!r.ok || !r.cast) return;
+    // A page can keep both buffer objects while the walls inside change.
+    const { m, held } = r.page;
+    m.userData.farVersion = (m.userData.farVersion || 0) + 1;
+    if (!held) return;
     if (gone ? r.saved === held.frame : insideLight(r, held.planes)) held.change(r.page.m, gone);
   }
   // The GPU may finish a wall before the streamer commits its tile.

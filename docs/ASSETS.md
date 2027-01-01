@@ -1221,6 +1221,8 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 
 `public/data/sign-fonts/`: small subsets of Black Han Sans, Jua, East Sea Dokdo, Song Myung, Do Hyeon, Nanum Pen Script and Noto Emoji (pictures of trades) from [Google Fonts](https://github.com/google/fonts/tree/main/ofl), SIL Open Font License 1.1 ([copyright lines and licence](../public/data/sign-fonts/OFL.txt)). `scripts/build-sign-faces.py` picks the letters, brings the faces to one height and renames them.
 
+`public/data/street-signs/fonts/`: letters of the signs recorded one by one on real streets, from Montserrat, Archivo, Oswald, Krona One, Playfair Display, Crimson Text, Pacifico, Nunito, Kanit, Noto Sans and Serif (SIL Open Font License 1.1) and Roboto Slab (Apache License 2.0), [copyright lines and licence](../public/data/street-signs/fonts/OFL.txt). `scripts/street-signs/fonts.py` writes them.
+
 네 글꼴에서 간판에 자주 쓰는 글자만 뽑아 높이를 맞추고 이름을 바꾼 수정본입니다. 어느 업종이 어느 글꼴을 쓰는지는 추정입니다.
 
 ### Market goods / 시장 물건

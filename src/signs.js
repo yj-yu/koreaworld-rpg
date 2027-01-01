@@ -474,6 +474,7 @@ export function* planSignsGen(shops, ctx) {
   // of a wide convenience store. Keep numeric slots, never the wall or owner.
   const open = new Set(), occupants = ctx.trackRooms ? [] : null;
   let hasFaces = false, packed, lobbyWalls, sideDoors;
+  const walls = realSigns ? [] : null;
   const pushF = (ax, az, bx, bz, y0, st, nx, nz, own, isShop, v, fallbackOnly, entry) => {
     const dx = bx - ax, dz = bz - az, L = Mhy(dx, dz), eT = own.top - (own.ridge ? own.ridge[4] : 0), yT = Mmin(st - .08, eT - .45);
     if (!Number.isFinite(L) || L < .05) return;
@@ -531,6 +532,7 @@ export function* planSignsGen(shops, ctx) {
         }
       }
       hasFaces = true;
+      walls?.push(f);
       // 32m 칸 색인: 외벽 선분 상자를 16m 넓혀 겹치는 칸마다 넣어, 상가는 자기 칸 하나만 봄
       if (!fallbackOnly && real.length) for (let gx = (Mmin(ax, bx) - 16) >> 5, gx1 = (Mmax(ax, bx) + 16) >> 5; gx <= gx1; gx++) for (let gz = (Mmin(az, bz) - 16) >> 5, gz1 = (Mmax(az, bz) + 16) >> 5; gz <= gz1; gz++) putG(fGrid, gx * 65536 + gz, f);
       if (isShop) putG(shopByB, own, f);
@@ -605,6 +607,7 @@ export function* planSignsGen(shops, ctx) {
   // academy boards use the upper type (3), with separate occupied spans
   // per physical storey and the tenant floor measured from that storey.
   const tryPlace = (f, tP, hwR, h, fl, pad, storeys, compact, level = fl) => {
+    if (f.real && realSigns.hidden(f, tP)) return 0;
     // Nobody hangs a shop board on the glass of an office tower. A tenant inside has its name low on the lobby front (estimate).
     const office = f[25] = !storeys && officeGlass(f);
     if (office) {
@@ -711,11 +714,13 @@ export function* planSignsGen(shops, ctx) {
     return 0;
   };
 
-  const placed = [], scoredC = new Map(), plq = [];
+  const placed = walls ? yield* realSigns.placeGen(ctx.tileKey, walls, real, hitB, H) : [], scoredC = new Map(), plq = [];
+  const most = placed.length; // recorded signs come on top of the budget of the others
+  for (const it of placed) if (uv && it[6] === 1 && it[0][12]) it.roomAt = it[1];
   // Reserve photographed signs before the low-spec limit. Both the register
   // and the existing POI must be inside the same footprint, even for chains.
   if (ctx.signFaces) for (const [x, z, name, fl, nx, nz, share, h, storeys, colors, along = .5, level] of ctx.signFaces) {
-    if (placed.length >= maxN) break;
+    if (placed.length >= maxN + most) break;
     const b = hitB(x, z);
     if (!b || hitB(x, z, b)) continue;
     const i = real.findIndex(s => s[4] === name && hitB(s[0], s[1]) === b && !hitB(s[0], s[1], b));
@@ -738,7 +743,7 @@ export function* planSignsGen(shops, ctx) {
   }
   const fixed = placed.length;
   // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%, 1~3층 입체 스택 지원)
-  for (let i = 0; i < real.length && placed.length < maxN; i++) {
+  for (let i = 0; i < real.length && placed.length < maxN + most; i++) {
     if (!(i & 31)) yield;
     const s = real[i], sx = s[0], sz = s[1], yawInt = s[2], cat = s[3], name = s[4];
     // Use a short numeric hash for the bucket. Check the actual coordinates
@@ -757,7 +762,7 @@ export function* planSignsGen(shops, ctx) {
     const side = sideDoors?.get(s);
     if (side) scored = [[0, side, side[10] / 2]];
     if (!scored.length && lobbyWalls && cat !== 6) scored = lobbyFaces(sx, sz, yawInt, scored);
-    if (!scored.length) continue;
+    if (!scored.length || scored[0][1].real && realSigns.hidden(scored[0][1], scored[0][2])) continue;
     // 업종 6 = 건물 이름(Overture): 꼭대기가 아니라 1층 출입구 위 작은 금속 명판으로(벽 간판 다음에 배치)
     if (cat === 6) { plq.push([scored, name]); continue; }
     // 브랜드 간판의 실제 폭은 worker가 만든 1층 상가 벽에서만. 랜드마크 GLB 등 다른 벽은 기둥, 문을 가릴 수 있어 기존 폭
@@ -831,15 +836,19 @@ export function* planSignsGen(shops, ctx) {
   if (ctx.shopTrim) for (const it of plans) {
     if (!(checked++ & 127)) yield;
     const [f, t, w, , lo, hi] = it, trim = ctx.shopTrim[f[18]];
-    if (!trim || !onBand(it)) continue;
+    if (!trim || !it.real && !onBand(it)) continue;
     const [groundY, profile, wall] = trim;
     let depth = 0;
     for (const [u, offset, bottom, width, height, d] of ctx.fronts?.[profile]?.[wall] || []) {
       if (groundY + bottom > hi || groundY + bottom + height < lo || Mabs(u * f[10] - t) > width / 2 + w) continue;
+      if (it.real && offset + d / 2 > .45) continue; // under an awning
       depth = Mmax(depth, offset + d / 2);
     }
+    if (it.real) { f.trim = Mmax(f.trim || 0, depth); continue; }
     if (depth > .05) it.trimMount = depth - .05;
   }
+  // The recorded signs of a wall keep their order in depth: all of them stand before its trim
+  for (const it of plans) if (it.real && it[0].trim > (it.trimMount || 0)) it.trimMount = it[0].trim;
   // The two-storey glazed front on Gunam-ro carries one white wordmark.
   // Match the surveyed face only, leaving names on the map untouched.
   for (const it of plans) {
@@ -1007,7 +1016,7 @@ function* addSecondarySigns(placed, plq, pip, hitB, maxN, fixed, officeGlass, pl
   const extra = [];
   for (const [sc, name] of plq) {
     const n = signLength(name), h = .5, hw = clamp(n * .2 + .25, .7, 2.2), own = sc[0][1][11];
-    const cands = sc.filter(e => e[1][11] === own).sort((a, b) => !!a[1][12] - !!b[1][12]).slice(0, 4);
+    const cands = sc.filter(e => e[1][11] === own && !e[1].real).sort((a, b) => !!a[1][12] - !!b[1][12]).slice(0, 4);
     let done = 0;
     for (const [, f, tC] of cands) {
       const L = f[10], yB = f[2] + 2.3, yT = yB + h, occ = f[13] || (f[13] = []);
@@ -1173,6 +1182,9 @@ const trays = () => LOOK.tray || [['#293643', '#f8f6f0']];
 // so an invented shop hangs in the real colours of its front as well. A brand keeps its own look.
 let paintAt = null;
 export const setSignBoards = f => { paintAt = f; };
+// Streets whose signs are recorded one by one (public/props-ext/street-signs.js): { place, hidden, draw }
+let realSigns = null;
+export const setRealSigns = m => { realSigns = m?.place ? m : null; };
 const seen = it => { const f = it[0]; return it.paint ??= !!paintAt && !it[10] && !BRAND_STYLE[it[8]] && it[6] === 1 && paintAt(f[0] + f[8] * it[1], f[1] + f[9] * it[1], f[6], f[7]) || false; };
 // Streets of small cafes and studios: Seongsu, Yeonnam, Hannam, Garosu-gil, Seochon, Mangwon as [x, z, radius] in metres. Six boards in ten there
 // (estimate; one in twelve elsewhere) are plain sheet, wood or plaster with small single letters set apart on it. Places and colours: `look` in public/data/sign-brands.json, eight sheets.
@@ -1283,7 +1295,7 @@ function onBand(it) {
 
 const lampCount = hw => hw > 1.3 ? 3 : hw > .9 ? 2 : 0;
 // Shapes count their own faces: a run without a buffer and without letters.
-const DRY = { dry: 1, v: 0, i: 0 }, BLANK = { glyph: () => 1, adv: () => .9, uv() {}, solidUv() {}, word: () => [1, 60, 40], wordUv() {} };
+const DRY = { dry: 1, v: 0, i: 0 }, BLANK = { glyph: () => 1, adv: () => .9, uv() {}, solidUv() {}, word: () => [1, 60, 40], wordUv() {}, run: c => c };
 
 // tally and until: count for a while, answer null and go on from there at the next call.
 export function countSignVerts(items, tally = { at: 0, quads: 0 }, until = Infinity) {
@@ -1293,6 +1305,7 @@ export function countSignVerts(items, tally = { at: 0, quads: 0 }, until = Infin
     const it = items[at];
     let n = 0;
     if (it[12] === 3) { quads += 20; continue; }
+    if (it.real) { DRY.v = DRY.i = 0; bakeGlyphSign(DRY, it, BLANK); quads += DRY.v / 4; continue; }
     if (it[12] || it[13] > 3 || layoutOf(it)) { DRY.v = DRY.i = 0; bakeGlyphSign(DRY, it, BLANK); quads += DRY.v / 4; continue; }
     const S = it[6] === 5 ? null : signStyle(it), sp = S?.sp;
     for (const ch of sp?.ch || it.lettering || it[8]) if (ch !== ' ') n++;
@@ -1604,6 +1617,7 @@ function letters(it) {
 
 // The atlas entries bakeGlyphSign asks for, in the same order.
 function signLetters(it) {
+  if (it.real) return it.real.runs.flatMap(r => getSignAtlas().run(r));
   if (it[12] || it[13] > 3) return [...tradeOf(it[8]) ? ['\x07' + tradeOf(it[8])[1]] : [], ...letters(it)];
   const more = it[6] === 1 && layoutOf(it);
   if (more?.icon) return [...letters(it), more.icon];
@@ -1704,7 +1718,9 @@ function bakeSmallBox(B, it, atlas) {
   }
 }
 
+const KIT = { box, quad, slab, line, raised, outline, rounded, lin, white: _su };
 export function bakeGlyphSign(B, it, atlas) {
+  if (it.real) { age = it.real.age; frameUv(atlas); return realSigns.draw(B, it, atlas, KIT); }
   age = ageOf(it[0], it[8]);
   if (it[12] > 3) return bakeHung(B, it, atlas);
   if (it[12]) return bakeSmallBox(B, it, atlas);

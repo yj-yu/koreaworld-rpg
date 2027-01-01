@@ -249,8 +249,9 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     return out;
   }
   const inPlace = m => { for (let k = 0; k < 16; k++) if (m[k] !== (k % 5 ? 0 : 1)) return false; return true; };
-  // `camera` decides what is in view, `eye` how far away it is (in a shadow pass they differ).
-  function list(camera, eye, renderer) {
+  // A shadow uses the light for visibility and its target for range.
+  // Turning the head or zooming must not select a different silhouette.
+  function list(camera, eye, renderer, shade = false) {
     if (own) follow();
     // Tunnel entrances can still hide an instance after placement. An unchanged source is not copied or uploaded again.
     for (const e of active) {
@@ -263,12 +264,14 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     const planes = frustum.setFromProjectionMatrix(local.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(batch.matrixWorld), camera.coordinateSystem, camera.reversedDepth).planes;
     for (let k = 0; k < 6; k++) { const { normal: q, constant } = planes[k]; P[k * 4] = q.x; P[k * 4 + 1] = q.y; P[k * 4 + 2] = q.z; P[k * 4 + 3] = constant; }
     // Eye in the page's own space. Zooming in brings everything closer; a flat map view shows the standard version.
-    const flat = eye.isOrthographicCamera, zoom = flat ? 1 : Math.min(1, 1.7320508 / eye.projectionMatrix.elements[5]) ** 2;
-    const at = sphere.center.setFromMatrixPosition(eye.matrixWorld).applyMatrix4(local.copy(batch.matrixWorld).invert());
-    const X = at.x, Y = at.y, Z = at.z, rich = detailed(scene), ids = indirect.image.data, starts = batch._multiDrawStarts, counts = batch._multiDrawCounts, M = transforms.image.data;
-    const walls = out && !flat && camera === eye && culls();
+    const rich = detailed(scene) && !shade, target = shade && suns.get(scene)?.target;
+    const flat = shade ? !target : eye.isOrthographicCamera;
+    const zoom = flat || shade ? 1 : Math.min(1, 1.7320508 / eye.projectionMatrix.elements[5]) ** 2;
+    const at = sphere.center.setFromMatrixPosition((target || eye).matrixWorld).applyMatrix4(local.copy(batch.matrixWorld).invert());
+    const X = at.x, Y = at.y, Z = at.z, ids = indirect.image.data, starts = batch._multiDrawStarts, counts = batch._multiDrawCounts, M = transforms.image.data;
+    const walls = out && !shade && !flat && camera === eye && culls();
     // renderer.occluded is there only while the skyline has been made for this very camera (src/shell-pool.js).
-    const skyline = !flat && camera === eye && renderer?.occluded && camera.userData.main && culls() && globalThis.__koopViewCull.skyline !== false && inPlace(batch.matrixWorld.elements) && globalThis.__koopHorizon;
+    const skyline = !shade && !flat && camera === eye && renderer?.occluded && camera.userData.main && culls() && globalThis.__koopViewCull.skyline !== false && inPlace(batch.matrixWorld.elements) && globalThis.__koopHorizon;
     const group = !flat && culls();
     if (skyline) {
       turn = turn + 1 & AGAIN;
@@ -288,7 +291,7 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
           const u = x - X, w = z - Z, p = u * out[i * 2] + w * out[i * 2 + 1];
           if (p > BEHIND && p * p > .4 * (u * u + w * w) && Y - y < 2 * p) continue;
         }
-        let use = std;
+        let use = shade && flat ? far || std : std;
         if (!flat) {
           const d = ((x - X) ** 2 + (y - Y) ** 2 + (z - Z) ** 2) * zoom;
           if (d > steps[i * 3 + 2]) continue;
@@ -317,7 +320,7 @@ export function createLevelPage({ THREE, scene, parent = scene, material, source
     _multiDrawStarts: new Int32Array(cap), _multiDrawCounts: new Int32Array(cap), _multiDrawCount: 0,
     raycast() {},
     onBeforeRender: (renderer, world, camera) => list(camera, camera, renderer),
-    onBeforeShadow: (renderer, object, camera, light) => list(light, camera),
+    onBeforeShadow: (renderer, object, camera, light) => list(light, camera, null, true),
   });
   // Pages of attachLevels follow their mesh by themselves.
   function follow() {
@@ -499,16 +502,64 @@ function warm(group, page, go) {
   return true;
 }
 
+// Split props can leave in any order. Chaining one scene callback per
+// mesh kept every earlier mesh alive behind the last one, even after
+// disposal. Keep consecutive registrations together without moving
+// anyone across another system's onBeforeRender hook.
+const splitPasses = new WeakMap();
+function splitPass(scene) {
+  const before = scene.onBeforeRender;
+  let pass = splitPasses.get(before);
+  if (pass?.scene === scene) return pass;
+  const rows = new Set();
+  function draw(renderer, world, camera) {
+    before.apply(this, arguments);
+    for (const row of rows) row(renderer, camera);
+  }
+  pass = { scene, before, draw, rows };
+  scene.onBeforeRender = draw;
+  splitPasses.set(draw, pass);
+  return pass;
+}
 function splitLevels({ THREE: given, scene, mesh, hi, far, get }) {
   let dispose = null, gone = false;
   Promise.resolve(given || three).then(THREE => { if (!gone) dispose = splitMesh({ THREE, scene, mesh, hi, far, get }); });
-  return { dispose() { gone = true; dispose?.(); } };
+  return { dispose() { gone = true; dispose?.(); dispose = null; } };
 }
 const MANY = 12; // fewer are not worth the test
 function splitMesh({ THREE, scene, mesh, hi, far, get }) {
   const mask = mesh.layers.mask, cap = mesh.instanceMatrix.count, tiers = [], from = new THREE.Vector3(1e9, 0, 0), eye = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), c = new THREE.Color(), s = new THREE.Sphere(), morphs = !!mesh.morphTexture, weights = { morphTargetInfluences: [...mesh.morphTargetInfluences || [0]] };
   let gone = false, seen = [], asked = false, fresh = false;
+  // Turning the camera reorders split tiers. It must not invalidate the
+  // whole street's saved shadow, or make a shelter disappear on zoom.
+  // Both kinds have a solid low-detail model and a fixed source table.
+  const fixed = mesh.castShadow && (mesh.name === 'bus-stops' || mesh.name === 'speed-signs');
+  let shade, version;
+  function castFromSource(camera) {
+    const far = tiers[FAR];
+    if (!far) return;
+    if (!shade) {
+      shade = new THREE.InstancedMesh(far.geometry, mesh.material, 0);
+      shade.name = mesh.name + '-shadow';
+      shade.layers.set(29);
+      shade.castShadow = true;
+      shade.raycast = () => {};
+      shade.onBeforeShadow = far.onBeforeShadow;
+      shade.onAfterShadow = far.onAfterShadow;
+      for (const m of tiers) if (m) m.castShadow = false;
+      mesh.add(shade);
+    }
+    const layers = suns.get(scene).shadow?.camera.layers;
+    if (layers?.mask === 1 && camera.layers.mask === 1) layers.enable(29);
+    const source = mesh.instanceMatrix;
+    if (version !== source.version || shade.count !== mesh.count || shade.instanceMatrix !== source) {
+      shade.instanceMatrix = source;
+      shade.count = mesh.count;
+      shade.boundingSphere = null;
+      version = source.version;
+    }
+  }
   // Few props but many triangles, all round the camera: each picture draws those in view, which stand first in the tables. Some round
   // the edge of the view count as well, and whoever is about to come in is looked for before every picture. Shadows, reflections
   // and other renderers draw the whole table.
@@ -578,7 +629,7 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
     if (g.userData.solid) { m.onBeforeShadow = () => g.setDrawRange(0, g.userData.solid); m.onAfterShadow = () => g.setDrawRange(0, Infinity); }
     if (mesh.instanceColor) m.setColorAt(0, c);
     m.name = (mesh.name || 'prop') + ['-hi', '-std', '-far'][level] + (slot === level ? '' : '-back'); m.count = 0; m.boundingSphere = new THREE.Sphere(); m.raycast = () => {};
-    m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow;
+    m.castShadow = !shade && mesh.castShadow; m.receiveShadow = mesh.receiveShadow;
     m.renderOrder = mesh.renderOrder;
     m.balls = new Float32Array(cap * 4); m.cut = m.age = 0;
     let whole = -1;
@@ -594,21 +645,22 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
   };
   if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
   get(far).catch(() => null).then(g => { tier(STD, mesh.geometry); tier(FAR, g); });
-  const before = scene.onBeforeRender;
-  const hook = scene.onBeforeRender = function (r, world, camera, ...a) {
-    before.call(this, r, world, camera, ...a);
+  const pass = splitPass(scene);
+  function look(r, camera) {
     if (gone || !tiers[STD]) return;
     choose(camera);
     const on = r?.isWebGLRenderer && camera === globalThis.__game?.camera && mesh.parent && mesh.visible && mesh.count >= MANY && culls();
     for (const m of tiers) if (m) m.cropped = on;
     if (on) crop(camera);
-  };
+  }
+  pass.rows.add(look);
   function choose(camera) {
     for (const m of tiers) if (m) m.visible = !!mesh.parent && mesh.visible && m.count > 0;
     // Reflection captures (skyline-light.js) see the main view's levels. Binning
     // for their camera, then again for the main one, redid every module twice a frame.
     if (!mesh.parent || !camera.isPerspectiveCamera || globalThis.__koopCapture) return;
     const rich = detailed(scene), zoom = Math.min(1, 1.7320508 / camera.projectionMatrix.elements[5]) ** 2;
+    if (fixed && rich) castFromSource(camera);
     const near = Math.round(zoom * 10), made = mesh.instanceMatrix.version, tint = mesh.instanceColor?.version, morph = mesh.morphTexture?.version;
     eye.setFromMatrixPosition(camera.matrixWorld);
     if (seen[0] === mesh.count && seen[1] === made && seen[2] === tint && seen[3] === morph && seen[4] === rich && seen[5] === near && eye.distanceToSquared(from) < 2) return;
@@ -634,7 +686,9 @@ function splitMesh({ THREE, scene, mesh, hi, far, get }) {
   }
   return () => {
     gone = true; mesh.layers.mask = mask;
-    if (scene.onBeforeRender === hook) scene.onBeforeRender = before;
+    pass.rows.delete(look);
+    if (!pass.rows.size && scene.onBeforeRender === pass.draw) scene.onBeforeRender = pass.before;
+    if (shade) { shade.removeFromParent(); shade.dispose(); }
     for (const m of tiers) if (m) { m.removeFromParent(); m.dispose(); }
   };
 }

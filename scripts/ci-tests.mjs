@@ -531,6 +531,7 @@ const owners = [
   [/^(?:src\/webgpu\/(?:effects\/weather|light\/motion|pipeline|renderer|three)\.js|public\/app-ext\/precip\.js|tests\/webgpu\/pipeline\.html)$/, ['webgpu-weather']],
   [/^(?:src\/webgpu\/(?:light\/|pipeline\.js|renderer\.js|three\.js)|tests\/webgpu\/lamps\.html$|scripts\/vite-webgpu\.mjs$)/, ['webgpu-lamps']],
   [/^(?:src\/webgpu\/(?:light\/(?:cloud-shade|city-lights)|pipeline)|public\/app-ext\/(?:cloud-shade|far-shadow))\.js$/, ['webgpu-cloud-shade', 'cloud-shade']],
+  [/^public\/app-ext\/(?:deck-shade|far-shadow|still-shadow|street-glow)\.js$/, ['far-shadow', 'street-glow', 'still-shadow']],
   [/^public\/app-ext\/(?:street-glow|far-shadow|still-shadow)\.js$/, ['street-glow', 'far-shadow', 'still-shadow']],
   // The hills of Seoul are raised once. A lot that is lowered or moved on their slopes must leave the step done.
   [/^(?:scripts\/restore-hills\.mjs|data\/hills\/[\w-]+\.json|public\/chunks\/(?:(?:height|c)_-?\d+_-?\d+|terrain_overview)\.bin)$/, ['restore-hills']],

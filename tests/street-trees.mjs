@@ -197,6 +197,26 @@ assert.ok(!close.geometry.attributes.aNear);
   camera.position.set(15, 1.7, 0);
   const at = m => Array.from({ length: m.userData.all }, (_, i) => m.instanceMatrix.array[i * 16 + 12]), held = () => [close, far].map(m => at(m).sort((a, b) => a - b).join());
   assert.deepEqual(look(60, 0), [1, 2]); const both = held();
+  // The high detail branches cast different shadows from the pooled
+  // trees. Looking around in flight can change visibility, not detail.
+  const pilot = new THREE.Vector3(15, 32, 0);
+  globalThis.__game.st = { mode: 'fly', pos: pilot };
+  for (const distance of [13, 24, 45]) for (let k = 0; k < 36; k++) {
+    const a = k * Math.PI / 18;
+    camera.position.set(15 + Math.sin(a) * distance, 38, Math.cos(a) * distance);
+    look(15, 0);
+    assert.deepEqual([...near.value], [15, 0, 60]);
+    assert.deepEqual(held(), both, 'each tree casts with the same branches at every heading');
+  }
+  pilot.x = 48;
+  look(48, 0);
+  assert.deepEqual([...near.value], [48, 0, 60]);
+  assert.notDeepEqual(held(), both);
+  globalThis.__game.st.mode = 'walk';
+  camera.position.set(15, 1.7, 0);
+  assert.deepEqual(look(60, 0), [1, 2]);
+  assert.deepEqual([...near.value], [15, 0, 60]);
+  delete globalThis.__game.st;
   assert.deepEqual([at(close)[0], both], [30, ['0,2,30', '59,61']]);
   assert.deepEqual(look(-60, 0), [2, 0]);
   assert.deepEqual(at(close).slice(0, 2).sort(), [0, 2], 'the trees in view come first');

@@ -1160,9 +1160,14 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   const aw = add('wall', 3, 3), a = stage(0, [aw]);
   for (let i = 0; i < 4; i++) check([aw]);
   assert.equal(kept.count, 1);
+  const page = aw.page.m.userData, first = page.farVersion;
+  assert.ok(first > 0, 'the wide shadow knows the first wall');
   const bw = add('wall', 3, 3), b = stage(1, [bw]);
   check([aw, bw]); check([aw, bw], 200);
+  assert.ok(page.farVersion > first, 'another wall arrived in the same buffers');
+  const both = page.farVersion;
   visual.evict(a);
+  assert.ok(page.farVersion > both, 'removing a wall invalidates the wide shadow');
   check([bw]); check([bw], 200);
   const cw = add('wall', 3, 3), c = stage(1, [cw], b);
   assert.equal(cw.is, aw.is);
@@ -1203,12 +1208,13 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   check([cw, ew]); check([cw, ew], 200);
   zh.cullChunkDetails(tiles, camera, 520, false);
   check([cw, ew, fw]);
-  const updates = kept.count;
+  const updates = kept.count, wideUpdates = fw.page.m.userData.farVersion;
   for (let i = 0; i < 16; i++) {
     zh.cullChunkDetails(tiles, camera, 520, false);
     check([cw, ew, fw]);
   }
   assert.equal(kept.count, updates + 1);
+  assert.equal(fw.page.m.userData.farVersion, wideUpdates, 'looking again leaves the wide map alone');
   const orbit = camera.clone();
   for (const x of [679, 681]) {
     for (let i = 0; i < 360; i++) {

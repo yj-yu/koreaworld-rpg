@@ -62,7 +62,11 @@ export function create(K) {
   const onTable = t => W(t, 0, .742, 1.19);          // the player sits on the lane side and looks away from the lane
   function drawBox(b, p, yaw) {
     const c = cos(yaw), n = sin(yaw), put = (q, x, y, z, k = 1) => H.put(q, p[0] + c * x + n * z, p[1] + y, p[2] - n * x + c * z, yaw, 0, 0, k); put(TRAY, 0, 0, 0);
-    b.food.forEach((f, i) => { if (!f.left || fly?.i === i) return; const [x, z] = SLOT(i); put(PORTION[f.id], x, .008, z, f.left > 1 ? 1 : .72); });
+    b.food.forEach((f, i) => {
+      const left = f.left - (seat?.lifted === i ? 1 : 0);
+      if (!left || fly?.i === i) return;
+      const [x, z] = SLOT(i); put(PORTION[f.id], x, .008, z, left > 1 ? 1 : .72);
+    });
     if (seat) for (let i = 0; i < min(24, b.coins); i++) put(COIN, -.215 - floor(i / 8) * .034, i % 8 * .0036, -.04 + floor(i / 8) * .012);          // laid down in little piles
     const strings = seat ? 0 : Math.ceil(b.coins / 20), sway = sin(U.t.value * 2.2) * .004; for (let k = 0; k < min(3, strings); k++) { const x = -.175 - k * .032; put(CORD, x, .02, -.05); for (let i = 0; i < min(20, b.coins - k * 20); i++) put(COIN, x + sway * i / 20, -.105 + i * .0052, -.05); }
     if (fly) { const u = smooth(fly.t / .7), [x, z] = SLOT(fly.i), to = [p[0] + c * x + n * z, p[1] + .01, p[2] - n * x + c * z]; H.put(PORTION[fly.id], fly.from[0] + (to[0] - fly.from[0]) * u, fly.from[1] + (to[1] - fly.from[1]) * u + .16 * sin(PI * u), fly.from[2] + (to[2] - fly.from[2]) * u, yaw); }
@@ -95,19 +99,39 @@ export function create(K) {
     talk.tell(s.who, ['두 냥, 고마워요!', '넉넉히 담았어요. 맛있게 드세요!', '엽전 받았어요. 따뜻할 때 드세요!'][d.coins === 2 ? 0 : 1 + (s.i || 0) % 2], 3.5); const n = b.coins; K.say(n >= R.cheapest && b.food.length < R.SLOTS ? '{name} {k}냥. 남은 엽전 {n}냥' : '{name} {k}냥. 이제 고객만족센터 앞 자리에서 드세요', { name: L(d.name), k: d.coins, n });
   });
   const snack = s => one(async () => {
-    const cost = s.d.coins * R.COIN; let ok = false; await reach(s, .35, TOP + .03, CZ - .22, { touch: () => { ok = true; } }); if (!ok || dead) return; if (!await K.pay(cost)) { K.say('돈이 모자라요. {n}원이 필요해요', { n: won(cost) }); return; }
-    cue('card_pay', .4); plate = { id: s.id, left: 3 }; K.say('{name} 한 접시 {n}원', { name: L(s.d.name), n: won(cost) }); talk.tell(s.who, '이쑤시개로 콕 찍어 드세요!', 3);
+    const cost = s.d.coins * R.COIN, current = visitor(K); let ok = false; await reach(s, .35, TOP + .03, CZ - .22, { touch: () => { ok = true; } });
+    if (!ok || !current()) return;
+    if (!await K.pay(cost, current)) { if (current()) K.say('돈이 모자라요. {n}원이 필요해요', { n: won(cost) }); return; }
+    cue('card_pay', .4); plate = { id: s.id, left: 3, current }; K.say('{name} 한 접시 {n}원', { name: L(s.d.name), n: won(cost) }); talk.tell(s.who, '이쑤시개로 콕 찍어 드세요!', 3);
   });
-  const nibble = one(async () => { const p = plate; if (!p) return; G().hands?.carry(null); carrying = 'x'; G().hands?.react('snack', { seconds: 2.9, side: 'R' }); if (!await pause(K.signal, 1500)) return; cue('switch', .1, undefined, undefined, { rate: 2.2 }); p.left--; if (!await pause(K.signal, 1300)) return; if (p.left <= 0 && plate === p) { plate = null; K.reward(8); K.say('따끈하게 잘 먹었어요'); } });
+  const nibble = one(async () => {
+    const p = plate;
+    if (!p || !p.current()) return;
+    G().hands?.carry(null); carrying = 'x'; G().hands?.react('snack', { seconds: 2.9, side: 'R' });
+    if (!await pause(K.signal, 1500) || !p.current() || plate !== p) return;
+    cue('switch', .1, undefined, undefined, { rate: 2.2 }); p.left--;
+    if (!await pause(K.signal, 1300) || !p.current() || plate !== p) return;
+    if (!p.left) { plate = null; K.fun(); K.reward(8); K.say('따끈하게 잘 먹었어요'); }
+  });
   function sit(t) {
     const p = W(t, 0, 0, .72), c = takeSeat({ x: p[0], y: t.y, z: p[2], yaw: face(t), h: .45, table: .742 }, { up: () => { seat = null; chop.reset(); const b = box(); if (b && b.food.length && !b.food.some(f => f.left)) { if (b.coins) b.food = []; else delete K.kept.box; K.save(); } }, ready: () => { G().st.camYaw = face(t) + PI; cue('kiosk_tap', .2, undefined, undefined, { rate: .7 }); } }); if (c) { G().hands?.carry(null); carrying = ''; seat = { t, c }; }
   }
   function bite() {
-    const b = box(), i = b?.food.findIndex(f => f.left > 0) ?? -1; if (i < 0 || chop.busy || !seat) return; const p = onTable(seat.t), [x, z] = SLOT(i), a = face(seat.t), c = cos(a), n = sin(a); const id = b.food[i].id;
+    const b = box(), i = b?.food.findIndex(f => f.left > 0) ?? -1, chair = seat;
+    if (i < 0 || chop.busy || !chair?.c.on) return;
+    // The chopsticks hold a portion in transit. Save consumption only on contact.
+    const current = visitor(K);
+    chair.lifted = i;
+    const p = onTable(chair.t), [x, z] = SLOT(i), a = face(chair.t), c = cos(a), n = sin(a); const id = b.food[i].id;
     chop.bite([p[0] + c * x + n * z, p[1] + .035, p[2] - n * x + c * z], null, BIT[id], () => {
-      cue('switch', .1, undefined, undefined, { rate: 2.2 }); if (b.food.some(f => f.left > 0)) return; const k = K.kept, kinds = new Set(b.food.map(f => f.id)).size; k.boxes = (k.boxes || 0) + 1; k.kinds = max(k.kinds || 0, kinds); K.save(); K.reward(20 + kinds * 5);
+      chair.lifted = null;
+      if (seat !== chair || !chair.c.on || G().st.seat !== chair.c || !current() || box() !== b) return;
+      cue('switch', .1, undefined, undefined, { rate: 2.2 });
+      const portion = R.bite(b);
+      if (!portion?.last) { K.save(); return; }
+      const k = K.kept, kinds = new Set(b.food.map(f => f.id)).size; k.boxes = (k.boxes || 0) + 1; k.kinds = max(k.kinds || 0, kinds); K.save(); K.fun(); K.reward(20 + kinds * 5);
       K.say(R.refund(b) ? '내가 고른 반찬 {k}가지로 든든해요. 남은 엽전은 엽전 가게에서 바꿀 수 있어요' : '내가 고른 반찬 {k}가지로 든든하게 먹었어요', { k: kinds });
-    }); R.bite(b); K.save();
+    });
   }
 
   function draw(dt) {
@@ -166,6 +190,7 @@ export function create(K) {
     step(dt) {
       if (dead || !mesh) return; U.t.value = (U.t.value + dt) % 1000; talk.step(dt); const P = G().st.pos;
       if ((slow -= dt) <= 0) { slow = .5; near0 = min(...[...shops, desk, ...tables].map(s => hypot(s.x - P.x, s.z - P.z))); mesh.visible = near0 < 200; const on = R.stallOpen(K.hour()); if (on !== open) { open = on; mesh.geometry.setDrawRange(0, on ? Infinity : 0); } const n = nightOf(); U.n.value = on ? n : n * .35 - .15; folk.step(on && near0 < 45); const d = desk.who; if (d) d.away = !!R.coinDesk(K.kst(), K.hour()); }
+      if (plate && !plate.current()) plate = null;
       carry(); if (seat || carrying || fly) draw(dt); else if (H.triangles) { H.begin(0, 0, 0); H.end(); }
     },
     dispose() { dead = true; seat?.c.end(); if (carrying) G().hands?.carry(null); unblock?.(); folk.clear(); talk.clear(); K.clear(); tex.dispose(); },
