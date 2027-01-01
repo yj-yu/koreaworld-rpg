@@ -284,6 +284,8 @@ struct Lift : Quad
     }
 };
 
+enum class Detail { Sculpted, Compact, Distant };
+
 class Tower : public KoopGate::Surface
 {
     Id Vertex(Point P,Vec Location,Vec Direction,double Tone=1.)
@@ -309,7 +311,7 @@ class Tower : public KoopGate::Surface
         }
     }
 
-    void Tube(const Beam& B)
+    void Tube(const Beam& B,Detail Level)
     {
         // Flared sockets around larger members, rolled ends on the rail.
         // Radius and end distances below are fractions of the measured
@@ -324,11 +326,18 @@ class Tower : public KoopGate::Surface
             {0.,.84,.8,.68},{.085,.92,0.,1.},{.42,.92,0.,.94},
             {.48,.835,-.6,.57},{.56,.815,0.,1.}
         };
+        static constexpr Section Collar[]={Mast[0],Mast[3],Mast[6]};
+        static constexpr Section Pole[]={Rail[0],Rail[4]};
         constexpr double Tau=6.28318530717958647693;
         const bool Heavy=B.Radius>8.;
-        const auto* Rows=Heavy ? Mast : Rail;
-        const int Count=Heavy ? int(sizeof(Mast)/sizeof(*Mast)) : int(sizeof(Rail)/sizeof(*Rail));
-        const int Steps=Heavy ? 6 : 4;
+        // A square prism catches more of the live wash than the curved
+        // profile. Retain a matching smooth shaft beyond the socket LOD.
+        static constexpr Section Skyline[]={ {0.,.82,0.,1.} };
+        const bool Compact=Level!=Detail::Sculpted;
+        const auto* Rows=Level==Detail::Distant ? Skyline : Compact ? (Heavy ? Collar : Pole) : (Heavy ? Mast : Rail);
+        const int Count=Level==Detail::Distant ? 1 : Compact ? (Heavy ? 3 : 2) :
+            Heavy ? int(sizeof(Mast)/sizeof(*Mast)) : int(sizeof(Rail)/sizeof(*Rail));
+        const int Steps=Compact ? 2 : Heavy ? 6 : 4;
         for (int Side=0;Side<4;++Side)
         {
             const auto& Tile=B.Side[Side];
@@ -360,17 +369,9 @@ class Tower : public KoopGate::Surface
     }
 
 
-    void Rails(const Bay& Tile)
+    template<std::size_t Width,std::size_t Height>
+    void Glaze(const Bay& Tile,const double (&Xs)[Width],const double (&Ys)[Height])
     {
-        constexpr double Xs[]={0,.030,.038,.041,.045,.049,.052,.058,.060,.064,.069,
-                               1.231,1.236,1.240,1.242,1.248,1.251,1.255,1.259,1.262,1.270,1.3};
-        constexpr double Ys[]={0,.004,.012,.016,
-            .080,.088,.091,.095,.099,.102,.108,.110,.114,.119,
-            .961,.966,.970,.972,.978,.981,.985,.989,.992,1.000,
-            1.040,1.048,1.051,1.055,1.059,1.062,1.068,1.070,1.074,1.079,
-            3.381,3.386,3.390,3.392,3.398,3.401,3.405,3.409,3.412,3.420,
-            3.484,3.488,3.496,3.5};
-        constexpr Id Width=sizeof(Xs)/sizeof(*Xs),Height=sizeof(Ys)/sizeof(*Ys);
         const Id First=Vertices;
         for (double Y:Ys)
         for (double X:Xs)
@@ -383,8 +384,29 @@ class Tower : public KoopGate::Surface
             const double Seal=KoopGate::Ease(-.001,.004,Gap)*(1.-KoopGate::Ease(.012,.019,Gap));
             Vertex(Tile.Paint(X/1.30,Y/3.5),Tile.Sample(X,Y),Unit(Cross(DY,DX)),1.-.73*Seal);
         }
-        Grid(First,Width,Height);
+        Grid(First,Id(Width),Id(Height));
         ++Bays;
+    }
+    void Rails(const Bay& Tile,bool Compact)
+    {
+        if (Compact)
+        {
+            // Keep the lip, gasket and inner glass on both sides of
+            // each rail. Use the exact outer rows of the detailed bays.
+            constexpr double X[]={0,.038,.052,.069,1.231,1.248,1.262,1.3};
+            constexpr double Y[]={0,.016,.088,.102,.119,.961,.978,.992,
+                                   1.048,1.062,1.079,3.381,3.398,3.412,3.484,3.5};
+            return Glaze(Tile,X,Y);
+        }
+        constexpr double Xs[]={0,.030,.038,.041,.045,.049,.052,.058,.060,.064,.069,
+                               1.231,1.236,1.240,1.242,1.248,1.251,1.255,1.259,1.262,1.270,1.3};
+        constexpr double Ys[]={0,.004,.012,.016,
+            .080,.088,.091,.095,.099,.102,.108,.110,.114,.119,
+            .961,.966,.970,.972,.978,.981,.985,.989,.992,1.000,
+            1.040,1.048,1.051,1.055,1.059,1.062,1.068,1.070,1.074,1.079,
+            3.381,3.386,3.390,3.392,3.398,3.401,3.405,3.409,3.412,3.420,
+            3.484,3.488,3.496,3.5};
+        Glaze(Tile,Xs,Ys);
     }
 
     void Grid(Id First,Id Width,Id Height)
@@ -409,7 +431,7 @@ class Tower : public KoopGate::Surface
     }
 
 
-    void Body(const Lift& Wall,const Concrete& Chart)
+    void Body(const Lift& Wall,const Concrete& Chart,bool Compact)
     {
         // Keep grid edges aligned across windows that span a UV cut.
         // Merge coordinates closer than a quarter of a centimetre.
@@ -424,15 +446,18 @@ class Tower : public KoopGate::Surface
             Values.push_back(End);
         };
         std::vector<double> Xs,Ys;
-        for (int K=1;K<8;++K) Xs.push_back(Mix(Wall.X0,Wall.X1,K*.125));
+        for (int K=Compact?2:1;K<8;K+=Compact?2:1) Xs.push_back(Mix(Wall.X0,Wall.X1,K*.125));
         for (int K=0;K<=8;++K)
-        for (double D:{-4.,-3.,-1.8,-.8,0.,.8,1.8,3.,4.}) Xs.push_back(K*Concrete::Width/8.+D);
+        for (double D:{-4.,-3.,-1.8,-.8,0.,.8,1.8,3.,4.})
+            if (!Compact || D==0. || std::abs(D)==4.) Xs.push_back(K*Concrete::Width/8.+D);
         for (int K=0;K<=28;++K)
-        for (double D:{-4.3,-3.1,-2.,-1.2,0.,1.2,2.,3.1,4.3}) Ys.push_back(300.*K+D);
+        for (double D:{-4.3,-3.1,-2.,-1.2,0.,1.2,2.,3.1,4.3})
+            if (!Compact || D==0. || std::abs(D)==4.3) Ys.push_back(300.*K+D);
         for (double Y:{12.,26.,40.,Concrete::Height-40.,Concrete::Height-26.,Concrete::Height-12.}) Ys.push_back(Y);
         for (const auto& Window:Chart.Windows)
         for (double D:{-2.,-.6,0.,.8,1.4,3.,4.,5.})
         {
+            if (Compact && D!=-2. && D!=.8 && D!=4.) continue;
             Xs.push_back(Window.Left+D);
             Xs.push_back(Window.Right-D);
             Ys.push_back(Window.Bottom+D);
@@ -458,9 +483,11 @@ class Tower : public KoopGate::Surface
 
 public:
     Id Beams=0,Bays=0,Walls=0;
-    bool Form(const Source& Input,const KoopTexture::View& Paint)
+    bool Form(const Source& Input,const KoopTexture::View& Paint,Detail Level=Detail::Sculpted)
     {
         if (Vertices || !Input.Vertices || Input.Vertices>120000 || Input.Indices>300000) return false;
+        const bool Compact=Level==Detail::Compact;
+        const bool Distant=Level==Detail::Distant;
         Concrete Chart;
         if (!Chart.Read(Paint)) return false;
         std::vector<Id> Copy(Input.Vertices,~Id(0));
@@ -474,18 +501,18 @@ public:
         for (Id I=0;I<Input.Indices;)
         {
             Lift Wall;
-            if (Wall.Read(Input,I))
+            if (!Distant && Wall.Read(Input,I))
             {
                 if (Walls>=96 || Vertices>1400000) return false;
-                Body(Wall,Chart);
+                Body(Wall,Chart,Compact);
                 I+=6;
                 continue;
             }
             Bay Tile;
-            if (Tile.Read(Input,I))
+            if (!Distant && Tile.Read(Input,I))
             {
                 if (Bays>=400) return false;
-                Rails(Tile);
+                Rails(Tile,Compact);
                 I+=6;
                 continue;
             }
@@ -493,7 +520,7 @@ public:
             if (B.Read(Input,I))
             {
                 if (Beams>=1600) return false;
-                Tube(B);
+                Tube(B,Level);
                 I+=24;
                 continue;
             }
@@ -510,7 +537,8 @@ public:
             I+=3;
         }
         // If the original modelling recipe changes, load the unmodified part.
-        return Beams>=300 && Bays>=180 && Walls==96;
+        if (Distant) return Beams>=300 && Indices<120000;
+        return Beams>=300 && Bays>=180 && Walls==96 && (!Compact || Indices<=660000);
     }
 };
 }

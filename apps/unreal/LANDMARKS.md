@@ -198,13 +198,14 @@
 ### 남산타워 대기질 조명
 
 - [관광지 원본](../../public/sites/namsan-tower.js)의 `glow`가 장면에 보이는 동안만 선형 RGB를 보낸다. 등급, 일몰, 시야 거리, 관람 중 소등은 원본이 결정한다. 별도 기상 요청이 없다. 양쪽이 동의한 시네마틱 연결에서 `KXB1`의 값 16과 `NSL1`을 사용한다. 색 12바이트와 머리말 8바이트가 추가되고, 블록이 사라지면 검정으로 돌아간다.
-- [동기화 도구](../../tools/pc/world/tower-wash.mjs)는 원본 `wash`의 밝기와 반지름을 16 x 2048 선형 마스크 한 장에 기록한다. Nanite 외벽의 UV0과 창문 발광을 유지하고 UV1에 원통 방향과 높이, UV2에 축에서의 거리와 법선 방향을 넣는다. 비어 있는 층의 빛은 끈다. 투명 외피나 점광원을 추가하지 않는다. PC 전용 모델과 기존 연결은 그대로다.
+- [동기화 도구](../../tools/pc/world/tower-wash.mjs)는 원본 `wash`의 밝기와 반지름을 16 x 2048 선형 마스크 한 장에 기록한다. 나나이트와 두 대체 단계 외벽의 UV0과 창문 발광을 유지하고 UV1에 원통 방향과 높이, UV2에 축에서의 거리와 법선 방향을 넣는다. 비어 있는 층의 빛은 끈다. 투명 외피나 점광원을 추가하지 않는다. PC 전용 모델과 기존 연결은 그대로다.
 - 축이 바뀌면 [투영](Source/KOOPWorld/Public/KoopTowerLight.h)과 [원본 비교](../../tools/pc/world/test-tower-wash.mjs)를 함께 확인한다. `node tests/pc-unreal.mjs`로 네 색, 주간, 먼 지상, 높은 시점, 타일 해제를 검증한다. 실제 기기에서는 전망대 유리가 물들지 않는지, 재진입 시 이전 등급이 남지 않는지 본다.
 
 ### 남산서울타워 철골
 
 - [원본 생성기](../../scripts/blender/gen_hero_namsan_tower.py)가 만드는 빨간색과 흰색 철탑 부재, 난간과 지지대의 네 면으로 축과 반지름을 찾습니다. 같은 축에 구부린 강관 끝과 이음쇠를 추가합니다. 이음쇠 모양과 표면 굴곡은 근접 관찰을 위한 추정입니다. 탑 높이, 안테나 위치, 전경과 충돌은 원본을 유지합니다.
-- 시네마틱에서 Nanite가 가능하고 해당 등급에 PC 전용 모델이 없을 때만 보강한 기본 모델을 사용합니다. 공용 모델의 네 재질 지도와 하나의 재질 슬롯을 유지합니다. `tests/pc-unreal.mjs`에서 원본 GLB로 외곽, 면 방향과 입력이 바뀌었을 때의 복귀를 확인합니다.
+- 실사 모드와 1080p 모드에서 해당 등급에 PC 전용 모델이 없을 때 보강한 기본 모델을 사용합니다. 공용 모델의 네 재질 지도와 하나의 재질 슬롯을 유지합니다. `tests/pc-unreal.mjs`에서 원본 GLB로 외곽, 면 방향과 입력이 바뀌었을 때의 복귀를 확인합니다.
+- 나나이트를 사용할 수 없을 때는 가까이서 170,744면의 창틀, 이음쇠와 기둥을 표시합니다. 원거리 모델은 26,920면입니다. 밝기가 급변하지 않도록 원본의 사각 기둥 910개만 팔각 강관으로 바꿉니다. `KOOP_LANDMARK_LOD`에서 두 수치를 확인합니다. 등급과 시각을 고정한 상태로 가까이 다가갔다가 멀어지며 꼭대기 철골과 전망대 위아래 조명을 비교합니다.
 
 ### 남산 전망대 창틀
 
@@ -418,13 +419,14 @@ Use the same mesh and material as the steel. Follow the transverse joints of the
 ### N Seoul Tower air quality lights
 
 - The [site](../../public/sites/namsan-tower.js) owns the grade, sunset, distance, visibility and visit state. Sample its visible `glow` in linear RGB. There is no second weather request. A negotiated cinematic view uses `KXB1` bit value 16 and `NSL1` with 12 bytes of colour and an 8 byte header. An absent block resets the wash to black.
-- [Sync](../../tools/pc/world/tower-wash.mjs) unwraps the original `wash` strength and radius into one 16 x 2048 linear mask. Preserve UV0 and window emission on the Nanite exterior. UV1 holds angle and height, UV2 holds the radius and radial facing. Keep the gaps dark. No transparent shell or point lights. Dedicated PC models still take priority and older links retain their appearance.
+- [Sync](../../tools/pc/world/tower-wash.mjs) unwraps the original `wash` strength and radius into one 16 x 2048 linear mask. Preserve UV0 and window emission on Nanite and both raster levels. UV1 holds angle and height, UV2 holds the radius and radial facing. Keep the gaps dark. No transparent shell or point lights. Dedicated PC models still take priority and older links retain their appearance.
 - If the axis moves, check [projection](Source/KOOPWorld/Public/KoopTowerLight.h) against the [source fixture](../../tools/pc/world/test-tower-wash.mjs). Run `node tests/pc-unreal.mjs` for all four colours, daylight, distant street, high viewpoint and site disposal. On the target machine check the gaps over the glass and verify the previous grade clears on reentry.
 
 ### N Seoul Tower steel
 
 - Recover the axis and radius from the four sides of each mast member, railing or strut in the [source model](../../scripts/blender/gen_hero_namsan_tower.py). Form rolled tube ends and joint sleeves along these axes. The joint profiles and curvature are estimates for close views. Keep tower height, antenna locations, silhouette and collision aligned with the source.
-- Use this enhancement of the base in cinematic mode with Nanite. Dedicated PC tiers take precedence. Reuse all four original texture maps and one material slot. `tests/pc-unreal.mjs` exercises the bounds and face orientation against the original GLB and checks fallback on a changed paint layout.
+- Use this enhancement of the base in cinematic and 1080p modes. Dedicated PC tiers take precedence. Reuse all four original texture maps and one material slot. `tests/pc-unreal.mjs` exercises the bounds and face orientation against the original GLB and checks fallback on a changed paint layout.
+- Without Nanite, the closer 170,744 triangle level keeps window frames, collars and wall relief. The distant 26,920 triangle level changes only the 910 square prism members of the original into octagonal tubes to keep their response to the wash stable. Verify both counts in `KOOP_LANDMARK_LOD` and compare the mast and bands above and below the observation floor on approach and retreat at a fixed grade and time.
 
 ### Observation drum glazing
 

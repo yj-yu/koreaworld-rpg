@@ -812,8 +812,9 @@ struct FKoopLiveView
         // Floor sections have no art dependency. Sports additionally
         // require the secondary scene and a working pose material.
         uint32 Capability=4u;
-        if ((Features&KoopLayers::SkylineData) && Catalog.Contains(TEXT("models/heroes/namsan-tower")) &&
-            KoopSurfaces::AllowNaniteDetail(bCinematic)) Capability|=16u;
+        // Namsan has the same wash projection on its authored raster levels.
+        if ((Features&KoopLayers::SkylineData) && bCinematic && !bBaseOnly &&
+            Catalog.Contains(TEXT("models/heroes/namsan-tower"))) Capability|=16u;
         if ((Features&KoopLayers::StreetData) && (Catalog.Contains(TEXT("exhibits/kuju-yard/0")) ||
             Catalog.Contains(TEXT("exhibits/hoeryong-walk-street/0")) ||
             Catalog.Contains(TEXT("exhibits/onsong-park/0")))) Capability|=256u;

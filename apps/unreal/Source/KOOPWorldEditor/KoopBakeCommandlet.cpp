@@ -588,7 +588,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const FString Graph=(bSteel || bGallery) ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
-    auto Save=[&](const auto& Panels,const FLinearColor* Sheet,const KoopGate::Surface* Raster=nullptr)
+    auto Save=[&](const auto& Panels,const FLinearColor* Sheet,
+                  const KoopGate::Surface* Raster=nullptr,const KoopGate::Surface* Distant=nullptr)
     {
         UMaterialInterface* Material=nullptr;
         if (bSteel || bGallery)
@@ -606,7 +607,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
         const bool bLit=Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight"));
         const bool bCoastal=bBeacon || bGallery;
-        const float SourceScreen=bSteel ? .83f : bLenses ? .54f : 0.f;
+        const float SourceScreen=bSteel ? .83f : bLenses ? .54f : Distant ? .31f : 0.f;
         FMeshNaniteSettings Nanite;
         if (bCoastal)
         {
@@ -624,11 +625,16 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             // Keep all source geometry in Nanite. Skip its automatic
             // reduction and use authored LOD1 for conventional rendering.
             Mesh->bAutoComputeLODScreenSize=false;
-            if (!AddLevel(Mesh,Panels,0,false,true,1.f) ||
-                !AddLevel(Mesh,*Raster,1,false,true,.96f)) return false;
+            if (!AddLevel(Mesh,Panels,0,false,true,1.f,0,false,nullptr,bLit) ||
+                !AddLevel(Mesh,*Raster,1,false,true,.96f,0,false,nullptr,bLit)) return false;
+            // Project the same tower wash on every Namsan level.
+            if (Distant)
+            {
+                if (!AddLevel(Mesh,*Distant,2,false,false,SourceScreen,0,false,nullptr,bLit)) return false;
+            }
             // Grating bars disappear sooner than the light strips.
-            // Both originals include the podium in their bounds.
-            if (SourceScreen>0.f && !AddLevel(Mesh,Input,2,false,false,SourceScreen)) return false;
+            // Both Jamsil originals include the podium in their bounds.
+            else if (SourceScreen>0.f && !AddLevel(Mesh,Input,2,false,false,SourceScreen)) return false;
             Nanite.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;
             Nanite.FallbackPercentTriangles=0.f;
             FPerPlatformInt First;
@@ -736,8 +742,11 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     }
     if (bTower)
     {
-        KoopNamsan::Tower Tower;
-        return Tower.Form(Input,Paint) && Save(Tower,nullptr);
+        KoopNamsan::Tower Tower,Compact,Distant;
+        return Tower.Form(Input,Paint) &&
+            Compact.Form(Input,Paint,KoopNamsan::Detail::Compact) &&
+            Distant.Form(Input,Paint,KoopNamsan::Detail::Distant) &&
+            Save(Tower,nullptr,&Compact,&Distant);
     }
     if (Finish==KoopSurfaces::EFinish::GateTimber)
     {
