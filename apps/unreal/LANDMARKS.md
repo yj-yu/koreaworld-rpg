@@ -227,6 +227,8 @@
 
 [판문과 철물](Source/KOOPWorldEditor/KoopJeongjeonDoors.inl)은 원본 신실 19칸의 판재 228장과 마름모 장식 684개를 따릅니다. 네 귀의 높이와 틈을 지켜 판재에 두께와 둥근 모서리를 주고, 따로 들어온 철물의 두 삼각형이 같은 가로변을 공유할 때만 하나로 가공합니다. 확인할 때 옆으로 걸으며 위아래 철물과 가운데 못의 돌출, 문 사이의 틈을 살펴보세요. 금속과 판재도 기둥과 같은 텍스처를 씁니다.
 
+[말아 올린 발](Source/KOOPWorldEditor/KoopJeongjeonBlinds.inl)은 칸마다 원본 네 면에서 굴곡과 폭을 읽고, 띠 76개와 고리 76개를 원래 위치에 둡니다. 가까이서는 갈대마다 굴곡이 있고 양쪽 끝에 말린 단면이 보입니다. 거리용은 단면의 나선을 덜고 끈과 매듭을 단순화합니다. 끈의 세 가닥은 화면에서 간격이 좁아지면 매끄럽게 사라집니다. 기둥부터 발까지 합친 목재 한 벌은 근접 1,733,034개, 거리 116,584개, 원경은 원본 23,854개 삼각형입니다.
+
 ### 경주 첨성대
 
 [원본 모델](../../scripts/blender/gen_cheomseongdae.py)에는 꼭짓점 색이 있고 재질은 없습니다. [언리얼 변환](../../tools/pc/world/landmark-light.mjs)은 기본 모델의 `Cheomseongdae` 부분에 [웹의 표면 설정](../../src/surface-highlights.js)과 [조명 규칙](../../src/landmarks/glow.js)을 적용합니다. 변환한 형상을 재사용해도 매번 최신 값을 읽습니다. 교체 모델과 별도 그림이 있는 부재는 그대로 둡니다.
@@ -525,6 +527,8 @@ Check `KOOP_JEONGJEON_TIMBER` and `KOOP_LANDMARK_LOD`. Nanite receives 144 secti
 The editor bakes one [512 x 512 pine chart](Source/KOOPWorldEditor/KoopPine.h), about 1.33 MiB with mips, for all 40 columns. The [coating](Source/KOOPWorldEditor/KoopJeongjeonFinish.h) uses longitudinal checks and splash at the foot for colour, surface normal, roughness and reflected light. Orbit a column to check the wrap. Grain should stay on the wood and fade to the original paint in the distance.
 
 [Doors and hardware](Source/KOOPWorldEditor/KoopJeongjeonDoors.inl) follow the 228 boards and 684 iron diamonds of the 19 original spirit chambers. Rounded boards retain all four measured corners and their gaps. The two triangles of a fitting have to share the same horizontal edge to form one solid. Walk along the doors to inspect the depth of the iron shoulders and central pins, and the clearance between boards. Iron and boards share the column texture.
+
+Each [rolled blind](Source/KOOPWorldEditor/KoopJeongjeonBlinds.inl) reads the curve and width of its four original panels. Check 76 bindings and 76 loops in place. The close mesh has individual reed ridges and a spiral on each end. The street mesh omits the spirals and simplifies the ties. Look for the three strands fading together as their projected separation shrinks. The complete timber part from columns to blinds has 1,733,034 close triangles, 116,584 at street level and the original 23,854 in the distance.
 
 ### Cheomseongdae in Gyeongju
 
