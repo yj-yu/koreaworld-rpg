@@ -38,7 +38,7 @@ const left={boundary:{routes:{[reverseRoutes[0].id]:{visited:['거점-서'],acti
 const right={boundary:{routes:{[reverseRoutes[0].id]:{visited:['거점-중','거점-동'],active:{direction:-1,hub:'거점-동',detours:['ridge']}}},
   closed:{[reverseRoutes[0].id]:{'2':{reason:'산사태 통제',options:[{id:'ridge',label:'능선 우회',stops:[reverse('능선-우회',1500,100)]},{id:'tunnel',label:'터널 우회',stops:[reverse('터널-우회',1500,-100)]}]} }},done:{}}};
 const mergedResume=mergeBoundarySaves(left,right,reverseRoutes);
-assert.deepEqual(mergedResume.boundary.routes[reverseRoutes[0].id].visited.sort(),['거점-동','거점-서','거점-중'].sort());
+assert.deepEqual(mergedResume.boundary.routes[reverseRoutes[0].id].visited.slice().sort(),['거점-동','거점-서','거점-중'].sort());
 assert.equal(mergedResume.boundary.closed[reverseRoutes[0].id]['2'].options.length,2);
 const mergedGame=createBoundaryTourCore(reverseRoutes,mergedResume);
 assert.ok(mergedGame.open(reverseRoutes[0].id,{hub:'거점-서'}));

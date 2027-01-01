@@ -13,6 +13,11 @@ const validate = r => {
 };
 const stateOf = (S,r) => {
   const old=S.routes[r.id], allowed=new Set(names(r));
+  for (const section of Object.values(S.closed[r.id] || {})) {
+    for (const choice of section.options || []) if (old?.active?.detours?.includes(choice.id)) {
+      for (const stop of choice.stops || []) allowed.add(stop.name);
+    }
+  }
   const visited=uniq(Array.isArray(old?.visited) ? old.visited.filter(n=>allowed.has(n)) : []);
   const active=old?.active && typeof old.active==='object' ? {
     direction:old.active.direction===-1?-1:1, hub:allowed.has(old.active.hub)?old.active.hub:r.stops[0].name,
@@ -60,7 +65,7 @@ export function mergeBoundarySaves(left,right,routes=[]) {
   for (const r of routes) {
     const s=out.boundary.routes[r.id], all=new Set(names(r));
     if (!s) continue;
-    s.visited=s.visited.filter(n=>all.has(n));
+    s.visited=names(r).filter(n=>s.visited.includes(n));
     if (s.visited.length===all.size) { out.boundary.done[r.id]??=Date.now(); delete out.boundary.routes[r.id]; }
   }
   return out;
@@ -79,12 +84,13 @@ export function createBoundaryTourCore(routes,saved={}) {
     const base=direction===-1?route.stops.slice().reverse():route.stops.slice();
     const at=base.findIndex(s=>s.name===hub), rotated=at<0?base:[...base.slice(at),...base.slice(0,at)], out=[];
     for (const stop of rotated) {
-      out.push(stop);
+
       const index=route.stops.findIndex(s=>s.name===stop.name);
-      // In reverse travel, forward edge i is encountered immediately after stop i+1.
+      // A closed section is bypassed before its entry point. Forward travel skips the closed stop.
       const edge=direction===-1?(index-1+route.stops.length)%route.stops.length:index;
       const selected=selectedFor(edge);
       if (selected) { detours.set(selected.id,selected); out.push(...selected.stops); }
+      if (!selected || direction === -1) out.push(stop);
     }
     return missingOnly?out.filter(s=>!progress.visited.includes(s.name)):out;
   };
@@ -115,7 +121,7 @@ export function createBoundaryTourCore(routes,saved={}) {
     if (!from||!to) return -1;
     const a=route.stops.findIndex(s=>s.name===from.name), b=route.stops.findIndex(s=>s.name===to.name);
     if (a<0||b<0) return -1;
-    return progress.active.direction===-1?(b-1+route.stops.length)%route.stops.length:a;
+    return progress.active.direction===-1?(b-1+route.stops.length)%route.stops.length:b;
   };
   function next() {
     if (!route||!progress?.active) return null;
@@ -127,7 +133,7 @@ export function createBoundaryTourCore(routes,saved={}) {
     return {type:'stop',stop:current,i:route.stops.findIndex(s=>s.name===current.name),direction:progress.active.direction};
   }
   function missing(id=route?.id) {
-    const r=byId(id); if(!r) return []; const visited=new Set(S.routes[id]?.visited||progress?.visited||[]);
+    const r=byId(id); if(!r || S.done[id]) return []; const visited=new Set(S.routes[id]?.visited||progress?.visited||[]);
     return names(r).filter(n=>!visited.has(n));
   }
   function step(x,z,now=Date.now()) {
