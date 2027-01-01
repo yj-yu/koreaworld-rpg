@@ -97,6 +97,14 @@ assert.equal(restored.revisit('KO-DELAY').delayed, true);
 now = 9000;
 assert.equal(restored.revisit('KO-DELAY').canClaim, true);
 
+for (let index = 0; index < 40; index += 1) {
+  restored.move('KO-DELAY', {
+    location: index % 2 ? BAGGAGE_LOCATIONS.recoveryDesk : BAGGAGE_LOCATIONS.alternateTerminal,
+    reason: `reroute-${index}`,
+  });
+}
+assert.equal(restored.exportState().find(row => row.tag === 'KO-DELAY').notifications.length, 32);
+
 const noticePage = restored.pollNotices({ afterId: 0, limit: 2 });
 assert.equal(noticePage.items.length, 2);
 assert.equal(noticePage.hasMore, true);

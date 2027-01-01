@@ -16,6 +16,7 @@ export const BAGGAGE_LOCATIONS = Object.freeze({
 
 const LOCATIONS = new Set(Object.values(BAGGAGE_LOCATIONS));
 const STATES = new Set(Object.values(BAGGAGE_STATES));
+const MAX_NOTIFICATIONS = 32;
 const finite = value => Number.isFinite(value) ? value : 0;
 const validLocation = value => LOCATIONS.has(value) ? value : BAGGAGE_LOCATIONS.arrivalBelt;
 const nowOf = (value, clock) => finite(value ?? clock());
@@ -58,6 +59,9 @@ export function createBaggageRecovery({
       ? record.notifications
       : [];
     record.notifications.push(item);
+    if (record.notifications.length > MAX_NOTIFICATIONS) {
+      record.notifications.splice(0, record.notifications.length - MAX_NOTIFICATIONS);
+    }
     return item;
   }
 
