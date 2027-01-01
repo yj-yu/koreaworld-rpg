@@ -15,7 +15,10 @@ test('selection produces a walking instruction and last-bus fallback without dup
   const summary = makeMarketSummary(service, { day: 2, minute: 1280, market: true, active: true });
   assert.equal(summary.selected, 'hampyeong-market-east');
   assert.equal(summary.walkMinutes, 3);
-  assert.equal(summary.connection.connected, false);
+  assert.equal(summary.connection.connected, true); // 21:20 + 3 minutes before the 21:30 departure
+  const late = makeMarketSummary(service, { day: 2, minute: 1288 });
+  assert.equal(late.connection.connected, false);
+  assert.equal(late.connection.fallback, 'next-service-day');
   assert.equal(service.awardOnce('market-transfer', { coins: 20 }).awarded, true);
   assert.equal(service.awardOnce('market-transfer', { coins: 20 }).awarded, false);
 });

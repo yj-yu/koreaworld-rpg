@@ -2,7 +2,7 @@
 // Market-day traffic is deterministic and serializable so a reload cannot strand a rider
 // at a temporary stop or award the same transfer twice.
 const DAY = 1440;
-const DEFAULT_DAYS = [2, 7]; // 함평 오일장: 매월 2·7일
+const DEFAULT_DAYS = [2, 7, 12, 17, 22, 27];
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const mod = (n, d) => ((n % d) + d) % d;
 

@@ -1,21 +1,24 @@
 import { createHampyeongMarketDay } from '../traffic-ext/hampyeong-market-day.js';
 
 const DAY = 1440;
-const MARKET_DAYS = [2, 7];
+const MARKET_DAYS = [2, 7, 12, 17, 22, 27];
 const STORAGE_KEY = 'koop.kw02.hampyeong-market.v1';
 const CENTER = { lat: 35.065, lon: 126.516 };
 const RANGE_M = 12000;
 
 const q = () => new URLSearchParams(location.search);
 const num = (name, fallback) => {
-  const value = Number(q().get(name));
+  const raw = q().get(name);
+  if (!raw?.trim()) return fallback;
+  const value = Number(raw);
   return Number.isFinite(value) ? value : fallback;
 };
 const localClock = () => {
   const forced = q().get('kw02-date');
   const date = forced && /^\d{4}-\d{2}-\d{2}$/.test(forced) ? new Date(forced + 'T12:00:00+09:00') : new Date();
-  const minute = num('kw02-minute', date.getHours() * 60 + date.getMinutes());
-  return { date, day: date.getDate(), minute: ((minute % DAY) + DAY) % DAY };
+  const korea = new Date(date.getTime() + 9 * 3600000);
+  const minute = num('kw02-minute', korea.getUTCHours() * 60 + korea.getUTCMinutes());
+  return { date, day: korea.getUTCDate(), minute: ((minute % DAY) + DAY) % DAY };
 };
 const fmtTime = minute => {
   const m = ((Math.round(minute) % DAY) + DAY) % DAY;
@@ -47,7 +50,7 @@ export function makeMarketSummary(service, clock) {
   const transfer = selected ? service.walkingTransfer(selected.id, selected.id) : null;
   const connection = selected ? service.lastBusConnection({
     now: clock.minute,
-    arrivalMinute: Math.max(clock.minute, 1280),
+    arrivalMinute: clock.minute,
     from: selected.id
   }) : null;
   return {
@@ -93,13 +96,13 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     }).join('');
     const connection = summary.connection;
     root.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>함평 오일장 버스</strong><button type="button" data-close aria-label="닫기" style="border:0;background:transparent;color:#cbd5e1;font-size:20px">×</button></div>' +
-      '<p style="margin:8px 0;color:#ffd166">' + esc(c.date.toLocaleDateString('ko-KR')) + ' · ' + esc(summary.label) + ' · ' + fmtTime(c.minute) + '</p>' +
+      '<p style="margin:8px 0;color:#ffd166">' + esc(c.date.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })) + ' · ' + esc(summary.label) + ' · ' + fmtTime(c.minute) + '</p>' +
       (c.active ? '<p style="margin:8px 0">함평시장·터미널 승강장이 닫혔습니다. 아래 임시 정류장을 고르고 걸어가세요.</p><div>' + rows + '</div>' :
         '<p style="margin:8px 0">' + (c.market ? '장날이지만 현재 시간에는 정상 노선입니다.' : '오늘은 장날이 아니므로 평소 노선으로 운행합니다.') + '</p>') +
       (summary.selected ? '<div style="padding:9px;border-radius:10px;background:#172554">선택 완료 · 보행 약 ' + summary.walkMinutes + '분<br><button type="button" data-walk style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#60a5fa;color:#082f49">보행 안내 표시</button>' +
         (connection ? '<br><small style="display:inline-block;margin-top:7px">' + (connection.connected ? '막차 연결 가능 · ' + fmtTime(connection.lastBusMinute) : '막차를 놓칩니다 · 다음 장날 운행을 이용하세요') + '</small>' : '') + '</div>' : '') +
       '<small style="display:block;margin-top:10px;color:#94a3b8">장날 종료 후 자동으로 정상 노선으로 복귀합니다. 선택과 보상은 하루 한 번만 저장됩니다.</small>';
-    root.querySelector('[data-close]')?.addEventListener('click', () => { root.style.display = 'none'; });
+    root.querySelector('[data-close]')?.addEventListener('click', close);
     root.querySelectorAll('[data-stop]').forEach(button => button.addEventListener('click', () => {
       service.selectReplacement(button.dataset.stop);
       persist();
@@ -111,12 +114,33 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       if (stop) game.toast?.('🚶 ' + stop.name + '까지 ' + stop.walkMinutes + '분 보행: 시장 가장자리 보행로를 따라 이동하세요.', 'tip');
     });
   };
-  const open = () => { render(); root.style.display = 'block'; };
-  game.hampyeongMarketDay = { service, open, close: () => { root.style.display = 'none'; }, snapshot: () => service.state };
-  if (nearby() && (clock.active || service.state.selectedReplacement)) open();
-  const timer = setInterval(() => {
-    if (nearby() && (marketClock().active || service.state.selectedReplacement)) open();
-    if (!marketClock().active && service.state.selectedReplacement) render();
-  }, 1000);
+  let dismissed = false, lastMinute = '';
+  const close = () => { dismissed = true; root.style.display = 'none'; };
+  const open = () => {
+    dismissed = false;
+    render();
+    root.style.display = 'block';
+  };
+  const update = () => {
+    if (!nearby()) {
+      root.style.display = 'none';
+      lastMinute = '';
+      dismissed = false;
+      return;
+    }
+    const clock = marketClock();
+    const key = clock.day + '/' + clock.minute;
+    if (key === lastMinute) return;
+    lastMinute = key;
+    service.tick(clock);
+    if (!clock.active) {
+      root.style.display = 'none';
+      dismissed = false;
+      persist();
+    } else if (!dismissed) open();
+  };
+  game.hampyeongMarketDay = { service, open, close, snapshot: service.snapshot };
+  update();
+  const timer = setInterval(update, 2000);
   return { service, open, dispose() { clearInterval(timer); root.remove(); delete game.hampyeongMarketDay; } };
 }
