@@ -93,7 +93,8 @@ export function createBusTripState(initial, onChange = () => {}) {
       const vehicleKey = vehicleKeyOf(trip);
       const sameRide = state.active &&
         state.active.routeKey === routeKey &&
-        state.active.direction === direction;
+        state.active.direction === direction &&
+        (state.phase !== 'alighted' || now - state.alightedAt <= MAX_REBOARD_MS);
       if (!sameRide) {
         state.active = {
           routeKey, direction, vehicleKey,
@@ -180,3 +181,4 @@ export function createBusTripState(initial, onChange = () => {}) {
     get reservation() { return state.reservation; },
   };
 }
+
