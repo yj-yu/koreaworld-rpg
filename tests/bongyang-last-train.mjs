@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BONGYANG } from '../public/app-ext/regional/access/bongyang-guide.js';
-import { afterMissed, bongyangNightGuide, serviceRows } from '../public/app-ext/regional/access/bongyang-night.js';
+import { BOARDING_BUFFER, afterMissed, bongyangNightGuide, serviceRows } from '../public/app-ext/regional/access/bongyang-night.js';
 
 const source = JSON.parse(readFileSync('data/transit/regional-trains.json'));
 const game = JSON.parse(readFileSync('public/data/regional-trains.json'));
@@ -30,6 +30,7 @@ test('봉양 막차 보드는 선택 시각 이후 편과 다음 날 첫 편을 
   const rows = serviceRows(rail, 1, 23 * 60 + 30);
   assert.ok(rows.length > 0);
   assert.ok(rows.every((row, i) => !i || row.absolute >= rows[i - 1].absolute));
+  assert.ok(rows.every(row => row.departure >= 23 * 60 + 30 + BOARDING_BUFFER || row.serviceDay === 2));
   assert.ok(rows.some(row => row.serviceDay === 2), '다음 날 보충 편');
   assert.ok(rows.every(row => row.via.length >= 0));
 });
@@ -38,7 +39,7 @@ test('놓친 열차 대안은 선택한 편 이후로만 생성한다', () => {
   const rows = serviceRows(rail, 1, 18 * 60);
   const alternatives = afterMissed(rail, rows[0], 1, 18 * 60);
   assert.ok(alternatives.length > 0);
-  assert.ok(alternatives.every(row => row.absolute > rows[0].absolute));
+  assert.ok(alternatives.every(row => row.absolute > rows[0].absolute + BOARDING_BUFFER));
   assert.notEqual(alternatives[0].number, rows[0].number);
 });
 
