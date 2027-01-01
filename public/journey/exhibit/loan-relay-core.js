@@ -73,10 +73,13 @@ export function schedule(state, id, departureAt, arrivalAt, slot) {
   if (!nonEmpty(slot) || !validDate(departureAt) || !validDate(arrivalAt) || arrivalAt < departureAt) return null;
   const loan = find(state, id);
   if (!loan || loan.state !== 'requested' || departureAt < loan.requestedAt) return null;
-  return transition(state, id, ['requested'], 'scheduled', departureAt, {arrivalAt, slot});
+  return transition(state, id, ['requested'], 'scheduled', departureAt, {departureAt, arrivalAt, slot});
 }
 
 export function depart(state, id, at) {
+  const loan = find(state, id);
+  const scheduled = loan?.events.find(row => row.type === 'scheduled');
+  if (!scheduled || !validDate(at) || at < scheduled.departureAt) return null;
   return transition(state, id, ['scheduled'], 'inTransit', at);
 }
 
