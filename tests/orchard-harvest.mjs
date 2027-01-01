@@ -23,6 +23,8 @@ for (const [day, choices] of [[0,['careful','premium','crate']], [80,['shelter',
 }
 assert.equal(summary(save, 200).done, 4);
 assert.equal(summary(save, 200).farm.visits, 4);
+assert.equal(summary(save, 200).farm.history.length, 4);
+assert.equal(summary(save, 200).nextSeason, null);
 assert.equal(weather(80).id, 'rain');
 assert.equal(growth(300).season, 3);
 assert.equal(growth(300,true).hint.includes('Pick'), true);
@@ -33,6 +35,8 @@ assert.equal(replay.xp, 0);
 assert.equal(replay.first, false);
 assert.equal(save.records[0].grade, before.records[0].grade);
 assert.equal(save.farm.visits, 5);
+assert.equal(save.farm.history.length, 5);
+assert.equal(summary(save, 200).farm.history.at(-1).reward, 0);
 assert.equal(save.farm.quality >= before.farm.quality, true);
 
 let paused = begin(null, 40);
