@@ -87,7 +87,7 @@ function apiFor(s) {
       if (qty > capacity(s, marketId)) throw new Error('Market-day capacity exceeded');
       const id = 'shipment-' + (++s.sequence);
       lot.available -= qty;
-      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null };
+      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, lotId: lot.id, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null };
       event(s, 'reserved', id, { quantity: qty, marketId: m.id, cropId: lot.cropId });
       return pub(s.shipments[id]);
     },
@@ -103,7 +103,9 @@ function apiFor(s) {
     cancel({ shipmentId, reason = 'seller-cancelled' }) {
       const x = findShipment(s, shipmentId);
       if (![STATUS.RESERVED, STATUS.PARTIAL].includes(x.status)) throw new Error('Only an open shipment can be cancelled');
-      const returned = x.remaining; s.lots[x.cropId].available += returned; x.remaining = 0; move(x, STATUS.CANCELLED);
+      const candidates = Object.values(s.lots).filter(l => x.lotId ? l.id === x.lotId : l.cropId === x.cropId);
+      if (candidates.length !== 1) throw new Error("Cannot identify original inventory lot");
+      const returned = x.remaining; candidates[0].available += returned; x.remaining = 0; move(x, STATUS.CANCELLED);
       event(s, 'cancelled', x.id, { returned, reason: String(reason) }); return pub(x);
     },
     reassign({ shipmentId, marketId, reason = 'market-day-reassigned' }) {

@@ -31,7 +31,7 @@ assert.equal(book.state.cash, 240000);
 
 const cancelled = book.reserve({ marketId: 'goseong-5-10', cropId: 'radish-01', quantity: 5 });
 book.cancel({ shipmentId: cancelled.id, reason: 'weather' });
-assert.equal(book.listInventory()[0].available, 7);
+assert.equal(book.listInventory()[0].available, 30 - reserved.reserved);
 assert.equal(book.getMarketDayCard('goseong-5-10').actions.reserve.ko, '물량 예약');
 
 const restored = restoreProduceShipmentBook(book.serialize());
