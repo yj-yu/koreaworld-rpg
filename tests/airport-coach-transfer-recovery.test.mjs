@@ -33,6 +33,7 @@ assert.equal(recovery.status().transfer.status, 'planned');
 const missed = recovery.markTransferFailed({
   clock: 1011,
   reason: '결행',
+  missedBus: 'missed-coach',
   alternatives: [
     { bus: 'missed-coach', target: '대전복합터미널', departure: 1009 },
     { bus: 'replacement-coach', target: '대전복합터미널', departure: 1017 },
