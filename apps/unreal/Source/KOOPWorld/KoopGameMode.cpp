@@ -1,6 +1,7 @@
 #include "KoopGameMode.h"
 #include "KoopDetail.h"
 #include "KoopSurfaces.h"
+#include "KoopLakePhase.h"
 #include "RenderUtils.h"
 #include "RHI.h"
 #include "DynamicRHI.h"
@@ -436,6 +437,14 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                 const auto Part = Parts[I]->AsObject();
                 const FString Surface = Part->GetStringField(TEXT("material"));
                 auto* Tile=Giwa && !bBase ? Giwa->Resolve(*Variant,*Part) : nullptr;
+                // The practice river keeps its original mesh, contact
+                // slots and material instance. Swap only the water parent.
+                const bool bWater=Surface==TEXT("water") || KoopSurfaces::PondWater(*Part);
+                if (bWater && bCinematic && !bBase)
+                {
+                    const FString Name=TEXT("M_V4_water_Front")+KoopSurfaces::LakeKey();
+                    Tile=LoadObject<UMaterialInterface>(nullptr,*(AssetRoot+Name+TEXT(".")+Name),nullptr,LOAD_NoWarn);
+                }
                 auto* Mat = UMaterialInstanceDynamic::Create(Tile ? Tile : Meshes[I]->GetMaterial(0), this);
                 if (!Mat) return false;
                 Mat->SetScalarParameterValue(TEXT("SurfaceRoughness"), Part->GetNumberField(TEXT("roughness")));
@@ -469,10 +478,17 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                     Batch->SetCastShadow(false);
                     if (KoopLanterns::Plan(Meshes[I])) Batch->ComponentTags.Add(TEXT("PaperStrings"));
                 }
-                if (Surface == TEXT("water"))
+                if (bWater)
                 {
                     Batch->SetCastShadow(false);
-                    if (ID == TEXT("centre")) RiverMaterials.Add(Mat);
+                    const auto Meta=Document->GetObjectField(TEXT("metadata"));
+                    if (Meta->HasTypedField<EJson::Array>(TEXT("anchor")))
+                    {
+                        const FVector Anchor=VectorField(Meta,TEXT("anchor"));
+                        Mat->SetVectorParameterValue(TEXT("LakeOrigin"),
+                            FLinearColor(KoopLake::Offset(Anchor.X),KoopLake::Offset(Anchor.Z),0.f));
+                    }
+                    if (Surface==TEXT("water") && ID==TEXT("centre")) RiverMaterials.Add(Mat);
                 }
                 Batch->SetMaterial(0, Mat);
                 if (Giwa && !bBase && !bMap && !Model && !bShowcase && Poses->Num()==1)

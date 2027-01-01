@@ -223,6 +223,10 @@
 
 원본 생성기의 `section`은 시작 정점부터 끝 정점 직전까지를 알려 줍니다. KWM의 여분 좌표에는 순서대로 원래 석재(0), 난간(1), 덮개돌(2), 판석(3), 목재(4), 흙(5) 구분과 각 구간 안에서 1부터 센 순번을 담습니다. 일반 석재는 두 값이 모두 0입니다. 블록 구조가 달라지면 해당 구역의 원래 메시를 유지합니다. 새 형태를 지원할 때는 [실제 원본 검사](BuildTools/garden.cpp)에 먼저 반영하세요.
 
+시네마틱에서 지도 호수와 하천, 후원 등 작은 연못 일곱 곳에는 [언리얼 단층 물 재질](Source/KOOPWorldEditor/KoopLakeFinish.h)을 공유합니다. 원본의 수심과 유속, 현재 강우량을 사용합니다. 잔잔한 물은 반사 상이 선명하고 비가 오면 넓게 퍼집니다. 반짝임을 줄이기 위해 한 픽셀 안의 기울기 변화로 거칠기를 조정합니다. 흡수와 산란 계수는 추정값입니다. 기존 한강 전용 재질과 분수는 따로 유지합니다. 추가 반사 카메라는 없습니다. 언리얼의 물 렌더 패스와 반사 비용은 GPU에서 확인하세요. 일반 프리셋과 `-KoopBase`, 새 재질이 없는 경우에는 표준 수면을 씁니다.
+
+구역 이동 시 물결과 바닥 무늬에만 [원점 보정](Source/KOOPWorld/Public/KoopLakePhase.h)을 적용합니다. 공간 주파수를 바꾸면 0.01 라디안/m의 정수배를 지키고 [경계 검사](BuildTools/scenery.cpp)를 갱신하세요. 빗방울과 물수제비 좌표는 구역 기준을 유지합니다. 경회루에서 반대편 처마를 수면 가까이에서 보고, 부용지에서도 맑은 날과 비 오는 날을 비교하세요. 하천을 따라 1 km 경계를 왕복하며 물결의 연속성과 다리 기둥 주변의 번짐을 확인하세요. 화면 밖 반사는 기기와 엔진 설정에 따라 달라집니다.
+
 윤곽과 섬, 다리는 Overture Maps와 OpenStreetMap 기여자 자료를 사용합니다. 높이와 석재, 나무 크기는 추정입니다. [자료 이용 조건](../../LICENSE-DATA.md)과 변환 결과에 남긴 출처를 유지합니다.
 
 ### 창덕궁 인정전
@@ -555,6 +559,10 @@ Unreal Cinematic adds [stone grain and a tide mark](Source/KOOPWorldEditor/KoopG
 At Gyeonghoeru the [stone cutter](Source/KOOPWorldEditor/KoopGardenStone.h) shapes 104 posts, 95 octagonal handrails and 54 sloping slabs on three bridges. Two runs share each of four corner posts. The finial curves and eased edges are estimates. Across all ten stone meshes the near, conventional and distant levels use 541,694, 134,782 and 33,554 triangles respectively. Render one level at a time. Check `KOOP_GARDEN_STONE` counts in the editor log and watch shadows at the corners while moving.
 
 The builder reports half-open vertex ranges through `section`. The spare KWM channel stores a role (stone 0, rail 1, coping 2, slab 3, wood 4, soil 5) and the one-based offset within the run. Unmarked stone uses two zeros. A changed block layout keeps the original mesh for the affected pond. Extend the [source geometry test](BuildTools/garden.cpp) before fitting a new layout.
+
+Cinematic shares one [Single Layer Water material](Source/KOOPWorldEditor/KoopLakeFinish.h) between map lakes, streams and the seven small pools. Keep the source depth, flow and current rainfall. A sheltered pool holds a clearer reflection in dry weather. Rain spreads it. Filter the reflection by the variation of the surface normal across a pixel to limit shimmer. The absorption and scattering coefficients are estimates. Leave the Han River material and the fountain intact. Profile the engine water pass and reflections on the GPU. There is no second camera. The standard presets, `-KoopBase` and builds missing the water upgrade keep the ordinary lit surface.
+
+At a tile change apply the [origin offset](Source/KOOPWorld/Public/KoopLakePhase.h) only to the waves and bed. Keep spatial frequencies in multiples of .01 rad/m and update the [boundary test](BuildTools/scenery.cpp) with them. Rain cells and skipping stone contacts keep their local coordinates. Look across the water at the far eaves at Gyeonghoeru, then compare dry and rainy conditions at Buyongji. Follow a stream across a 1 km boundary in both directions. Check for phase jumps and smearing near bridge piers. Offscreen reflections depend on device and engine settings.
 
 Outlines, islands and bridges use Overture Maps and OpenStreetMap contributors' data. Elevations, masonry and tree sizes are estimates. Preserve the [data terms](../../LICENSE-DATA.md) and the credits in the export.
 

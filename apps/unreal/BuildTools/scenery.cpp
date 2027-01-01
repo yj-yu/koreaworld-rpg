@@ -1,6 +1,7 @@
 #include "../Source/KOOPWorld/Public/KoopScenery.h"
 #include "../Source/KOOPWorld/Public/KoopReliefLevels.h"
 #include "../Source/KOOPWorld/Public/KoopFrame.h"
+#include "../Source/KOOPWorld/Public/KoopLakePhase.h"
 #include "../Source/KOOPWorld/Public/KoopEdges.h"
 #include <algorithm>
 #include <map>
@@ -119,6 +120,19 @@ bool Check(const Site& Source)
 int main(int Argc,char** Argv)
 {
     using namespace KoopScenery;
+    // Crossing a tile changes local metres in the opposite direction
+    // to the origin shift. Verify both axes at every map coordinate.
+    for (int Km=-999; Km<999; ++Km)
+    {
+        const double A=KoopLake::Shift(Km),B=KoopLake::Shift(Km+1);
+        if (!std::isfinite(A) || std::abs(A)>315.) return 1;
+        for (double Rate:{.32,-.35,.41,.71,.75,.93,1.3,1.45,3.15,-3.27,9.96,5.4,2.1,34.,-9.})
+        {
+            const double Old=(A+1002.42)*Rate,New=(B+2.42)*Rate;
+            if (std::abs(std::sin(Old)-std::sin(New))>.0012 ||
+                std::abs(std::cos(Old)-std::cos(New))>.0012) return 1;
+        }
+    }
     if (!ValidDisplay({-1.,0.,0.,99875.,3200.}) ||
         ValidDisplay({0.,.5,0.,0.,0.}) ||
         ValidDisplay({0.,-1000.,0.,0.,0.}) ||

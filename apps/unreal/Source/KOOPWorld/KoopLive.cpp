@@ -5,6 +5,7 @@
 #include "KoopScenery.h"
 #include "KoopEdges.h"
 #include "KoopSurfaces.h"
+#include "KoopLakePhase.h"
 #include "KoopDress.h"
 #include "KoopCrowdLayer.h"
 #include "KoopWeatherLayer.h"
@@ -1064,8 +1065,10 @@ struct FKoopLiveView
                 const FString Path=TEXT("/Game/KOOP/Generated/V4/")+Name+TEXT(".")+Name;
                 return LoadObject<UMaterialInterface>(nullptr,*Path,nullptr,LOAD_NoWarn);
             };
-            auto* Base=Id < int32(UE_ARRAY_COUNT(KoopSurfaces::Styles)) ?
-                Load(Legacy+KoopSurfaces::Suffix()) : nullptr;
+            auto* Base=Kind==KoopLive::Surface::Water && bCinematic && !bBaseOnly ?
+                Load(Legacy+KoopSurfaces::LakeKey()) : nullptr;
+            if (!Base && Id<int32(UE_ARRAY_COUNT(KoopSurfaces::Styles)))
+                Base=Load(Legacy+KoopSurfaces::Suffix());
             // Older development bakes are still useful for inspection.
             if (!Base && bFacade) Base=Load(Legacy+TEXT("_F1"));
             if (!Base) Base=Load(Legacy);
@@ -1080,11 +1083,17 @@ struct FKoopLiveView
                         RoadOrigin(Weak.Get());
                         if (bCinematic) Weak->SetScalarParameterValue(TEXT("RoadDetail"),1.f);
                     }
+                    if (Kind==KoopLive::Surface::Water) LakeOrigin(Weak.Get());
                     if (bFacade) ApplyWindows(Weak.Get());
                 }
             }
         }
         return Weak.Get();
+    }
+    void LakeOrigin(UMaterialInstanceDynamic* Mat) const
+    {
+        if (Mat) Mat->SetVectorParameterValue(TEXT("LakeOrigin"),
+            FLinearColor(KoopLake::Shift(Centre.X),KoopLake::Shift(Centre.Y),0.f));
     }
     void RoadOrigin(UMaterialInstanceDynamic* Mat) const
     {
@@ -1595,10 +1604,19 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             if (bSeats && !bHall && I==Meshes.Num()-2)
                 Batch->SetCullDistances(0,Stand->Window.HasLods()?int32(KoopSeats::Leave*100):24000);
             FPartMotion Motion;
-            if (Parts.IsValidIndex(I) && Mesh->GetMaterial(0))
+            // Isolated garden sheets use the same depth channel as the
+            // map. Share its instance so a rebase or storm updates it once.
+            const bool bPond=Parts.IsValidIndex(I) && KoopSurfaces::PondWater(*Parts[I]->AsObject());
+            auto* Lake=bPond && View.bCinematic && !View.bBaseOnly ?
+                View.Surface(Owner,KoopLive::Surface::Water) : nullptr;
+            if (Lake)
+            {
+                Batch->SetCastShadow(false);
+                Batch->SetMaterial(0,Lake);
+            }
+            else if (Parts.IsValidIndex(I) && Mesh->GetMaterial(0))
             {
                 const auto Part = Parts[I]->AsObject();
-                const bool bPond=KoopSurfaces::PondWater(*Part);
                 if (bPond || (Part->HasField(TEXT("han")) && Part->GetStringField(TEXT("sourceNode"))==TEXT("han-water")))
                     Batch->SetCastShadow(false);
                 if (KoopSurfaces::ShopProfile(*Part))
@@ -2506,6 +2524,7 @@ void AKoopController::TickLocalGame()
             {
                 L.Centre = Centre;
                 L.RoadOrigin(L.Materials.FindRef(int32(KoopLive::Surface::Road)).Get());
+                L.LakeOrigin(L.Materials.FindRef(int32(KoopLive::Surface::Water)).Get());
                 L.StreetAt = 0;
                 TArray<FIntPoint> Removed;
                 for (auto It=L.Loaded.CreateIterator(); It; ++It)

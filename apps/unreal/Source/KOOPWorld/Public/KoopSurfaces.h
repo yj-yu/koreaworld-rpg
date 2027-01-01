@@ -40,6 +40,12 @@ inline FString Suffix()
     return FString::Printf(TEXT("_G%08X%08X"),uint32(Key>>32u),uint32(Key));
 }
 
+inline FString LakeKey()
+{
+    constexpr uint64 Key=KOOP_LAKE_KEY;
+    return FString::Printf(TEXT("_Lake%08X%08X"),uint32(Key>>32u),uint32(Key))+Suffix();
+}
+
 inline FString RainbowName()
 {
     constexpr uint64 Key=KOOP_RAINBOW_KEY;

@@ -2263,11 +2263,18 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         const FString Stream = TEXT(
             "float2 p=float2(Pcm.y,-Pcm.x)*.01; float t=SecondsInScene;\n"
             "float depth=max(0.,Ribbon.x); float px=length(fwidth(p));\n");
-        Data->BaseColor.Connect(0, Custom(TEXT("Ui Stream bed"), Stream + TEXT(
+        auto* Origin=Node<UMaterialExpressionVectorParameter>(M,-1450,1250);
+        Origin->ParameterName=TEXT("LakeOrigin");
+        Origin->DefaultValue=FLinearColor::Black;
+        Origin->UpdateParameterGuid(true,true);
+        auto* Bed=Custom(TEXT("Ui Stream bed"), Stream + TEXT(
+            "p+=LakeOrigin.xy;\n"
             "float light=.5+.25*sin(dot(p,float2(1.3,.71))+.62*t)+.25*cos(p.y*.93+t*.37);\n"
             "float3 grit=float3(.164,.147,.095)*(.9+.16*light);\n"
             "float3 body=float3(.012,.073,.09)*(.9+.16*light);\n"
-            "return lerp(body,grit,exp(-depth*float3(10.,6.,5.)));"), -620));
+            "return lerp(body,grit,exp(-depth*float3(10.,6.,5.)));"), -620);
+        Input(Bed,TEXT("LakeOrigin"),Origin);
+        Data->BaseColor.Connect(0,Bed);
         // Advection happens in world metres. Cross-fade two bounded offsets
         // instead of projecting large absolute positions on a turning tangent.
         // The current remains continuous across tile edges and phase wraps.
@@ -2276,7 +2283,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             "float medium=1-smoothstep(.07,.49,px); float cycle=frac(t*.25);\n"
             "float fade=smoothstep(0,1,abs(2*cycle-1)); float2 slope=0;\n"
             "[unroll] for(int j=0;j<2;++j){\n"
-            "float2 q=p-RoadTag*(frac(cycle+.5*j)*4-2);\n"
+            "float2 q=p+LakeOrigin.xy-RoadTag*(frac(cycle+.5*j)*4-2);\n"
             "float bend=sin(dot(q,float2(.75,-.35))+.43*t)+.68*cos(dot(q,float2(.32,.41))-.62*t);\n"
             "float2 w=float2(.42,.91)*.026*cos(dot(q,float2(1.45,3.15))-.85*t+bend)*broad;\n"
             "w+=float2(-.31,.95)*.018*sin(dot(q,float2(-3.27,9.96))-1.1*t+bend)*medium;\n"
@@ -2300,6 +2307,7 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
             Hit->UpdateParameterGuid(true, true);
             Input(Ripples, *Key, Hit);
         }
+        Input(Ripples,TEXT("LakeOrigin"),Origin);
         Input(Ripples,TEXT("RainRate"),Param(TEXT("RainRate"),0,2110));
         Data->Normal.Connect(0, Ripples);
         auto* Clarity = Custom(TEXT("Water roughness"), Stream + TEXT(

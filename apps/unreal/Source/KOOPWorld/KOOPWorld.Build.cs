@@ -116,6 +116,7 @@ public class KOOPWorld : ModuleRules
         string SourceKey(string Code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Code))).Substring(0, 16);
         PublicDefinitions.Add("KOOP_CLOUD_VOLUME_KEY=0x" + SourceKey(Cells) + "ULL");
         PublicDefinitions.Add("KOOP_CLOUD_MATERIAL_KEY=0x" + SourceKey(Clouds) + "ULL");
+        PublicDefinitions.Add("KOOP_LAKE_KEY=0x" + SourceKey(EditorSource("KoopLakeFinish.h")) + "ULL");
         string Rainbow = EditorSource("KoopRainbowMaterial.h");
         PublicDefinitions.Add("KOOP_RAINBOW_KEY=0x" + SourceKey(Rainbow) + "ULL");
         PublicDefinitions.Add("KOOP_MOON_KEY=0x" + SourceKey(EditorSource("KoopMoonMaterial.h")) + "ULL");

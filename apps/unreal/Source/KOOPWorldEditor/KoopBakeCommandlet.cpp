@@ -52,6 +52,7 @@
 #include "KoopGateStone.h"
 #include "KoopGateStoneFinish.h"
 #include "KoopGardenFinish.h"
+#include "KoopLakeFinish.h"
 #include "KoopGardenStone.h"
 #include "KoopBakseok.h"
 #include "KoopObservatory.h"
@@ -347,6 +348,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
+    if (Kind==TEXT("water") && Suffix==KoopSurfaces::LakeKey() && !KoopLakeFinish::Bind(Material))
+        return nullptr;
     const bool bObservatory=Finish==KoopSurfaces::EFinish::Observatory;
     const bool bPaving=Finish==KoopSurfaces::EFinish::Bakseok;
     if (Part->HasField(TEXT("palaceSurface")))
@@ -1407,6 +1410,8 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
             Surface->SetStringField(TEXT("material"),Style);
             Surface->SetBoolField(TEXT("twoSided"),false);
             if (!BakeMaterial(Source,Surface,Revision)) return 2;
+            if (FCString::Strcmp(Style,TEXT("water"))==0 && !BakeMaterial(Source,Surface,KoopSurfaces::LakeKey()))
+                UE_LOG(LogTemp,Warning,TEXT("KOOP_LAKE could not save Single Layer Water. Using the standard water material."));
         }
     }
     int32 Count = 0;
