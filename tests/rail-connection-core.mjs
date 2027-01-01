@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DAY, clock, nextConnections, planTimedConnections, missedAlternatives } from '../public/journey/rail-connection-core.js';
+import { saveTimedPlan, readTimedPlan, clearTimedPlan } from '../public/journey/rail-connection-state.js';
+const leg=(from,to,seconds=1200,line='regional')=>({from:{name:from},to:{name:to},seconds,line:{name:line,id:line,st:[{name:from},{name:to}],seconds:[0,seconds]}});
+const route={legs:[leg('봉양','제천',1080,'chungbuk')]};
+test('봉양 막차를 평일과 주말에 자정 경계로 열거한다',()=>{
+  const weekday=nextConnections('봉양',route.legs[0],23*60,DAY.WEEKDAY,3);
+  assert.deepEqual(weekday.map(x=>clock(x.at)),['23:18','23:46','00:08']);
+  const weekend=nextConnections('봉양',route.legs[0],23*60,DAY.SATURDAY,3);
+  assert.deepEqual(weekend.map(x=>clock(x.at)),['23:18','00:08','00:46']);
+});
+test('환승 여유시간을 보장하고 놓친 열차 대안을 만든다',()=>{
+  const r={legs:[leg('봉양','제천',18*60),leg('제천','영월',38*60)]};
+  const p=planTimedConnections(r,{now:'22:50',day:DAY.WEEKDAY,transferMinutes:8});
+  assert.equal(p.ok,true);
+  assert.equal(p.legs[0].depart,23*60+18);
+  assert.ok(p.legs[1].depart>=p.legs[0].arrive+8);
+  assert.ok(missedAlternatives(r,1,'23:00',{day:DAY.WEEKDAY}).length);
+});
+test('저장 복원은 손상·과대 자료를 무시하고 정상 계획을 복구한다',()=>{
+  const m=new Map(), s={getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
+  const p=planTimedConnections(route,{now:'23:00',day:DAY.WEEKDAY});
+  assert.equal(saveTimedPlan(p,s),true); assert.deepEqual(readTimedPlan(s),p);
+  m.set('koop:rail-timed-plan:1','{}'); assert.equal(readTimedPlan(s),null);
+  saveTimedPlan(p,s); clearTimedPlan(s); assert.equal(readTimedPlan(s),null);
+});
+console.log('[PASS] KW08 regional last-train connections, midnight rollover, buffer, alternatives, persistence');
