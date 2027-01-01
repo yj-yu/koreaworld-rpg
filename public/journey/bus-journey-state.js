@@ -1,0 +1,131 @@
+// Stateful regional bus journey coordinator.
+// This is the serializable boundary between the ride UI and save/resume flows.
+// A reservation is keyed by the directed visit (stop index), never by its label alone.
+function stopKey(stop) {
+  if (!stop || typeof stop !== 'object') return null;
+  return {
+    name: String(stop.name || stop.edge?.sn || '다음 정류장'),
+    raw: stop.raw ?? stop.edge?.sn ?? null,
+    at: Number.isFinite(stop.at) ? stop.at : null,
+    index: Number.isInteger(stop.index) ? stop.index : null,
+    next: !!stop.next,
+  };
+}
+
+function sameVisit(a, b) {
+  if (!a || !b) return false;
+  if (a.next || b.next) return !!a.next && !!b.next;
+  if (Number.isInteger(a.index) && Number.isInteger(b.index)) return a.index === b.index;
+  return a.raw === b.raw && a.at === b.at && a.name === b.name;
+}
+
+function tripKey(trip) {
+  if (!trip || typeof trip !== 'object') return null;
+  return trip.spawn ?? trip.id ?? trip.bus?.spawnN ?? trip;
+}
+
+export function createBusJourneyState({ now = () => Date.now() } = {}) {
+  let phase = 'off';
+  let trip = null;
+  let reservation = null;
+  let lastArrival = null;
+  let reboardCount = 0;
+
+  function board(nextTrip) {
+    if (!nextTrip || typeof nextTrip !== 'object') return { ok: false, action: 'invalid' };
+    if (trip === nextTrip && phase === 'riding') return { ok: true, action: 'noop' };
+    trip = nextTrip;
+    phase = 'riding';
+    reservation = null;
+    return { ok: true, action: 'board' };
+  }
+
+  function reserve(nextTrip, stop) {
+    if (!nextTrip || phase !== 'riding' || trip !== nextTrip) return null;
+    const key = stopKey(stop);
+    if (!key) return null;
+    reservation = key;
+    return { ...key };
+  }
+
+  function cancel(nextTrip) {
+    if (nextTrip !== trip || phase !== 'riding' || !reservation) return false;
+    reservation = null;
+    return true;
+  }
+
+  function arrive(nextTrip, stop) {
+    if (nextTrip !== trip || phase !== 'riding' || !reservation) return { ok: false, action: 'ignored' };
+    const actual = stopKey(stop);
+    if (!actual || !sameVisit(reservation, actual)) return { ok: false, action: 'ignored' };
+    const result = { ok: true, action: 'alight', stop: { ...reservation }, at: now() };
+    lastArrival = result;
+    reservation = null;
+    phase = 'alighted';
+    return result;
+  }
+
+  function reboard(nextTrip) {
+    if (!nextTrip || typeof nextTrip !== 'object') return { ok: false, action: 'invalid' };
+    if (phase === 'riding' && trip === nextTrip) return { ok: true, action: 'noop' };
+    trip = nextTrip;
+    phase = 'riding';
+    reservation = null;
+    reboardCount++;
+    return { ok: true, action: 'reboard', count: reboardCount };
+  }
+
+  function end(nextTrip) {
+    if (nextTrip && nextTrip !== trip) return false;
+    trip = null;
+    phase = 'off';
+    reservation = null;
+    return true;
+  }
+
+  function snapshot() {
+    return {
+      version: 1,
+      phase,
+      reservation: reservation ? { ...reservation } : null,
+      lastArrival: lastArrival ? { ...lastArrival, stop: { ...lastArrival.stop } } : null,
+      reboardCount,
+    };
+  }
+
+  function restore(nextTrip, stops, saved) {
+    if (!nextTrip || !saved || !Array.isArray(stops)) return { ok: false, action: 'invalid' };
+    trip = nextTrip;
+    phase = 'riding';
+    reservation = null;
+    if (saved.reservation) {
+      const matches = stops.filter(stop => sameVisit(saved.reservation, stopKey(stop)));
+      if (matches.length !== 1) {
+        trip = null;
+        phase = 'off';
+        return { ok: false, action: 'ambiguous' };
+      }
+      reservation = stopKey(matches[0]);
+    }
+    lastArrival = saved.lastArrival || null;
+    reboardCount = Number.isInteger(saved.reboardCount) && saved.reboardCount >= 0 ? saved.reboardCount : 0;
+    return { ok: true, action: 'restore', reserved: !!reservation };
+  }
+
+  function replan(nextTrip, stops) {
+    if (nextTrip !== trip || phase !== 'riding' || !reservation || !Array.isArray(stops)) return false;
+    const matches = stops.filter(stop => sameVisit(reservation, stopKey(stop)));
+    if (matches.length !== 1) {
+      reservation = null;
+      return false;
+    }
+    reservation = stopKey(matches[0]);
+    return true;
+  }
+
+  return {
+    board, reserve, cancel, arrive, reboard, end, snapshot, restore, replan,
+    current: () => reservation ? { ...reservation } : null,
+    phase: () => phase,
+  };
+}
