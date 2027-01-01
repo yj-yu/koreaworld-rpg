@@ -65,8 +65,9 @@ export function mergeBoundarySaves(left,right,routes=[]) {
   for (const r of routes) {
     const s=out.boundary.routes[r.id], all=new Set(names(r));
     if (!s) continue;
-    s.visited=names(r).filter(n=>s.visited.includes(n));
-    if (s.visited.length===all.size) { out.boundary.done[r.id]??=Date.now(); delete out.boundary.routes[r.id]; }
+    const trusted=stateOf(out.boundary,r).visited;
+    s.visited=[...names(r).filter(n=>trusted.includes(n)),...trusted.filter(n=>!all.has(n))];
+    if (names(r).every(n=>s.visited.includes(n))) { out.boundary.done[r.id]??=Date.now(); delete out.boundary.routes[r.id]; }
   }
   return out;
 }
@@ -148,7 +149,9 @@ export function createBoundaryTourCore(routes,saved={}) {
   }
   function revisit(id=route?.id) {
     const r=byId(id); if(!r) return null; if(!open(id,{revisit:true})) return null;
-    order=build(progress.active.direction,progress.active.hub,true); cursor=0; persist();
+    // Revisit the original missed stops, not the already completed bypass.
+    const ordered=progress.active.direction===-1?[...r.stops].reverse():r.stops;
+    order=ordered.filter(s=>!progress.visited.includes(s.name)); cursor=0; persist();
     return {route,missing:missing(id),next:next()};
   }
   function resumeAt(hub,direction=1) { return route&&open(route.id,{hub,direction,revisit:true}); }
@@ -177,7 +180,7 @@ export function createBoundaryTourCore(routes,saved={}) {
     const detours=Array.isArray(active.detours)?active.detours.filter(okKey).slice(0,MAX):[];
     const safe={boundary:{routes:{[r.id]:{visited:uniq(record.visited).filter(n=>names(r).includes(n)).slice(0,MAX),active:{direction,hub,detours}}},closed:{},done:{}}};
     const merged=mergeBoundarySaves(saved,safe,[r]);
-    Object.assign(saved,merged);
+    Object.assign(S,merged.boundary);
     const opened=open(r.id,{direction,hub,revisit:true});
     if (!opened) return null;
     if (record.pending && Number.isInteger(record.pending.edge)) {
@@ -189,7 +192,7 @@ export function createBoundaryTourCore(routes,saved={}) {
   }
   function routeRecord(id=route?.id) {
     const r=byId(id); if (!r) return null;
-    const visited=uniq(S.routes[id]?.visited||[]).filter(n=>names(r).includes(n));
+    const visited=stateOf(S,r).visited;
     return {id:r.id,done:!!S.done[id],visited,missing:S.done[id]?[]:names(r).filter(n=>!visited.includes(n)),active:S.routes[id]?.active?structuredClone(S.routes[id].active):null};
   }
   return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
