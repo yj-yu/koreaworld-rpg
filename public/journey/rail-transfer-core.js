@@ -99,6 +99,25 @@ export function planTransfer(rail,start,end,fast=false,times=RAIL_DATA) {
   return search(rail,start,fast,times,end.i)?.(end) ?? null;
 }
 
+// Build an explicit via-station itinerary without charging the second leg's
+// access walk twice. The resulting route remains a normal playable route.
+export function planViaTransfer(rail,start,via,end,fast=false,times=RAIL_DATA) {
+  if (!via || via===start || via===end) return null;
+  const first=planTransfer(rail,start,via,fast,times), second=planTransfer(rail,via,end,fast,times);
+  if (!first || !second) return null;
+  return {
+    ...second,
+    start,
+    end,
+    via,
+    fast,
+    legs:[...first.legs,...second.legs],
+    seconds:first.seconds+Math.max(0,second.seconds-second.access),
+    access:first.access,
+    transfer:second.transfer,
+  };
+}
+
 // Keep minutes consistent with the journey card. Round only the displayed
 // total, not the individual runs before adding access and changes.
 export function duration(seconds,english=false) {
