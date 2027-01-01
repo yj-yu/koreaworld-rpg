@@ -83,6 +83,7 @@ import { createKoreaStreamer } from '../../src/korea-stream.js';
 import { ricePaths } from '../../public/app-ext/north-world.js';
 import { samjigang } from '../../public/app-ext/north-world.js';
 import { coachYard } from '../../public/app-ext/north-world.js';
+import { jongphyong } from '../../public/app-ext/north-world.js';
 import { taehongdan } from '../../public/app-ext/north-world.js';
 import { withinRoofRange } from '../../src/autofly.js';
 import { decodeChunk, decodeTerrainTile } from '../../src/chunk-decode.js';
@@ -1663,6 +1664,7 @@ seasonalSites.push({...chongjinLake,key:'chongjinLake'},{...chongbongWalk,key:'c
   {...hotelSteps,key:'hotelSteps'});
 seasonalSites.push({...musanCentre,key:'musanCentre'});
 seasonalSites.push({...coachYard,key:'coachYard'});
+seasonalSites.push({...jongphyong,key:'jongphyong'});
 seasonalSites.push({...sindo,key:'sindo'});
 for(const p of kioskSites)if(!p.dry)seasonalSites.push({...p,key:'drinks-'+p.x});
 function checkSeasons(p,x,z,obj) {
@@ -6945,6 +6947,52 @@ assert.ok(!fleet.children.some(m=>m.visible));
       assert.equal(m.geometry.drawRange.count,m.geometry.index.count);
       visit('bare');
       assert.ok(p.visible&&m.geometry.drawRange.count<m.geometry.index.count);
+      await local.prime(0,0,collider);
+      empty();assert.ok(!m.parent&&!p.parent);
+    }
+  }finally{
+    if(env===undefined)delete game.env;else game.env=env;
+    if(weather===undefined)delete game.weather;else game.weather=weather;
+    displayHour=saved;
+  }
+}
+
+// Jongphyong. Cancel a first approach, cross the cut twice and leave
+// the repair area at three different clock settings.
+{
+  const {x,y,z,angle}=jongphyong,a=angle*Math.PI/180;
+  const pos={x:37103.36684,z:-247690.97346},game=globalThis.__game;
+  const floor=(u,v)=>local.railPlatform(x+u*Math.cos(a)-v*Math.sin(a),z+u*Math.sin(a)+v*Math.cos(a));
+  const name='KP Jongphyong lane',actors='KP Jongphyong repair';
+  function empty(){
+    assert.ok(!scene.getObjectByName(name)&&!scene.getObjectByName(actors));
+    assert.equal(floor(-5.73,-19.86),undefined);
+  }
+  empty();
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;empty();
+  const saved=displayHour,env=game.env,weather=game.weather;
+  try{
+    displayHour=12;game.env=undefined;game.weather={mode:'clear'};
+    for(let i=0;i<2;i++){
+      await local.prime(x,z,collider);
+      const m=scene.getObjectByName(name),p=scene.getObjectByName(actors);
+      const visit=k=>{
+        local.update(pos,new Map(),collider,()=>({k}));
+        local.vehicles.frame(18601,pos);
+      };
+      visit('autumn');
+      assert.ok(m&&p&&p.visible);
+      displayHour=17;visit('autumn');assert.ok(!p.visible);
+      game.env={pinnedTod:'noon'};visit('autumn');assert.ok(p.visible);
+      displayHour=12;game.env={pinnedTod:'night'};visit('autumn');assert.ok(!p.visible);
+      game.env=undefined;visit('autumn');assert.ok(p.visible);
+      assert.equal(m.geometry.drawRange.count,m.geometry.index.count);
+      assert.ok(floor(-5.73,-19.86)>y+1.12);
+      assert.equal(floor(-5.7,-11.24),undefined);
+      visit('bare');
+      assert.ok(!p.visible&&m.geometry.drawRange.count<m.geometry.index.count);
       await local.prime(0,0,collider);
       empty();assert.ok(!m.parent&&!p.parent);
     }

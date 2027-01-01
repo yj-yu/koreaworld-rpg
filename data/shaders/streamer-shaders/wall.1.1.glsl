@@ -536,10 +536,14 @@ float apron=S(-.033-fx,-.019+fx,col);
 float ym=-yd;
 float lip=apron*(1.-S(.035,.088+fy,ym))*S(.016,.038,ym);
 float cap=apron*(1.-S(.006,.012+.5*fy,abs(ym-.012)))*min(1.,.016/fy);
-float cornerRun=1.-S(.006,.058+fx,abs(col+.009));
-// Water leaves the sill at its ends: a dark run there, of another length under every window (estimated).
-float wetEdge=S(.015,.055,ym)*(1.-S(.06,.22+.55*w2*w2,ym));
-sillProfile=vec3(cap,lip,cornerRun*wetEdge)*clear;
+// The two ends of one sill drain unequally. A narrow core runs inside a wider damp stain.
+// Keep the falloff inside the storey so it cannot wrap onto the lintel below.
+float flow=wFu.x<.5?w2:w1;
+float spread=abs(col+.009);
+float cornerRun=1.-S(.004,.024+fx,spread);
+float halo=1.-S(.013,.054+.043*flow+fx,spread);
+float wetEdge=S(.012,.045,ym)*(1.-S(.045+.12*flow,.22+.53*flow,ym));
+sillProfile=vec3(cap,lip,(.46*cornerRun+.54*halo)*wetEdge)*clear;
 wTrim=max(wTrim,cap*clear);
 float pocket=max(post*vert,line*within);
 float middle=within*step(0.,yd)*step(wFu.y,lintel);
@@ -1106,10 +1110,23 @@ stRough+=.13*cut+.18*grout+.08*trail;
 // Low-frequency exposure remains legible when the scan mips out.
 float weathering=trN(stFacade*vec2(.875,.5)+seed*31.);
 float erosion=trN(stFacade*vec2(13.,.75)+seed*11.);
-float runoff=sillProfile.z*S(.21,.82,erosion*.67+weathering*.33);
+// Keep wear on the opaque finish. Use the same two metre-space noise fields as the
+// original wall, so even a long facade needs no extra sampler or screen-space history.
+float porous=id<2.?1.:id==6.||id==9.?.82:id==4.||id==5.?.33:.51;
+float exposure=(.56+.44*fract(seed*7.43))*(.48+.52*porous);
+float runoff=sillProfile.z*(.32+.68*S(.19,.80,erosion*.67+weathering*.33));
+float dust=S(.41,.79,weathering*.75+erosion*.25);
+float track=S(.49,.82,erosion)*(.32+.68*dust);
+float soil=exposure*(.44*dust+.48*track);
+float wash=runoff*(.76+.24*exposure);
 finishColor*=1.+(.28*weathering+.095*erosion-.1875)*(id<2.?.46:1.);
-finishColor*=1.-vec3(.41,.46,.49)*runoff;
-stRough+=.13*runoff+.11*(weathering-.5);
+finishColor*=(1.-vec3(.60,.72,.82)*soil)*(1.-vec3(.60,.66,.71)*wash);
+// Light mineral residue surrounds a drying streak and collects on recessed mortar.
+// Damp surfaces lose the pale edge before they lose the dark centre.
+float mortar=id<2.?S(.045,.23,relief):0.;
+float crust=porous*exposure*(1.-clamp(uWet,0.,1.))*(.58*mortar*dust+1.12*runoff*(1.-runoff)+.21*track);
+finishColor=mix(finishColor,vec3(.52,.482,.413),crust*.58);
+stRough+=.13*runoff+.11*(weathering-.5)+.18*crust+.09*soil;
 if(uTrace>1.5){
 // Wind-driven rain follows cap ends and panel edges. Porous mortar
 // darkens more than a sealed slab and retains a rougher finish.

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as W from '../public/people/wardrobe.js';
-import { BROWS, MOODS } from '../public/people/faces.js';
+import { BROWS, MOODS, faceFor } from '../public/people/faces.js';
 import { collection, trimFor } from '../public/avatar/collection.js';
 import { archAvatar, ARCH, archLook } from '../public/avatar/look.js';
 
@@ -98,4 +98,25 @@ for (const [k, wear, props] of [['m-spacesuit', 'suit-space trousers-space', 'sp
 }
 // a role keeps its cloth whatever the season
 const officer = check(set('m'), { id: 'p1', season: 's', gear: { hat: ['duty', '#1a2338'], chest: ['badge', 'name', 'radio', 'police', ['belt', '#141518']], sleeve: '#17233c' } }); for (const n of ['duty-cap', 'badge', 'name-tag', 'radio', 'police-mark', 'belt']) assert.ok(officer.props.some(p => p.name === n), n);
+
+// The guard changes uniforms with his relief. No glasses or earrings from
+// his street profile may clip the hat cords. Both captains keep the beard.
+{
+  const { uniform } = await import('../public/visit/guards.js');
+  for (const index of [0, 1, 7, 13]) {
+    const id = 'royal-guard-' + index, chief = index === 0 || index === 7, age = chief ? 41 : 24;
+    const profile = { ...archAvatar({ uuid: id, age }, 'kr-office-m', {}), acc: { glasses: ['round', '#b99974'], ear: ['hoops', '#ffd106'] } };
+    const gear = { outfit: uniform({ chief, robe: 0xb8151f }) }, worn = W.lookFrom(profile, { id, age, gear });
+    assert.deepEqual(worn.hair, { style: 'crop', colour: 0x171418 });
+    assert.deepEqual(worn.props.map(p => p.name), chief ? ['beard-ceremonial'] : []);
+    const plain = W.lookFrom(profile, { id, age });
+    assert.ok(plain.props.some(p => p.name.startsWith('glasses-')));
+    assert.deepEqual(worn.face, plain.face);
+    assert.ok(Number.isFinite(plain.face.noseOut));
+    assert.deepEqual(plain.face, W.lookFrom(profile, { id, age }).face);
+    const saved = W.lookFrom({ ...profile, faceCode: plain.code }, { id, age });
+    assert.deepEqual(saved.face, faceFor(plain.code, { age, sex: 'm', weight: W.readProfile(profile).bw / 2 }).face);
+  }
+}
+
 console.log(`people-wardrobe: ${looks} looks from every option, preset, height and street profile, ${(patterned / street * 100).toFixed(1)}% of the street in patterned cloth`);

@@ -42,10 +42,18 @@ export function* picture(gravel = false) {
 /** All levels as one set of arrays. far, fine: [first index, count] of each group */
 export function* assemble(D) { // walls: indices of the far level without crown and screes, which the ground shows by itself near by
   const P = [], A = [], K = [], I = [], groups = []; let base = 0;
-  const pine = (o, [x, y, z, h], i, fine) => {
+  const pine = (o, [x, y, z, h], i, fine, ledge) => {
     const a = hash(i, 1, 9) * 6.3, l = h * .2, c = [.25 + .06 * hash(i, 2), .34 + .07 * hash(i, 3), .19]; o.at(x, y, z, a);
+    if (ledge) {
+      // Carry each crown on wood. The far tree has a short buried stem too.
+      const fork = [l * .6, h * .44, 0], bark = [.32, .21, .15];
+      o.bar([0, -.3, 0], fork, h * .036, h * .024, 3, bark);
+      if (fine) for (const [u, v, w] of [[.8, .52, .4], [-.5, .7, -.3], [.45, .93, .3]]) {
+        o.bar(fork, [u * l, v * h, w * l * 1.6], h * .023, h * .009, 3, bark);
+      }
+    }
     if (!fine) return o.rock(l * .6, h * .62, 0, h * .42, h * .3, h * .36, c, { seed: i, sides: 4, rows: 1, sunk: .5, rough: .3 });
-    o.bar([0, -.3, 0], [l * .8, h * .55, 0], h * .035, h * .02, 3, [.36, .23, .16]);
+    if (!ledge) o.bar([0, -.3, 0], [l * .8, h * .55, 0], h * .035, h * .02, 3, [.36, .23, .16]);
     [[.8, .52, .4, .34], [-.5, .7, -.3, .28], [.45, .93, .3, .25]].forEach(([u, v, w, r], k) => o.rock(l * u, h * v, l * w * 1.6, h * r, h * r * .42, h * r * .85, tint(c, .85 + .15 * k), { seed: i * 5 + k, sides: 7, rows: 2, sunk: .5, rough: .4, top: tint(c, 1.15 + .15 * k) }));
   };
   for (const g of D.groups) {
@@ -53,7 +61,7 @@ export function* assemble(D) { // walls: indices of the far level without crown 
     for (const lv of ['fine', 'far']) {
       const m = g[lv], p = new Int16Array(bytes(m.p)), a = new Int8Array(bytes(m.a)), t = new Uint16Array(bytes(m.i)), w = m.w && new Uint8Array(bytes(m.w)), dy = m.d && new Uint8Array(bytes(m.d)), from = I.length;
       for (let i = 0; i < m.n; i++) { for (let j = 0; j < 3; j++) { P.push(p[i * 3 + j] / 50 + g.o[j]); A.push(a[i * 4 + j]); } A.push(0); K.push(a[i * 4 + 3] * 2, w ? w[i] : 0, dy ? dy[i] : 0, 0); if (i % 200 === 199) yield; } const wall = m.wall ?? t.length; for (let i = 0; i < wall; i++) I.push(base + t[i]); const b0 = base; base += m.n; yield;
-      for (let e = 0; e < g.pines.length; e += 2) { const o = sculpt(); g.pines.slice(e, e + 2).forEach((q, i) => pine(o, q, e + i, lv === 'fine')); const d = o.done();
+      for (let e = 0; e < g.pines.length; e += 2) { const o = sculpt(); g.pines.slice(e, e + 2).forEach((q, i) => pine(o, q, e + i, lv === 'fine', g.k === 'insubong')); const d = o.done();
       for (let i = 0; i < d.n; i++) { for (let j = 0; j < 3; j++) { P.push(d.p[i * 3 + j]); A.push(d.v[i * 4 + j]); K.push(d.c[i * 4 + j]); } A.push(0); K.push(255); I.push(base++); } yield; } if (lv === 'far') r.walls = I.length - from; for (let i = wall; i < t.length; i++) I.push(b0 + t[i]); r[lv] = [from, I.length - from]; yield;
     }
     groups.push(r);
@@ -160,7 +168,15 @@ ${set.tone ? `  float dye = vRock.z, up = .5 * a.b + .5 * wide.b; // the islets 
   float wet = steep * clamp(a.r * (.6 + 1.3 * wide.b) + .85 * wide.r * wide.r, 0., 1.);
   c = mix(c, vec3(.09, .089, .085), .68 * wet);
   c *= 1. - .72 * a.g - .4 * b.g * near * (1. - a.g);
-  // soil, dry grass and shrubs hold on shoulders and in hollows
+${set === SEOUL ? `  // Insubong is the only dome with an exposed slab mask. Let runoff
+  // break up over the ledges instead of repeating vertical bands.
+  float slab = vRock.z;
+  vec3 granite = mix(vec3(.16,.149,.142),vec3(.47,.441,.39),clamp(.52 * a.b + .72 * wide.b + .52 * near * (b.b - .5),0.,1.));
+  float channels = smoothstep(.14,.79,a.r * (.6 + .78 * wide.r) + .32 * wide.r);
+  granite *= 1. - .58 * channels - .25 * a.g;
+  granite *= .78 + .22 * smoothstep(.46,.96,vRock.x);
+  c = mix(c, granite, slab);
+` : ''}  // soil, dry grass and shrubs hold on shoulders and in hollows
   float soil = smoothstep(.62, .86, n.y + .5 * (a.b - .5) + .35 * (wide.b - .5)) * .85;
   c = mix(c, mix(vec3(.07, .068, .04), vec3(.13, .11, .07), b.b), soil);
 ${set === SEOUL ? '' : '  c = mix(c, mix(vec3(.03, .05, .018), vec3(.075, .105, .04), b.b * .5 + a.b * .5), smoothstep(.3, .62, vRock.y + min(vRock.y, 1. - vRock.y) * ((a.b - .5) * 1.2 + near * (b.b - .5) * 1.4)));\n'}  c *= mix(.34, 1., vRock.x);
@@ -172,7 +188,7 @@ ${set === SEOUL ? '' : '  c = mix(c, mix(vec3(.03, .05, .018), vec3(.075, .105, 
 { vec3 n = normalize(vRockN); normal = normalize(normal - mat3(viewMatrix) * (rockG - n * dot(rockG, n))); } // relief of the picture`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uRockFill;');
     };
-    mat.customProgramCacheKey = () => 'rock-domes-5' + set.file;
+    mat.customProgramCacheKey = () => 'rock-domes-6' + set.file;
     mesh = new THREE.Mesh(geo, mat); mesh.name = set.file; mesh.castShadow = false; mesh.receiveShadow = true; mesh.visible = false; scene.add(mesh);
   }
   function show(x, z) {

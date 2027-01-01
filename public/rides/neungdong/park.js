@@ -120,11 +120,11 @@ export async function createNeungdong(ctx) {
         icon: '🎟️',
         name,
         label,
-        run() {
+        run: park.ticket.offer(() => {
           if (!canBuy(at)) return;
           if (park.ticket.has()) return g.toast?.(tr('오늘 이용권이 있어요. 놀이기구 입구에서 탑승하세요.'));
           return park.ticket.buy(() => canBuy(at));
-        },
+        }),
       });
     }
   }

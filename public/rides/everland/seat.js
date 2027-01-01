@@ -14,8 +14,8 @@ export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, s
     if (note) say(note);
   }
   async function board(kind, allowed = () => true) {
-    const G = g(), st = G.st, from = st.tpFrom;
-    const free = () => !signal?.aborted && !ride && !st.seat && st.mode === 'walk' && st.tpFrom === from && allowed();
+    const G = g(), st = G.st, current = ticket.rider();
+    const free = () => !signal?.aborted && !ride && !st.seat && st.mode === 'walk' && current() && allowed();
     if (!free()) return;
     const busy = state => say('운행 중이에요. {n}초 뒤에 탈 수 있어요.', { n: ceil(state.left) });
     const first = now(kind);
@@ -26,7 +26,7 @@ export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, s
     const ends = Date.now() + (s.left + park.LENGTH[kind]) * 1000;
     pose(kind); let i = 0, best = 1e9; // in a train the first free row, for the view; elsewhere the nearest seat
      park.seats[kind].forEach((_, k) => { if (riders.taken(kind, k)) return; const { p } = seat(kind, k), d = park.isWay(kind) ? k : hypot(p.x - st.pos.x, p.z - st.pos.z); if (d < best) { best = d; i = k; } });
-    const at = gateOf[kind], r = ride = { kind, i, ends, inside: true, went: false, tpFrom: from, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - at.x, st.pos.z - at.z), yaw: null, dist: st.camDist, q: new THREE.Quaternion(), p: new THREE.Vector3() };
+    const at = gateOf[kind], r = ride = { kind, i, ends, inside: true, went: false, current, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - at.x, st.pos.z - at.z), yaw: null, dist: st.camDist, q: new THREE.Quaternion(), p: new THREE.Vector3() };
     r.view = { model: null, inside: true, act: () => true, step() {}, next() { if (ride !== r) return; r.inside = r.view.inside = !r.inside; st.camDist = r.inside ? r.dist : max(r.dist, 9); }, dispose: () => { if (ride === r) leave(); }, apply(cam, tgt) {
       if (ride !== r || !r.inside) return; const a = st.camYaw - r.yaw, cp = cos(st.camPitch);
       eye.set(0, EYE, .12).applyQuaternion(r.q).add(r.p); look.set(-sin(a) * cp, -sin(st.camPitch), -cos(a) * cp).applyQuaternion(r.q); cam.position.copy(eye); tgt.copy(eye).addScaledVector(look, 10); cam.up.set(0, 1, 0).applyQuaternion(r.q);

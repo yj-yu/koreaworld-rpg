@@ -8,6 +8,7 @@
 // three must allocate these textures with texImage2D (scripts/vite-three-lean.mjs), or their format could not change.
 const FMT = 0x93B0, FMT_S = 0x93D0; // COMPRESSED_RGBA_ASTC_4x4_KHR and its sRGB form
 const BC7 = 0x8E8C, BC7_S = 0x8E8D; // COMPRESSED_RGBA_BPTC_UNORM_EXT and its sRGB form
+const WARM = 300000; // ms a chip gets to give right blocks, see prove()
 const TURN = 65536; // blocks encoded in one go (a 1024x1024 picture): larger pictures take several, so that no frame waits long
 export const LIMIT = 1e-3; // mean squared error of a channel, 0 to 1. At 7e-4, the worst packed picture, a street view stays within 45 to 55 dB
 const VS = `#version 300 es
@@ -52,12 +53,13 @@ export function tables() {
   }
   return out;
 }
-const FS = bc7 => `#version 300 es
+// one: a single output. The blocks, or in a second pass the error as the bits of its number (createEncoder says why).
+const FS = (bc7, one) => `#version 300 es
 ${bc7 ? '#define BC7' : ''}
 precision highp float; precision highp int; precision highp usampler2D;
 uniform sampler2D src; uniform usampler2D lut; uniform ivec2 size; uniform int level; uniform bool srgb;
 uniform ivec4 run; // blocks across and down, the first block's place, blocks in a row of the target
-layout(location=0) out uvec4 block; layout(location=1) out vec4 miss;
+${one ? 'out uvec4 either; uniform bool second; uvec4 block; vec4 miss;' : 'layout(location=0) out uvec4 block; layout(location=1) out vec4 miss;'}
 vec4 p[16];
 float top; // highest alpha of the block: colour nobody sees does not count as an error
 uvec4 bits;
@@ -125,7 +127,7 @@ void fit(inout vec4 a, inout vec4 b, float n) { // least squares ends for the we
   if (D < 1e-3) return;
   a = clamp((x * bb - y * ab) / D, 0., 255.); b = clamp((y * aa - x * ab) / D, 0., 255.);
 }
-void main() {
+${one ? 'void work()' : 'void main()'} {
   int at0 = int(gl_FragCoord.y) * run.w + int(gl_FragCoord.x) - run.z;
   if (at0 < 0 || at0 >= run.x * run.y) discard;
   ivec2 o = ivec2(at0 % run.x, at0 / run.x) * 4;
@@ -250,16 +252,36 @@ void main() {
   for (int i = 0; i < 16; i++) for (int j = 0; j < wb; j++) put(uint(bw[i] >> j & 1), 127 - i * wb - j, 1);
   block = bits; miss = vec4(best * top / 255. / (64. * 65025.) * 256.);
 #endif
-}`;
+}${one ? '\nvoid main() { work(); either = second ? uvec4(floatBitsToUint(miss.r)) : block; }' : ''}`;
+// The error of the second pass as a number again, in the picture the single pass writes it to.
+const LIFT = `#version 300 es
+precision highp float; precision highp usampler2D;
+uniform usampler2D raw; out vec4 miss;
+void main() { miss = vec4(uintBitsToFloat(texelFetch(raw, ivec2(gl_FragCoord.xy), 0).r)); }`;
+
 // Compares what the card decodes with the picture: only ever run once.
 const CHECK = `#version 300 es
 precision highp float;
 uniform sampler2D src, dec; uniform ivec2 size; uniform int level;
 out vec4 miss;
 void main() { ivec2 at = ivec2(gl_FragCoord.xy) * size / 64; vec4 d = texelFetch(src, at, level) - texelFetch(dec, at, 0); miss = vec4(dot(d, d) / 4. * 256.); }`;
+// Draws where the card decodes a block to something else than the picture. Counted by a query: nothing is read back (prove()).
+const PROOF = `#version 300 es
+precision highp float;
+uniform sampler2D src, dec;
+out vec4 far;
+void main() { ivec2 at = ivec2(gl_FragCoord.xy); vec4 d = texelFetch(src, at, 0) - texelFetch(dec, at, 0); if (dot(d, d) < .04) discard; far = vec4(1.); }`;
 
 // bc7: prefer BC7 where the card has both. clean: called after work between two calls has changed the graphics state.
-export function createEncoder(gl, { bc7 = false, clean = () => {}, scores } = {}) {
+// d3d: Chrome on Windows (ANGLE on Direct3D). Two things differ there, measured on an i7-13700K with an RTX 3060 Ti and a UHD 770, 2027-01-01.
+// The shader has one output: the blocks, and for level 0 in a second pass the error. A pixel shader is built in the background for its
+// first output only; the first draw into two targets then builds a second one, on the graphics thread and with nothing else going on:
+// the encoder takes 4 s alone and 8 s while the street's shaders are being built, and on a first visit the whole page stood still that
+// long (Chrome's trace shows D3DCompile on CrGpuMain). With one output the program is complete when it says so. Level 0 is then encoded
+// twice on the card: all the packing of a visit took 333 ms of the 3060 Ti against 267 (timer queries), so other systems keep
+// the single pass. Two programs with one output each do the same, but the second one is another 6 s for the builders of a first visit.
+// And the encoder says it is ready only once a small picture comes out right, see prove(). patience: how long it tries, in ms.
+export function createEncoder(gl, { bc7 = false, clean = () => {}, scores, d3d = false, patience = WARM } = {}) {
   const astc = gl.getExtension('WEBGL_compressed_texture_astc'), bptc = (bc7 || !astc) && gl.getExtension('EXT_texture_compression_bptc');
   if (!astc && !bptc || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return null;
   const FORM = bptc ? BC7 : FMT, FORM_S = bptc ? BC7_S : FMT_S;
@@ -270,7 +292,7 @@ export function createEncoder(gl, { bc7 = false, clean = () => {}, scores } = {}
   };
   const uni = (p, n) => gl.getUniformLocation(p, n);
   const T2 = gl.TEXTURE_2D, near = () => { gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(T2, gl.TEXTURE_MAG_FILTER, gl.NEAREST); };
-  const main = program(FS(!!bptc)), parallel = gl.getExtension('KHR_parallel_shader_compile');
+  const main = program(FS(!!bptc, d3d)), lift = d3d ? program(LIFT) : null, proof = d3d ? program(PROOF) : null, parallel = gl.getExtension('KHR_parallel_shader_compile');
   // Test the very same 1x1 R16F mip as mean(). A discarded fragment cannot pass the query.
   const judge = scores && gl.createQuery && program(`#version 300 es
 precision highp float;
@@ -284,12 +306,13 @@ void main() {
 }`);
   let U, lut, vao, check = parallel && program(CHECK), test, verified = false, trusted = false; // compiles in the background where the browser can
   // This program is never relinked. Even asking about an already finished compile can drain the GPU queue.
-  let compiled = !parallel;
-  const ready = () => compiled ||= gl.getProgramParameter(main, parallel.COMPLETION_STATUS_KHR) && (!judge || gl.getProgramParameter(judge, parallel.COMPLETION_STATUS_KHR));
+  let compiled = !parallel, warm = !d3d;
+  const ready = () => compiled ||= gl.getProgramParameter(main, parallel.COMPLETION_STATUS_KHR) && (!lift || gl.getProgramParameter(lift, parallel.COMPLETION_STATUS_KHR) && gl.getProgramParameter(proof, parallel.COMPLETION_STATUS_KHR)) && (!judge || gl.getProgramParameter(judge, parallel.COMPLETION_STATUS_KHR));
+  const whole = () => ready() && (warm || prove());
   const setup = () => {
     if (U) return;
     if (!gl.getProgramParameter(main, gl.LINK_STATUS)) throw new Error('texture encoder: ' + gl.getAttachedShaders(main).map(s => gl.getShaderInfoLog(s)).join(' '));
-    U = Object.fromEntries(['src', 'lut', 'size', 'level', 'srgb', 'run'].map(n => [n, uni(main, n)]));
+    U = Object.fromEntries(['src', 'lut', 'size', 'level', 'srgb', 'run', 'second'].map(n => [n, uni(main, n)]));
     if (judge && gl.getProgramParameter(judge, gl.LINK_STATUS)) {
       gl.activeTexture(gl.TEXTURE0);
       test = { level: uni(judge, 'level'), threshold: uni(judge, 'threshold'), out: target(gl.RGBA8, 1, 1) };
@@ -374,8 +397,10 @@ void main() {
       gl.activeTexture(gl.TEXTURE2);
       const out = target(gl.RGBA32UI, W, rows), fb = gl.createFramebuffer(), buf = gl.createBuffer(), miss = mips && target(gl.R16F, W, rows, mips);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, out, 0);
-      if (miss) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, T2, miss, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); } // the error of level 0 decides
-      return { rows, out, fb, buf, miss };
+      const own = t => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, t, 0); return f; };
+      const raw = miss && lift ? target(gl.R32UI, W, rows) : null, rfb = raw && own(raw), mfb = raw && own(miss); // one output: the error has targets of its own
+      if (miss && !lift) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, T2, miss, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); } // the error of level 0 decides
+      return { rows, out, fb, buf, miss, raw, rfb, mfb };
     };
     const parts = [part(H, Math.floor(Math.log2(Math.max(W, H))) + 1)]; if (rest) parts.push(part(Math.ceil(rest / W)));
     let level = 0, row = 0, m = null;
@@ -385,11 +410,12 @@ void main() {
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(T2, lut); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, tex);
       gl.enable(gl.SCISSOR_TEST);
       for (let room = TURN; level < levels && room > 0;) {
-        const [a, b, bw, bh, first] = dims[level], { fb, rows } = parts[level ? 1 : 0];
+        const [a, b, bw, bh, first] = dims[level], { fb, rows, rfb } = parts[level ? 1 : 0];
         const y0 = Math.floor(first / W), y1 = Math.ceil((first + bw * bh) / W), n = Math.min(y1 - y0 - row, Math.max(1, Math.floor(room / W)));
         gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, W, rows); gl.scissor(0, y0 + row, W, n);
         gl.uniform2i(U.size, a, b); gl.uniform1i(U.level, level + skip); gl.uniform4i(U.run, bw, bh, first, W);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (rfb) { gl.bindFramebuffer(gl.FRAMEBUFFER, rfb); gl.uniform1i(U.second, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.uniform1i(U.second, 0); } // the same rows once more, for their error
         room -= n * W; row += n;
         if (y0 + row === y1) { level++; row = 0; }
       }
@@ -400,11 +426,13 @@ void main() {
           gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, W * rows * 16, gl.STATIC_COPY); gl.readPixels(0, 0, W, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
         }
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        const { raw, mfb } = parts[0];
+        if (raw) { gl.bindFramebuffer(gl.FRAMEBUFFER, mfb); gl.viewport(0, 0, W, H); gl.useProgram(lift); gl.uniform1i(uni(lift, 'raw'), 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, raw); gl.drawArrays(gl.TRIANGLES, 0, 3); }
         m = mean(parts[0].miss, W, H, threshold); drop();
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     };
-    const drop = () => { for (const { fb, out, miss } of parts) { gl.deleteFramebuffer(fb); gl.deleteTexture(out); if (miss) gl.deleteTexture(miss); } };
+    const drop = () => { for (const { fb, out, miss, raw, rfb, mfb } of parts) { gl.deleteFramebuffer(fb); gl.deleteTexture(out); if (miss) gl.deleteTexture(miss); if (raw) { gl.deleteTexture(raw); gl.deleteFramebuffer(rfb); gl.deleteFramebuffer(mfb); } } };
     const free = () => { for (const { buf } of parts) gl.deleteBuffer(buf); };
     const blocks = l => { gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, parts[l ? 1 : 0].buf); return dims[l][4] * 16; }; // where a level is
     turn();
@@ -445,6 +473,18 @@ void main() {
     };
     return {
       bytes,
+      // For prove(): does the card decode these blocks to the picture? Asked with a query, so the page never waits for the card.
+      proof() {
+        while (!m) { state(); turn(); }
+        const t = gl.createTexture(), q = gl.createQuery(), f = gl.createFramebuffer(); put(t); near(); state();
+        gl.activeTexture(gl.TEXTURE2); const r = target(gl.RGBA8, w, h);
+        gl.useProgram(proof); gl.uniform1i(uni(proof, 'src'), 0); gl.uniform1i(uni(proof, 'dec'), 1);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(T2, t); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, tex);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, r, 0); gl.viewport(0, 0, w, h);
+        gl.beginQuery(gl.ANY_SAMPLES_PASSED, q); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.endQuery(gl.ANY_SAMPLES_PASSED);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteTexture(r); gl.deleteTexture(t); gl.flush();
+        return { done: () => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE), wrong() { const far = gl.getQueryParameter(q, gl.QUERY_RESULT); gl.deleteQuery(q); return !!far; } };
+      },
       done() {
         if (!m) { state(); turn(); clean(); return false; }
         if (!m.done()) return false;
@@ -482,7 +522,38 @@ void main() {
       },
     };
   }
-  return { encode, ready, name: bptc ? 'bc7-rgba' : 'astc-4x4', format: srgb => srgb ? FORM_S : FORM };
+  // The UHD 770 gives wrong blocks at first: whole fields of a block are missing (the decoded picture is off by .03 where the encoder's own
+  // error says .00004), and right ones later, 77 encodes in 40 s. Alone that lasts 2 s from the first draw of this shader. In the game it
+  // lasts as long as the street's shaders are being built, 44 s of a first visit and 35 s of a later one, and waiting before the first
+  // draw changes nothing. The check in finish() saw the first texture, stopped the packer for the visit, and that chip never held a
+  // packed texture. So a small picture is encoded and decoded until it comes out right, for at most WARM ms (five minutes: a slower
+  // computer builds its shaders for longer), whenever somebody asks whether the encoder is ready. A query gives the answer: reading a
+  // number back made the page wait 1.4 to 1.9 s for the busy card, three times in a first visit. After that the first texture of the game
+  // is checked as before, and a card that never gets it right is turned down as before.
+  let trial = null, asked = null, pic = null, next = 0, until = 0, fails = 0;
+  function prove() {
+    const t = performance.now();
+    if (t < next) return false;
+    try {
+      if (!pic) {
+        const d = new Uint8Array(64 * 64 * 4); // soft waves in every channel: both kinds of block, and no pixel far from the picture when the blocks are right
+        for (let y = 0, i = 0; y < 64; y++) for (let x = 0; x < 64; x++) { d[i++] = 128 + 90 * Math.sin(x / 9); d[i++] = 128 + 90 * Math.cos(y / 7); d[i++] = 128 + 60 * Math.sin((x + y) / 13); d[i++] = 255; }
+        pic = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T2, pic);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.texImage2D(T2, 0, gl.RGBA8, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); near(); until = t + patience;
+      }
+      if (!trial) { trial = encode(pic, 64, 64, 1, false, 'bytes'); asked = trial.proof(); }
+      else if (asked.done()) {
+        const wrong = asked.wrong(); trial.finish(-1); trial = null;
+        if (!wrong || t > until) warm = true; else next = t + Math.min(2000, 200 * 1.3 ** fails++);
+      }
+      if (!warm && trial) next = t + 30;
+    } catch (e) { warm = true; console.warn(e.message); } // no picture, no shader: the first texture reports it as before
+    if (warm) { gl.deleteTexture(pic); pic = trial = null; }
+    clean();
+    return warm;
+  }
+  return { encode, ready: whole, twice: !!lift, get late() { return !warm && fails > 0; }, name: bptc ? 'bc7-rgba' : 'astc-4x4', format: srgb => srgb ? FORM_S : FORM };
 }
 
 // Follows three's uploads (globalThis.__koopTexUp, filled by the build patch) and packs each texture once it has been left
@@ -534,12 +605,12 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     pages.length = 0;
     return list;
   } };
-  const encoder = createEncoder(gl, { bc7, clean, scores }), wait = new Map(), seen = new WeakMap(), held = new WeakMap(), asked = []; let job = null, timer = 0, quick = 0;
+  const encoder = createEncoder(gl, { bc7, clean, scores, d3d: /Direct3D/.test(renderer.gpuName || '') }), wait = new Map(), seen = new WeakMap(), held = new WeakMap(), asked = []; let job = null, timer = 0, quick = 0, eager = 0;
   const writers = new Set();
   // A restored context gets a fresh upload queue. Reject work from its predecessor.
   const active = () => globalThis.__koopTexUp === uploads && !gl.isContextLost();
   const stop = () => {
-    clearInterval(timer);
+    clearInterval(timer); clearInterval(eager);
     for (const release of writers) release();
     for (const page of pages) gl.deleteBuffer(page.buf);
     pages.length = 0;
@@ -548,13 +619,20 @@ export function start(renderer, uploads, { limit = LIMIT, rest = 1500, now = () 
     for (const a of asked.splice(0)) a.done(false);
   };
   if (!encoder) { stop(); return stats; }
+  // The wrong first blocks of a chip (prove()) begin with the encoder's first draw. On a later visit the shader comes from the browser's
+  // cache and that draw can be on the start screen, before the street's shaders: the UHD 770 is then right 3.7 s into the page, not 39 s,
+  // and the sheets of the blocks, 85 MB of its 356, find a packer that is ready. Asked four times a second until it is.
+  if (encoder.twice) eager = setInterval(() => { if (!active() || encoder.ready()) clearInterval(eager); }, 250);
   const handle = t => renderer.properties.has(t) && renderer.properties.get(t).__webglTexture;
   // For pictures that are sent once and never drawn again (lib/picture-stream.js): packed at once, without the first levels.
   // Resolves to false when the texture kept its picture.
   function first() {
     for (const a of [...asked]) try {
       if (gl.isContextLost()) { asked.splice(asked.indexOf(a), 1); a.done(false); continue; }
-      if (!encoder.ready()) break; // Keep polling while the shader compiles.
+      if (!encoder.ready()) {
+        if (!encoder.late) break; // Keep polling while the shader compiles.
+        asked.splice(asked.indexOf(a), 1); a.done(false); stats.kept++; continue; // the chip's blocks are still wrong: this picture stays whole, its stream does not wait
+      }
       if (!a.e) { a.tex = handle(a.t); a.e = encoder.encode(a.tex, a.w, a.h, a.levels, a.t.colorSpace === 'srgb', undefined, a.skip); clean(); continue; }
       const same = handle(a.t) === a.tex;
       if (same && !a.e.done()) continue;

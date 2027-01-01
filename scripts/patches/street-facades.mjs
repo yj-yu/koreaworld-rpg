@@ -433,10 +433,14 @@ export function applyStreetFacades({ wall, px, ui }, section) {
         float ym=-yd;
         float lip=apron*(1.-S(.035,.088+fy,ym))*S(.016,.038,ym);
         float cap=apron*(1.-S(.006,.012+.5*fy,abs(ym-.012)))*min(1.,.016/fy);
-        float cornerRun=1.-S(.006,.058+fx,abs(col+.009));
-        // Water leaves the sill at its ends: a dark run there, of another length under every window (estimated).
-        float wetEdge=S(.015,.055,ym)*(1.-S(.06,.22+.55*w2*w2,ym));
-        sillProfile=vec3(cap,lip,cornerRun*wetEdge)*clear;
+        // The two ends of one sill drain unequally. A narrow core runs inside a wider damp stain.
+        // Keep the falloff inside the storey so it cannot wrap onto the lintel below.
+        float flow=wFu.x<.5?w2:w1;
+        float spread=abs(col+.009);
+        float cornerRun=1.-S(.004,.024+fx,spread);
+        float halo=1.-S(.013,.054+.043*flow+fx,spread);
+        float wetEdge=S(.012,.045,ym)*(1.-S(.045+.12*flow,.22+.53*flow,ym));
+        sillProfile=vec3(cap,lip,(.46*cornerRun+.54*halo)*wetEdge)*clear;
         wTrim=max(wTrim,cap*clear);
         float pocket=max(post*vert,line*within);
         float middle=within*step(0.,yd)*step(wFu.y,lintel);

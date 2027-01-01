@@ -338,6 +338,20 @@ export function lookFrom(profile, { age, season, temp, wet, job, id, gear, dye, 
     if (p.irisSize) look.irisSize = round(clamp((look.irisSize || 0) + p.irisSize * .45, -1, 1));
     const nudge = { eyeSize: p.eyeSize * .42, eyeApart: p.eyeGap * .45, eyeTilt: p.eyeTilt * .42, headWidth: p.hs * .36, headLength: p.hs * .36 }; for (const k in nudge) if (nudge[k]) look.face[k] = round(clamp((look.face[k] || 0) + nudge[k], -.95, .95));
   }
+  if (street && !code && years > 18) {
+    // Interpolate the profile as well as the front view. The face packs
+    // have separate depth shapes. Use small, correlated amounts so a
+    // projecting bridge flows into the tip and a cheek has a hollow below.
+    // Saved codes and the player's sliders keep their original meaning.
+    const r = random(hash('profile:' + id)), cheek = r() - .5, bridge = r() - .5, jaw = r() - .5;
+    const fullness = p.bw / 2, mature = clamp((years - 26) / 34, 0, 1);
+    add({ face: {
+      browOut: .18 + .48 * bridge, noseOut: .22 + .58 * bridge, noseBridge: .12 + .27 * bridge,
+      cheekBone: .29 + .48 * cheek, cheekFull: -.16 - .31 * cheek + .20 * fullness,
+      chinForward: .12 + .56 * jaw, jawWidth: .26 * jaw, underChin: .18 * fullness,
+      laughLines: .12 + .38 * mature, eyeBag: .18 * mature,
+    } }, .82 * clamp((years - 18) / 6, 0, 1));
+  }
   if (p.irisColor) look.iris = irisOf(p.irisColor);
   if (p.colors.skin) look.skin = skinOf(p.colors.skin);
 
@@ -367,6 +381,10 @@ export function lookFrom(profile, { age, season, temp, wet, job, id, gear, dye, 
   const outfit = gear?.outfit; if (outfit) {
     const put = s => { const x = named(s); return x.colour ? piece(x.name, x.colour) : painted(x.name, null); };
     look.wear = outfit.wear.map(put); if (outfit.pattern) for (const w of look.wear) if (outfit.pattern[w.name]) w.pattern = outfit.pattern[w.name]; if (outfit.shoes) look.shoes = put(outfit.shoes); delete look.costume;
+    if (isHex(outfit.socks)) look.shoes.sock = linear(outfit.socks);
+    if (Number.isInteger(outfit.number) && outfit.number>=1 && outfit.number<=99 && look.wear.length) {
+      Object.assign(look.wear[0], { pattern: 'jersey', number: outfit.number });
+    }
     for (const x of (outfit.props || []).map(named)) props.set(x.name, x);
   }
 
@@ -379,6 +397,15 @@ export function lookFrom(profile, { age, season, temp, wet, job, id, gear, dye, 
   if (gear) roleProps(gear, props);
   // things put on over whatever is worn, a helmet instead of the hat: ['helmet-miles #2f6fd0', ...]
   for (const x of (gear?.over || []).map(named)) { if (/^helmet/.test(x.name)) for (const [k, v] of props) if (k === 'hat' || /hat|cap|helmet|beanie|beret/.test(v?.name || '')) props.delete(k); props.set(x.name, x); }
+  // A ceremonial uniform supplies its own headwear and grooming, after
+  // the street has chosen accessories. Never overwrite a player's look.
+  if (street && outfit?.grooming) {
+    const { hair, colour, beard } = outfit.grooming;
+    for (const key of ['glasses', 'ear', 'hat', 'beard']) props.delete(key);
+    look.hair = { style: hair, colour: number(colour) };
+    look.stubble = 0;
+    if (beard) props.set('beard', { name: 'beard-' + beard, colour });
+  }
   look.props = [...props.values()];
   return look;
 }

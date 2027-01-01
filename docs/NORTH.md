@@ -202,6 +202,14 @@ Approach the rise from the west on the carriageway towards Kaesong. The loop exi
 
 From the main gate of **Koryo Songgyungwan (Koryo Museum)**, walk about 55 m south toward the car park. A [tiled visitor map](NORTH_PHOTOS.md#koryo-map) stands east of the path. Find the two courts on the right and the pagodas on the left. Count five storeys on the Puril pagoda at number 6 and seven on Hyonhwa at number 8. The picture enlarges small details for legibility.
 
+### 평양 광장의 탁상전화 / Desk phones by the square in Pyongyang
+
+력사박물관 앞 회랑의 가운데 문에서 강을 등지고 첫 창가를 살펴보자. 나뭇결이 긴 탁자 위로 주황색과 빨간색 전화기가 보인다. 두 대는 구멍에 손가락을 걸어 돌리는 다이얼식이다. 오른쪽 한 대에는 검은 누름단추가 네 줄로 달렸다. 전화 통화 기능은 없다.
+
+Stand outside the central doors of the history museum with your back to the river. Look at the first window bay. Two phones with rotary dials sit next to a red phone with four rows of black buttons on a wood-grain counter. These are scenery only.
+
+[사진과 위치 / Photographs and location](NORTH_PHOTOS.md#square-phones)
+
 ### 평양의 파란 우편함 / Blue post boxes in Pyongyang
 
 **조선우표박물관**을 검색하고 정면에서 오른쪽 출입문으로 가면 왼쪽 기둥에 25번 우편함이 보인다. 옆으로 돌아 수집 시간과 작은 자물쇠를 보자. 청년거리와 새살림거리 교차로 부근(39.01056, 125.76893), 새살림거리 서쪽 골목(39.01042, 125.76293), 신원동(39.03120, 125.73900)에도 파란 우편함이 있다. [사진과 지도에서 확인한 범위](NORTH_PHOTOS.md#post-boxes)를 기록했다. 우편함은 거리 장식이며 편지를 보내는 기능은 없다.
@@ -249,6 +257,14 @@ Two green taxis and a white checker cab flank the station entrance. The detailed
 Search for **Pyongsong Coach Yard (approximate location)**. The open door under the Shinuiju sign has a yellow handrail. Walk between the three parked buses to the enamel basin on the far side. These buses are exterior models. Boarding is unavailable.
 
 From 7 am until 6 pm four passengers wait and two people move a handcart. The wheels turn independently around the bends. The group leaves during storms. Reduced motion holds a still pose. The six figures have no population records. The destination signs refer to past reporting. See [photographs and placement](NORTH_PHOTOS.md#pyongsong-coaches).
+
+### 정평군 밭머리 원두막 / Jongphyong Field Shelter
+
+**정평군 밭머리 원두막 (위치 추정)**을 찾아가면 흰 칠을 한 가로수 아래에 짐받이 달린 오토바이가 있다. 앞바퀴 양옆에서 두 사람이 차축을 손본다. 스패너가 도는 쪽에서 손잡이와 바퀴통을 가까이 볼 수 있다. 맞은편 밭 사이로 난 흙길을 따라 올라가면 짚 지붕과 덧댄 가림막이 보인다. 원두막 안과 사다리는 오를 수 없다.
+
+겨울을 제외하고 비와 눈이 오지 않는 날 오전 9시부터 오후 5시 전까지 수리 장면을 볼 수 있다. 동작 줄이기를 켜면 작업하는 자세에서 멈춘다. 작업자 자리에 서 있다면 옆으로 비켜야 두 사람이 나타난다. 두 사람은 인구 통계에 포함되지 않는다. [사진과 배치 근거](NORTH_PHOTOS.md#jongphyong)를 따로 기록했다.
+
+Search for **Jongphyong Field Shelter (approximate location)**. Under a whitewashed tree, one person turns a spanner while another steadies the front wheel. Cross the road and follow the path between the rows up the bank. The ladder and shelter are scenery. The two local figures appear from 9 am until 5 pm in dry weather outside winter. Reduced motion holds the pose. Step out of the work area to let the pair appear. Neither figure has a population record. [Photographs and placement](NORTH_PHOTOS.md#jongphyong) explain the estimate.
 
 ### 계남리 물가놀이터 / Gyenam-ri Riverside Playground
 
@@ -735,6 +751,12 @@ Only an approach to the cycleways or this square in the north loads the bicycle 
 지도에서 `자전거 임대소`나 `자전거 보관소`를 검색하면 광복거리와 광복다리 일대의 세 곳을 찾아갈 수 있다. 외관과 정차한 자전거를 볼 수 있다. 대여 기능은 없다.
 
 Search for `bicycle rental` or `bicycle parking` to visit the three sites around Kwangbok Street and Kwangbok Bridge. The models show the exterior and the parked bicycles. Rentals are unavailable.
+
+### 장덕도 물가 / Jangdok shore
+
+원산에서 `장덕도등대`를 검색한다. 등대로 가는 산책로 끝부분에서 남쪽으로 난 계단을 내려가면 밧줄 두 가닥으로 매어 둔 목선이 있다. 모래 쪽으로 늘어진 노란 그물을 따라가면 남색 운동복 차림의 사람이 그물코를 기운다. 주황색 작업복을 입은 사람은 바위 사이에서 작은 갈퀴로 바닥을 긁는다. 두 사람은 날이 포근하고 비나 눈이 오지 않는 낮에 볼 수 있다. [원산 해안 사진과 지도](NORTH_PHOTOS.md#jangdok-shoal)를 참고했다.
+
+Search for `Jangdok Lighthouse` in Wonsan. Take the steps on the south side near the end of the sea walk to the boat on the sand. Follow the yellow net over the rail to the net mender in blue. Out in the shallows, a worker in orange rakes between the rocks. Look for the pair in mild, dry daylight. See the [Wonsan photographs and maps](NORTH_PHOTOS.md#jangdok-shoal).
 
 ### 원산 해상산책로 / Wonsan sea walk
 

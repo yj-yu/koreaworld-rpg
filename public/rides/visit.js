@@ -1,3 +1,5 @@
+import { visitor } from '../lib/visitor.js';
+
 // Persistent admission is independent of the lifetime of a park mesh.
 // If browser storage is unavailable, keep today's ticket for this game.
 const passes = new WeakMap();
@@ -10,9 +12,16 @@ export function createPass({ g, say, hour, people, signal, storage, fare }) {
   if (!saved.has(storage)) try { saved.set(storage, storage.read()); } catch {}
   const has = () => saved.get(storage) === day();
   const price = () => fare(+(people()?.life?.n?.age ?? 30), hour());
+  // Capture the rider before input. The park may remain on screen while the
+  // player changes bodies, or takes the metro and returns to the same spot.
+  const rider = () => visitor({ G: g });
+  function offer(run) {
+    const current = rider();
+    return () => { if (!signal?.aborted && current()) return run(current); };
+  }
   async function buy(allowed = () => true) {
-    const from = game.st.tpFrom, body = people()?.life?.n?.uuid;
-    const valid = () => !signal?.aborted && g() === game && game.st.tpFrom === from && people()?.life?.n?.uuid === body && allowed();
+    const current = rider(), body = people()?.life?.n?.uuid;
+    const valid = () => !signal?.aborted && g() === game && current() && people()?.life?.n?.uuid === body && allowed();
     if (!valid()) return false;
     if (has()) return true;
     // Do not charge yesterday's request or issue a pass for a different KST day.
@@ -32,13 +41,13 @@ export function createPass({ g, say, hour, people, signal, storage, fare }) {
     try { storage.write(pass); } catch {}
     return true;
   }
-  return { has, price, buy };
+  return { has, price, buy, rider, offer };
 }
 
 // The walk loop invokes the seat before the next park distance check.
 export function atSeat(st, ride) {
   return st.seat === ride.ctl && st.airView === ride.view && st.mode === 'walk' &&
-    st.tpFrom === ride.tpFrom && st.pos.distanceToSquared(ride.p) < 4;
+    ride.current() && st.pos.distanceToSquared(ride.p) < 4;
 }
 
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
@@ -64,7 +73,7 @@ export function releaseSeat(game, ride, landing) {
   if (st.seat || st.airView) return;
   const who = game.getPerson?.();
   if (who) who.visible = st.mode !== 'drive';
-  if (st.mode !== 'walk') return; // flight or driving already set its own camera
+  if (st.mode !== 'walk' || !ride.current()) return; // leave the new camera alone
   st.camPitch = Math.max(-.6, Math.min(.5, st.camPitch));
   if (ride.dist) st.camDist = ride.dist;
   if (returning) {

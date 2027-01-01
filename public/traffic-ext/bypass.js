@@ -55,7 +55,27 @@ export function* findWay(o) {
   const hl = len / 2, cr = wid / 2, n = max(2, ceil((len - wid) / 1.3) + 1), spots = Array.from({ length: n }, (_, i) => -hl + cr + (len - wid) * i / (n - 1));
   const slack = cars.map(q => min(CAR, gap(o.x, o.z, o.tx, o.tz, len, wid, ...q) - .02));
   const off = (q, x, z, tx, tz) => { const dx = q[0] - x, dz = q[1] - z; return hypot(max(0, abs(dx * tx + dz * tz) - hl), max(0, abs(dx * tz - dz * tx) - cr)); }, slackD = dots.map(q => min(q[2], off(q, o.x, o.z, o.tx, o.tz) - .02)); // 이미 가까운 것에는 더 다가가지 않는다
-  const zones = new Map(), zone = (x, z) => { const a = round(x / 6), b = round(z / 6), k = a * 1e5 + b; let L = zones.get(k); if (!L) { const near = r => (q, i) => hypot(q[0] - a * 6, q[1] - b * 6) < r(q) + 4.3 ? i : -1; zones.set(k, L = [cars.map(near(q => (len + q[4]) / 2 + 1.6)).filter(i => i >= 0), dots.map(near(q => hl + q[2] + 1)).filter(i => i >= 0)]); } return L; };
+  // A 6 m square is less than 4.3 m from its centre at every corner.
+  // The coarse flood and the full body both visit the same squares.
+  // Keep all cars within the flood's 14 m diamond, plus long vehicles
+  // and the people within reach of either end of the body.
+  const zones = new Map(), radius = hypot(hl, cr);
+  function zone(x, z) {
+    const a = round(x / 6), b = round(z / 6), k = a * 1e5 + b;
+    let list = zones.get(k);
+    if (list) return list;
+    list = [[], []];
+    for (let i = 0; i < cars.length; i++) {
+      const q = cars[i], r = max(14, (len + q[4]) / 2 + 1.6) + 4.3;
+      if ((q[0] - a * 6) ** 2 + (q[1] - b * 6) ** 2 <= r * r) list[0].push(i);
+    }
+    for (let i = 0; i < dots.length; i++) {
+      const q = dots[i], r = radius + q[2] + 4.3;
+      if ((q[0] - a * 6) ** 2 + (q[1] - b * 6) ** 2 <= r * r) list[1].push(i);
+    }
+    zones.set(k, list);
+    return list;
+  }
   /** 차 가운데가 (x, z)일 때: -1 못 감, 아니면 1 m의 값 */
   const at = (x, z, tx, tz) => {
     const Z = zone(x, z); for (const i of Z[0]) { const q = cars[i], dx = q[0] - x, dz = q[1] - z, r = (len + q[4]) / 2 + 1.6; if (dx * dx + dz * dz < r * r && gap(x, z, tx, tz, len, wid, q[0], q[1], q[2], q[3], q[4], q[5]) < slack[i]) return -1; }
@@ -70,7 +90,18 @@ export function* findWay(o) {
   const key = (x, z, h) => { const near = hypot(x - x0, z - z0) < NEAR, c = near ? .4 : .75, n = near ? DIRS * 2 : DIRS; return ((round((x - x0) / c) + 512) * 1024 + round((z - z0) / c) + 512) * DIRS * 8 + (((round(h / TAU * n) % n) + n) % n) + (near ? DIRS * 4 : 0); };
   // 먼저 차 폭만 한 동그라미로 갈 수 있는 칸을 훑는다: 갈 데가 없으면 여기서 바로 끝나고, 있으면 돌아갈 자리까지 남은 거리가 어림값이 된다
   const cx = x => round((x - o.x) / CELL), id2 = (i, j) => (i + 512) * 1024 + j + 512, seen = new Map(), list = [[0, 0]]; seen.set(id2(0, 0), { w: 1, h: Infinity });
-  const open = (x, z) => { for (const q of cars) { const dx = q[0] - x, dz = q[1] - z; if (abs(dx) + abs(dz) < 14 && hypot(max(0, abs(dx * q[2] + dz * q[3]) - q[4] / 2), max(0, abs(dx * q[3] - dz * q[2]) - q[5] / 2)) < cr - .2) return false; } for (const q of dots) if (hypot(q[0] - x, q[1] - z) < q[2] + cr - .3) return false; return true; };
+  const open = (x, z) => {
+    const Z = zone(x, z);
+    for (const i of Z[0]) {
+      const q = cars[i], dx = q[0] - x, dz = q[1] - z;
+      if (abs(dx) + abs(dz) < 14 && hypot(max(0, abs(dx * q[2] + dz * q[3]) - q[4] / 2), max(0, abs(dx * q[3] - dz * q[2]) - q[5] / 2)) < cr - .2) return false;
+    }
+    for (const i of Z[1]) {
+      const q = dots[i];
+      if (hypot(q[0] - x, q[1] - z) < q[2] + cr - .3) return false;
+    }
+    return true;
+  };
   const goals = heap(), ends = []; let some = false;
   for (let n = 0; n < list.length; n++) {
     if (!(n & 15)) yield null; const [i, j] = list[n], me = seen.get(id2(i, j));
@@ -92,7 +123,10 @@ export function* findWay(o) {
   const first = { x: x0, z: z0, h: h0, d: 0, k: 0, g: 0, from: null, w: 1 }; Q.push(0, first); best.set(key(x0, z0, h0), 0);
   let count = 0, end = null, spare = null;
   while (Q.size && count < (back ? 3 : again ? 2 : 1) * NODES) {
-    const a = Q.pop(); if (a.done) continue; a.done = true; if (!(++count & 7)) yield null;
+    const a = Q.pop(); if (a.done) continue; a.done = true;
+    // A long coach checks up to fourteen turns and both ends of the
+    // body per node. Give watch a chance to check the clock sooner.
+    if (!(++count & 1)) yield null;
     if (a.q && a.d > 0 && a.q.p > p0 + need) { // 길로 돌아갈 자리인가
       const { q } = a, dh = abs(turn(a.h - atan2(q.tz, q.tx)));
       if (q.ok && dh < .1 && q.p < stop) { const cx = a.x + cos(a.h) * ax, cz = a.z + sin(a.h) * ax; if (q.p >= far - 3 || clear(q, cx, cz)) { end = a; break; } if (!spare || q.p > spare.q.p + 4) spare = a; }
@@ -129,10 +163,35 @@ export function createBypass(c, turnBack = null) {
   const lineOf = run => run.turn ? road(run.turn.to, run.turn.s, run.turn.plan) : road(run.ag.edge, run.ag.motion[0], run.plan);
   /** 가장 가까운 점에서 잰 자리 */
   function tracker(P, wid) {
-    const cells = new Map();
+    const cells = new Map(), blocks = [];
+    // Search the same metre samples in route order. Skip a stretch
+    // only when its entire box is farther away than the best sample.
+    // Keep the first sample at a tie, including on a return ramp.
+    for (let start = 0; start < P.length; start += 16) {
+      const end = min(P.length, start + 16);
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let k = start; k < end; k++) {
+        const q = P[k];
+        x0 = min(x0, q[0]); x1 = max(x1, q[0]);
+        z0 = min(z0, q[1]); z1 = max(z1, q[1]);
+      }
+      blocks.push({ start, end, x0, x1, z0, z1 });
+    }
+    function closest(x, z) {
+      let i = -1, best = Infinity;
+      for (const b of blocks) {
+        const dx = max(0, b.x0 - x, x - b.x1), dz = max(0, b.z0 - z, z - b.z1);
+        if (dx * dx + dz * dz > min(best, (SIDE + 3) ** 2)) continue;
+        for (let k = b.start; k < b.end; k++) {
+          const d = (P[k][0] - x) ** 2 + (P[k][1] - z) ** 2;
+          if (d < best) { best = d; i = k; }
+        }
+      }
+      return best > (SIDE + 3) ** 2 ? -1 : i;
+    }
     return (x, z) => {
       const id = (round(x / 1.2) + 5e4) * 1e5 + round(z / 1.2) + 5e4; let i = cells.get(id);
-      if (i === undefined) { let bd = Infinity; i = -1; for (let k = 0; k < P.length; k++) { const d = (P[k][0] - x) ** 2 + (P[k][1] - z) ** 2; if (d < bd) { bd = d; i = k; } } if (bd > (SIDE + 3) ** 2) i = -1; cells.set(id, i); }
+      if (i === undefined) { i = closest(x, z); cells.set(id, i); }
       if (i < 0) return null;
       const q = P[i], dx = x - q[0], dz = z - q[1], a = dx * q[2] + dz * q[3], l = dz * q[2] - dx * q[3], e = q[4], s = max(0, min(e.L, q[5] + a)), lo = c.laneMin(e, wid, s), hi = c.laneRight(e, s) - wid / 2 - .3;
       if (abs(l) > SIDE || abs(a) > 12) return null;
@@ -292,12 +351,15 @@ export function createBypass(c, turnBack = null) {
     ag.fr = 0; ag.cv = null; ag.hl = null; ag.sa = ag.bp = ag.br = 0; ag.motion[1] = 0;
   }
   function begin(run) { stats.tries++; run.search = search(run); }
-  function watch(run, dt) {
+  function watch(run, dt, searching = 1) {
     const { ag } = run, m = ag.motion, Y = ag.yard;
     if (Y?.retry && (Y.retry !== run.search || run.state !== 'drive' || run.turn || run.carry)) dropPath(Y);
     if (run.state !== 'drive' && !Y?.path) { run.search = null; run.jam = 0; return; }
     if (run.search) {
-      const t0 = performance.now(); while (performance.now() - t0 < SLICE) {
+      // Blocked responders share a frame. Each advances at least one
+      // generator step even when the previous one ran long.
+      const t0 = performance.now(), slice = SLICE / searching;
+      do {
         const r = run.search.next(); if (!r.done) continue; run.search = null; const w = r.value;
         if (Y?.retry) dropPath(Y);
         if (run.turn && !run.turn.set) { run.turn.set = true; begin(run); break; }
@@ -305,7 +367,7 @@ export function createBypass(c, turnBack = null) {
         if (hypot(m[4] - w[0].x, m[6] - w[0].z) > .6 || !ag.active) break; // 그새 움직였다
         stats.found++; const track = tracker(lineOf(run), ag.wid), N = Y?.by === run ? Y : ag.yard = { by: run, n: 0, line: [], cum: [], dir: 1, s: 0, L: 1, v: 0, wait: 0, drive: (a, mm, d) => drive(run, N, a, mm, d) };
         Object.assign(N, { path: w, i: 0, k: 0, n: 0, wait: 0, track }); ag.fr = 0; ag.cv = null; ag.hl = null; ag.sa = ag.bp = ag.br = 0; run.jam = 0; break;
-      }
+      } while (performance.now() - t0 < slice);
       stats.ms += performance.now() - t0; return;
     }
     run.rest = max(0, (run.rest || 0) - dt); if (Y) return;

@@ -8,6 +8,7 @@
 //   it, so a dome keeps its true height DIFFERENCE to that neighbour (Insubong 25 m under Baegundae), not its true height: drop = metres taken off.
 // Run: node scripts/nature/rock-domes.mjs [--check]
 import fs from 'node:fs';
+import { Ray, Vector3 } from 'three';
 import { decodeTerrainTile, decodeChunk } from '../../src/chunk-decode.js';
 import { skin, levels, hull } from './skin.mjs';
 import { hash } from '../../public/nature/kit.js';
@@ -20,7 +21,7 @@ const bin = f => { const u = fs.readFileSync(f); return u.buffer.slice(u.byteOff
 // (the height tiles put the tops up to 40 m off the mapped points; the shift sets the dome on the hump of the game ground).
 const GROUPS = [
   { k: 'insubong', step: 2, fine: 5200, far: 1500, pines: 34, domes: [
-    { peak: ['인수봉', 37.6602], at: [-28, 13], drop: 20, mid: 700, p: 9, round: .78, planes: [[100, 62, 90], [55, 58, 92], [150, 70, 74], [195, 80, 58], [250, 82, 46], [300, 76, 50], [345, 60, 70], [20, 50, 86], [80, 26, 99]], joints: [[10, -20, 1.6, 5], [14, 12, 1.4, 4], [5, 33, 1.5, 4], [100, 14, 1.7, 6], [96, -20, 1.4, 4], [20, 48, 1.4, 4], [100, 46, 1.4, 4]] },
+    { peak: ['인수봉', 37.6602], at: [-28, 13], drop: 20, mid: 700, slab: true, p: 11, round: .73, planes: [[100, 61, 88], [55, 60, 89], [150, 73, 68], [195, 80, 58], [250, 82, 46], [300, 76, 50], [345, 60, 70], [20, 50, 86], [80, 26, 99]], joints: [[10, -22, 3.8, 11], [16, 11, 2.3, 6], [5, 33, 1.6, 4], [100, 14, 2.7, 9], [96, -20, 1.4, 4], [20, 48, 2.2, 6], [100, 46, 1.4, 4]] },
     { peak: ['인수봉', 37.6602], at: [-2, -28], top: 742, mid: 690, p: 8, round: .8, planes: [[80, 58, 50], [20, 60, 52], [330, 66, 44], [140, 68, 44], [200, 80, 40], [260, 78, 44]], joints: [[330, 6, 1.4, 4]] },
     { peak: ['인수봉', 37.6602], at: [-44, 44], top: 768, mid: 722, p: 8, round: .84, planes: [[180, 80, 22], [240, 80, 20], [300, 78, 24], [110, 78, 24], [30, 70, 30]], joints: [] }] },
   { k: 'dobongsan', step: 2, fine: 6200, far: 2200, pines: 46, domes: [
@@ -41,7 +42,7 @@ const sm = t => t * t * (3 - 2 * t), vn = (x, y, z, s) => { const i = floor(x), 
 function dome(d) {
   const [n, la] = d.peak, r = src.rows.filter(r => r[0] === n && abs(r[1] - la) < .0015)[0]; if (!r) throw new Error('[rock-domes] no peak ' + n);
   const x = (r[2] - O.lon) * O.kx + d.at[0], z = -(r[1] - O.lat) * O.kz + d.at[1], top = d.top ?? r[3] - d.drop, t = top - d.mid, near = (k, s) => d.planes.filter(p => p[1] > 55).map(([a, q, l]) => [a, s, k * (l * sin((s + 90 - q) * RAD) + t * cos(s * RAD))]), P = [...d.planes, ...near(d.round, 42), ...near((1 + d.round) / 2, 20), [0, 0, t]].map(([a, s, l]) => [sin(a * RAD) * sin(s * RAD) / l, cos(s * RAD) / l, -cos(a * RAD) * sin(s * RAD) / l]);
-  return { x, z, y: d.mid, top, P, p: d.p, joints: d.joints.map(([a, o, w, h]) => [sin(a * RAD), -cos(a * RAD), o, w, h]) };
+  return { x, z, y: d.mid, top, P, p: d.p, slab: d.slab, joints: d.joints.map(([a, o, w, h]) => [sin(a * RAD), -cos(a * RAD), o, w, h]) };
 }
 // metres outside the rock (below 0 inside)
 function depth(D, x, y, z) {
@@ -51,6 +52,20 @@ function depth(D, x, y, z) {
   if (f > 14 || f < -14) return f;
   const w = vn(x / 30, y / 24, z / 30, 5) * 14 - 7;
   for (const [a, c, o, hw, h] of D.joints) { const t = abs(a * dx + c * dz - o - w * .7 - (vn(x / 9, y / 9, z / 9, 8) - .5) * 3) / (hw * 1.6); if (t < 1) f += h * .75 * (1 - t) ** 1.2; }
+  if (D.slab) {
+    // Insubong, east and south. The wide apron separates into slabs near
+    // the crown. A deep diagonal cleft and two stepped lips end on the
+    // shoulder, leaving the summit and the path clear. Estimated metres.
+    const east = sm(max(0, min(1, (dx - 14) / 34)));
+    const flank = sm(max(0, min(1, (dz + 48) / 30)));
+    const band = sm(max(0, min(1, (dy + 58) / 48))) * sm(max(0, min(1, (72 - dy) / 23)));
+    const cut = (d, half) => max(0, 1 - abs(d) / half);
+    const cleft = cut(dz + .46 * dy - 12 + w * .36, 5.2);
+    const upper = cut(dy + dz * .19 - 34 + w * .45, 4.4);
+    const lower = cut(dy - dz * .32 - 7 + w * .38, 4);
+    f += east * flank * band * (6.3 * cleft + 3.8 * upper + 2.3 * lower);
+    f += band * sm(max(0, min(1, (dz - 18) / 30))) * 4.8 * cut(dx - dy * .34 - 26 + w * .31, 5);
+  }
   return f;
 }
 function field(DD, x, y, z) {
@@ -69,13 +84,41 @@ const cut = d => { // height of the paths against the rock: none may be covered
 };
 
 const out = [];
+// LOD simplification can remove a shelf that carried a tree. Check the
+// actual quantised triangles of both meshes at the rounded trunk position.
+function ledge(mesh, origin) {
+  const points = Buffer.from(mesh.p, 'base64'), indices = Buffer.from(mesh.i, 'base64');
+  const V = Array.from({ length: mesh.n }, (_, i) => new Vector3(...origin.map((o, j) => o + points.readInt16LE(6 * i + j * 2) / 50)));
+  const ray = new Ray(new Vector3(), new Vector3(0, -1, 0)), hit = new Vector3();
+  return (x, z) => {
+    ray.origin.set(x, origin[1] + 250, z);
+    let top = -Infinity;
+    for (let j = 0; j < indices.length; j += 6) {
+      const a = V[indices.readUInt16LE(j)], b = V[indices.readUInt16LE(j + 2)], c = V[indices.readUInt16LE(j + 4)];
+      if (x < min(a.x, b.x, c.x) || x > max(a.x, b.x, c.x)) continue;
+      if (ray.intersectTriangle(a, b, c, true, hit)) top = max(top, hit.y);
+    }
+    return top;
+  };
+}
+
 for (const g of GROUPS) {
   const DD = g.domes.map(dome), o = [round(DD[0].x), round(DD[0].y), round(DD[0].z)]; cut({ k: g.k, DD });
   const R = 125, box = [min(...DD.map(d => d.x)) - R, min(...DD.map(d => d.z)) - R, max(...DD.map(d => d.x)) + R, max(...DD.map(d => d.z)) + R, max(...DD.map(d => d.top)) + 6];
-  const rock = (x, y, z) => field(DD, x, y, z), { V, I } = skin(rock, box, g.step, H, (x, z) => DD.some(d => hypot(x - d.x, z - d.z) < 115)), n = V.length, { N, A, lod } = levels({ V, I }, rock, o, g.step, g.k);
+  const rock = (x, y, z) => field(DD, x, y, z), { V, I } = skin(rock, box, g.step, H, (x, z) => DD.some(d => hypot(x - d.x, z - d.z) < 115)), n = V.length, { N, A, lod } = levels({ V, I }, rock, o, g.step, g.k, null, g.k === 'insubong' ? (x, y, z) => .6 + .38 * vn(x / 19, y / 21, z / 19, 82) : null);
   const fine = lod(g.fine), far = lod(g.far);
   // pines root on ledges and in joints: flat spots of a face with rock above them, and the shoulders
-  const pines = []; for (let q = 0; q < 6000 && pines.length < g.pines; q++) { const i = floor(hash(q, 5, 11) * n), [x, y, z] = V[i], h = y - H(x, z); if (N[i * 3 + 1] < .45 || h < 2 || A[i * 4 + 3] > .93 + .06 * hash(q, 2) || pines.some(p => hypot(p[0] - x, p[1] - y, p[2] - z) < 4 + 7 * hash(q, 3))) continue; pines.push([+x.toFixed(1), +(y - .7).toFixed(1), +z.toFixed(1), +(3.2 + 4.6 * hash(q, 7) ** 2).toFixed(1)]); }
+  const ledges = g.k === 'insubong' ? [ledge(fine, o), ledge(far, o)] : null;
+  const pines = []; for (let q = 0; q < 6000 && pines.length < g.pines; q++) { const i = floor(hash(q, 5, 11) * n), [x, y, z] = V[i], h = y - H(x, z); if (N[i * 3 + 1] < .45 || h < 2 || A[i * 4 + 3] > .93 + .06 * hash(q, 2) || pines.some(p => hypot(p[0] - x, p[1] - y, p[2] - z) < 4 + 7 * hash(q, 3))) continue;
+    const px = +x.toFixed(1), pz = +z.toFixed(1);
+    let foot = y - .7;
+    if (ledges) {
+      const [a, b] = ledges.map(f => f(px, pz));
+      if (abs(a - y) > 1.4 || abs(b - a) > .8 || N[i * 3 + 1] < .60) continue;
+      foot = min(a, b) - .35;
+    }
+    pines.push([px, +foot.toFixed(1), pz, +(3.2 + 4.6 * hash(q, 7) ** 2).toFixed(1)]);
+  }
   // what stops a walker: outlines of the rock, one on the other, that can be stood on (someone who comes down from the sky)
   const solid = []; for (const d of DD) { let last = null; for (let y = d.top + 1; y > d.y - 130; y -= 1) { const Q = []; for (let a = 0; a < 20; a++) { const t = a / 20 * 2 * PI; let r = 0; for (; r < 125 && depth(d, d.x + sin(t) * (r + 1), y, d.z + cos(t) * (r + 1)) < 0; r++); if (r) Q.push([round((d.x + sin(t) * r) * 10) / 10, round((d.z + cos(t) * r) * 10) / 10]); } if (Q.length < 8) continue; const w = Q.reduce((s, p) => s + hypot(p[0] - d.x, p[1] - d.z), 0) / Q.length; if (!Q.some(p => H(...p) < y + 3)) break; if (last && w - last < 2.5 && (y - d.y) % 25) continue; last = w; solid.push([round(y * 10) / 10, hull(Q).flat()]); } }
   out.push({ k: g.k, o, r: round(max(...V.map(v => hypot(v[0] - o[0], v[2] - o[2])))), fine, far, pines, solid });

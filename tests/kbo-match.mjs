@@ -45,6 +45,82 @@ assert.equal(parks.size,9);
 assert.equal(teams.length,10);
 assert.equal(new Set(teams.map(t=>t.code)).size,10);
 const jamsil=parks.get('jamsil-baseball');
+
+// Exercise the live cast path as well as the stand-alone equipment geometry.
+// Use the game's real wardrobe, gesture registry and actor controller. The
+// stage double is the only part here which needs a browser in the game.
+{
+  const {createActor}=await import('../public/people/gestures.js');
+  const {lookFrom}=await import('../public/people/wardrobe.js');
+  const {uniform,residents}=await import('../public/grounds/kbo/cast.js');
+  const look=await import('../public/avatar/look.js');
+  for(let i=0;i<teams.length;i++){
+    const other=(i+1)%teams.length;
+    const home=uniform(look,[other,i],11),away=uniform(look,[i,other],1);
+    assert.equal(home.opts.id,away.opts.id);
+    assert.deepEqual(home.profile,away.profile);
+    assert.equal(parseInt(home.opts.gear.hat[1].slice(1),16),teams[i].cap);
+    assert.notDeepEqual(away.opts.gear.outfit.wear,home.opts.gear.outfit.wear);
+  }
+  const made=[],root=new T.Group(),avatar={
+    async makeDouble(profile,opts){
+      assert.ok(opts.stillNeeded());
+      const dressed=lookFrom(profile,opts);
+      assert.ok(dressed.wear.length>=2&&dressed.shoes);
+      const d={obj:new T.Group(),acts:createActor(),body:{row:-1},step(dt,speed,move,c){
+        this.speed=speed;this.seated=!!c?.sit;this.pose=this.acts.step(dt);
+      },dispose(){assert.ok(!this.disposed);this.disposed=true;this.obj.removeFromParent();}};
+      made.push(d);return d;
+    },
+  };
+  const park={...jamsil,seats:[[1,2,3],[2,3,4]]};
+  const game=new Match(park,0,33);
+  game.tick(game.t-900);
+  const cast=residents({avatar},root,game.s.clubs,park,true);
+  const draw=async(role=0)=>{
+    cast.draw(game,picture(game,role),.12);
+    await new Promise(ok=>setImmediate(ok));
+  };
+  for(let i=0;i<9;i++)await draw();
+  assert.equal(root.children.length,16); // nine fielders, batter, four officials, two fans
+  assert.equal(made.filter(d=>d.seated).length,2);
+  const pitcher=cast.get(game.pitcher),batter=cast.get(game.batter);
+  assert.ok(pitcher.lift>0&&pitcher.mitt&&pitcher.hand);
+  assert.ok(cast.get(fielder(game.s,1)).down>.4);
+  assert.ok(cast.get(21).down>0&&!cast.get(21).mitt);
+  const hands=[];
+  const [pose]=batter.d.pose;
+  pose.run({arg:pose.arg,hips(){},spine(){},head(){},hand:(side,{point})=>hands.push([side,point])});
+  assert.deepEqual(hands.map(h=>h[0]),['L','R']);
+  assert.deepEqual(hands[0][1],batter.bat.at);
+  await draw(game.batter);
+  assert.ok(!batter.d.obj.visible&&pitcher.d.obj.visible);
+  await draw(game.pitcher);
+  assert.ok(!pitcher.d.obj.visible&&batter.d.obj.visible);
+  game.s.half++;game.preview=null;
+  for(let i=0;i<6;i++)await draw();
+  assert.ok(!pitcher.d.obj.visible);
+  assert.equal(new Set(root.children.map(o=>o.name)).size,root.children.length);
+  assert.equal(root.children.filter(o=>o.visible).length,16);
+  cast.dispose();
+  assert.ok(made.every(d=>d.disposed));
+  assert.equal(root.children.length,0);
+
+  // Returning from a room before a costume is ready cannot resurrect it.
+  const late=[];
+  const leaving=residents({avatar:{makeDouble:()=>new Promise(ok=>late.push(ok))}},root,game.s.clubs,park,true);
+  leaving.draw(game,picture(game),.1);
+  await new Promise(ok=>setImmediate(ok));
+  leaving.dispose();
+  assert.equal(late.length,3);
+  let released=0;
+  for(const ready of late)ready({dispose(){released++;}});
+  await new Promise(ok=>setImmediate(ok));
+  assert.equal(released,late.length);
+  assert.equal(root.children.length,0);
+  console.log('[PASS] Resident outfits, plate poses, identity, camera hand-off and late exit');
+}
+
 for(const site of parks.values()){
   assert.ok(site.seat.every(Number.isFinite)&&site.seat[0]<0,site.id);
   assert.ok(site.walls.length>5);

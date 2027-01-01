@@ -135,7 +135,10 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward, requeste
   toast = m => { if (toastAllow(toastLevel, m, ambient > 0)) userToast?.(m); };
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch {}
-  const core = createCityCore(CITY_DATA, toXZ, saved, FOOD_DATA);
+  // Use the same province grid as the HUD. Visiting a southern city
+  // must not load the northern atlas.
+  const inNorth = (x, z) => G?.streamer?.korea?.north?.codeAt?.(x, z);
+  const core = createCityCore(CITY_DATA, toXZ, saved, FOOD_DATA, inNorth);
   // The library journal commits independently, including in other tabs.
   // City stamps, local passports and journey codes never own this field.
   // Read it at the write boundary so an older tab cannot erase a delivery

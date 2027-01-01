@@ -41,6 +41,25 @@ for (const head of trees.heads.filter(h => h.name !== 'plan-cut')) {
   }
 }
 
+// Sheltered shoots fork at their parent stem without extra faces or a second leaf-drop date.
+for (const head of trees.heads.filter(h => !['pine', 'plan-cut'].includes(h.name))) {
+  const { sprays } = growTree(trees, head, LEVELS.close);
+  assert.equal(sprays.index.length, 12 * head.sprays);
+  let forks = 0;
+  for (let i = 0; i < sprays.index.length; i += 12) {
+    const a = sprays.index[i], b = sprays.index[i + 6];
+    if (b !== a + 4) continue; // folded
+    forks++;
+    assert.equal(sprays.order[a], sprays.order[b]);
+    assert.ok(sprays.shade[b + 2] <= sprays.shade[a + 2]);
+    for (let k = 0; k < 3; k++) {
+      const foot = v => (sprays.position[3 * v + k] + sprays.position[3 * v + k + 3]) / 2;
+      assert.ok(Math.abs(foot(a) - foot(b)) < .00001);
+    }
+  }
+  assert.ok(forks > 0 && forks < head.sprays);
+}
+
 // 1b. Bare trees: branches hold every twig card at every level, for no more than a few hundred triangles over the crown in leaf.
 const bareBudget = { close: 12500, street: 6100, avenue: 4000, block: 1130 };
 // share of the cards whose stem starts away from the drawn wood (further than the thickest branch is wide)

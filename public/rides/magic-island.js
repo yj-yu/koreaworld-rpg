@@ -132,7 +132,7 @@ export async function createIsland({ THREE, scene, assetUrl, signal, data }) {
   function hear(dt) { const G = g(), c = G?.camera; if (!c) return; const e = c.matrixWorld.elements; ear.setFromMatrixPosition(c.matrixWorld); sound.update(dt, ear, [e[0], e[2]], ride?.inside); }
 
   // ---- the ticket ----
-  const { has, price, buy } = createPass({ g, say, hour, people, signal, fare, storage });
+  const { has, price, buy, rider, offer } = createPass({ g, say, hour, people, signal, fare, storage });
 
   // ---- riding ----
   let ride = null, told = 0;
@@ -143,8 +143,8 @@ export async function createIsland({ THREE, scene, assetUrl, signal, data }) {
     if (note) say(note);
   }
   async function board(kind, allowed = () => true) {
-    const G = g(), st = G.st, from = st.tpFrom;
-    const free = () => !signal?.aborted && !ride && !st.seat && st.mode === 'walk' && st.tpFrom === from && allowed();
+    const G = g(), st = G.st, current = rider();
+    const free = () => !signal?.aborted && !ride && !st.seat && st.mode === 'walk' && current() && allowed();
     if (!free()) return;
     const busy = state => say('운행 중이에요. {n}초 뒤에 탈 수 있어요.', { n: ceil(state.left) });
     const first = now(kind);
@@ -156,7 +156,7 @@ export async function createIsland({ THREE, scene, assetUrl, signal, data }) {
     const p = by[RIDES[kind]?.part], c = p?.seats[2] ?? 0, [ax, az] = (RIDES[kind] || TOURS[kind]).at; pose();
     // the nearest seat that nobody waits for
     let i = 0, best = 1e9; for (let k = 0; k < c; k++) { if (crew?.shown && crew.taken(kind, k, clock())) continue; seatAt(kind, k); const d = hypot(V.x - st.pos.x, V.z - st.pos.z); if (d < best) { best = d; i = k; } }
-    const r = ride = { kind, i, ends, inside: true, went: false, tpFrom: from, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - X - ax, st.pos.z - Z - az), yaw: null, dist: st.camDist };
+    const r = ride = { kind, i, ends, inside: true, went: false, current, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - X - ax, st.pos.z - Z - az), yaw: null, dist: st.camDist };
     r.view = { model: null, inside: true, act: () => true, step() {}, next() { if (ride !== r) return; r.inside = !r.inside; r.view.inside = r.inside || !!r.close; st.camDist = r.inside ? r.dist : max(r.dist, 7); }, dispose: () => { if (ride === r) leave(); }, apply(cam, tgt) {
       if (ride !== r || !r.view.inside) return; const a = st.camYaw - r.yaw, cp = cos(st.camPitch);
       eye.set(0, EYE, .12).applyQuaternion(r.q).add(r.p); look.set(-sin(a) * cp, -sin(st.camPitch), -cos(a) * cp).applyQuaternion(r.q);
@@ -188,29 +188,28 @@ export async function createIsland({ THREE, scene, assetUrl, signal, data }) {
     const ticket = l => (has() ? tr(l) : tr(l) + ' (' + tr('종합이용권 {n}원', { n: price().toLocaleString() }) + ')');
     for (const [kind, R] of Object.entries(RIDES)) {
       const d = hypot(a - R.at[0], b - R.at[1]); if (d > R.r || y > LIFT[kind] + 1 || y < -1) continue; const s = now(kind);
-      out.push({ kind: 'ride', x: X + R.at[0], z: Z + R.at[1], d: d / 4, r: R.r, icon: '🎢', name: tr(R.name), label: s.shut ? ticket(tr('{r} 권능으로 한 번 돌리기', { r: tr(R.name) })) : s.on ? tr('{r} {n}초 뒤 탑승', { r: tr(R.name), n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r: tr(R.name) })), run: () => board(kind, () => hypot(st.pos.x - X - R.at[0], st.pos.z - Z - R.at[1]) <= R.r && st.pos.y - Y <= LIFT[kind] + 1 && st.pos.y >= Y - 1) });
+      out.push({ kind: 'ride', x: X + R.at[0], z: Z + R.at[1], d: d / 4, r: R.r, icon: '🎢', name: tr(R.name), label: s.shut ? ticket(tr('{r} 권능으로 한 번 돌리기', { r: tr(R.name) })) : s.on ? tr('{r} {n}초 뒤 탑승', { r: tr(R.name), n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r: tr(R.name) })), run: offer(() => board(kind, () => hypot(st.pos.x - X - R.at[0], st.pos.z - Z - R.at[1]) <= R.r && st.pos.y - Y <= LIFT[kind] + 1 && st.pos.y >= Y - 1)) });
     }
     for (const T of [FLUME, MONO]) {
       const d = hypot(a - T.at[0], b - T.at[1]); if (d > T.r || abs(y - T.at[2]) > 2) continue;
       // the boat or train that people are getting into, or the next one
       const [kind, s] = T.runs.map(k => [k, now(k)]).sort((p, q) => p[1].on - q[1].on || p[1].left - q[1].left)[0], r = tr(T.name);
-      out.push({ kind: 'ride', x: X + T.at[0], z: Z + T.at[1], d: d / 2, r: T.r, icon: T === MONO ? '🚝' : '🎢', name: r, label: s.shut ? ticket(tr('{r} 권능으로 한 번 돌리기', { r })) : s.on ? tr('{r} {n}초 뒤 탑승', { r, n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r })), run: () => board(kind, () => hypot(st.pos.x - X - T.at[0], st.pos.z - Z - T.at[1]) <= T.r && abs(st.pos.y - Y - T.at[2]) <= 2) });
+      out.push({ kind: 'ride', x: X + T.at[0], z: Z + T.at[1], d: d / 2, r: T.r, icon: T === MONO ? '🚝' : '🎢', name: r, label: s.shut ? ticket(tr('{r} 권능으로 한 번 돌리기', { r })) : s.on ? tr('{r} {n}초 뒤 탑승', { r, n: ceil(s.left / 5) * 5 }) : ticket(tr('{r} 타기', { r })), run: offer(() => board(kind, () => hypot(st.pos.x - X - T.at[0], st.pos.z - Z - T.at[1]) <= T.r && abs(st.pos.y - Y - T.at[2]) <= 2)) });
     }
     const free = () => !signal?.aborted && !st.seat && st.mode === 'walk';
     for (const p of DOORS) {
       const d = hypot(a - p[0], b - p[1]);
-      if (d < 7 && y < 7) out.push({ kind: 'gate', rideGate: true, x: X + p[0], z: Z + p[1], d, r: 7, icon: '🎡', name: tr('롯데월드 어드벤처'), label: ticket('매직아일랜드로 들어가기'), run: async () => {
-        const from = st.tpFrom;
-        const here = () => free() && st.tpFrom === from && st.pos.y - Y < 7 && hypot(st.pos.x - X - p[0], st.pos.z - Z - p[1]) < 7;
+      if (d < 7 && y < 7) out.push({ kind: 'gate', rideGate: true, x: X + p[0], z: Z + p[1], d, r: 7, icon: '🎡', name: tr('롯데월드 어드벤처'), label: ticket('매직아일랜드로 들어가기'), run: offer(async current => {
+        const here = () => free() && current() && st.pos.y - Y < 7 && hypot(st.pos.x - X - p[0], st.pos.z - Z - p[1]) < 7;
         if (!await buy(here) || !here()) return;
         go([...HEAD, Y + 9.6], '실내를 지나 매직아일랜드로 가는 다리에 나왔어요.'); st.yaw = .42; st.camYaw = .42 + PI;
-      } });
+      }) });
     }
     const d = hypot(a - HEAD[0], b - HEAD[1]);
-    if (d < 4 && y > 7) out.push({ kind: 'gate', x: X + HEAD[0], z: Z + HEAD[1], d, r: 4, icon: '🚪', name: tr('롯데월드 어드벤처'), label: tr('거리로 나가기'), run: () => {
+    if (d < 4 && y > 7) out.push({ kind: 'gate', x: X + HEAD[0], z: Z + HEAD[1], d, r: 4, icon: '🚪', name: tr('롯데월드 어드벤처'), label: tr('거리로 나가기'), run: offer(() => {
       if (!free() || st.pos.y - Y <= 7 || hypot(st.pos.x - X - HEAD[0], st.pos.z - Z - HEAD[1]) >= 4) return;
       go([DOORS[0][0] + 1, DOORS[0][1] + 3, Y + 4.4]); st.yaw = .3; st.camYaw = .3 + PI;
-    } });
+    }) });
   }
   const api = {
     people: true, get crew() { return crew; }, mesh, sound, now, board, leave, seatAt, pose, buy, near, get ride() { return ride; }, X, Y, Z,

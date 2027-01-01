@@ -24,7 +24,7 @@ export function buildDome(T, { low }, getHall, st) {
       for (let i=2;i<seats.rows.length;i+=5) {
         const row=seats.rows[i];
         const a=seat(row,Math.floor(row.count/2));
-        crowd.push([-a.x,a.y+DECK,-a.z]);
+        crowd.push([-a.x,a.y+DECK,-a.z,a.yaw-Math.PI,row.pitch,row.count]);
       }
       const row=seats.rows.find(r=>r.p.i===0 && !r.k && r.j===10);
       const a=seat(row,Math.floor(row.count/2));

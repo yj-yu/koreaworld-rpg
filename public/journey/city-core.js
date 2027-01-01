@@ -7,7 +7,7 @@ import { latitudeIndex, townshipAt } from './city-index.js';
 export const SPOT_R = { r: 200, s: 300, a: 350, l: 350, p: 350, m: 300, f: 300 };
 export const LEAVE_K = 1.3;
 
-export function createCityCore(data, toXZ, saved, food) {
+export function createCityCore(data, toXZ, saved, food, outside) {
   const S = { cities: {}, spots: {}, ...(saved && typeof saved === 'object' ? saved : {}) };
   if (!S.cities || typeof S.cities !== 'object') S.cities = {};
   if (!S.spots || typeof S.spots !== 'object') S.spots = {};
@@ -50,8 +50,11 @@ export function createCityCore(data, toXZ, saved, food) {
     onTown = !regular && !!lastArea;
     return lastArea;
   };
-  const cityAt = locate;
+  // The northern map can load after the first lookup. The border takes
+  // precedence over cached survey circles and the township edge margin.
+  const cityAt = (x, z) => outside?.(x, z) ? null : locate(x, z);
   function nearestCentre(x, z) {
+    if (outside?.(x, z)) return null;
     let best = null, distance = Infinity;
     for (let i = 0; i < data.cities.length; i++) {
       const c = data.cities[i];
@@ -66,6 +69,11 @@ export function createCityCore(data, toXZ, saved, food) {
 
   function step(x, z, now = Date.now()) {
     const ev = { arrive: null, found: [], complete: null, first: false, foodFound: [], foodComplete: null };
+    if (outside?.(x, z)) {
+      cur = null;
+      townX = townZ = undefined;
+      return ev;
+    }
     let c = locate(x, z);
     // Only a visit can hold its previous township across a few steps of
     // unassigned ground. Stay within the office bake's 5 m border margin.

@@ -85,8 +85,8 @@ export function createParts({ base, simplifier, pack, pixels, bank }) {
       const u = {}; for (const [k, { value: x }] of Object.entries(m.material.userData.u)) u[k] = x?.name ?? x?.toArray?.() ?? x;
       for (const k of ['map', 'normalMap']) if (m.material[k]) u[k] = m.material[k].name; u.roughness = m.material.roughness; u.kind = kind; if (kind === 'cloth' && look.dye) u.dye = DYES.findIndex(k => look.dye[k] === u.map.replace(/-[fm]-c$/, '')) + 1;
       if (kind === 'cloth') { // stripes, checks and sleeves of another colour (props.js): where a point lies in them travels with the point
-        const which = PATTERNS.indexOf(look.wear?.find(w => m.name === 'cloth-' + w.name)?.pattern) + 1; u.uPattern = which; u.uCuff = 0;
-        if (which) { const q = patternPoints(source ||= sourceOf({ ...p, list: joints(p, names) }), m.geometry.attributes.position.array, m.geometry.attributes.uv.array, m.geometry.panels, m.geometry.index), n = q.on.length, all = new Float32Array(n * 5); for (let i = 0; i < n; i++) { for (let c = 0; c < 4; c++) all[i * 5 + c] = q.at[i * 4 + c]; all[i * 5 + 4] = q.on[i]; } m.geometry.setAttribute('pat', new STAND_IN.BufferAttribute(all, 5)); u.uCuff = q.cuff; }
+        const garment = look.wear?.find(w => m.name === 'cloth-' + w.name), which = PATTERNS.indexOf(garment?.pattern) + 1; u.uPattern = which; u.uCuff = 0;
+        if (which) { const q = patternPoints(source ||= sourceOf({ ...p, list: joints(p, names) }), m.geometry.attributes.position.array, m.geometry.attributes.uv.array, m.geometry.panels, m.geometry.index, garment?.number), n = q.on.length, all = new Float32Array(n * 5); for (let i = 0; i < n; i++) { for (let c = 0; c < 4; c++) all[i * 5 + c] = q.at[i * 4 + c]; all[i * 5 + 4] = q.on[i]; } m.geometry.setAttribute('pat', new STAND_IN.BufferAttribute(all, 5)); u.uCuff = q.cuff; }
       }
       if (!pose && kind === 'cloth' && (COATS.test(m.name) || coated && /^cloth-(skirt|dress|chima)/.test(m.name))) hang(m.geometry, p.skeleton, names);
       if (pose && m.geometry.poses && (pose !== 'lie' || m.geometry.poses.includes(pose))) sitDown(m.geometry, pose);

@@ -14,6 +14,7 @@ description: Reproduce KO-OP gameplay bugs through player input and verify the e
 3. 입력 직전과 직후 값을 비교한다. 낚시 예제는 `__game.life.state.n.fun`과 저장된 `seoulworld-rpg.life.v1`의 `n.fun`이 함께 80에서 95가 된다. 안내를 다시 열어도 보상이 중복되지 않아야 한다. 취소, 범위 이탈, 최대치 도달도 바뀐 경로에 맞춰 확인한다.
    - 식사라면 `node scripts/ci-tests.mjs only visit-gwangjang-order.mjs visit-tongin-refund.mjs`로 마지막 한 입을 집었을 때와 입에 닿았을 때를 구분한다. 통인시장에서 중간에 일어나면 집던 반찬이 도시락에 남아야 한다. `node tests/visit-pause.mjs`로 이탈과 연속 입력도 확인한다.
    - `node tests/visit-insadong-interrupt.mjs`로 간식을 들고 이동한 뒤 이전 동작이 새 방문에 보상을 주는지 본다. `node tests/visit-hanbok.mjs`에서는 결제, 옷 갈아입기, 반납 중 실제로 옷을 입은 순간에만 재미가 오른다.
+   - 놀이공원에서는 안내가 뜬 뒤와 출발한 뒤에 각각 시민을 바꾼다. `node tests/ride-resume.mjs`와 `node tests/neungdong-rides.mjs`로 옛 버튼이 새 지갑에서 돈을 빼지 않고, 탑승한 사람의 좌석과 시점, 재미가 다음 시민에게 넘어가지 않는지 본다. 같은 이용권으로 정상 탑승도 확인한다.
 4. 실제 장면에서는 `npm run dev`로 서버를 띄우고 새 브라우저 문맥을 쓴다. 좌표로 접근해도 마지막 행동은 플레이어 입력으로 한다. 로딩이 사라지고 프레임이 진행됐는지 확인한다. 소품도 배치된 뒤에 관찰한다. 화면 문제라면 입력 전후 같은 카메라로 캡처하고 조작 버튼이 대상을 가리는지 본다.
 5. 메뉴를 닫고 다시 움직인다. PC에서는 키를 뗀 뒤의 프레임, 터치에서는 버튼에서 손을 뗀 뒤의 프레임까지 본다. 같은 저장을 다시 불러와야 하는 기능은 새로 연 세션에서도 값을 확인한다. 기존 사용자의 저장을 바꾸지 않는다.
 
@@ -45,6 +46,7 @@ UI를 바꿨으면 [디자인 원칙](../../../design-principle/ui-ux/README.en.
 3. Read the live and saved values on both sides of the input. In the fishing fixture, `__game.life.state.n.fun` and `n.fun` in `seoulworld-rpg.life.v1` both go from 80 to 95. Reopening the prompt must not pay again. Check cancellation, leaving range and the cap where relevant.
    - Run `node scripts/ci-tests.mjs only visit-gwangjang-order.mjs visit-tongin-refund.mjs` to distinguish lifting the last bite from eating it. Getting up before eating should leave the portion in the Tongin lunch box. Use `node tests/visit-pause.mjs` to check interruptions and duplicate input.
    - Run `node tests/visit-insadong-interrupt.mjs` to check that a snack from an earlier visit cannot reward the next one. In `node tests/visit-hanbok.mjs`, fun rises when the outfit appears. Check payment and return separately.
+   - At a theme park, switch citizens after the prompt and again after departure. In `node tests/ride-resume.mjs` and `node tests/neungdong-rides.mjs`, an old offer cannot debit the next wallet. A rider who leaves must not pass their seat, camera or fun to the next citizen. Check an ordinary trip with the same day pass too.
 4. Start `npm run dev` in a fresh browser context. Coordinates can shorten the approach. Use player input for the last action. Wait for the loading overlay to clear, a new world frame and the relevant prop placement. For visual bugs, compare the same camera before and after the action, including any HUD obstruction.
 5. Close the menu and move again. Observe a frame after key or touch release. For persistent effects, open another session with the same test save. Keep personal saves untouched.
 

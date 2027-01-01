@@ -92,6 +92,12 @@ for (const [, items] of THINGS)
       }
     }
 move(booth);
+game.npc = { life: { n: { uuid: 'first' } } };
+const earlier = near()[0];
+game.npc.life.n.uuid = 'second';
+await earlier.run();
+assert.equal(won, 90000, 'a ticket desk offer cannot debit the next visitor');
+delete game.npc;
 const wait = Promise.withResolvers();
 game.ensureQuests = () => wait.promise;
 const buying = near()[0].run();

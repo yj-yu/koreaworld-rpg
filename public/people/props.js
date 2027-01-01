@@ -334,6 +334,7 @@ const WORN = {
     B.ball([0, y, envelope(s, 0, y) + .012 * k], [.022 * k, .018 * k, .013 * k], 10);
   },
   tie(B, s, c) { const y1 = s.J.Neck.p[1] + .008 * s.k, y0 = s.J.Hips.p[1] + .10 * s.k; B.on('follow').ink(c, [.6, 0, 1]); for (const f of [1, 0]) B.sheet(4, 16, (u, w) => { const y = mix(y1, y0, w), half = (w < .05 ? .014 : mix(.013, .036, smooth(.06, .85, w)) * (w > .93 ? (1.02 - w) / .09 : 1)) * s.k, x = (u - .5) * 2 * half; return { p: [x, y - (w > .93 ? 0 : 0), envelope(s, 0, y) + .0035 + (w < .06 ? .006 : 0) + (f ? .003 * (1 - (2 * u - 1) ** 2) : -.001)], u: u * .07, w: w * .5 }; }, { flip: !!f }); B.ball([0, y1 - .012, envelope(s, 0, y1 - .012) + .006], [.0150 * s.k, .0175, .0090], 12); },
+  'beard-ceremonial': (B, s, c, L, o, F) => beard(F, s, c, 'ceremonial'),
   'beard-moustache': (B, s, c, L, o, F) => beard(F, s, c, 'moustache'), 'beard-chin': (B, s, c, L, o, F) => beard(F, s, c, 'chin'), 'beard-full': (B, s, c, L, o, F) => beard(F, s, c, 'full'),
 };
 for (const n in HATS) WORN[n] = HATS[n];
@@ -414,7 +415,8 @@ export function lowerFace(s) {
 // short hairs that grow out of the face and go wherever the skin goes
 function beard(F, s, c, kind) {
   const l = s.layers.skin[0], { ix, pt, no } = l, { mouth, chin, nose } = lowerFace(s), k = s.k, col = lin(c).map(x => x * .8 + .006), H = s.H; let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const lip = (x, y) => hypot(x / (.0275 * k), (y - mouth[1]) / (.0125 * k)); // 1 at the edge of the lips
+  const ceremonial = kind === 'ceremonial';
+  const lip = (x, y) => hypot(x / (.0275 * k), (y - mouth[1]) / ((ceremonial ? .010 : .0125) * k)); // 1 at the edge of the lips
   const grows = (x, y, z) => { const ax = abs(x), under = nose[1] - .013 * k; if (lip(x, y) < 1.12) return 0;
     const up = y > mouth[1] && y < under && ax < .027 * k ? smooth(.026 * k, .015 * k, ax) * smooth(1.1, 1.4, lip(x, y)) * smooth(0, .003, under - y) * (ax < .0018 ? .6 : 1) : 0, low = y <= mouth[1] - .004 && ax < .021 * k && y > chin[1] - .030 * k ? smooth(1.1, 1.5, lip(x, y)) * smooth(.021 * k, .013 * k, ax) * smooth(chin[2] - .040 * k, chin[2] - .016 * k, z) : 0; if (kind === 'moustache') return up; if (kind === 'chin') return max(low, up * .0);
     const cheek = mouth[1] + .012 * k + (ax - .03 * k) * .75, jaw = y < cheek && y > chin[1] - .042 * k && z > H[2] - .010 && ax < .09 ? smooth(cheek, cheek - .014 * k, y) * smooth(H[2] - .010, H[2] + .022, z) * smooth(.028, .036, ax / k + (y < mouth[1] ? .02 : 0)) * smooth(chin[1] - .034 * k, chin[1] - .004 * k, y - max(0, chin[2] - z - .030 * k) * .55) * (ax < .02 * k ? smooth(chin[2] - .055 * k, chin[2] - .022 * k, z) : 1) : 0; return max(up * .8, low, jaw * .8); };
@@ -426,11 +428,36 @@ function beard(F, s, c, kind) {
   // first the shadow of the roots on the skin, then the hairs over it
   const base = new Map(), root = q => { if (!base.has(q.id)) { base.set(q.id, F.p.length / 3); F.p.push(...plus(q.p, q.n, .0005)); F.n.push(...q.n); F.c.push(...col, .62 * (q.g ?? grows(...q.p))); F.from.push(q.v); } return base.get(q.id); };
   for (const t of parts) F.i.push(...t.map(root)); F.roots = F.i.length;
-  const many = parts.reduce((sum, [a, b, c]) => sum + hypot(...cross(sub(b.p, a.p), sub(c.p, a.p))) / 2 * (a.g + b.g + c.g) / 3, 0) * 1300000, dense = min(1, 4600 / many), broad = dense ** -.4; // a full beard: fewer hairs, a little wider
+  const many = parts.reduce((sum, [a, b, c]) => sum + hypot(...cross(sub(b.p, a.p), sub(c.p, a.p))) / 2 * (a.g + b.g + c.g) / 3, 0) * 1300000, dense = min(1, (ceremonial ? 1030 : 4600) / many), broad = dense ** -.4; // a full beard: fewer hairs, a little wider
   for (const t of parts) {
     const P = t.map(q => q.p), m = P[0].map((_, q) => (P[0][q] + P[1][q] + P[2][q]) / 3), w = grows(...m); if (!w) continue; const area = hypot(...cross(sub(P[1], P[0]), sub(P[2], P[0]))) / 2, count = area * 1300000 * dense, n = floor(count) + (r() < count % 1 ? 1 : 0);
     for (let q = 0; q < n; q++) {
-      let a = r(), b = r(); if (a + b > 1) { a = 1 - a; b = 1 - b; } const p = P[0].map((x, j) => x + (P[1][j] - x) * a + (P[2][j] - x) * b); if (r() > grows(...p)) continue; const v = t[0].v, N = t[0].n, up = p[1] > mouth[1] && abs(p[0]) < .032 * k, dir = unit(plus(plus(up ? [Math.sign(p[0]) * .8, -.75, 0] : [p[0] * 4, -1, 0], [r() - .5, r() - .5, r() - .5], up ? .4 : .5), N, .14)), L = (up ? .0052 : kind === 'full' ? .0058 : .0080) * k * (.6 + .7 * r()), side = unit(cross(dir, N)), wd = .00014 * broad * (1 + r() * .5), tone = .6 + .9 * r(), at = F.p.length / 3;
+      let a = r(), b = r(); if (a + b > 1) { a = 1 - a; b = 1 - b; } const p = P[0].map((x, j) => x + (P[1][j] - x) * a + (P[2][j] - x) * b); if (r() > grows(...p)) continue;
+      const v = t[0].v, N = t[0].n, up = p[1] > mouth[1] && abs(p[0]) < .032 * k;
+      if (ceremonial) {
+        // Part the moustache over the lip, gather the jaw hair into a taper.
+        // The same three rows and facial weights as the short beard let
+        // the eyelash batch and its lower detail levels carry both.
+        const x = p[0] / k, side = x < 0 ? -1 : 1, chinHair = smooth(.055, .018, abs(x)) * smooth(.060, .025, (p[1] - chin[1]) / k);
+        // Shorter, broad locks beneath the fine hairs give the hanging
+        // part volume even when viewed edge-on.
+        const inner = !up && r() < .29;
+        const length = up ? .015 : .007 + (inner ? .042 : .049) * chinHair;
+        const reach = k * length * (.78 + .38 * r()), curl = (r() - .5) * .008 * k;
+        const width = k * ((inner ? .0022 : up ? .0008 : .00034) + .00068 * r()), shade = .68 + 1.36 * r(), at = F.p.length / 3;
+        for (const [f, w] of [[0, .85], [.52, 1], [1, inner ? .46 : .07]]) {
+          const dx = up ? side * reach * f : -.61 * p[0] * chinHair * f * f + f * curl;
+          const dy = -reach * f * (up ? .23 + .56 * f : 1);
+          const dz = k * (.001 + f * (up ? .002 : (inner ? .007 : .016) * (1 - .53 * f))) - (up ? .19 * reach * f * f : 0);
+          for (const sign of [-1, 1]) {
+            F.p.push(p[0] + dx + sign * w * width, p[1] + dy + (up ? side * sign * width * w : 0), p[2] + dz + (inner ? sign * w * width * .65 : 0));
+            F.n.push(...N); F.c.push(...col.map(x => x * shade * (.64 + .48 * f)), 1); F.from.push(v);
+          }
+        }
+        F.i.push(at, at + 1, at + 2, at + 1, at + 3, at + 2, at + 2, at + 3, at + 4, at + 3, at + 5, at + 4);
+        continue;
+      }
+      const dir = unit(plus(plus(up ? [Math.sign(p[0]) * .8, -.75, 0] : [p[0] * 4, -1, 0], [r() - .5, r() - .5, r() - .5], up ? .4 : .5), N, .14)), L = (up ? .0052 : kind === 'full' ? .0058 : .0080) * k * (.6 + .7 * r()), side = unit(cross(dir, N)), wd = .00014 * broad * (1 + r() * .5), tone = .6 + .9 * r(), at = F.p.length / 3;
       for (const [f, wk] of [[0, 1], [.55, .8], [1, .12]]) for (const sd of [1, -1]) { const z = plus(plus(plus(p, dir, L * f), N, .0003 + f * L * .18 * (1 - f * .6)), side, sd * wd * wk); F.p.push(...z); F.n.push(...N); F.c.push(...col.map(x => x * tone * (.6 + .5 * f)), 1); F.from.push(v); } F.i.push(at, at + 1, at + 2, at + 1, at + 3, at + 2, at + 2, at + 3, at + 4, at + 3, at + 5, at + 4);
     }
   }
@@ -528,6 +555,41 @@ const PATTERN = {
   herringbone: 'float turn = abs(fract(at.x / .036) - .5) * .036; k = LINE(at.y + turn * 1.3, .0052, .0026, aa.y + aa.x); ink = STEP(.09); lit = 1.;',
   // blotches of small squares in four shades of the cloth's own colour: work clothes for the field. A generic print, no army's own. camo() below is the same with larger blotches: the points of a far body lie too far apart for these
   camo: 'vec2 g = floor(at / .008), q = g / 7., f = fract(q), i = floor(q); f = f * f * (3. - 2. * f); float v = mix(mix(DOT(i), DOT(i + vec2(1., 0.)), f.x), mix(DOT(i + vec2(0., 1.)), DOT(i + 1.), f.x), f.y) + (DOT(g + 91.) - .5) * .16 * smoothstep(.016, .005, max(aa.x, aa.y)); k = 1.; lit = 1.; ink = diffuseColor.rgb * (v < .32 ? vec3(.30, .30, .32) : v < .52 ? vec3(1.) : v < .70 ? vec3(1.9, 1.75, 1.6) : vec3(.95, .68, .52));',
+  // vPat holds the print in the shirt's own rest pose, even while running.
+  // A small chest number and the larger back number share one cut of type.
+  jersey: `
+    float shirt = floor(abs(vPat.w) * 100. + .5), front = step(0., vPat.w);
+    vec2 xy = vec2(vPat.x * (front * 2. - 1.), vPat.y - mix(.26, .19, front));
+    xy *= 1. + 1.6 * front;
+    float digit = shirt;
+    if (shirt >= 10.) {
+      digit = xy.x < 0. ? floor(shirt / 10.) : mod(shirt, 10.);
+      xy.x -= xy.x < 0. ? -.064 : .064;
+    }
+    vec2 p = xy / vec2(.055, .104), a = abs(p);
+    float edge = max(max(a.x, a.y), a.x * .55 + a.y - .37);
+    float hole = max(a.x - .49, abs(a.y - .44) - .27);
+    if (digit == 0.) hole = max(a.x - .49, a.y - .72);
+    if (digit == 1.) {
+      edge = max(min(a.x - .27, max(abs(p.x + .41) - .23, abs(p.y + .82) - .16)), a.y - 1.) + 1.;
+      hole = 1.;
+    }
+    if (digit == 7.) {
+      edge = max(min(abs(p.x + p.y * .59 - .18) - .28, p.y + .72), max(a.x, a.y) - 1.) + 1.;
+      hole = 1.;
+    }
+    if (digit == 4.) {
+      edge = max(a.x, a.y);
+      hole = min(max(.18 - p.y, p.x - .49), max(a.x - .49, p.y + .12));
+    }
+    if (digit == 2. || digit == 3.) hole = min(hole, max(p.x - .49, abs(p.y + .44) - .27));
+    if (digit == 5. || digit == 6.) hole = min(hole, max(-.49 - p.x, abs(p.y + .44) - .27));
+    if (digit == 2.) hole = min(hole, max(-.49 - p.x, abs(p.y - .44) - .27));
+    if (digit == 3. || digit == 5. || digit == 9.) hole = min(hole, max(p.x - .49, abs(p.y - .44) - .27));
+    float feather = clamp(aa.x * 10. + aa.y * 5., .01, .35);
+    k = 1. - smoothstep(-feather, feather, max(edge - 1., -hole));
+    if (sleeve > .5) k = 1. - smoothstep(.007, .012, abs(vPat.z - .145));
+    ink = vec3(.98, .96, .91);`,
 };
 const camo = (x, y) => { const dot = (a, b) => { const h = sin(a * 12.9898 + b * 78.233) * 4375.5453; return h - floor(h); }, a = x / .14, b = y / .14, i = floor(a), j = floor(b), e = q => q * q * (3 - 2 * q), u = e(a - i), w = e(b - j), v = mix(mix(dot(i, j), dot(i + 1, j), u), mix(dot(i, j + 1), dot(i + 1, j + 1), u), w); return v < .32 ? [.30, .30, .32] : v < .52 ? [1, 1, 1] : v < .7 ? [1.9, 1.75, 1.6] : [.95, .68, .52]; };
 export const PATTERNS = Object.keys(PATTERN);          // the crowd counts them from 1, so add new ones at the end
@@ -535,12 +597,23 @@ export const PATTERNS = Object.keys(PATTERN);          // the crowd counts them 
 // Where every point of a garment lies in its pattern: four numbers for `at` (body, then sleeve), and `on`, above zero on the sleeves.
 // The body only says roughly where a panel hangs. Inside the panel the flat cloth counts, so lines follow the weave, not the body.
 // Rings are the exception over a few centimetres: there the simulated cloth is pulled unevenly, and they stay level instead.
-export function patternPoints(s, position, uv = null, panels = null, index = null) { // s: what sourceOf() or study() gives
+export function patternPoints(s, position, uv = null, panels = null, index = null, number = 0) { // s: what sourceOf() or study() gives
   const n = position.length / 3, at = new Float32Array(n * 4), on = new Float32Array(n), neck = s.J.Neck.p, k = s.k ?? s.marks.size, cuff = hypot(...sub(s.J['Wrist.L'].p, s.J['UpperArm.L'].p)) / k;
   const wide = new Float32Array(n), ring = new Float32Array(n * 2), sideways = i => position[i * 3] > 0;
   for (let i = 0; i < n; i++) {
     const p = [position[i * 3], position[i * 3 + 1], position[i * 3 + 2]], S = p[0] > 0 ? 'L' : 'R', a = s.J[`UpperArm.${S}`].p, d = unit(sub(s.J[`Wrist.${S}`].p, a)), v = sub(p, a), out = dot(cross([0, 0, 1], d), v) * (S === 'L' ? 1 : -1), long = dot(v, d), side = hypot(...plus(v, d, -long));
     wide[i] = side / k; ring.set([(v[2] - d[2] * long) / k, out / k], i * 2); at.set([Math.atan2(p[0], p[2] - neck[2] + .02) * .155, (neck[1] - p[1]) / k, Math.atan2(v[2] - d[2] * long, out) * .055, long / k], i * 4); on[i] = min(long + .015 * k, (.098 + max(0, long) * .12) * k - side) * 40;
+  }
+  if (number) {
+    // The back straddles the normal pattern seam. Project both sides in
+    // rest space, preserving sleeve length across the underarm seam. The
+    // sign of the number tells which way the digits face.
+    for (let i = 0; i < n; i++) {
+      at[i*4] = position[i*3] / k;
+      at[i*4+2] = at[i*4+3];
+      at[i*4+3] = (position[i*3+2] < neck[2] ? -number : number) / 100;
+    }
+    return { at, on, cuff };
   }
   if (!uv || !panels || !index) return { at, on, cuff };
   const ratio = []; for (let i = 0; i < index.length; i += 3) { const a = index[i], b = index[i + 1], f = hypot(uv[a * 2] - uv[b * 2], uv[a * 2 + 1] - uv[b * 2 + 1]); if (f > 1e-4) ratio.push(hypot(...[0, 1, 2].map(c => position[a * 3 + c] - position[b * 3 + c])) / f); }
@@ -588,8 +661,8 @@ export function patternTone(name, [x, y, u, v], on, cuff, c, shade = 1) {
   else if (name === 'camo') { const m = sleeve ? camo(u, v) : camo(x, y); return c.map((q, i) => q * m[i]); }
   return c.map((q, i) => q + (ink[i] * lit - q) * k);
 }
-function dye(THREE, s, mesh, name) {
-  const code = PATTERN[name]; if (!code || mesh.userData.pattern === name) return null; const { at, on, cuff } = patternPoints(s, mesh.geometry.attributes.position.array, mesh.geometry.attributes.uv?.array, mesh.geometry.panels, mesh.geometry.index?.array);
+function dye(THREE, s, mesh, {pattern:name, number}) {
+  const code = PATTERN[name]; if (!code || mesh.userData.pattern === name) return null; const { at, on, cuff } = patternPoints(s, mesh.geometry.attributes.position.array, mesh.geometry.attributes.uv?.array, mesh.geometry.panels, mesh.geometry.index?.array, number);
   mesh.geometry.setAttribute('patternAt', new THREE.BufferAttribute(at, 4)); mesh.geometry.setAttribute('patternOn', new THREE.BufferAttribute(on, 1)); mesh.userData.pattern = name;
   const m = mesh.material, compile = m.onBeforeCompile, key = m.customProgramCacheKey; m.customProgramCacheKey = () => key.call(m) + '-' + name;
   m.onBeforeCompile = (sh, r) => { compile.call(m, sh, r); sh.uniforms.uCuff = { value: cuff }; sh.vertexShader = 'attribute vec4 patternAt; attribute float patternOn; varying vec4 vPat; varying float vPatOn;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPat = patternAt; vPatOn = patternOn;');
@@ -721,7 +794,7 @@ export function createProps({ THREE }) {
   }
 
   // look.wear[i].pattern onto the garments of a person
-  function patterns(person, wear = []) { let s = null; const left = new Map(wear.filter(w => w.pattern).map(w => [w.name, w.pattern])); if (left.size) person.group.traverse(o => { const p = /^cloth-/.test(o.name) && left.get(o.name.slice(6)); if (p) dye(THREE, s ||= study(sourceOf(person)), o, p); }); }
+  function patterns(person, wear = []) { let s = null; const left = new Map(wear.filter(w => w.pattern).map(w => [w.name, w])); if (left.size) person.group.traverse(o => { const p = /^cloth-/.test(o.name) && left.get(o.name.slice(6)); if (p) dye(THREE, s ||= study(sourceOf(person)), o, p); }); }
 
   // What one person wears and holds: wear(look.props), hold(what the gestures need). Only changes are rebuilt.
   function attach(person) {

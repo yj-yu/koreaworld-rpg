@@ -70,7 +70,8 @@ function thin(p, count, slack, keep) {
 // sprays keep 0 to 1 across the card (v = 0 at the stem) with leaf, bare (atlas cells), order (u8, when the card drops its leaves) and
 // inner (1 on the shaded twigs inside the crown).
 export function growTree({ body }, head, level) {
-  const bones = level.join ? [] : null, wood = growWood(body, head, level, bones), sprays = growSprays(body, head, level, bones);
+  const bones = level.join || (level.folded && head.name !== 'pine') ? [] : null;
+  const wood = growWood(body, head, level, bones), sprays = growSprays(body, head, level, bones);
   return { wood, sprays };
 }
 
@@ -163,7 +164,26 @@ function nearest(bones, x, y, z, out) {
   return Math.sqrt(best);
 }
 
+// How much crown is above each twig? Use the complete skeleton even on the block level.
+// Spread the top over neighbouring cells so one high tip only shades the wood just below it.
+function crownDepth(body, head) {
+  // Allow a radius of .7 heights (the spreading cherry), with one spare cell on each side.
+  const step = head.high * .075, center = 11, side = center * 2 + 1, top = new Float32Array(side * side);
+  const cell = (at, offset) => center + Math.round(body.getInt16(at + offset, true) / (UNIT * step));
+  const slots = new Uint16Array(head.sprays);
+  for (let s = 0; s < head.sprays; s++) {
+    const at = head.spraysAt + s * SPRAY, y = body.getInt16(at + 2, true) / UNIT;
+    const slot = slots[s] = cell(at, 0) + side * cell(at, 4);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const k = slot + i + side * j;
+      top[k] = Math.max(top[k], y - (i * i + j * j) * step * .65);
+    }
+  }
+  return (s, y) => Math.min(1, (top[slots[s]] - y) / (step * 3.2));
+}
+
 function growSprays(body, head, L, bones) {
+  const depth = !L.join && head.name !== 'pine' ? crownDepth(body, head) : null;
   const grown = 1 + (L.grown - 1) * Math.min(1, head.high / 13); // a wider card shows more on a small tree
   const position = [], normal = [], uv = [], shade = [], index = [], leaf = [], bare = [], order = [], inner = [], foot = [0, 0, 0];
   for (let s = 0; s < head.sprays; s++) {
@@ -171,6 +191,7 @@ function growSprays(body, head, L, bones) {
     const at = head.spraysAt + s * SPRAY, dir = i => body.getInt8(at + i) / 127, byte = i => body.getUint8(at + i);
     let x = body.getInt16(at, true) / UNIT, y = body.getInt16(at + 2, true) / UNIT, z = body.getInt16(at + 4, true) / UNIT;
     let ax = dir(6), ay = dir(7), az = dir(8), fx = dir(9), fy = dir(10), fz = dir(11), size = byte(15) / 150 * grown; const wide = size; // along the stem, out of the card
+    const cover = depth ? Math.max(0, depth(s, y)) : 0;
     // the tip stays, so the crown keeps its outline, and the stem reaches back to the wood
     if (bones && nearest(bones, x, y, z, foot) > .004) {
       ax = x + ax * size - foot[0]; ay = y + ay * size - foot[1]; az = z + az * size - foot[2];
@@ -180,19 +201,30 @@ function growSprays(body, head, L, bones) {
     }
     const wx = ay * fz - az * fy, wy = az * fx - ax * fz, wz = ax * fy - ay * fx;           // across the card
     const sky = byte(20) / 255, turn = Math.floor(chance(s, 11) * 255);
-    const flip = chance(s, 9) < .5, columns = L.folded ? 2 : 1, base = position.length / 3;
-    const fold = L.folded ? (chance(s, 13) - .5) * .7 : 0, bend = L.folded ? (chance(s, 17) - .5) * .3 : 0;
-    for (let row = 0; row < 2; row++) for (let i = 0; i <= columns; i++) {
-      const u = i / columns, w = (u - .5) * wide, out = (Math.abs(u - .5) * fold + row * bend) * size, up = row * size;
-      position.push(x + wx * w + fx * out + ax * up, y + wy * w + fy * out + ay * up, z + wz * w + fz * out + az * up);
-      normal.push(body.getInt8(at + 12), body.getInt8(at + 13), body.getInt8(at + 14), 0);
-      uv.push(flip ? 1 - u : u, row);
-      shade.push((row ? sky : sky * .55) * 255);
-      leaf.push(byte(16)); bare.push(byte(17)); order.push(turn); inner.push(sky < .9 ? 1 : 0);
-    }
-    for (let i = 0; i < columns; i++) {
-      const lo = base + i, hi = base + columns + 1 + i;
-      index.push(lo, lo + 1, hi + 1, lo, hi + 1, hi);
+    // Trade the fold of a sheltered spray for a smaller side shoot. Both use four triangles.
+    // Its stem, autumn drop order and atlas cell stay with the parent; no second floating tip.
+    const fork = L.folded && depth && chance(s, 23) < .22 + cover * .55;
+    const flip = chance(s, 9) < .5, columns = L.folded && !fork ? 2 : 1;
+    const fold = columns === 2 ? (chance(s, 13) - .5) * .7 : 0, bend = columns === 2 ? (chance(s, 17) - .5) * .3 : 0;
+    const light = depth ? sky * (1 - .54 * cover) * (.83 + .23 * chance(s, 29)) : sky;
+    const sign = flip ? -1 : 1, spread = 1 + .18 * cover;
+    for (let child = 0; child <= (fork ? 1 : 0); child++) {
+      const base = position.length / 3;
+      for (let row = 0; row < 2; row++) for (let i = 0; i <= columns; i++) {
+        const u = i / columns, w = (u - .5) * wide * spread;
+        const across = child ? w * .23 : w;
+        const out = child ? w * .63 + row * wide * .38 * sign : (Math.abs(u - .5) * fold + row * bend) * size;
+        const up = row * size * (child ? .57 : 1);
+        position.push(x + wx * across + fx * out + ax * up, y + wy * across + fy * out + ay * up, z + wz * across + fz * out + az * up);
+        normal.push(body.getInt8(at + 12), body.getInt8(at + 13), body.getInt8(at + 14), 0);
+        uv.push(flip !== !!child ? 1 - u : u, row);
+        shade.push((row ? light : light * .55) * (child ? 198 : 255));
+        leaf.push(byte(16)); bare.push(byte(17)); order.push(turn); inner.push(sky < .9 ? 1 : 0);
+      }
+      for (let i = 0; i < columns; i++) {
+        const lo = base + i, hi = base + columns + 1 + i;
+        index.push(lo, lo + 1, hi + 1, lo, hi + 1, hi);
+      }
     }
   }
   return { ...pack(position, normal, uv, shade, index), leaf: Uint8Array.from(leaf), bare: Uint8Array.from(bare), order: Uint8Array.from(order), inner: Uint8Array.from(inner) };

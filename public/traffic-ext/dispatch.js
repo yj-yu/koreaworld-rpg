@@ -791,6 +791,7 @@ export function createDispatch(c) {
     clock = now; lookAround(px, pz); F?.frame(dt, now, px, pz); priority(dt); turns.frame(dt);
     search(); for (const h of [...homes]) returning(h, dt); if (lent.length) stand_down();
     for (const a of agents) if (a.yard) { const Y = a.yard; if (!a.active) { a.yard = null; continue; } if (Y.drive || Y.shut || Y.gate && Y.gate.open < .5) continue; /* 앞을 막은 차는 먼저 지나가게 둔다 */ for (const k of [0, 6, 12, 18]) { if (Y.s + k > Y.L) break; const p = onPath(Y, Y.s + k); if (!Y.gate || (p[0] - Y.gate.x) * Y.gate.nx + (p[1] - Y.gate.z) * Y.gate.nz > 5) addOb?.(p[0], a.motion[5], p[1], 1.4, 1, Y); } } // 지나던 차들이 멈춰 준다
+    let searching = 0;
     for (const run of [...runs]) {
       const { ag } = run, m = ag.motion;
       run.t += dt;
@@ -804,7 +805,10 @@ export function createDispatch(c) {
       run.far = hypot(m[4] - px, m[6] - pz) > 750;
       if (run.state === 'there') { ag.sig = 3; if (run.tuck) kerb.step(run, dt); if (ag.yard && run.tuck) m[2] = 0; else if (m[2] < 1e5) m[2] = HOLD; continue; }
       if (run.tuck && run.state === 'drive') { if (!kerb.step(run, dt)) arrive(run); continue; }
-      by.watch(run, dt);
+      // Count only on a frame with an active detour. New searches
+      // begin work on the following frame.
+      if (run.search && !searching) for (const r of runs) if (r.search) searching++;
+      by.watch(run, dt, searching || 1);
       if (run.lostWay) { end(run, 'stuck'); continue; }
       if (run.state !== 'drive' || run.job || !run.plan) continue;
       // A U-turn is also part of the ride. Keep the passenger's existing

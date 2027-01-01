@@ -1243,7 +1243,13 @@ const STEP = .26; // ordinary step, up to the handhold threshold in carjack/stre
 // A bicycle sprint or a long walking frame can cross a thin rail.
 // Only split actual travel, leaving relocations by entrances or props alone.
 export function pushWalker(coll, st, oldX, oldZ, travel) {
-  const p = st.pos, radius = .35, probe = p.y + .5, step = p.y + STEP + 1e-6;
+  // Feet can tuck in on the way up, but not above the peak of this jump.
+  // With 20 m/s² gravity the remaining rise is vy² / 40.
+  const rise = st.onGround ? STEP : st.vy > 0 ? Mn(STEP, st.vy * st.vy / 40) : 0;
+  const p = st.pos, radius = .35, probe = p.y + .5, step = p.y + rise + 1e-6;
+  // A flat walkable cap keeps its usual grounded approach. In the air it
+  // follows the same reach as a plain box. Ramps keep their slope probe.
+  const cap = st.onGround ? probe : step;
   if (travel) coll.streetDecks?.slide(p, oldX, oldZ, st.onGround ? STEP : 0);
   if (travel > radius && (st.bike || coll.extra?.length || coll.propObstacles?.length)) {
     const dx = p.x - oldX, dz = p.z - oldZ, distance = Mh(dx, dz);
@@ -1251,12 +1257,12 @@ export function pushWalker(coll, st, oldX, oldZ, travel) {
       const n = Math.ceil((distance - 1e-6) / radius);
       p.x = oldX + dx / n; p.z = oldZ + dz / n;
       for (let i = 1; i < n; i++) {
-        coll.push(p, radius, probe, probe, step);
+        coll.push(p, radius, probe, probe, step, cap);
         p.x += dx / n; p.z += dz / n;
       }
     }
   }
-  coll.push(p, radius, probe, probe, step);
+  coll.push(p, radius, probe, probe, step, cap);
 }
 
 // Query before gravity so a long downward frame cannot pass through a prop.
@@ -1788,7 +1794,7 @@ export class ChunkCollider {
     if (clipped) { target.x = q.x; target.z = q.z; }
     return clipped;
   }
-  push(p, r, y = -Infinity, fromY = y, stepY = y) {
+  push(p, r, y = -Infinity, fromY = y, stepY = y, capY = y) {
     let hit = null; const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), gOnly = y === -Infinity;
     // 지하의 차체를 지상 건물 평면으로 밀지 않는다. 실제 노면의 벽과 높이가 지정된 구조물은 계속 검사한다.
     const underground = !gOnly && this.onTunnelFloor?.(p.x, p.z, y);
@@ -1803,7 +1809,11 @@ export class ChunkCollider {
         if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r) continue;
         // A foot clears a low box. A landmark stair can span two risers
         // within the body radius, and a backrest rises above its seat.
-        const probe = li < k0 && !b0._landmark && !b0.walkableRoof && !this.streetTops?.THINGS[b0.kind] ? stepY : y;
+        let probe = y;
+        if (li < k0 && !b0._landmark && !this.streetTops?.THINGS[b0.kind]) {
+          if (!b0.walkableRoof) probe = stepY;
+          else if (!b0.ridge) probe = capY;
+        }
         if (probe > b0.top || li < k0 && y < (b0.low ?? -Infinity) || b0.ledge || b0.bx !== undefined && y < (b0.rt ?? b0.top - 3) || probe > slopeTop(b0, p.x, p.z)) continue;
         // A descending pilot can land on a roof from above. Raised signs,
         // bridge rails and walls without a roof still use the height at contact.

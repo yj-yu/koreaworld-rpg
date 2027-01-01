@@ -302,6 +302,25 @@ const LIST = {
 
   // ---- quick and rough
   punch: [.75, (o, t) => { const k = pulse(t, .10, .42), y = o.side === 'R' ? 1 : -1; o.spine(.10, y * (.50 * k - .12)); o.hips(0, -.05 * o.scale, .06 * k * o.scale); o.hand(o.other, { at: 'chin', off: [.09, -.03, .12], palm: [-1, 0, -.4], fingers: [-.2, .85, .3], pole: [.5, -1, .1], hand: 'fist' }); o.hand(o.side, { at: 'chin', off: [.10, -.04, .10], palm: [-1, 0, -.4], fingers: [-.2, .85, .3], pole: [.5, -1, 0], hand: 'fist' }); o.hand(o.side, { off: [-.30, .06, .98], palm: [-.2, -1, 0], fingers: [-.05, 0, 1], pole: [1, -.4, 0], hand: 'fist', k }); o.mood({ frown: .6 }); }, { ease: .1 }],
+  // Ready on the balls of the feet, hands free even if the underlying
+  // idle recording has them clasped behind the back.
+  football_ready: [0, (o, t) => {
+    const keeper = o.arg?.keeper, shift = .04 * sin(2.6 * t);
+    crouch(o, keeper ? .19 : .05, keeper ? .29 : .13);
+    both(o, (s, k) => o.hand(s, {
+      off: keeper ? [.26, -.63, .52] : [.085, -.88, .21 + k * (.065 + shift)],
+      palm: [-1, 0, keeper ? .65 : 0], fingers: [0, -1, .46], pole: [.65, -.3, -.9], hand: 'loose',
+    }));
+  }, { ease: .15 }],
+  throw_in: [0, o => {
+    o.spine(-.12);
+    both(o, s => o.hand(s, { off: [-.09, .86, .24], palm: [-1, 0, 0], fingers: [0, .3, 1], pole: [1, .4, -.3], hand: 'loose' }));
+  }],
+  save: [.65, (o, t) => {
+    const k = pulse(t, .06, .52);
+    crouch(o, .34 * (1 - k), .2);
+    both(o, s => o.hand(s, { off: [.22, .3 * k, .64], palm: [-.3, 0, 1], fingers: [0, 1, 0], pole: [.8, -.55, -.3], hand: 'flat' }));
+  }, { ease: .07 }],
   kick: [.9, (o, t) => { const k = pulse(t, .12, .55); o.spine(-.16 * k); o.knee(o.side, 1.25 * k, .5 * k - .45 * pulse(t, .28, .3)); both(o, s => o.hand(s, { off: [.12, -.42, .30], palm: [-1, 0, 0], fingers: [0, .4, .9], pole: [.7, -1, -.4], hand: 'fist' })); }, { ease: .1 }],
   hit: [.65, (o, t) => { const k = pulse(t, 0, .6); o.spine(-.30 * k, .22 * k * (o.side === 'R' ? 1 : -1)); o.head(-.22 * k, .2 * k); o.hips(0, -.05 * k * o.scale, -.09 * k * o.scale); both(o, s => o.hand(s, { off: [.30, -.40, .46], palm: [-.6, 0, .6], fingers: [.2, .5, .8], pole: [.8, -1, -.2], hand: 'loose', k })); o.mood({ sad: .6 * k, open: .4 * k, blink: .6 * k }); }, { ease: .05 }],
   restrain: [0, (o, t) => { // holds somebody by the upper arms. arg.p: the middle of their chest

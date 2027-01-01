@@ -22,6 +22,17 @@ const KIND = Array.from({ length: N }, (_, i) => {
   return { robe: (k >> 1 & 1) === (first ? 0 : 1) ? RED : BLUE, legs: WHITE, held: k > 3 ? 'flag' : k > 1 ? 'spear' : 'glaive', flag: k === 4 ? 0 : 1 };
 });
 
+// At the gate the guards tuck their hair under the felt hat. Both chiefs
+// wear the same stage beard. Keep the two men's own faces and expressions.
+export function uniform(k) {
+  const hex = c => '#' + c.toString(16).padStart(6, '0');
+  return {
+    wear: ['baji #18181c', 'sweater ' + hex(k.chief ? YELLOW : WHITE), 'durumagi ' + hex(k.robe)],
+    shoes: 'gomusin #16161a',
+    grooming: { hair: 'crop', colour: '#171418', beard: k.chief ? 'ceremonial' : null },
+  };
+}
+
 // ---- the hands of a guard, and of whoever beats the drum
 function poleHand(o) { o.hand('R', { off: [.10, -.44, .42], palm: [-1, 0, 0], fingers: [0, .05, 1], pole: [.5, -1, -.5], hand: 'shaft', via: 'grip' }); }
 function drumHands(o) {
@@ -113,7 +124,10 @@ function figure(T, THREE, i) {
   T.skin(b + BODY, [[0, .34, 0, .27, .235, r], [0, .70, -.005, .215, .175, r], [0, 1.03, 0, .165, .125, r], [0, 1.24, 0, .205, .135, r], [0, 1.41, -.01, .185, .105, r], [0, 1.485, -.01, .07, .065, r]], 9, true, uv(ART.robe));
   T.skin(b + BODY, [[0, 1.46, -.005, .058, .056, SKIN], [0, 1.53, .005, .052, .056, SKIN], [0, 1.555, .02, .062, .075, SKIN], [0, 1.63, .012, .078, .092, SKIN], [0, 1.70, .008, .078, .094, SKIN], [0, 1.76, 0, .05, .06, BLACK]], 7);
   T.box(b + BODY, WHITE, .042, 1.425, .098, .032, .13, .012, { rz: -.55, rx: -.2 }).box(b + BODY, WHITE, -.042, 1.425, .100, .032, .13, .012, { rz: .55, rx: -.2 });
-  T.box(b + BODY, 0x2a1c18, 0, 1.652, .098, .085, .012, .010); if (k.chief) T.box(b + BODY, BLACK, 0, 1.565, .088, .05, .05, .022);          // eyes, the beard of the chief
+  T.box(b + BODY, 0x2a1c18, 0, 1.652, .098, .085, .012, .010); if (k.chief) {
+    T.skin(b + BODY, [[0, 1.50, .091, .008, .005, BLACK], [0, 1.55, .085, .043, .022], [0, 1.579, .081, .047, .019]], 7);
+    for (const side of [-1, 1]) T.box(b + BODY, BLACK, side * .018, 1.601, .098, .043, .009, .008, { rz: -side * .27 });
+  }
   T.skin(b + BELT, [[0, 1.005, 0, .182, .142, 0xffffff], [0, 1.055, 0, .180, .140, 0xffffff]], 12, true, uv(ART.belt)).box(b + BELT, GOLD, 0, 1.03, .143, .05, .045, .012).box(b + BELT, k.chief ? BLUE : r === RED ? BLUE : RED, .07, .80, .172, .045, .44, .010, { rx: -.09 });
   if (k.chief) T.skin(b + BELT, [[.19, 1.10, .16, .014, .014, GOLD], [.20, .98, -.02, .018, .018, BLACK], [.21, .74, -.46, .015, .015, BLACK]], 5, false);          // sword at the left hip
   // hat: felt, a wide brim and a round crown, the tassel; that of the chief is red, with the badge and two feathers
@@ -247,8 +261,8 @@ export function create(K) {
     F.forEach((f, i) => { if ((f.A || f.wait) && (!f.on || f.far > REAL + 5 || order.indexOf(i) > most + 1 || f.far > 8 && calls > (touch ? 125 : 232))) sendOff(f); else if (f.A || f.wait) n++; });
     if (now > n || F.some(f => f.wait)) return; const i = order.slice(0, most).find(i => !F[i].A); if (i === undefined || !room(calls, touch)) return;
     if (n >= most) { const far = F.filter(f => f.A).sort((a, b) => b.far - a.far)[0]; if (far && far.far > F[i].far + 2) sendOff(far); return; }
-    const f = F[i], k = KIND[i], n0 = f.n = (f.n || 0) + 1, hex = c => '#' + c.toString(16).padStart(6, '0'); f.wait = true;
-    K.person({ id: 'royal-guard-' + i, age: k.chief ? 41 : 22 + i * 7 % 14, body: 'm', outfit: { wear: ['baji #18181c', 'sweater ' + hex(k.chief ? YELLOW : WHITE), 'durumagi ' + hex(k.robe)], shoes: 'gomusin #16161a' }, x: X(f.x, f.z), z: Z(f.x, f.z), y: gate.y + f.y, yaw: f.yaw + gate.yaw })
+    const f = F[i], k = KIND[i], n0 = f.n = (f.n || 0) + 1; f.wait = true;
+    K.person({ id: 'royal-guard-' + i, age: k.chief ? 41 : 22 + i * 7 % 14, body: 'm', outfit: uniform(k), x: X(f.x, f.z), z: Z(f.x, f.z), y: gate.y + f.y, yaw: f.yaw + gate.yaw })
       .then(A => { if (dead || f.n !== n0) return A?.leave(); f.wait = false; if (!A) return; f.A = A; K.keepDoing(A, i === DRUMMER ? 'guard_drum' : 'guard_pole', { arg: A.arg = { L: 0, R: 0, point: [0, DRUM_Y, .74] } }); dirty = true; }).catch(() => { f.wait = false; });
   }
 

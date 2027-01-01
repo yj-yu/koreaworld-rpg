@@ -197,6 +197,24 @@ if (!only || only === 'han-park') { // the courts and fields of the river parks:
   assert.ok(M.p.every(Number.isFinite) && M.i.every(i => i < n)); const all = M.groups.reduce((s, g) => s + g.far[1] / 3, 0); let most = 0; for (const g of M.groups) most = Math.max(most, all + (g.fine[1] - g.far[1]) / 3); assert.ok(most <= LIMIT, `domes: ${most} triangles`);
   for (const g of M.groups) for (const [a, c] of [g.fine, g.far]) { let ok = 0, m = 0; for (let i = a; i < a + c; i += 3) { const [p, q, r] = [0, 1, 2].map(k => M.i[i + k]); if (M.k[p * 4 + 3]) continue; const v = (s, k) => M.p[s * 3 + k], u = [0, 1, 2].map(k => v(q, k) - v(p, k)), w = [0, 1, 2].map(k => v(r, k) - v(p, k)), f = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; m++; ok += f[0] * M.a[p * 4] + f[1] * M.a[p * 4 + 1] + f[2] * M.a[p * 4 + 2] > 0; } assert.ok(ok > m * .97, `${g.k}: ${ok} of ${m} faces look outwards`); }
   for (const g of D.groups) { assert.ok(g.solid.length > 5); for (const [top, L] of g.solid) assert.ok(top > 200 && top < 840 && L.length >= 8 && L.length % 2 === 0); }
+  // A simplifier can erase a whole shelf. Check the rendered rock below
+  // each trunk on both sides of the switch, not just the input heightfield.
+  const insu = D.groups.find(g => g.k === 'insubong'), shown = M.groups.find(g => g.k === insu.k);
+  assert.equal(insu.pines.length, 34);
+  const ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0)), hit = new THREE.Vector3();
+  const point = Array.from({ length: M.p.length / 3 }, (_, i) => new THREE.Vector3().fromArray(M.p, i * 3));
+  for (const level of ['fine', 'far']) {
+    const [first, count] = shown[level];
+    for (const [x, y, z, h] of insu.pines) {
+      ray.origin.set(x, y + h, z);
+      let top = -Infinity;
+      for (let i = first; i < first + count; i += 3) {
+        if (M.k[M.i[i] * 4 + 3]) continue; // only stone can carry the tree
+        if (ray.intersectTriangle(point[M.i[i]], point[M.i[i + 1]], point[M.i[i + 2]], true, hit)) top = Math.max(top, hit.y);
+      }
+      assert.ok(top >= y && top <= y + 1.2, `Insubong ${level} pine at ${x},${z} has ${top - y} m under rock`);
+    }
+  }
   const px = run(picture()); for (const k of ['stone', 'slope']) assert.equal(px[k].length, 384 * 384 * 4); { let m = 0; for (let i = 0; i < px.slope.length; i += 4) m += px.slope[i]; assert.ok(Math.abs(m / 384 / 384 - 127.5) < 1.5, 'the slopes even out, so the wall is flat from afar'); } console.log(`[PASS] rock-domes.js: ${M.groups.length} groups, at most ${most} triangles`);
 }
 const H = (x, z) => 20 + x * .03 + Math.sin(z / 30);

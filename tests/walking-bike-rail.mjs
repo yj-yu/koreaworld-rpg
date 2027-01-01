@@ -129,6 +129,32 @@ coll.hydrantsDown.clear();
 assert.equal(coll.footingAt(P,0,2),bin.top,'highest solid');
 assert.equal(coll.footingAt(P,0,.5),crate.top,'above the feet');
 coll.propObstacles=null;
+// A sprint can cross all eight centimetres of a rail in a single frame.
+// Without a handhold the 7 m/s jump clears 1.12 m but cannot reach 1.35 m.
+for (const kind of ['prop', 'wall', 'cap']) for (const h of [1.12, 1.35]) {
+  const rail = prop(h, .04, 4);
+  if (kind === 'cap') rail.walkableRoof = true;
+  if (kind === 'prop') coll.propObstacles = [rail];
+  else coll.addExtra([rail]);
+  for (const dt of [1/60, .05, .1]) {
+    start(-.4);
+    keys.add('KeyW'); keys.add('ShiftLeft'); keys.add('Space');
+    updateWalk(dt); keys.delete('Space');
+    let peak = 0;
+    for (let t=0; t<1; t+=dt) { updateWalk(dt); peak = Math.max(peak, P.y); }
+    assert.ok(peak <= 1.225001, 'no lift from a rail above the jump');
+    assert.ok(h < 1.2 ? forward() > .5 : forward() < -.389, kind + ' at ' + h + ' m, frame ' + dt);
+  }
+  if (h === 1.12) {
+    start(-.4,1); st.vy = -1;
+    keys.add('KeyW'); keys.add('ShiftLeft');
+    updateWalk(.1);
+    assert.ok(forward() < -.389, 'no step up when falling beside ' + kind);
+  }
+  if (kind === 'prop') coll.propObstacles = null;
+  else coll.removeExtra([rail]);
+}
+
 const plinth=prop(.78);
 coll.addExtra([plinth]); start(0,1.2);
 for(let i=0;i<14;i++) updateWalk(.05);

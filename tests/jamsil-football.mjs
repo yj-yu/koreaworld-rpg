@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { lookFrom } from '../public/people/wardrobe.js';
+import { dress } from '../public/sites/jamsil-football/squad.js';
 import { pitch } from '../public/sites/jamsil-football/pitch.js';
 import { stadiumSeats } from '../src/landmarks/jamsil-seats.js';
 import { HZ, HALF, REST, END, interval, attack, breakAt, secondAt, endAt, finished, timeOf } from '../public/sites/jamsil-football/clock.js';
@@ -214,25 +216,90 @@ const scene = new THREE.Scene();
 const rows = stadiumSeats();
 let stadium;
 do { stadium = rows.next(); } while (!stadium.done);
-let lit;
-const field = pitch({THREE,scene,night:()=>1,st:{pos:{x:0}},spill:lights=>{
+let lit, freed = 0;
+const originalImage = globalThis.Image;
+globalThis.Image = class {
+  set src(url) {
+    assert.ok(url.endsWith('/supporters.webp'));
+    this.onload();
+  }
+  removeAttribute() { assert.equal(this.onload,null); freed++; }
+};
+const kit = {THREE,scene,night:()=>1,st:{pos:{x:0}},spill:lights=>{
   assert.ok(lights.length);
   return on=>{ lit=on; };
-}}, {x:0,y:0,z:0,seating:stadium.value});
+}};
+const entry = {x:0,y:0,z:0,seating:stadium.value};
+const actors = new Map();
+const avatar = {async makeDouble(profile,opts) {
+  const obj = new THREE.Group(), actions = [], look = lookFrom(profile,opts);
+  const actor = {obj,look,actions,acts:{start:name=>actions.push(name),end(){}},
+    step(dt,speed) { this.speed=speed; },
+    dispose() { obj.removeFromParent(); freed++; }};
+  assert.ok(opts.stillNeeded());
+  assert.ok(!actors.has(opts.id));
+  actors.set(opts.id,actor);
+  return actor;
+}};
+const field = pitch(kit,entry,{avatar});
 const local = new Session(1);
 local.start();
 local.step(0);
+const settle = ()=>new Promise(ok=>setImmediate(ok));
 for (let i=1;i<=24;i++) {
   local.step(i*50);
   field.draw(local,-1,.05,68,null);
+  await settle();
 }
-assert.equal(scene.children.length,2);
-assert.equal(scene.getObjectByName('Jamsil supporters').count,1900);
+assert.equal(scene.children.length,3);
+const crowd = scene.getObjectByName('Jamsil supporters');
+assert.equal(crowd.geometry.drawRange.count,9500*6);
+assert.ok(crowd.visible);
+const {position,uv} = crowd.geometry.attributes;
+const seen = new Set();
+for (let i=0;i<position.count;i+=4) {
+  assert.ok(position.getX(i)<0);
+  seen.add([uv.getX(i),uv.getY(i)].join(','));
+}
+assert.equal(seen.size,32);
 assert.equal(scene.getObjectByName('Jamsil football').visible,true);
 assert.equal(lit,true);
-field.draw(local,9,.05,24,local.s.players[9]);
+assert.equal(scene.getObjectByName('Jamsil squad').children.length,25);
+const role = i=>actors.get(dress(i).opts.id);
+for (const offset of [0,11]) {
+  assert.deepEqual(Array.from({length:11},(_,i)=>role(i+offset).look.wear[0].number),[1,2,4,5,3,6,8,10,7,9,11]);
+  assert.ok(role(offset).look.props.some(p=>p.name==='gloves'));
+}
+assert.notDeepEqual(role(1).look.wear[0].tint,role(12).look.wear[0].tint);
+assert.notDeepEqual(role(1).look.face,role(2).look.face);
+assert.ok(!role(22).look.wear[0].number);
+const striker = local.s.players[9];
+field.draw(local,9,.05,24,striker);
+assert.equal(role(9).obj.visible,false);
+assert.equal([...actors.values()].filter(d=>d.obj.visible).length,24);
+Object.assign(striker,{kick:8,vx:3,vz:4});
+for (let j=0;j<4;j++) field.draw(local,-1,.05,24,null);
+assert.equal(role(9).obj.visible,true);
+assert.equal(role(9).speed,5);
+assert.deepEqual(role(9).actions,['football_ready','kick']);
+assert.equal(role(9).obj.position.x,striker.x);
 field.dispose();
+assert.equal(freed,26);
 assert.equal(lit,false);
 assert.equal(scene.children.length,0);
+
+// Leaving while four workers are waiting must retire late actors too.
+const pending = [];
+const early = pitch(kit,entry,{avatar:{makeDouble:(_,opts)=>new Promise(resolve=>{
+  pending.push(()=>{ assert.equal(opts.stillNeeded(),false); resolve({dispose(){freed++;}}); });
+})}});
+early.draw(local,-1,.05,68,null);
+assert.equal(pending.length,4);
+early.dispose();
+for (const finish of pending) finish();
+await settle();
+assert.equal(freed,31);
+assert.equal(scene.children.length,0);
+globalThis.Image = originalImage;
 stadium.value.dispose();
-console.log('Jamsil player, audience, night lights and teardown OK');
+console.log('Jamsil citizen teams, seated fans, night lights and teardown OK');

@@ -11,8 +11,8 @@ const {sin,cos,hypot,atan2,PI}=Math;
 function field(entry) {
   const {match:m,group}=entry.parkVisit;
   const turn=-entry.park.bearing*PI/180, c=cos(turn),s=sin(turn);
-  const [dx,,dz]=m.at,seats=[];
-  for(let i=0;i<m.seats.length;i+=3){
+  const [dx,,dz]=m.at,seats=m.supporters||[];
+  for(let i=0;!m.supporters&&i<m.seats.length;i+=3){
     const x=m.seats[i]/10-dx,z=m.seats[i+2]/10-dz;
     seats.push([x*c-z*s,m.seats[i+1]/10,x*s+z*c]);
   }
@@ -38,10 +38,12 @@ function camera(g,park,hall,close){
       if(!eye)return;
       if(body)body.visible=false;
       cam.position.set(...eye);tgt.set(...look);
+      if(hall){cam.position.add(hall.plan.group.position);tgt.add(hall.plan.group.position);}
     },
   };
   g.keys?.clear();
-  if(!hall){st.seat=seat;st.airView=view;}
+  if(!hall)st.seat=seat;
+  st.airView=view;
   return {
     valid:()=>st.tpFrom===from&&st.mode==='walk'&&(hall?!hall.closed&&st.home===hall:
       st.seat===seat&&st.airView===view&&st.pos.distanceTo(spot)<3),
@@ -119,7 +121,7 @@ function game(g,T,parent,park,hall){
     if(kit!==key){
       kit=key;
       actors?.dispose();actors=null;
-      job=troupe(T,match.s.clubs,park,low);
+      job=troupe(T,match.s.clubs,park,low,g);
     }
     if(!job)return;
     const limit=performance.now()+2.8;

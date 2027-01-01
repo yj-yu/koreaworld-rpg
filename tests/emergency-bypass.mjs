@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { findWay, gap, turning } from '../public/traffic-ext/bypass.js';
+import { createBypass, findWay, gap, turning } from '../public/traffic-ext/bypass.js';
 import { createTrafficManager, setFleetSpecs } from '../src/traffic/index.js';
 import { laneMin, laneRight } from '../src/traffic/lanes.js';
 import { sampleEdgeAt } from '../src/traffic/road-graph.js';
@@ -14,6 +14,97 @@ import { CHUNK_SIZE } from '../src/chunk-format.js';
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import '../scripts/lib/world-static.mjs';
 import '../scripts/lib/han-river.mjs';
+
+// A long coach has to check both ends, including at the corners of
+// neighbouring six-metre squares. Bound the work between time checks
+// independently of the runner's speed. Don't thin the obstacle tests.
+{
+  const solveCoach = (shift, farAway) => {
+    let reads = 0, groundCalls = 0, peak = 0;
+    const bodies = [[shift + 13.1, 0, 1, 0, 4.6, 2]];
+    // Monitor a car well outside the detour. A flood should only test
+    // it while building a local list, never at every sample.
+    if (farAway) {
+      const parked = [shift + 65, 110, 1, 0, 11, 2.5];
+      Object.defineProperty(parked, 0, { get() { reads++; return shift + 65; } });
+      bodies.push(parked);
+    }
+    const it = findWay({
+      x: shift, z: 0, tx: 1, tz: 0, len: 11.4, wid: 2.5, cars: bodies,
+      dots: [[shift + 9, 3.1, .85]], ground: (_, z) => { groundCalls++; return Math.abs(z) < 8 ? 1 : 0; },
+      on: (x, z) => ({ p: x - shift, l: z, tx: 1, tz: 0, ok: Math.abs(z) < .9, lo: -1 }),
+      need: 20, far: 36, clear: () => true,
+    });
+    for (;;) {
+      groundCalls = 0;
+      const r = it.next();
+      peak = Math.max(peak, groundCalls);
+      if (r.done) return { path: r.value, peak, reads };
+    }
+  };
+  for (const shift of [-3.01, 3.01]) {
+    const { path, peak, reads } = solveCoach(shift, true);
+    assert.ok(path?.length, 'coach steers around a parked car');
+    assert.deepEqual(path, solveCoach(shift, false).path);
+    assert.ok(peak <= 672, 'between time checks: ' + peak);
+    assert.ok(reads < 128, 'distant vehicle reads: ' + reads);
+    for (const q of path) {
+      assert.ok(gap(q.x, q.z, q.tx, q.tz, 11.4, 2.5, shift + 13.1, 0, 1, 0, 4.6, 2) > .1);
+      const dx = shift + 9 - q.x, dz = 3.1 - q.z;
+      assert.ok(Math.hypot(Math.max(0, Math.abs(dx * q.tx + dz * q.tz) - 5.7),
+        Math.max(0, Math.abs(dx * q.tz - dz * q.tx) - 1.25)) > .7);
+    }
+  }
+}
+// The closest return lane can be in a different group of route samples.
+// At an exact tie the bus must keep its original heading.
+{
+  const route = createBypass({
+    laneMin: () => -4, laneRight: () => 5,
+    sample(_, a, out) {
+      const s = a[0], first = s < 64, last = s > 70;
+      out[0] = first ? s : last ? 134 - s : 64;
+      out[1] = first ? 0 : last ? 6 : s - 64;
+      out[2] = first ? 1 : last ? -1 : 0;
+      out[3] = first || last ? 0 : 1;
+    },
+  });
+  const ag = { edge: { L: 134 }, wid: 2.5, motion: [8.5, 0] };
+  route.follow({ ag }, []);
+  const { track } = ag.yard;
+  for (const x of [14.5, 16.5, 32.5, 48.5]) {
+    assert.equal(track(x, 3).s, x);
+    assert.equal(track(x, 4.5).s, 134 - x);
+  }
+  assert.equal(track(64, 3).tz, 1);
+  assert.equal(track(40, 31).s, 94);
+  assert.equal(track(40, 32.5), null);
+  assert.equal(track(-60, 0), null);
+}
+// A queue of ambulances must not spend one full detour budget per
+// vehicle. Model a fixed cost for a generator step without sleeping.
+{
+  const prior = Object.getOwnPropertyDescriptor(performance, 'now');
+  let clock = 0;
+  try {
+    Object.defineProperty(performance, 'now', { value: () => clock, configurable: true });
+    const by = createBypass({});
+    for (const peers of [1, 4, 10, 25]) {
+      let steps = 0;
+      for (let i = 0; i < peers; ++i) {
+        const before = steps, search = { next() { clock += .125; steps++; return { done: false }; } };
+        const run = { ag: { motion: [] }, state: 'drive', search };
+        by.watch(run, .05, peers);
+        assert.equal(run.search, search);
+        assert.ok(steps > before, 'every stopped vehicle makes progress');
+      }
+      assert.equal(steps, Math.max(20, peers), 'share 2.5 ms of simulated work');
+    }
+  } finally {
+    if (prior) Object.defineProperty(performance, 'now', prior);
+    else delete performance.now;
+  }
+}
 
 const LANE = 3.2, WALK = 3.5; // 2차로 길(가운데 z = 0, 동쪽으로 가는 차로가 z > 0), 양옆 인도
 /** 상황 하나: half 차도 반폭, cars, trees [x, z], people [x, z], walls z가 이보다 크면 건물, back 돌아 나가기 */

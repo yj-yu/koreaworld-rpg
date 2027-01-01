@@ -3,6 +3,7 @@
 // palette says. The share of padded jackets is held against the one published ratio found (second hand trade of 2022: padded 44,
 // winter coats 34, https://economist.co.kr/article/view/ecn202211170104); the rest are estimates. Plain node: node tests/people-winter-legs.mjs
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { citizenAvatar } from '../public/npc/citizen-avatar.js';
 import { lookFrom, piece } from '../public/people/wardrobe.js';
 import { createStore, createShelf } from '../public/people/pack.js';
@@ -24,7 +25,7 @@ const low = p => p.look.wear.filter(w => /jeans|chinos|cargo|joggers|slacks|skir
 const OPEN = /^(pumps|flats|loafers|mary-janes|slip-ons|slides)$/;
 
 // ---- the body under the clothes: skin that no piece hides, below the knee, on the bodies as they are drawn
-const packs = new URL('../public/people-packs/', import.meta.url).pathname, read = async f => { const b = fs.readFileSync(f.replace(/\?.*/, '')); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+const packs = fileURLToPath(new URL('../public/people-packs/', import.meta.url)), read = async f => { const b = fs.readFileSync(f.replace(/\?.*/, '')); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const store = createStore(packs, read, { shelf: createShelf(packs, read) }), seen = new Map();
 async function skinBelowKnee(sex, names, sock = false) {          // square centimetres. sock: the skin of foot and ankle is dyed as a sock (people.js), so it does not count
   const key = sex + names.join('+') + sock; if (seen.has(key)) return seen.get(key);

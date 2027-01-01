@@ -257,6 +257,9 @@ export const sindo={x:-242668,z:-250309.98,y:3,angle:-17.984,lat:39.823,
     [69.15,-66.49,68.7,19.4,2.75,7.91,-6.18],
     [0,.041,20.2,14.7,4.72,5.8,0,.0298]],
 };
+// The lower edge of the Jangdok fan at w799294166.
+export const jangdokBank={x:40882.5679724,z:-178465.666895,y:0,angle:7.1921663674};
+
 // A harvest scene off the farm track west of Posang-ri. No grading.
 export const taehongdan={x:165276.16157,z:-493340.51871,y:935,angle:-21.13348473};
 // Footpath near Ondaejin, farm track near Tosong and a yard in Chongsong.
@@ -630,6 +633,9 @@ export const kilju={key:'kilju',x:206980.8984375,z:-379000.90625,
     [34,-49,20,27,141.54,16],
     [-1,32,15,38,141.53,10]],
   clear:[[0,0,48,18]]};
+
+// In the gallery to the west of the central doors, clear of the columns.
+export const squareDesk={x:-107970.82594,z:-161255.16313,y:13.05,angle:13.29};
 
 export const tiledLane={x:194359.85,z:-344872.453125,y:26.9,angle:-178.921};
 
@@ -1210,6 +1216,10 @@ function stationCourt({x,z,h,rot,tr}) {
 // The old bus stand by Pyongsong market on a 2012 image.
 // The three bays, the cart path and the water stand are estimates.
 export const coachYard={x:-98089,z:-186455,y:49.35,angle:12.7,lat:39.247031771};
+
+// Jongphyong. A photographed field shelter and roadside repair
+// share this approximate location on the approach to the county town.
+export const jongphyong={x:37101,z:-247696,y:8.01,angle:23.69,lat:39.799001127};
 
 // Rotated surfaces are feathered into the unmodified hillside.
 function siteGrades(sites) {
@@ -1803,6 +1813,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     migok: [38.487188303,125.737943464,270.218,-0.052],
     kosan: [38.867371766,127.456157078,63.158,-0.092],
     coachYard: [39.246987791, 125.866213583, 67.7534, -0.031],
+    jongphyong: [39.798955822, 127.398494881, 157.4325, -0.286],
     gyenam: [38.166645141,125.625618024,143.23,-.048],
     chimchon: [38.608068713,125.723330355,134.22,-0.062],
     unha: [38.991605757,125.726913222,46.5,-0.334], island:[38.99195279,125.74522766,257.682,-0.137],
@@ -1834,6 +1845,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '려명거리' || p?.key.startsWith('ryomyong') ? 'ryomyong'
       : name === '미래과학자거리' ? 'unha'
       : name === '평성 버스 주차장 (위치 추정)' ? 'coachYard'
+      : name === '정평군 밭머리 원두막 (위치 추정)' ? 'jongphyong'
       : name === '계남리 물가놀이터' ? 'gyenam'
       : name === '장천리 농장마을' ? 'jangchon'
       : name === '함흥 신흥관' ? 'sinhung'
@@ -2307,9 +2319,11 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const exitBoards=streetDisplays([kaesongExit],'north-kaesong-gantry.js',378,84);
   const farmBank=streetDisplays([gyenam],'north-gyenam.js',268);
   const intercity=streetDisplays([coachYard],'north-pyongsong-turn.js',235,58);
+  const beanPatch=streetDisplays([jongphyong],'north-jongphyong-turn.js',275,62);
   const potatoField=streetDisplays([taehongdan],'north-taehongdan.js',214);
   const reeds=streetDisplays([sindo],'north-sindo.js',254);
   const wellViews=streetDisplays(wellCourts,'north-well-courts.js',96,32);
+  const tidal=streetDisplays([jangdokBank],'north-foreshore-pools.js',162,49);
   const posang=streetDisplays([posangField],'north-posang.js',178);
   const cargoTruck=streetDisplays([manpoCargo],'north-manpo-yard.js',106,36);
   const manpo=streetDisplays([manpoHomes],'north-manpo.js',485);
@@ -2319,6 +2333,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const riverHomes=streetDisplays([eojeok],'north-eojeok.js',834,98);
   const shallows=streetDisplays([washingStones],'north-kimchaek-river.js',325);
   const brook=streetDisplays([kilju],'north-kilju.js',391,71);
+  const phones=streetDisplays([squareDesk],'north-square-telephones.js',112,18);
   const cottages=streetDisplays([tiledLane],'north-kimchaek-lane.js',228);
   const beach=streetDisplays([chongjinBeach],'north-beach.js',503);
   const track=streetDisplays([chongjinLake],'north-chongjin-track.js',475);
@@ -2685,9 +2700,11 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     oxLane.current?.frame(now,pos,light);
     broth.current?.frame(now,pos,light);
     jade.current?.frame(now,pos,light);
+    tidal.current?.frame(now,pos,light);
     cargoTruck.current?.frame(now,pos);
     diners.current?.frame(now,pos,light);
     intercity.current?.frame(now,pos,light);
+    beanPatch.current?.frame(now,pos,light);
     grazing.current?.frame(now,pos,light);
     tileAlley.current?.frame(now,pos,light);
     portHomes.current?.frame(now,pos,light);
@@ -2736,6 +2753,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(atPyongsong)work.push(atPyongsong);
     const boards=exitBoards.refresh(x,z,collider);
     if(boards)work.push(boards);
+    const atJongphyong=beanPatch.refresh(x,z,collider);
+    if(atJongphyong)work.push(atJongphyong);
     const farm=farmBank.refresh(x,z,collider);
     if(farm)work.push(farm);
     const potatoBeds=potatoField.refresh(x,z,collider);
@@ -2744,6 +2763,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(marsh)work.push(marsh);
     const well=wellViews.refresh(x,z,collider);
     if(well)work.push(well);
+    const ebb=tidal.refresh(x,z,collider);
+    if(ebb)work.push(ebb);
     const oxCart=posang.refresh(x,z,collider);
     if(oxCart)work.push(oxCart);
     const cargo=cargoTruck.refresh(x,z,collider);
@@ -2762,6 +2783,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(waterline)work.push(waterline);
     const running=brook.refresh(x,z,collider);
     if(running)work.push(running);
+    const desk=phones.refresh(x,z,collider);
+    if(desk)work.push(desk);
     const homes=cottages.refresh(x,z,collider);
     if(homes)work.push(homes);
     const coast=beach.refresh(x,z,collider);
@@ -3075,10 +3098,12 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       shelters?.dispose();
       intercity.release();
       exitBoards.release();
+      beanPatch.release();
       farmBank.release();
       potatoField.release();
       reeds.release();
       wellViews.release();
+      tidal.release();
       posang.release();
       cargoTruck.release();
       manpo.release();
@@ -3088,6 +3113,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       riverHomes.release();
       shallows.release();
       brook.release();
+      phones.release();
       cottages.release();
       beach.release();
       track.release();
@@ -3207,10 +3233,11 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
         ||unhungYard.current||kowonCourt.current||kowonShops.current||chilboCourt.current
         ||chilboYards.current||terracedHomes.current||riceWorks.current||insamField.current||teaPlot.current
         ||onjongLane.current||jangjaLanding.current||hyoksinSquare.current||hillFarms.current
+        ||tidal.current
         ||portHomes.current||tileAlley.current||grazing.current||cargoTruck.current||diners.current
         ||fanDance.current||broth.current||jade.current||chongjinYard.current||oxLane.current
         ||pegaeSlope.current||pegaeLift.current||plaza?.frame||gliders?.frame||rollers?.frame
-        ||brook.current||pens.current||intercity.current||potatoField.current ? fleet : vehicles;
+        ||brook.current||pens.current||intercity.current||beanPatch.current||potatoField.current ? fleet : vehicles;
     },
     ...(!scene && {registerTread,releaseTreads}),
     ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water, seaMap:beachMap,
@@ -3330,6 +3357,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       drinks.current?.watch(treeSeason,light,pos);
       pens.current?.watch(treeSeason);
       intercity.current?.watch(treeSeason);
+      beanPatch.current?.watch(treeSeason);
       farmBank.current?.watch(treeSeason);
       vegetables.current?.watch(treeSeason);
       noodleGarden.current?.watch(treeSeason);

@@ -166,13 +166,20 @@ export function surfaceAt(plan,u,v,drop) {
 export function matchLayout(site,plan) {
   const axes=frame(site);
   const [x,z]=axes.map(0,home);
-  const seats=[];
+  const seats=[],supporters=[];
   const rows=plan.rows.filter(r=>r.count>=8);
   const n=Math.min(260,rows.length);
   for(let i=0;i<n;i++){
     const r=rows[Math.floor(((i*137)%n+.5)*rows.length/n)];
     const [a,b]=axes.map(...mix(r.l,r.r,.5));
     seats.push(Math.round(a*10),Math.round(r.h*10),Math.round(b*10));
+    // Same centre, spacing and direction as seatRows in ballpark.js.
+    // Keep the older decimetre samples for other ground events.
+    const length=span(r.l,r.r);
+    const mid=.07+r.pitch*(Math.floor(r.count/2)+.5);
+    const [u,v]=mix(r.l,r.r,mid/length);
+    const yaw=Math.atan2((r.r[1]-r.l[1])*r.side,(r.l[0]-r.r[0])*r.side);
+    supporters.push([u,r.h,v-home,yaw,r.pitch,r.count]);
   }
   // The game uses the same wall segments and heights as the mesh. The
   // spectator sits in an actual lower-bowl row beside the home tunnel.
@@ -180,5 +187,5 @@ export function matchLayout(site,plan) {
   const walls=plan.sections.filter(s=>s.out).map(s=>[diamond(s.field),diamond(s.end),s.railHeight]);
   const row=rows.find(r=>r.side===1&&r.i===2&&!r.level&&r.row===15) || rows[0];
   const eye=mix(row.l,row.r,(Math.floor(row.count/2)+.5)/row.count);
-  return {at:[x,0,z],dir:site.bearing-90,seats,walls,seat:[...diamond(eye),row.h+1.22]};
+  return {at:[x,0,z],dir:site.bearing-90,seats,supporters,walls,seat:[...diamond(eye),row.h+1.22]};
 }

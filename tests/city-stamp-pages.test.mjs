@@ -7,7 +7,45 @@ const toXZ = (lat, lon) => [(lon - origin.lon) * origin.kx, (origin.lat - lat) *
 const element = () => ({ classList: { add() {}, remove() {} }, setAttribute() {}, style: {}, innerHTML: '' });
 globalThis.document = { createElement: element, head: { appendChild() {} }, body: { appendChild() {} } };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
-const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
+const { createCityDiscovery, discoveryPay } = await import('../public/journey/city-discovery.js');
+
+test('the active northern province grid wins over Incheon stamps and current town', () => {
+  const korea = {}, paid = [];
+  const cd = createCityDiscovery({ G: { streamer: { korea } }, toXZ,
+    reward: (xp, won) => paid.push([xp, won]) });
+  const { core } = cd;
+  const [x, z] = toXZ(37.785895, 126.592040); // field below Jogang-ri
+  core.cityAt(x, z); // seed the cache before streaming the province grid
+  korea.north = { codeAt: (a, b) => Math.hypot(a - x, b - z) < 100 ? 1 : 0 };
+  assert.equal(core.cityAt(x, z), null);
+  assert.equal(core.nearestCentre(x, z), null);
+  cd.tick(x, z);
+  assert.equal(core.current, null);
+  assert.equal(core.stampCount(), 0);
+  assert.deepEqual(paid, []);
+
+  const [a, b] = toXZ(37.4563, 126.7052);
+  const first = core.step(a, b, 101);
+  assert.equal(first.arrive?.id, '인천');
+  assert.ok(first.first);
+  const { xp, won } = discoveryPay(first);
+  assert.equal(xp, 120);
+  assert.equal(won, 1000);
+  assert.equal(core.cityAt(x, z), null);
+  assert.equal(core.current, first.arrive);
+  cd.tick(x, z);
+  assert.equal(core.current, null);
+  assert.equal(core.stampCount(), 1);
+  assert.equal(core.saved.cities['인천'], 101);
+  assert.deepEqual(paid, []);
+
+  korea.north = null;
+  const back = core.step(a, b, 103);
+  assert.equal(back.arrive, first.arrive);
+  assert.equal(back.first, false);
+  assert.equal(discoveryPay(back).xp + discoveryPay(back).won, 0);
+  assert.equal(core.saved.cities['인천'], 101);
+});
 
 test('city pages only format requested cards, with the same stamps, hints and arrival targets', () => {
   const cd = createCityDiscovery({ G: {}, toXZ, teleport: (...args) => args });
