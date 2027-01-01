@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary, bundleSummary,
-} from '../public/journey/exhibit/loan-relay-core.js';
+} from './loan-relay-core.js';
 
 const day = 86400000;
 const at = n => n * day;
@@ -63,6 +63,17 @@ batchState = scheduleBatch(batchState, ['batch-a', 'batch-b'], at(2), at(3), 'se
 assert.equal(batchState.bundles.length, 1);
 assert.deepEqual(bundleSummary(batchState, batchState.bundles[0].id).states, ['scheduled', 'scheduled']);
 assert.equal(scheduleBatch(batchState, ['batch-a', 'batch-b'], at(2), at(3), 'other-van'), null);
+batchState = depart(batchState, 'batch-a', at(2));
+batchState = depart(batchState, 'batch-b', at(2));
+batchState = display(batchState, 'batch-a', at(3), 'regional-gallery-a');
+batchState = display(batchState, 'batch-b', at(3), 'regional-gallery-a');
+batchState = returnLoan(batchState, 'batch-a', at(4), 'intact');
+assert.deepEqual(bundleSummary(batchState, batchState.bundles[0].id).states, ['returned', 'displayed'], 'partial return keeps the other bundle item on display');
+assert.equal(bundleSummary(batchState, batchState.bundles[0].id).complete, false);
+assert.deepEqual(batchState.released.at(-1), {id:'batch-a', at:at(4), bundleId:batchState.bundles[0].id, partial:true, remainingLoanIds:['batch-b']});
+batchState = returnLoan(batchState, 'batch-b', at(4), 'intact');
+assert.equal(bundleSummary(batchState, batchState.bundles[0].id).complete, true, 'bundle closes only after every item is returned');
+assert.equal(batchState.released.at(-1).partial, false);
 assert.deepEqual(restore(JSON.stringify(batchState), 'gyeongnam').bundles, batchState.bundles);
 
-console.log('museum loan relay: 26 assertions passed');
+console.log('museum loan relay: 30 assertions passed');
