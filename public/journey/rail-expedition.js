@@ -5,6 +5,8 @@ import { planTransfer, duration } from './rail-transfer-core.js';
 import { expeditions } from './rail-expedition-routes.js';
 import { question } from './rail-expedition-quiz.js';
 import { progress, recordVisit, resumeJourney, selectJourney } from './rail-expedition-state.js';
+import { destinationChoice, inspectObservation, observation, observationBadge, observationState } from './rail-expedition-observation.js';
+import { routeCopy } from './rail-observation-data.js';
 
 export function openExpedition(dialog, root, options, rail, profiles, back) {
   const english = !!window.__i18n?.on;
@@ -44,8 +46,9 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
 
   function showRoutes() {
     header(shelf, true);
-    const entries = routes.map(route => ({ route, ...progress(localStorage, route) }));
+    const entries = routes.map(route => ({ route, ...progress(localStorage, route), observationBadge: observationBadge(localStorage, route) }));
     const badges = entries.filter(entry => entry.badge).length;
+    const fieldBadges = entries.filter(entry => entry.observationBadge).length;
     const card = element('div', root, null, 'ledger-ticket');
     element('strong', card, t('역 탐방 여행', 'Station expeditions') + '  ' + badges + ' / ' + routes.length);
     if (!routes.length) {
@@ -57,10 +60,13 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
       : t('역을 순서대로 찾아가 퀴즈를 풀고 배지를 모으세요. 모두 모으면 명예 차장이 됩니다.',
         'Visit the stations in order and solve each quiz. Collect every badge to become an Honorary Conductor.'));
     element('small', card, t('진행 기록은 이 브라우저에 저장됩니다.', 'Progress is saved in this browser.'));
-    for (const { route, completed, badge } of entries) {
+    element('small', card, t('현장 관찰 배지 ', 'Field-observation badges ') + fieldBadges + ' / ' + routes.length);
+    for (const { route, completed, badge, observationBadge: fieldBadge } of entries) {
       const row = element('article', root);
       element('strong', row, t(route.ko, route.en));
       element('small', row, t(route.introKo, route.introEn));
+      element('small', row, routeCopy(route.id, english));
+      if (fieldBadge) element('small', row, fieldBadge.icon + ' ' + t(fieldBadge.ko, fieldBadge.en));
       element('div', row, route.stops.map(s => displayStation(s)).join(' → '));
       const label = badge ? t('배지와 기록 보기', 'View badge and log')
         : completed ? t('이어가기', 'Resume') : t('시작하기', 'Start');
@@ -85,6 +91,7 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
 
   function show(route) {
     const { completed, badge } = progress(localStorage, route);
+    const fieldBadge = observationBadge(localStorage, route);
     const { stops } = route;
     header(t(route.ko, route.en));
     const card = element('div', root, null, 'ledger-ticket');
@@ -93,10 +100,12 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
     if (badge) {
       element('strong', card, t(route.ko, route.en) + t(' 배지', ' badge'), 'expedition-badge');
       element('small', card, t('획득일 ', 'Earned ') + new Date(badge).toLocaleDateString(english ? 'en' : 'ko'));
+      if (fieldBadge) element('strong', card, fieldBadge.icon + ' ' + t(fieldBadge.ko, fieldBadge.en), 'expedition-badge');
       action(root, shelf, showRoutes);
     } else {
       element('strong', card, displayStation(station));
       if (atRailStation(station, options.position)) {
+        observationCard(route, completed);
         quiz(route, completed);
       } else {
         element('small', card, t('역에 도착한 뒤 수첩에서 역 탐방 여행을 다시 여세요.',
@@ -119,6 +128,44 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
         row.textContent = displayStation(stop);
         if (i === completed) row.setAttribute('aria-current', 'step');
       }
+    });
+  }
+
+  function observationCard(route, index) {
+    const q = observation(route, index, english);
+    if (!q) return;
+    const state = observationState(localStorage, route);
+    const panel = element('article', root, null, 'observation-card');
+    element('strong', panel, t('현장 관찰 단서', 'Field observation clue'));
+    element('small', panel, t('발견한 단서 ', 'Clues found ') + state.found + ' / ' + state.total);
+    element('p', panel, q.prompt);
+    const feedback = element('div', panel);
+    feedback.setAttribute('role', 'status');
+    const solved = !!state.value.found[q.id];
+    if (solved) {
+      element('small', panel, t('이 단서는 발견했습니다. 다시 살펴보고 목적지를 바꿀 수 있습니다.',
+        'This clue is discovered. Revisit it to change your next destination.'));
+    }
+    q.choices.forEach((choice, i) => {
+      const control = action(panel, choice, () => {
+        const result = inspectObservation(localStorage, route, index, i);
+        if (!result.ok) {
+          feedback.textContent = t('아직 단서를 놓쳤습니다. ', 'The clue is still missed. ') + q.clue;
+          return;
+        }
+        panel.replaceChildren();
+        element('strong', panel, t('단서 기록 완료', 'Clue recorded'));
+        element('p', panel, t('다음 목적지를 선택하세요. 다른 역을 고른 뒤 이 단서로 돌아올 수 있습니다.',
+          'Choose the next destination. You can return to this clue from another station.'));
+        q.destinations.forEach(destination => {
+          const target = route.stops[destination];
+          action(panel, displayStation(target), () => {
+            if (!destinationChoice(localStorage, route, index, destination)) return show(route);
+            navigation(dialog, root, target, displayStation(target), options);
+          });
+        });
+      });
+      if (solved) control.setAttribute('aria-pressed', 'true');
     });
   }
 

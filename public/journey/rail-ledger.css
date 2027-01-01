@@ -53,3 +53,10 @@
 #rail-ledger .expedition-log [aria-current] { color: #8ef2db; font-weight: 700; }
 
 #rail-ledger article { word-break: keep-all; }
+
+#rail-ledger .observation-card{margin-top:8px;padding:10px 12px;border:1px solid #3c8d82;border-radius:10px;background:#eef8f2;}
+#rail-ledger .observation-card strong,#rail-ledger .observation-card small{display:block;}
+#rail-ledger .observation-card p{margin:8px 0;line-height:1.45;}
+#rail-ledger .observation-card button{width:100%;margin-top:5px;white-space:normal;}
+#rail-ledger .observation-card [role=status]{margin-top:8px;color:#7f3313;line-height:1.4;}
+@media (max-width:480px){#rail-ledger .observation-card{padding:9px;}#rail-ledger .observation-card button{min-height:42px;}}
