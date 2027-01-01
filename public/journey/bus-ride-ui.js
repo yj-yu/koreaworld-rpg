@@ -145,7 +145,7 @@ export function ridePanel(G, toast) {
     let traffic, rd = null; try { traffic = trafficNow(); rd = traffic?.riding || null; } catch {}
     if (traffic?.busTrip) {
       if (journeyState.phase() === 'off') journeyState.board(traffic.busTrip);
-      else if (journeyState.phase() === 'alighted') { journeyState.reboard(traffic.busTrip); persistJourney(); }
+      else if (journeyState.phase() === 'alighted' && traffic.riding?.seq) { journeyState.reboard(traffic.busTrip); persistJourney(); }
     }
     const regional = journey?.step(rd,x,z,now,traffic?.busTrip);
     const passenger = rd && G?.npc?.busSeat;
