@@ -70,7 +70,7 @@ test('Hampyeong 49 keeps detour announcements ordered across re-entry and the ne
     const rows = service.ahead(bus);
     assert.ok(rows?.length, label + ': announcements remain available');
     assert.ok(rows.every(row => Number.isFinite(row.d) && row.d > 0), label + ': distances are finite');
-    assert.deepEqual(rows.map(row => row.d), [...rows].sort((a, b) => a - b), label + ': distances never move backwards');
+    assert.deepEqual(rows.map(row => row.d), rows.map(row => row.d).sort((a, b) => a - b), label + ': distances never move backwards');
     return rows;
   };
 
