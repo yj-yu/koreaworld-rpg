@@ -50,16 +50,22 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const dists = Dist.SEOUL_DISTRICTS.map(d => { const lm = Dist.SEOUL_HERO_LANDMARKS.find(l => l.gu === d.name), [tx, tz] = toXZ(lm ? lm.lat : d.lat, lm ? lm.lon : d.lon); return { ...d, tx, tz, lm: lm?.name || '' }; });
   const photos = PHOTO.map(p => { const [x, z] = toXZ(p.lat, p.lon); return { ...p, x, z }; });
   const walkId = 'orchard-walk';
+  const harvestId = 'orchard-harvest';
   const english = () => !!globalThis.__i18n?.on;
   let walk;
   async function loadWalk() {
     return walk ||= await import('../grounds/orchards/visit.js');
+  }
+  let harvest;
+  async function loadHarvest() {
+    return harvest ||= await import('../grounds/orchards/harvest.js');
   }
   const gates = [...(QSTAT.gates || []), ...Dist.TIME_MACHINE_RECONSTRUCTIONS].map(g => { const l = Dist.SEOUL_HERO_LANDMARKS.find(x => x.id === (g.landmarkId ?? g.id)), { lat, lon } = l ?? g, [x, z] = toXZ(lat, lon); return { ...g, lat, lon, x, z, hasHeroModel: !!l }; });
 
   const obj = (v, fb = {}) => v && typeof v === 'object' ? v : fb, sv = obj(ldJ(SKEY));
   const state = { xp: +sv.xp || 0, won: +sv.won || 0, visited: obj(sv.visited), jobsDone: obj(sv.jobsDone, { taxi: 0, delivery: 0, bus: 0 }), photos: obj(sv.photos), gates: obj(sv.gates) };
   if (Array.isArray(sv.orchard)) state.orchard = sv.orchard.slice(0, 12);
+  if (sv.orchardHarvest && typeof sv.orchardHarvest === 'object') state.orchardHarvest = sv.orchardHarvest;
   // A shop can ask for one favour on the way back. Keep just the latest
   // trip with the player's quest history, independent of a citizen's wallet.
   const shopKey = o => [o.x, o.z, o.shop].join(',');
@@ -251,7 +257,9 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const desc = {
       [QI[15]]: () => fmt(pk ? QH.taxiPickup : QH.taxiDrop, { from: m.fromName, to: m.toName, dir, dist, fare: fa }),
       [QI[14]]: () => fmt(pk ? QH.delPickup : QH.delDrop, { shop: escapeLabel(m.shopName), to: escapeLabel(m.toName), dir, dist, fare: fa }),
-      [QI[17]]: () => (btns += ab('snap', QB.snap), fmt(QH.photo, { t: m.targetName, dir, dist })),
+      [QI[17]]: () => m.id === harvestId
+        ? (btns += (m.choices || []).map(c => ab('harvest:' + c, ({ careful: '천천히 따기', quick: '빠르게 따기', shelter: '비를 피해 따기', wait: '비가 그칠 때까지 기다리기', steady: '바람을 등지고 따기', secure: '나뭇가지를 고정하기', warm: '서리 난 열매를 덥히기', delay: '서리 뒤로 미루기', premium: '상품 선별', market: '시장 선별', crate: '상자 포장', basket: '바구니 포장' }[c] || c))).join('') + fmt(QH.photo, { t: m.targetName, dir, dist }))
+        : (btns += ab('snap', QB.snap), fmt(QH.photo, { t: m.targetName, dir, dist })),
       [QI[13]]: () => (btns += ab('tm', tmOn ? QB.tmOn : QB.tmOff), fmt(QH.tm, { t: m.targetName, dir, dist })),
     }[m.kind]?.() || '';
     btns += ab('cancel', '취소');
@@ -437,12 +445,32 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         return null;
       });
     }
+    if (id === harvestId) {
+      const token = ++request;
+      return loadHarvest().then(() => token === request ? beginHarvest() : null, () => {
+        if (token === request) onToast?.(english() ? 'Try opening the harvest again.' : '수확을 다시 열어 주세요.');
+        return null;
+      });
+    }
     const s = photos.find(p => p.id === id) || photos[0];
     if (s) return aim({ id: s.id, targetName: s.name, x: s.x, z: s.z }, fmt(QT.photoStart, { n: s.name }));
   }
   function beginWalk() {
     const next = walk.begin(state.orchard, walk.today(), english());
     return aim(next, fmt(QT.photoStart, { n: next.targetName }));
+  }
+  function beginHarvest() {
+    const next = harvest.begin(state.orchardHarvest, walk?.today?.() ?? 0, english());
+    return aim({ ...next, id: harvestId, title: QTI.photo }, fmt(QT.photoStart, { n: next.targetName }));
+  }
+  function captureHarvest(choice) {
+    if (actM?.id !== harvestId) return false;
+    const d = Mh(P.x - actM.x, P.z - actM.z); if (d > 140) { onToast?.(fmt(QT.photoFar, { d: Mr(d) })); return false; }
+    const r = harvest.step(state.orchardHarvest, actM, choice, walk?.today?.() ?? 0, english());
+    state.orchardHarvest = r.state; save();
+    if (r.mission) { aim({ ...r.mission, id: harvestId, title: QTI.photo }, r.message); return true; }
+    if (r.xp) { doneM(r.xp, 0, r.message, 1); return true; }
+    onToast?.(r.message); upHud(true); return false;
   }
   function capturePhoto() {
     if (actM?.kind !== QI[17]) return false;
@@ -623,6 +651,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         addCard(g, p.name, p.gu ? `${p.gu}, ${p.tip}` : p.tip, [[QB.go, async () => { const m = startPhoto(p.id); const offset = p.id === walkId ? 0 : 18; await teleport(m.x + offset, m.z + offset); }], [QB.mis, () => startPhoto(p.id)]], th ? `<img class="${QI[24]}" src="${th}" alt="${p.name}" />` : '');
       };
       for (const p of photos) card(p, !!state.photos[p.id]);
+      const page = harvest?.summary?.(state.orchardHarvest, walk?.today?.() ?? 0, english());
+      if (page) card({ id: harvestId, name: page.title, tip: page.tip }, page.got);
       const series = () => {
         if (token !== cityTok || !open || tab !== QI[21]) return;
         const page = walk.summary(state.orchard, walk.today(), english());
@@ -1036,7 +1066,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     get dutyNow() { return actM?.duty ? actM : null; },
     side: o => { if (!o && !side) return; side = o || null; if (side) aft = null; if (!o) upHud(true); },
     rank: k => rankOf(direct(k)),
-    jobLook, startExam, state, toggle, startJob, addWon: w => state.won + w >= 0 && (state.won += w, save(), upHud(true), true), startPhoto, capturePhoto, startTimeMachine, toggleTimeMachineEra, visitDistrictAt, update,
+    jobLook, startExam, state, toggle, startJob, startHarvest: () => startPhoto(harvestId), captureHarvest, addWon: w => state.won + w >= 0 && (state.won += w, save(), upHud(true), true), startPhoto, capturePhoto, startTimeMachine, toggleTimeMachineEra, visitDistrictAt, update,
     onTeleport: pos => { visitDistrictAt(pos.x, pos.z); upMark(); upHud(true); },
     stats: () => ({ xp: state.xp, won: state.won, visitedDistricts: nK(state.visited), photosTaken: nK(state.photos), gatesVisited: nK(state.gates), jobsDone: { ...state.jobsDone }, activeKind: actM?.kind || null, timeMachineOn: tmOn }),
     dispose: () => { request++; cityTok++; D.body.classList.remove(QI[10]); scene.remove(root); [bcn.g, bcn.mat, gateM.g, gateM.mat].forEach(o => o.dispose()); hudEl.remove(); modalEl.remove(); },
