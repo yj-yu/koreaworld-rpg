@@ -53,3 +53,10 @@ assert.equal(summary.cash, 240000);
 assert.equal(summary.settledAmount, 240000);
 assert.equal(summary.deliveredUnsettledAmount, 0);
 assert.equal(restored.listLedger().filter(x => x.type === 'settled').length, 1);
+
+const report = restored.getInventoryReport()[0];
+assert.equal(report.available, 25);
+assert.equal(report.delivered, 20);
+assert.equal(report.reserved, 0);
+assert.equal(restored.getMarketDayReport('goseong-5-15').settledAmount, 240000);
+assert.equal(restored.getMarketDayReport('goseong-5-15').dueAmount, 0);

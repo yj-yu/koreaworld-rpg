@@ -142,6 +142,32 @@ function apiFor(s) {
       const m = findMarket(s, marketId);
       return { id: m.id, label: m.label, day: m.day, countyId: m.countyId, capacity: m.capacity, remainingCapacity: capacity(s, m.id), shipments: Object.values(s.shipments).filter(x => x.marketId === m.id && x.status !== STATUS.CANCELLED).map(pub), actions: actions() };
     },
+    getInventoryReport() {
+      return Object.values(s.lots).map(lot => {
+        const rows = Object.values(s.shipments).filter(x => x.lotId === lot.id);
+        const returned = s.ledger.filter(x => x.type === 'cancelled' && rows.some(row => row.id === x.shipmentId)).reduce((n, x) => n + (x.returned || 0), 0);
+        return {
+          id: lot.id, cropId: lot.cropId, name: lot.name, unit: lot.unit,
+          available: lot.available,
+          reserved: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
+          delivered: rows.reduce((n, x) => n + x.delivered, 0),
+          returned,
+          valueAtListPrice: cash(lot.available * lot.unitPrice),
+        };
+      });
+    },
+    getMarketDayReport(marketId) {
+      const market = findMarket(s, marketId);
+      const rows = Object.values(s.shipments).filter(x => x.marketId === market.id);
+      return {
+        ...clone(market),
+        reservedQuantity: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
+        deliveredQuantity: rows.reduce((n, x) => n + x.delivered, 0),
+        dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        settledAmount: cash(rows.filter(x => x.status === STATUS.SETTLED).reduce((n, x) => n + x.paid, 0)),
+        cancelledQuantity: rows.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
+      };
+    },
     listLedger() { return s.ledger.map(pub); },
     serialize() { return JSON.stringify(s); },
   };
