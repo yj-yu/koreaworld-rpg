@@ -31,7 +31,8 @@ assert.equal(state.arrive(tripA, firstVisit).action, 'ignored', 'arrival is cons
 assert.deepEqual(state.reboard(tripB), { ok: true, action: 'reboard', count: 2 });
 assert.equal(state.reserve(tripB, market).name, '부전시장');
 const saved = state.snapshot();
-assert.equal(saved.version, 1);
+assert.equal(saved.version, 2);
+assert.equal(saved.trip, 12);
 assert.equal(saved.reservation.index, 4);
 assert.equal(saved.reboardCount, 2);
 
@@ -42,6 +43,8 @@ assert.deepEqual(
 );
 assert.equal(resumed.current().name, '부전시장');
 assert.equal(resumed.arrive(tripA, market).action, 'alight');
+const wrongTrip = createBusJourneyState();
+assert.equal(wrongTrip.restore({ spawn: 99 }, [market], saved).action, 'different-trip');
 
 const ambiguous = createBusJourneyState();
 assert.equal(
