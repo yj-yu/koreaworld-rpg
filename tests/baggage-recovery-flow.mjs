@@ -22,13 +22,15 @@ assert.equal(canClaimAtScene({ action: 'owner', bag: physical, sceneBag: {}, x: 
 
 const dialog = flow.begin({ tag: bag.tag, returning: true });
 assert.equal(dialog.revision, 1);
+const staleFlow = createBaggageRecoveryFlow({ recovery, clock: () => now });
+staleFlow.begin({ tag: bag.tag, returning: true });
 const moved = flow.choose(bag.tag, 'move', { newLocation: 'baggage-desk' });
 assert.equal(moved.step, BAGGAGE_FLOW_STEPS.choice);
 assert.equal(moved.location, 'baggage-desk');
 assert.equal(moved.revision, 2);
 
-// The first dialog is now stale: it cannot claim or award the same record.
-const stale = flow.choose(bag.tag, 'owner', { ownerId: 'player' });
+// The first dialog from another session is now stale: it cannot claim or award the record.
+const stale = staleFlow.choose(bag.tag, 'owner', { ownerId: 'player' });
 assert.equal(stale.step, BAGGAGE_FLOW_STEPS.blocked);
 assert.equal(stale.reason, 'stale-request');
 assert.equal(recovery.rewardStatus(bag.tag).granted, false);
