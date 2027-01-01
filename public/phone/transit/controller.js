@@ -9,11 +9,14 @@ import { createRide, directLeg } from './ride.js';
 import { record } from './journal.js';
 import { screens } from './screens.js';
 import { t } from './labels.js';
+import { createAirportBusSettlement } from '../../traffic-ext/airport-bus-settlement.js';
 
 const directory = 'data/regional-transit/';
 export function createRegional(ui) {
   const { G, P, toXZ, toast, sv, save, redraw } = ui;
   const state = { screen: 'loading', page: 0 };
+  const settlement = createAirportBusSettlement(sv, save, () => Date.now());
+  state.settlement = settlement;
   let request, release, service, disposed = false;
   const minute = () => clockMinute(G.clockH?.() ?? (Date.now() / 3600000 + 9));
   async function readArea(raw, id) {
@@ -313,8 +316,16 @@ export function createRegional(ui) {
       toast(t('stale'));
       return replan();
     }
+    const route = state.pack.routes[leg.route];
+    const airport = G.traffic?.busService?.air || globalThis.__game?.traffic?.busService?.air;
+    const money = settlement.board({ route, from: state.pack.stops[leg.from]?.name, to: state.pack.stops[leg.to]?.name, air: airport });
+    if (!money.ok) {
+      toast(t(money.reason === 'insufficient' ? 'insufficientBalance' : 'duplicateFare'));
+      return redraw();
+    }
     state.leg = leg;
     state.ride = createRide(state.pack, state.planner, leg, G.traffic?.graph);
+    state.fare = money.airport ? money : null;
     show('riding');
     if (state.ride.remaining === 1) toast(t('soon'));
   }
@@ -330,6 +341,7 @@ export function createRegional(ui) {
   }
   function cancel() {
     if (state.ride?.busy) return;
+    if (state.ride) settlement.cancel();
     if (state.transfer) forgetTransfer();
     state.ride = null;
     state.transfer = false;
@@ -356,6 +368,8 @@ export function createRegional(ui) {
     }
     const time = Date.now();
     sv.regional = record(sv.regional, state.pack, { ...finished, transfer: state.transfer }, time);
+    const fareResult = settlement.alight({ to: state.pack.stops[finished.to]?.name, at: time });
+    state.fare = fareResult.airport ? fareResult : null;
     state.origin = finished.to;
     state.boardLine = null;
     state.originArea = state.pack.routes[finished.route].areaId || state.pack.id;
@@ -396,7 +410,7 @@ export function createRegional(ui) {
     state.beforeHistory = state.screen;
     show('history');
   }
-  const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, search, back, redraw, start, move, ring, exit, cancel,
+  const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, search, back, redraw, start, move, ring, exit, cancel, refundLast: () => settlement.refundLast(),
     boarding, minute, extend, replan, direct, reload, home, load };
   return {
     reload, back,
