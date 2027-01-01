@@ -1,0 +1,120 @@
+// The final show is edited from an actual tour. Each festival asks
+// for a different sequence of scenes. A show can fit several roles,
+// but the same day cannot be used twice.
+export const roles = {
+  journey: ['도시 간 이동', 'Ride between towns'],
+  bus: ['극단 버스로 이동', 'Bus journey'],
+  train: ['악기 열차로 이동', 'Train journey'],
+  ship: ['여객선으로 이동', 'Ferry journey'],
+  work: ['유료 공연이나 행사', 'Ticketed event'],
+  crowd: ['관객 20명 이상', 'At least 20 guests'],
+  intimate: ['관객 1명에서 12명', 'Between 1 and 12 guests'],
+  street: ['거리에서 인형극', 'Street performance'],
+  quiet: ['쉬거나 장비 수선', 'Rest or repair'],
+  makers: ['직물 행사 또는 전시', 'Textiles or gallery'],
+  display: ['작품 전시회', 'Gallery walk'],
+  cloth: ['직물 행사', 'Textile event'],
+  flags: ['직접 지휘한 행렬', 'Conducted procession'],
+  woven: ['직물을 쓴 행사', 'Show with woven cloth'],
+  curtain: ['조각보를 쓴 행사', 'Show with patchwork'],
+  full: ['두 작품을 함께 전시', 'Display two textiles together'],
+  welcome: ['이전에 들른 도시로 이동', 'Return to a town'],
+  stage: ['정식 무대 공연', 'Stage production'],
+  cast: ['단원과 합동 공연', 'Ensemble performance'],
+  letter: ['편지에 따른 선택', 'Letter decision'],
+  trade: ['장비 구입', 'Equipment purchase'],
+  team: ['단원 활동', 'Company activity'],
+  profit: ['수입 10 이상', 'Income of at least 10'],
+  weather: ['비, 서리 또는 돌풍 속 일정', 'Rain, frost or gusts'],
+  applause: ['명성을 얻은 날', 'Day of growing fame'],
+};
+
+function call(id, title, note, parts, cities, span, bonus, endings) {
+  return { id, title, note, parts: parts.split(' '), cities, span, bonus, endings };
+}
+
+export const festivals = [
+  call('ford', ['첫 장의 바람', 'Wind on the first page'],
+    ['동네의 작은 공연이 어디까지 닿을 수 있을까요? 첫 길의 관객을 떠올리세요.',
+      'How far can a small neighbourhood performance travel? Remember your first audience.'],
+    'street journey street', 2, 3, 'bus',
+    [
+      ['다리 밑에서 종이배 두 척이 같은 방향으로 떠내려갑니다.', 'Two paper boats drift together beneath the bridge.'],
+      ['버스에 두고 온 종이배가 다음 마을 매표소에서 기다렸습니다.', 'The paper boat left on the bus waited at the next ticket window.'],
+      ['두 마을 아이들이 긴 종이를 이어 강을 만들었습니다.', 'Children in both towns joined their paper into a river.'],
+    ]),
+  call('mend', ['다시 묶은 실', 'Thread tied twice'],
+    ['낡은 손잡이가 부러진 뒤에도 공연을 이어 간 하루를 담습니다.', 'Show how the troupe carried on after a handle broke.'],
+    'intimate quiet journey applause', 2, 5, 'crowd',
+    [
+      ['수선한 손잡이에 첫 관객의 이름을 적었습니다.', 'The repaired handle bears the first visitor’s name.'],
+      ['인형이 고개를 숙이자 수선한 자국에 빛이 모였습니다.', 'The repair caught the light as the puppet bowed.'],
+      ['고친 실 한 가닥이 객석 끝까지 이어졌습니다.', 'One mended thread reached the last row of seats.'],
+    ]),
+  call('exchange', ['장터의 초대', 'Market invitation'],
+    ['작품을 하나 보여 주고 다른 도시에서 새 손님을 만나세요.', 'Show your work, then meet new visitors in another town.'],
+    'makers journey work', 2, 4, 'full',
+    [
+      ['두 도시가 장터 날짜를 바꿔 가며 작품을 돌려 봅니다.', 'Two towns take turns hosting the same showcase.'],
+      ['새 관객이 낡은 전시대를 덧칠해 주었습니다.', 'New visitors repainted the old display.'],
+      ['장터 끝에 두 작품을 잇는 작은 문이 생겼습니다.', 'A small doorway links the two works at the market.'],
+    ]),
+  call('coast', ['배가 뜨는 저녁', 'Evening sailing'],
+    ['바다를 건너기 전과 후의 두 객석을 맞대어 봅니다.', 'Compare two audiences on opposite shores.'],
+    'applause ship intimate quiet', 2, 5, 'weather',
+    [
+      ['부두에 남은 사람들에게도 인형극 소리가 닿았습니다.', 'Voices reached the people left on the quay.'],
+      ['젖은 천에 배의 창문이 하나씩 비쳤습니다.', 'Cabin windows appeared one by one on wet fabric.'],
+      ['바람을 막던 돛이 섬의 첫 무대막이 되었습니다.', 'A sail that held back the wind became the island’s first curtain.'],
+    ]),
+  call('return', ['다녀왔습니다', 'Back at the first door'],
+    ['출발했던 곳으로 돌아와 처음과 다른 장면을 올리세요.', 'Return to the first town with a different scene.'],
+    'street journey makers welcome stage', 2, 7, 'train',
+    [
+      ['돌아온 극단은 처음 묵었던 골목에서 짐을 풀었습니다.', 'The troupe unpacked in the lane where they first stayed.'],
+      ['같은 창에서 이번에는 더 긴 그림자가 나왔습니다.', 'Longer shadows now stretch from the same window.'],
+      ['기차표 뒷면에 첫 관객이 마지막 대사를 적었습니다.', 'The first visitor wrote the final line on the back of a train ticket.'],
+    ]),
+  call('weavers', ['서로 다른 날실', 'Different warps'],
+    ['직물과 조각보, 깃발을 세 도시의 순서로 엮습니다.', 'Join a weaving, a patchwork and a parade across three towns.'],
+    'woven journey curtain journey flags', 3, 7, 'full',
+    [
+      ['행렬 뒤에서 두 장인이 남은 실을 나눴습니다.', 'Two artisans shared their leftover thread after the march.'],
+      ['다른 마을에서 온 천이 한 줄의 깃발이 되었습니다.', 'The textiles became a single line of banners.'],
+      ['세 도시의 아이들이 돌아가며 마지막 깃발을 들었습니다.', 'Children from three towns took turns with the last banner.'],
+    ]),
+  call('ensemble', ['없는 자리 한 칸', 'One empty place'],
+    ['새 단원을 맞은 뒤 길 위에서 달라진 합동 공연을 담으세요.', 'Show how the ensemble changed on the road after recruiting.'],
+    'team cast journey quiet cast', 2, 8, 'crowd',
+    [
+      ['새 단원이 빈 의자를 무대로 가져왔습니다.', 'The new member carried the empty chair onstage.'],
+      ['두 도시의 배우가 무대 뒤에서 서로의 역할을 배웠습니다.', 'Actors from two towns learned each other’s roles backstage.'],
+      ['빈자리에 관객 한 명이 올라와 인형의 줄을 잡았습니다.', 'A visitor took the empty seat and held the puppet strings.'],
+    ]),
+  call('atlas', ['주머니 속 지도', 'Map in a pocket'],
+    ['장비를 마련하고 세 도시의 서로 다른 관객을 한 편으로 만드세요.', 'Equip the troupe and bring together audiences from three towns.'],
+    'trade street journey stage journey makers', 3, 9, 'weather',
+    [
+      ['장비 상자 밑에서 접힌 지도 한 장이 나왔습니다.', 'A folded map slipped from the equipment case.'],
+      ['지도에서 잉크가 번진 자리에 작은 극장을 그렸습니다.', 'They drew tiny theatres over the ink stains.'],
+      ['비에 번진 지도 위로 지나온 길이 밝게 빛났습니다.', 'The route glowed on the rain-stained map.'],
+    ]),
+  call('mail', ['봉투를 열 때', 'Opening the envelope'],
+    ['소식이 전해지기 전과 뒤에 무엇이 바뀌었는지 보여 주세요.', 'Show what changed after the news arrived.'],
+    'letter journey work letter', 2, 7, 'profit',
+    [
+      ['보내지 못했던 답장 한 장이 무대에 놓였습니다.', 'An unsent reply lay on the stage.'],
+      ['관객이 접은 봉투에 마지막 장면을 넣었습니다.', 'The last scene went into an envelope folded by the audience.'],
+      ['답장에 그린 인형이 다음 공연의 주인공이 되었습니다.', 'A puppet drawn in the reply leads the next show.'],
+    ]),
+  call('lanterns', ['꺼지지 않는 창문', 'The last lit window'],
+    ['작은 객석에서 시작해 마지막 도시의 큰 공연으로 끝냅니다.', 'Begin with a small audience and finish in front of a crowd.'],
+    'intimate journey display journey crowd', 3, 6, 'train',
+    [
+      ['창문의 불이 꺼지기 전에 모두 돌아왔습니다.', 'Everyone returned before the window went dark.'],
+      ['작은 창 옆에 두 번째 무대가 들어섰습니다.', 'A second stage opened beside the small window.'],
+      ['첫 도시의 관객이 마지막 기차로 도착했습니다.', 'The first audience arrived on the last train.'],
+    ]),
+];
+
+export const festivalById = new Map(festivals.map(item => [item.id, item]));

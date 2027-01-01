@@ -39,13 +39,28 @@ const unported={
     // Shared books and the last selected expedition, independent of the avatar.
     'koop.thirty-seconds.v1','kw.railExpedition.v1.current','seoulworld-rpg.rural-tickets.v1',
     'koop.sites','seoulworld-rpg.places.v1','seoulworld-rpg.haebangchon.v1','seoulworld-rpg.ci.bowl',
+    // Theatre creations belong to this device across tours and avatars.
+    'koop.shadow.programme.v1',
+    'koop.shadow.circuit.v1',
+    'koop.shadow.reels.v1',
+    'koop.shadow.gala.v1',
+    'koop.shadow.rigging.v1',
+    'koop.shadow.beads.v1',
+    'koop.shadow.stencils.v1',
+    'koop.shadow.galleries.v1',
+    'koop.shadow.souvenirs.v1',
+    'koop.shadow.floorbook.v1',
+    'koop.shadow.textiles.v1',
+    'koop.shadow.looms.v1',
+    'koop.shadow.parades.v1',
+    'koop.shadow.festival-cuts.v1',
     // Street relationships, households and county visits belong to
     // the shared local world across changes of the active body.
     'koop.neighbor-stories.v1','koreaworld.county-life.v1',
     // One shared expedition book, one exhibition ledger per region.
     // Record only the static prefix of the latter. Neither travels with a save.
     'seoulworld.journey.expeditions.v1','seoulworld-rpg.exhibitions.v1.',
-    'seoulworld-rpg.er-debt.v1','seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.yeouido.ticket.v1',
+    'seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.yeouido.ticket.v1',
     'seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
   // Island and rural books nest entries by actor. The other four append an
   // encoded actor ID. Only the literal prefixes belong in a source report.
