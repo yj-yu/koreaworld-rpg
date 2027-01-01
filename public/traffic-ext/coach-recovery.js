@@ -246,6 +246,14 @@ export function createCoachRecovery({
     transfer.status = 'missed'; transfer.reason = String(reason).slice(0, 40); transfer.failedAt = clock;
     // Do not offer the departure we just missed again from a stale arrival board.
     const missedBus = transfer.rebookedAs || selection?.replacement;
+    // Quarantine the missed leg at the connection stop too. This prevents
+    // the recovery dialog from offering the same stale departure again.
+    if (missedBus) quarantine({
+      bus: missedBus,
+      stop: transfer.toStop,
+      until: clock + 90,
+      reason: '환승 실패',
+    });
     const onward = missedBus ? list.filter(row =>
       String(row?.bus ?? row?.id ?? row?.key) !== missedBus) : list;
     const result = rebook(onward, { stop: transfer.toStop, target: transfer.target, clock });

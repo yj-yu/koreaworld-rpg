@@ -71,10 +71,22 @@ export function createBusBoarding(c) {
   const { st } = c, fleet = () => c.fleet(), P = st.pos, G = () => globalThis.__game, now = c.now;
   const storage = globalThis.localStorage;
   const recovery = createCoachRecovery({ now, read: key => storage?.getItem?.(key), write: (key, value) => storage?.setItem?.(key, value), remove: key => storage?.removeItem?.(key) });
-  const recoveryDue = e => c.service?.()?.due?.(e, fleet(), 4)?.map(d => ({
+  const recoveryDue = e => c.service?.()?.due?.(e, fleet(), 6)?.map(d => ({
     bus: d.bus && retryId(d.bus), target: c.service?.()?.wish, min: d.min,
     available: !!d.bus,
   })) || [];
+  const transferOf = (S, bus) => {
+    const raw = c.transfer?.(bus) ?? S?.connection ?? S?.transfer;
+    if (!raw || typeof raw !== 'object' || !raw.toStop) return null;
+    return {
+      connectionId: raw.connectionId ?? raw.id ?? '',
+      fromStop: raw.fromStop ?? raw.from ?? '',
+      toStop: raw.toStop,
+      departAt: raw.departAt ?? raw.depart ?? 0,
+      arriveAt: raw.arriveAt ?? raw.arrival ?? 0,
+      target: raw.target ?? S?.wish ?? '',
+    };
+  };
   // 막대 글자는 채운 한국어로 두면 i18n이 화면에서 바꾼다. 번호 없는 버스(노선 추정)는 앞의 문구를 쓴다
   const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
   // 번호가 '서초09', 'N37', 'M5107'이면 채운 뒤에는 못 옮긴다. 틀을 먼저 번역하고 채운다
@@ -386,6 +398,50 @@ export function createBusBoarding(c) {
     }
     view();
   } });
+  let recoveryBox = null;
+  function closeRecoveryChoices() {
+    recoveryBox?.remove();
+    recoveryBox = null;
+  }
+  function openRecoveryChoices(e) {
+    closeRecoveryChoices();
+    const list = recoveryDue(e).filter(row => row.bus && row.available);
+    const D = document, box = D.createElement('div');
+    recoveryBox = box;
+    box.id = 'coach-recovery-picker';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', tr('대체편 선택'));
+    Object.assign(box.style, {
+      position: 'fixed', left: '50%', top: '50%', transform: 'translate(-50%, -50%)',
+      zIndex: 60, width: 'min(420px, calc(100vw - 24px))', maxHeight: 'min(70vh, 520px)',
+      overflow: 'auto', padding: '16px', borderRadius: '16px',
+      background: '#0b1d30f5', color: '#f5fbff', boxShadow: '0 8px 28px #0008',
+    });
+    const title = D.createElement('h3');
+    title.textContent = tr('환승 실패 · 대체편을 선택하세요');
+    box.append(title);
+    const status = recovery.status();
+    const note = D.createElement('p');
+    note.textContent = list.length ? tr('결행된 편은 제외하고 선택할 수 있어요.') : tr('현재 선택 가능한 대체편이 없어요. 잠시 후 다시 확인하세요.');
+    box.append(note);
+    for (const row of list) {
+      const button = D.createElement('button');
+      button.type = 'button';
+      button.textContent = `${row.bus} · ${Math.max(1, Math.ceil(row.min ?? 0))}${tr('분 뒤')}`;
+      Object.assign(button.style, { display: 'block', width: '100%', minHeight: '44px', margin: '8px 0', padding: '8px', border: 0, borderRadius: '9px', color: '#fff', background: '#1b715d', font: 'inherit' });
+      button.onclick = () => {
+        recovery.rebook([row], { stop: e.sn || e.id, target: status.target, clock: now() });
+        closeRecoveryChoices();
+        view();
+      };
+      box.append(button);
+    }
+    const closeButton = D.createElement('button');
+    closeButton.type = 'button'; closeButton.textContent = tr('닫기');
+    closeButton.onclick = closeRecoveryChoices;
+    box.append(closeButton);
+    D.body.append(box);
+  }
   /** 탄 고속버스의 도착지: 고른 곳이 앞에 있으면 거기, 아니면 종점 */
   const goal = bus => {
     const S = c.service?.(), L = isCoach(bus) && S?.line(bus);
@@ -494,6 +550,11 @@ export function createBusBoarding(c) {
         const [x, z] = doorPoint(bus, 0, tap && s.paid < 2 ? IN + .28 : IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
         const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
         if (s.paid === 2 && d < .05) {
+          const S = c.service?.();
+          if (!recovery.status().transfer) {
+            const plan = transferOf(S, bus);
+            if (plan) recovery.beginTransfer(plan);
+          }
           recovery.boardTransfer(retryId(bus));
           end(); clearPlaces(); c.ride(bus); return true;
         }
@@ -539,7 +600,12 @@ export function createBusBoarding(c) {
     P.set(x, bus.motion[5] + FLOOR, z); st.yaw = atan2(ox - x, oz - z);
     step = { kind: 'out', bus, gate, spawn: bus.spawnN, t: 0, y0, x, z };
     st.seat = control; hold(bus, 2.5);
-    c.toast?.(c.fmt(say, { no })); if (isCoach(bus) && c.service?.()) { recovery.complete(c.service().wish); c.service().wish = ''; }
+    c.toast?.(c.fmt(say, { no }));
+    if (isCoach(bus) && c.service?.()) {
+      closeRecoveryChoices();
+      recovery.complete(c.service().wish);
+      c.service().wish = '';
+    }
     return true;
   }
   function ring() {
@@ -593,6 +659,11 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       e.stopPropagation(); dest.blur();
       if (c.rider()) return fly();
       // Retry expired timetable reads on an explicit open, never on HUD refresh.
+      const rs = recovery.status();
+      if (rs.transfer?.status === 'missed' || rs.transfer?.status === 'rebooked') {
+        openRecoveryChoices(stop);
+        return;
+      }
       if (!picker.open) {
         if (CR) CR.sweep();
         else if (places.length) timetable.request();
