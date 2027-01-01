@@ -11,7 +11,7 @@ export const useOf = name => (PAIR.test(name) ? 'pair' : PLAIN.test(name) ? 'mas
 export function createPictures({ THREE, renderer, base, shelf, later = Promise.resolve(), phone = false, worker = () => new Worker(new URL('./pictures-worker.js', import.meta.url), { type: 'module' }) }) {
   const kind = renderer.writeLayer ? renderer.packing : kindOf(renderer.getContext()), asked = new Map(), kept = new Map(), root = new URL(base, globalThis.document?.baseURI).href;
   const helpers = [], page = globalThis.document;
-  let count = 0, turn = 0, bytes = 0;
+  let count = 0, turn = 0, bytes = 0, closed = false;
   // Terminating an idle pair on a timer can block the main thread in
   // Chrome as new people arrive. Keep at most two while playing, then
   // give them back when the page is hidden and their last reply is in.
@@ -29,13 +29,14 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
     rest();
     if (data.error) a?.no(new Error(data.error)); else a?.ok(data.out);
   }
-  function failed(e) {
-    const error = new Error('PackError worker ' + (e.message || ''));
+  function failPending(error) {
     for (const a of asked.values()) a.no(error);
     asked.clear();
     release();
   }
+  const failed = e => failPending(new Error('PackError worker ' + (e.message || '')));
   const ask = m => new Promise((ok, no) => {
+    if (closed) return no(new Error('people: pictures closed'));
     if (helpers.length < HANDS && helpers.length <= asked.size) {
       const w = worker();
       w.onmessage = receive;
@@ -79,7 +80,13 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
       e = { t, use, users: 0, last: 0, size: 0, gone: false }; kept.set(name, e); const mine = e, sharp = () => sized(name).then(l => { if (!mine.gone) fill(mine, l); });
       e.ready = (async () => {
         const list = await shelf?.ready, first = list?.small(name) && await Promise.race([later.then(() => false), Promise.resolve(true)]);
-        if (first) { fill(mine, await levels(name, { small: true })); void later.then(() => (mine.gone ? 0 : sharp())).catch(x => console.warn('people picture', name, x)); } else await sharp();
+        if (first) {
+          const small = await levels(name, { small: true });
+          if (!mine.gone) {
+            fill(mine, small);
+            void later.then(() => (mine.gone ? 0 : sharp())).catch(x => console.warn('people picture', name, x));
+          }
+        } else await sharp();
         return t;
       })().catch(x => { mine.gone = true; if (kept.get(name) === mine) kept.delete(name); throw x; });
     }
@@ -91,5 +98,12 @@ export function createPictures({ THREE, renderer, base, shelf, later = Promise.r
   }
   // a lost graphics context comes back empty. Until a picture is here again three makes room for it but has nothing to send.
   const again = () => { for (const [n, e] of kept) { e.t.source.dataReady = false; sized(n).then(l => { if (!e.gone) fill(e, l); }, () => {}); } }; renderer.domElement?.addEventListener?.('webglcontextrestored', again);
-  return { kind, format: kind && FORMAT[kind].colour, levels, releaseLevels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() { renderer.domElement?.removeEventListener?.('webglcontextrestored', again); page?.removeEventListener?.('visibilitychange', rest); release(); for (const { t } of kept.values()) t.dispose(); kept.clear(); } };
+  return { kind, format: kind && FORMAT[kind].colour, levels, releaseLevels, open, get, drop, bytes: () => bytes, get waiting() { return asked.size; }, dispose() {
+    closed = true;
+    renderer.domElement?.removeEventListener?.('webglcontextrestored', again);
+    page?.removeEventListener?.('visibilitychange', rest);
+    failPending(new Error('people: pictures closed'));
+    for (const e of kept.values()) { e.gone = true; e.t.dispose(); }
+    kept.clear(); bytes = 0;
+  } };
 }

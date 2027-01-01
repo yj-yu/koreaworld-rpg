@@ -75,10 +75,36 @@ export async function create(kit) {
     const stick = (a, b, r = .022, color = 0x9aa1a6) => { const up = abs(b[1] - a[1]) > hypot(b[0] - a[0], b[2] - a[2]), d = up ? [[r, 0, 0], [0, 0, r]] : (() => { const l = hypot(b[0] - a[0], b[2] - a[2]) || 1; return [[0, r, 0], [-(b[2] - a[2]) / l * r, 0, (b[0] - a[0]) / l * r]]; })(); for (const [x, y, z] of d) s.quad([a[0] - x, a[1] - y, a[2] - z], [a[0] + x, a[1] + y, a[2] + z], [b[0] + x, b[1] + y, b[2] + z], [b[0] - x, b[1] - y, b[2] - z], { color, normal: [0, 1, 0] }); };
     const post = (F, u, v, h, r, color) => stick([F.X(u, v), F.G(u, v) - .05, F.Z(u, v)], F.P(u, h, v), r, color);
     const sheet = (F, u0, u1, h0, h1, v0, v1, cell, n = 1, color) => { for (let i = 0; i < n; i++) { const a = u0 + (u1 - u0) * i / n, b = u0 + (u1 - u0) * (i + 1) / n, w = n > 1 ? (i & 1 ? .05 : -.04) : 0, A = cell[0] + (cell[2] - cell[0]) * i / n, B = cell[0] + (cell[2] - cell[0]) * (i + 1) / n; s.quad(F.P(a, h0, v0 + w), F.P(b, h0, v0 - w), F.P(b, h1, v1), F.P(a, h1, v1), { cell: [A, cell[1], B, cell[3]], color }); } };
+    // Keep each stripe continuous over its seam. The rail carries the edge,
+    // the fabric between the ties falls a few cm and the binding curls out.
+    function awning(F, cell, front, edge, back, peak) {
+      const x = i => (i - 6) * (2.8 / 12);
+      const lip = i => F.P(x(i), edge - (i % 2 ? .026 : 0), front);
+      const hem = i => F.P(x(i), 2.01 - (i % 2 ? .064 : 0), front + Math.sign(front) * (i % 2 ? .038 : .012));
+      for (let i = 0; i < 12; i++) {
+        const u = cell[0] + (cell[2] - cell[0]) * (i % 4) / 4;
+        const stripe = [u, cell[1], u + (cell[2] - cell[0]) / 4, cell[3]];
+        s.quad(lip(i), lip(i + 1), F.P(x(i + 1), peak, back), F.P(x(i), peak, back),
+          { cell: stripe, normal: [0, 1, 0] });
+        s.quad(hem(i), hem(i + 1), lip(i + 1), lip(i), { cell: stripe, color: 0xe3ddcf });
+      }
+      stick(F.P(-1.39, edge - .04, front), F.P(1.39, edge - .04, front), .018, 0x686764);
+    }
     // a table: board, cloth in front that follows the slope, legs
     function table(F, w, d, h, v = 0, skirt = '#5a6f8c', cell) {
       box(F, 0, h - .04, v, w, .04, d, { cell: C.wood, color: 0xb3a28e, skip: 'b' });
-      const lo = u => F.G(u, v + d / 2) - F.y + .07; s.quad(F.P(-w / 2, lo(-w / 2), v + d / 2), F.P(w / 2, lo(w / 2), v + d / 2), F.P(w / 2, h - .04, v + d / 2), F.P(-w / 2, h - .04, v + d / 2), { color: skirt, cell: cell || C.cloth });
+      const lo = u => F.G(u, v + d / 2) - F.y + .07;
+      const fabric = cell || C.cloth, edge = v + d / 2;
+      const pleat = i => {
+        const x = (i / 10 - .5) * w;
+        return F.P(x, lo(x) + (i % 2) * .018, edge + (i % 2) * .052);
+      };
+      for (let i = 0; i < 10; i++) {
+        const head = j => F.P((j / 10 - .5) * w, h - .04, edge);
+        const u = j => fabric[0] + (fabric[2] - fabric[0]) * j / 10;
+        s.quad(pleat(i), pleat(i + 1), head(i + 1), head(i),
+          { color: skirt, cell: [u(i), fabric[1], u(i + 1), fabric[3]] });
+      }
       for (const u of [-1, 1]) { s.quad(F.P(u * w / 2, F.G(u * w / 2, v - d / 2) - F.y + .07, v - d / 2), F.P(u * w / 2, lo(u * w / 2), v + d / 2), F.P(u * w / 2, h - .04, v + d / 2), F.P(u * w / 2, h - .04, v - d / 2), { color: skirt, cell: C.cloth, normal: [u * F.c, 0, -u * F.q] }); }
     }
     const ball = new THREE.SphereGeometry(1, 7, 4), pot = new THREE.CylinderGeometry(1, .9, 1, 9, 1, true), lid = new THREE.CircleGeometry(1, 9), bulb = new THREE.SphereGeometry(.06, 7, 5), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
@@ -86,7 +112,15 @@ export async function create(kit) {
     const put = (geo, p, sx, sy, sz, o, rx = 0, ry = 0) => s.add(geo, M.compose(V.set(...p), Q.setFromEuler(E.set(rx, ry, 0, 'YXZ')), S.set(sx, sy, sz)), o);
     const sack = (F, u, h, v, r) => put(ball, F.P(u, h + r * .62, v), r * (1 + R() * .3), r * .68, r, { cell: C.sack }, 0, R() * 3);
     const crate = (F, u, h, v, w, t, d, turn = 0) => box(F, u, h, v, w, t, d, { cell: C.carton, turn });
-    const tag = (F, u, h, v, i, k = 1) => { stick(F.P(u, h - .3, v - .01), F.P(u, h, v - .01), .01, 0x8a6b45); s.quad(F.P(u - .27 * k, h, v), F.P(u + .27 * k, h, v), F.P(u + .27 * k, h + .38 * k, v - .05), F.P(u - .27 * k, h + .38 * k, v - .05), { cell: C['c' + i] }); };
+    const tag = (F, u, h, v, i, k = 1, foot = h - .3) => {
+      stick(F.P(u, foot, v - .01), F.P(u, h + .06, v - .01), .01, 0x594837);
+      // The stall mesh is double sided. Separate the printed faces so a
+      // shopper approaching from either aisle reads the price left to right.
+      for (const side of [-1, 1]) {
+        const p = (e, t) => F.P(u + e * .27 * k * side, h + .38 * k * t, v - .05 * t + side * .007);
+        s.quad(p(-1, 0), p(1, 0), p(1, 1), p(-1, 1), { cell: C['c' + i], normal: [F.q * side, 0, F.c * side] });
+      }
+    };
 
     // ---- goods of a stall (w 2.6 along the front, d deep). back: a wall stands behind it
     const GOODS = {
@@ -108,17 +142,42 @@ export async function create(kit) {
       const arc = under(x, z), shop = arc && !centre, high = kind === 'heap' || kind === 'kids' ? .6 : .68; if (kind !== 'rack' && (!shop || kind === 'snack')) table(F, w, d, kind === 'snack' ? .72 : high, 0, pick(['#41566f', '#7c2f33', '#3f5f4c', '#8c7a5e', '#c9c2b2']));
       const roof = shop ? 'arc' : centre ? (no % 3 === 0 ? 'sun' : 'tent') : no % 4 === 3 ? '' : 'lean', cs = C[pick(['stred', 'stblue', 'stgreen', 'stred'])];
       if (roof === 'tent') { // a cart roof on four posts
-        for (const u of [-1.28, 1.28]) for (const v of [-.62, .62]) post(F, u, v, 2.2); for (const e of [-1, 1]) for (let i = 0; i < 3; i++) { const a = -1.4 + i * .934, b = a + .934; s.quad(F.P(a, 2.18, e * .95), F.P(b, 2.18, e * .95), F.P(b, 2.52, 0), F.P(a, 2.52, 0), { cell: cs, normal: [0, 1, 0] }); s.quad(F.P(a, 1.98, e * .96), F.P(b, 1.98, e * .96), F.P(b, 2.18, e * .95), F.P(a, 2.18, e * .95), { cell: cs }); }
+        for (const u of [-1.28, 1.28]) for (const v of [-.62, .62]) post(F, u, v, 2.27);
+        for (const e of [-1, 1]) awning(F, cs, e * .95, 2.18, 0, 2.52);
       } else if (roof === 'sun') { // a parasol of eight panels
         const c0 = pick([0xc4252c, 0x2458a6, 0x2f7a4c, 0xe0942a]); post(F, 0, 0, 2.75, .025, 0xd8d8d4); for (let i = 0; i < 8; i++) { const a = i * PI / 4, b = a + PI / 4, r = 1.5; s.quad(F.P(cos(a) * r, 2.2, sin(a) * r), F.P(cos(b) * r, 2.2, sin(b) * r), F.P(0, 2.72, 0), F.P(0, 2.72, 0), { color: i & 1 ? 0xf2ede2 : c0, normal: [0, 1, 0] }); s.quad(F.P(cos(a) * r, 2.06, sin(a) * r), F.P(cos(b) * r, 2.06, sin(b) * r), F.P(cos(b) * r, 2.2, sin(b) * r), F.P(cos(a) * r, 2.2, sin(a) * r), { color: i & 1 ? 0xf2ede2 : c0 }); }
       } else if (roof === 'lean') { // an awning that leans from the shop
-        for (const u of [-1.28, 1.28]) post(F, u, d / 2 + .05, 2.2); for (let i = 0; i < 3; i++) { const a = -1.4 + i * .934, b = a + .934; s.quad(F.P(a, 2.2, d / 2 + .3), F.P(b, 2.2, d / 2 + .3), F.P(b, 2.62, -d / 2 - .1), F.P(a, 2.62, -d / 2 - .1), { cell: cs, normal: [0, 1, 0] }); s.quad(F.P(a, 1.98, d / 2 + .31), F.P(b, 1.98, d / 2 + .31), F.P(b, 2.2, d / 2 + .3), F.P(a, 2.2, d / 2 + .3), { cell: cs }); }
+        for (const u of [-1.28, 1.28]) post(F, u, d / 2 + .05, 2.26);
+        awning(F, cs, d / 2 + .3, 2.2, -d / 2 - .1, 2.62);
       } else if (!arc) for (const u of [-1.25, 1.25]) post(F, u, -d / 2 + .05, 2.1);
       if (!shop) stick(F.P(-1.28, 2.05, 0), F.P(1.28, 2.05, 0), .018); // the rail that things hang on
       if (kind === 'rack' && !shop) for (const u of [-1.28, 1.28]) post(F, u, 0, 2.05);
-      if (!shop) for (const u of centre ? [-.7, .7] : [0]) { put(bulb, F.P(u, 1.93, .28), 1, 1.2, 1, { cell: C.bulb }); }
+      if (!shop) for (const u of centre ? [-.7, .7] : [0]) {
+        stick(F.P(u, 2.05, 0), F.P(u, 2.05, .28), .012, 0x544942);
+        stick(F.P(u, 2.05, .28), F.P(u, 1.98, .28), .031, 0x393638);
+        put(bulb, F.P(u, 1.93, .28), 1, 1.2, 1, { cell: C.bulb });
+      }
       into(goods); if (shop) fill.shop(F, kind, d, no); if (kind === 'snack') GOODS.snack(F, d); else if (!shop) fill.table(F, kind, d, no, centre, high);
-      if (!shop && no % 3 === 0) tag(F, no & 1 ? -.6 : .6, kind === 'rack' ? 1.0 : 1.12, d / 2 - .06, CARD[kind] ?? 4, .7);
+      // Low raised dividers follow the slope of the two display trays.
+      // They and their price clips are packed away under the night cover.
+      if (!shop && kind !== 'rack' && kind !== 'snack') {
+        const v = d / 2 + .04, depth = centre ? .98 : .9, tilt = centre ? .2 : .32;
+        const r = depth * cos(tilt), rise = depth * sin(tilt);
+        const wood = { cell: C.wood, color: no % 2 ? 0xc7bcae : 0xf0d4a2 };
+        for (const u of [-1.29, 0, 1.29]) {
+          s.quad(F.P(u, high, v), F.P(u, high, v - r), F.P(u, high + rise + .034, v - r), F.P(u, high + .034, v), wood);
+          stick(F.P(u, high + .034, v), F.P(u, high + rise + .034, v - r), .014, 0xb4aca0);
+        }
+        box(F, 0, high - .025, v, 2.6, .102, .028, { ...wood, skip: 'b' });
+        if (kind === 'glasses' || kind === 'camera') {
+          // Spectacles and lenses rest on shallow stepped display stands.
+          for (let j = 1; j < 4; j++) {
+            const y = high + rise * j / 4, z = v - r * j / 4;
+            box(F, 0, y, z, 2.56, .021, .022, { color: 0x7c6c54, skip: 'b' });
+          }
+        }
+        if (no % 3 !== 1) tag(F, no & 1 ? -.81 : .81, high + .24, v, CARD[kind] ?? 4, .66, high);
+      } else if (!shop && no % 3 === 0) tag(F, no & 1 ? -.6 : .6, 1, d / 2 - .06, CARD[kind] ?? 4, .7);
       // boxes and sacks at the side
       if (no % 4 === 0) { const u = 1.62; crates.push([F.X(u, -.1), F.Z(u, -.1)]); crate(F, u, F.G(u, -.1) - F.y, -.1, .5, .4, .42, .2); if (R() < .6) crate(F, u, F.G(u, -.1) - F.y + .4, -.1, .44, .32, .36, -.3); }
       shown += goods.length; into(cover); if (shop) { // a roller shutter

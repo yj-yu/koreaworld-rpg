@@ -5,7 +5,7 @@ import { meshoptModule, modelModule, modelTask } from '../model-module.js';
 import {addBridgePlatforms, authoredFootprints, localPolyFootprint, schedulePalaceTextures} from './palace-grounds.js';
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
-import { wetFrontage, streetIrradiance, eveningWall, prepareLandmarkMaterial, measurePanes } from '../surface-highlights.js';
+import { wetFrontage, streetIrradiance, eveningWall, officeGlazing, prepareLandmarkMaterial, measurePanes } from '../surface-highlights.js';
 import { warmObj, registerCutaway } from '../zero-hitch.js';
 import { approachHeight, usesSourceHeight } from './ground-reference.js';
 import { glowName, prepareGlow, skylineGain } from './glow.js';
@@ -100,6 +100,7 @@ export function createSharedMaterials(glassTex) {
     out[k] = new THREE.MeshStandardMaterial(o);
     if (k === 'glass' || k === 'metal') prepareLandmarkMaterial(out[k], k === 'glass');
   }
+  out.glass.onBeforeCompile = officeGlazing;
   installLandmarkStoneAshlar(out.stone);
   return out;
 }

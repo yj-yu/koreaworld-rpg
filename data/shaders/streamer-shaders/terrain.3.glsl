@@ -6,6 +6,7 @@ float d2=dot(d,d);\
 vec3 rockAt=vec3(vTrL.x,vTrW.y,vTrL.z);
 vec3 rockX=dFdx(rockAt),rockY=dFdy(rockAt);
 float relief=.022*gGr+.095*gEx-.017*gJn-.008*gFr-.003*gCr2;
+relief+=.088*jointLip-.06*fissure+.0032*feldspar;
 vec2 rockDH=vec2(dFdx(relief),dFdy(relief));
 if(wM>.001){\
 float sp=wD<=0.?0.:(trN(r03(vTrL.xz,.55,1024.)+vec2(uTime*.9,-uTime*.65))-.5)*.15*wD;\

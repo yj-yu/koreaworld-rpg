@@ -193,7 +193,7 @@ void main(){
   float bias=.008-.0011*p.z;
   vec3 bounce=vec3(0.);
 #ifdef SCENE_HDR
-  float contact=0.;
+  float contact=0., nearBlock=0.;
 #endif
   vec2 pixelScale=.5*projection/-p.z;
   for(int slice=0;slice<slices;slice++){
@@ -210,6 +210,9 @@ void main(){
       float x=nx*signX;
       float base=clamp(-x/len,-1.,1.);
       float horizon=base;
+#ifdef SCENE_HDR
+      float nearest=0.;
+#endif
       float jitter=.55*fract(noise*7.3+float(slice+side)*.31);
       for(int i=0;i<steps;i++){
         float phase=(float(i)+.32+jitter)/float(steps);
@@ -248,13 +251,28 @@ void main(){
           // Nearby luminaires and shop walls cast a stronger local return.
           // Bound total energy where many taps land on the same emitter.
           // Finite source radius bounds the inverse-square falloff.
+          // A sill, wheel or shoe can block several depths on the same
+          // bearing. Keep the strongest local blocker per half slice.
+          float closeHit=cosine*(1.-smoothstep(.0025,.16,r2));
+          nearest=max(nearest,closeHit*exposure);
           transfer*=exposure*(2.6/(1.+1.45*r2));
           contact+=transfer;
 #endif
+#ifdef SCENE_HDR
+          // Compress all channels together. A saturated lamp should still
+          // return its colour after the highlight has reached the ceiling.
+          vec3 source=sceneLight(light);
+          float peak=max(max(source.r,source.g),source.b);
+          bounce+=source*(transfer*min(1.,2.5/max(.001,peak)));
+#else
           bounce+=min(sceneLight(light),vec3(2.5))*transfer;
+#endif
         }
 #endif
       }
+#ifdef SCENE_HDR
+      nearBlock+=nearest;
+#endif
       float clearArc=.5*(nz+x*(side==0?theta:3.14159265-theta));
       openArc+=clearArc;
       visibility+=horizon==base ? clearArc : arc(clamp(horizon,-1.,1.),x,nz);
@@ -267,6 +285,9 @@ void main(){
   // Keep incident light and obscurance separate, so a bright shop can
   // illuminate dark paving even when its wall blocks most of the sky.
   #ifdef SCENE_HDR
+  // Fade subpixel contacts before thin details start to shimmer.
+  float tight=nearBlock*(.5/float(slices))*(1.-smoothstep(10.,32.,-p.z));
+  ao+=.68*tight*(1.-ao)*fade;
   bounce/=max(1.,contact*(2.4/float(slices*steps)));
   #endif
   gl_FragColor=vec4(min(bounce*(fade*.148*12./float(slices*steps)),vec3(.48)),ao);
@@ -454,7 +475,13 @@ void main() {
     // must not add a second full diffuse response on already bright surfaces.
     vec3 incoming=indirect/weights;
     vec3 response=radiance/(1.+radiance*.74);
-    vec3 returned=incoming*(floorLight*(1.+.85*occluded)+1.08*response);
+    // A shop recess catches the colour of the pavement even in shade.
+    // Keep the return out of deep contact seams and reflective panes.
+    float dim=1.-smoothstep(.04,.42,dot(radiance,vec3(.2126,.7152,.0722)));
+    float recess=smoothstep(.045,.34,occluded)*(1.-smoothstep(.48,.9,occluded));
+    float fill=dim*recess*(1.-clarity);
+    vec3 returned=incoming*(floorLight*(1.+.85*occluded+1.65*fill)+1.08*response);
+    returned*=1.-.52*smoothstep(.42,.86,occluded);
     radiance=radiance*visibility+returned;
 #else
     radiance=radiance*visibility+(indirect/weights)*(floorLight+.86*radiance);

@@ -99,8 +99,10 @@ const manifest = JSON.parse(read('public/chunks/manifest.json')), o = manifest.o
 const X = (meta.lon-o.lon) * o.kx, Z = (o.lat-meta.lat) * o.kz;
 for (const g of [raw, merged]) g.position.set(X, 54, Z);
 const st = { mode: 'walk', pos: new THREE.Vector3(), camYaw: 0, camPitch: 0, camDist: 6 };
+const charges = [];
+const wallet = { stats: () => ({ won: 1e6 }), addWon(n) { charges.push(n); return true; } };
 globalThis.__game = { manifest, st, clockH: 12, landmarks: { entries: [entry] }, keys: new Set(), heightAt: () => 51,
-  ensureQuests: async () => ({ stats: () => ({ won: 1e6 }), addWon: () => true }) };
+  ensureQuests: async () => wallet };
 globalThis.dispatchEvent = () => {};
 let t = -1;
 Date.now = () => 1000 * (2 * (duration + 24) - 3 * 37 + 24 + t);
@@ -117,6 +119,7 @@ tick(); assert.ok(!prompt()); assert.deepEqual(original(raw), originals[0]);
 delete globalThis.__koopRest;
 tick(); await prompt().run();
 assert.equal(park.player.ride.i, 0);
+assert.deepEqual(charges, [-54000], 'first ride buys an adult day pass');
 assert.ok(Math.abs(st.pos.y - 54 - 7.24) < .1);
 for (t = 0; t < duration; t += .25) {
   assert.ok(st.seat()); tick();
@@ -132,6 +135,7 @@ assert.ok(!st.seat && !st.airView && !prompt() && st.pos.equals(home));
 assert.deepEqual(original(raw), originals[0]);
 entry.nearObj = merged; t = -1; tick(); await prompt().run();
 assert.equal(park.player.ride.kind, 'draken');
+assert.deepEqual(charges, [-54000], 'the same pass covers another ride after the model reloads');
 const far = st.pos.set(1000, 51, 1024).clone();
 abort.abort(); park.dispose(); park.dispose();
 assert.ok(!st.seat && !st.airView && st.pos.equals(far));

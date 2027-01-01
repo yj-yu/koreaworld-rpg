@@ -277,6 +277,9 @@ const shared = new Map(Object.entries({
   'public/i18n/keep-ko.json': ['who-deck'], // place names in public/who come from the romaniser (build-who-deck.mjs)
   'public/i18n/i18n.js': ['i18n-names-en', 'i18n-place-names', 'who-deck'],
   'public/journey/city-discovery.js': ['city-discovery', 'journey-visit', 'city-tour', 'regional-pass', 'metro-collector', 'metro-services-ui'],
+  'public/journey/regional-pass/relay/rounds.js': ['relay-rounds', 'relay-transfer'],
+  'public/journey/regional-pass/relay/round-pairs.js': ['relay-rounds', 'relay-transfer'],
+  'scripts/regional-relay/rounds.mjs': ['relay-rounds'],
   'public/journey/regional-pass/relay/sheet.js': ['relay-runtime', 'relay-areas', 'relay-transfer'],
   'public/journey/regional-pass/relay/packs.js': ['relay-runtime', 'relay-data', 'relay-transfer'],
   'public/journey/regional-pass/relay/directory.js': ['relay-data', 'relay-data-rules', 'relay-runtime'],
@@ -1002,6 +1005,7 @@ const owners = [
   // Front doors set the on-foot journey targets. The travel bake keeps track distances separate.
   [/^public\/journey\/rail-data\.js$/, ['city-discovery']],
   [/^(?:public\/journey\/rail-(?:ledger|data\.|core\.|transfer-picker\.)|scripts\/journey\/rail(?:-ledger|_(?:history|ledger|sources)\.py))/, ['rail-ledger']],
+  [/^public\/journey\/rail-(?:expedition|ledger|data\.|core\.|transfer-core\.)/, ['rail-expedition-play', 'rail-expedition-quiz', 'rail-expedition-routes', 'rail-expedition-state']],
   [/^(?:public\/journey\/(?:metro-services\/|metro-(?:core|data)\.js)|scripts\/metro-services\/|data\/amenities\/metro-services\.json)/, ['metro-services', 'metro-services-ui', 'metro-collector']],
   [/^(?:public\/journey\/rail-(?:data|points)\.js|scripts\/(?:bake-rail-travel|regional-trains\/(?:bake-|pack-)?forecourts)\.mjs|data\/transit\/rail-fronts\.json)$/, ['rail-atlas', 'rail-travel', 'rail-journey-exits', 'rail-forecourts']],
   [/^public\/(?:data\/small-stations\.json|props-ext\/small-stations\/(?:data|mesh)\.js)$/, ['rail-forecourts']],
@@ -1296,6 +1300,9 @@ const owners = [
   [/^(?:scripts\/bake-farm-vehicles|public\/(?:traffic-ext\/farm-vehicles|data\/farm\/))/, ['farm-vehicles']],
   [/^(?:scripts\/bake-mall-exits|public\/props-ext\/mall-exits)/, ['regional-daejeon-eunhaeng']],
   [/^(?:src\/(?:chunk-worker|worker-tables)|public\/structs\/|scripts\/(?:build-deck|lib\/deck-))/, ['elevated-roads']],
+  // The ramp test runs these tools by basename. Leave general chunk edits to the nightly audit.
+  [/^scripts\/(?:build-deck-ends|fix-deck-joints|fix-tunnel-cover|join-seoul-edge-roads)\.mjs$/, ['road-ramps']],
+  [/^(?:data\/roads\/deck-joints-osm|public\/data\/deck-ends)\.json$/, ['road-ramps']],
   [/^(?:src\/(?:model-module|glb-lite|gltf-lazy|landmarks\/index|fleet\/models)|public\/lib\/(?:meshopt_decoder|gltf-loader|fmb2))\.js$/, ['model-module']],
   [/^(?:src\/gltf-three\.js|scripts\/build-gltf-ext\.mjs|public\/lib\/(?:gltf-loader|picture-release|picture-stream)\.js)$/, ['gltf-release']],
   [/^(?:src|public)\/landmarks\//, ['landmark-anchors', 'landmark-merge']],
@@ -1666,9 +1673,15 @@ export function executionPlan(names, hosted = false) {
 
 // Flight uses a fixed 20 s sample. In the same build as scene-cost it got
 // just 10 tiles on one runner. Keep the real tile count and the same retry policy.
-export function flightGroups(entries, workers) {
+// On a CPU renderer the scene and memory probes can each time out when
+// launched together. Local opt-in keeps the same tests, deadlines and retries.
+export function flightGroups(entries, workers, serialWebGL = false) {
   const alone = [], rest = [];
-  for (const e of entries) (workers > 1 && e.name === 'flight-waste.mjs' ? alone : rest).push(e);
+  for (const e of entries) {
+    const separate = e.name === 'flight-waste.mjs' ||
+      (serialWebGL && (e.name === 'scene-cost.mjs' || e.name === 'memory-growth.mjs'));
+    (workers > 1 && separate ? alone : rest).push(e);
+  }
   return [alone, rest];
 }
 
@@ -1721,7 +1734,8 @@ export async function run(entries, { retry = false, workers = 1, spare = false, 
       failures.push([file, ...args].join(' '));
     }
   }
-  const [alone, rest] = flightGroups(entries, workers);
+  const localWebGL = !process.env.GITHUB_ACTIONS && process.env.KOOP_SERIAL_WEBGL === '1';
+  const [alone, rest] = flightGroups(entries, workers, localWebGL);
   let first = 0, next = 0, other = 0;
   await worker(() => alone[first++]);
   const [regular, extra] = extraQueue(rest, spare ? availableParallelism() : 0);

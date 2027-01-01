@@ -7,6 +7,7 @@ export function journeyActivities(t) {
   return {
     movingHomes: { radio: { home: null, current: { load: [[0, 0, false]], delivery: null, meal: null } } },
     capsule: { sealed: t, x: 10, z: 5, gift: '강원 강릉시', note: '바다', people: [] },
+    alleyBook: { laundry: { trail: ['rail', 'rest'], best: null } },
     marketPassport: { '강원 강릉시/주문진종합시장': 2 },
     passMail: ['rel-q42056-9933115e35e1'],
     passPlan: { category: 'tourism', ids: ['tourism-buyeo'] },

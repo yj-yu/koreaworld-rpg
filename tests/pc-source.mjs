@@ -271,6 +271,7 @@ try {
     session:['koop:rail-itinerary:1','seoulworld-rpg:day-trip:1'],
     localplay:['koop.sites','koreaworld.intermodal.visits.v1','seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1',
       'koop.neighbor-stories.v1','koreaworld.county-life.v1',
+      'seoulworld.journey.expeditions.v1','seoulworld-rpg.exhibitions.v1.',
       'seoulworld-rpg.haebangchon.v1','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1',
       'seoulworld-rpg.yeouido.ticket.v1','seoulworld.trail-plans.v1'],
     localactor:['seoulworld-rpg.islands.v1','seoulworld-rpg.rural.v1','seoulworld-rpg.journey.active.v1.',
@@ -402,6 +403,9 @@ try {
   // Only the static stem was reviewed. A runtime actor ID must stay opaque.
   mock.key=i=>i?'seoulworld-rpg.journey.plan.v1.private-actor':'koop.sites';
   assert.deepEqual(sampleStorageNames({origin,keys:reviewed}),{ids:[reviewed.indexOf('koop.sites')],unknown:1});
+  // Only the static prefix of a regional ledger belongs in the index.
+  mock.key=i=>i?'seoulworld-rpg.exhibitions.v1.test-region':'seoulworld.journey.expeditions.v1';
+  assert.deepEqual(sampleStorageNames({origin,keys:reviewed}),{ids:[reviewed.indexOf('seoulworld.journey.expeditions.v1')],unknown:1});
   assert.throws(()=>sampleStorageNames({origin:'http://localhost',keys:reviewed}),/local game page/);
 } finally {
   for (const key of ['localStorage','location']) {

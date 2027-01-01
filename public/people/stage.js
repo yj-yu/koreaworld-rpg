@@ -28,9 +28,13 @@ export const stageNow = () => running;
 const PATIENCE = 6e4; // ms until a first load that has not ended counts as failed; nobody stands in the street until then
 async function start() {
   if (reason()) throw new Error(reason()); const G = globalThis.__game, missing = G?.renderer ? lacking(G.renderer) : 'a running game'; if (missing) throw Object.assign(new Error('this device lacks ' + missing), { lacks: true });
-  starting(); let timer; const opened = open();
+  starting(); let timer;
+  // The same deadline covers motion, the worker and its pictures. A
+  // timeout must also release a worker that never sends a first reply.
+  const deadline = new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), PATIENCE); });
+  const opened = open(deadline);
   try {
-    const stage = await Promise.race([opened, new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), PATIENCE); })]);
+    const stage = await Promise.race([opened, deadline]);
     if (reason()) throw new Error(reason()); const off = onGiveUp(() => { off(); shared = running = null; stage.close(); }); return running = stage;
   } catch (e) { opened.then(s => s.close(), () => {}); throw e; } finally { clearTimeout(timer); }
 }
@@ -46,9 +50,11 @@ export function season() { const t = globalThis.__game?.weather?.liveData?.tempC
 // 6 degrees and May for 18: socks and tights in the one, bare ankles in the other. Winter and summer keep their one usual day.
 export function air() { const w = globalThis.__game?.weather, t = w?.liveData?.tempC, s = season(); return { season: s, temp: Number.isFinite(t) ? t : s === 'm' ? monthTemp(new Date(Date.now() + 324e5).getUTCMonth() + 1) : undefined, wet: /rain|snow/.test(w?.mode || '') }; }
 
-async function open() {
-  const { THREE, renderer, camera, scene } = globalThis.__game, bank = await loadMotion(MOTION), shelf = createShelf(PACKS), later = new Promise(ok => setTimeout(ok, RUSH)), pictures = createPictures({ THREE, renderer, base: PACKS, shelf, later, phone: lite() || plainView() || !!globalThis.__game.mobile?.enabled }), people = createPeople({ THREE, base: PACKS, pictures, pack: createStore(PACKS, undefined, { shelf, room: 40e6, idle: 15e3, open: pictures.open }) }), props = createProps({ THREE });
-  const levels = await createLevels({ THREE, renderer, camera, base: PACKS, motion: globalThis.__koopKeyed?.(MOTION) ?? MOTION, bank, people, pictures, quality: lite() ? 'lite' : plainView() || globalThis.__game?.mobile?.enabled ? 'phone' : 'high' }), extras = new Set(), shaders = createShaderCheck(renderer); let before = performance.now(), closed = false;
+async function open(deadline) {
+  const { THREE, renderer, camera, scene } = globalThis.__game, bank = await Promise.race([loadMotion(MOTION), deadline]), shelf = createShelf(PACKS), later = new Promise(ok => setTimeout(ok, RUSH)), pictures = createPictures({ THREE, renderer, base: PACKS, shelf, later, phone: lite() || plainView() || !!globalThis.__game.mobile?.enabled }), people = createPeople({ THREE, base: PACKS, pictures, pack: createStore(PACKS, undefined, { shelf, room: 40e6, idle: 15e3, open: pictures.open }) }), props = createProps({ THREE });
+  const levels = await createLevels({ THREE, renderer, camera, deadline, base: PACKS, motion: globalThis.__koopKeyed?.(MOTION) ?? MOTION, bank, people, pictures, quality: lite() ? 'lite' : plainView() || globalThis.__game?.mobile?.enabled ? 'phone' : 'high' })
+    .catch(e => { pictures.dispose(); throw e; });
+  const extras = new Set(), shaders = createShaderCheck(renderer); let before = performance.now(), closed = false;
   // long recordings of standing, talking and sitting. The world comes first, and without them everybody moves as before.
   if (!lite()) void later.then(() => closed || loadMotion(MORE).then(m => addMotion(bank, m))).catch(e => console.warn('[people] long recordings', e.message));
   const held = createHeld({ THREE, props, renderer, group: levels.group, people: 224 + (levels.room >> 1) }), dogs = createDogs({ THREE, renderer, group: levels.group, camera, url: DOGS }), far = createFarThings({ THREE, bank, props, held, levels }); scene.add(levels.group);

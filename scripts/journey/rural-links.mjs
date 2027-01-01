@@ -54,7 +54,7 @@ export function* services() {
   }
 }
 
-export function ruralLinks() {
+export function ruralLinks(review) {
   const geo = loadAreas(), town = boundaryTowns();
   const district = p=>geo.names[geo.at(p.x,p.z)];
   const targets = destinations(district);
@@ -75,6 +75,7 @@ export function ruralLinks() {
       }
       return hits;
     }
+    if (review) review(route,match,district,dry);
     for (const choice of links(route,match)) {
       if (dry(choice.start.stop) && dry(choice.end.stop)) addChoice(route.est?estimates:regular,choice);
     }

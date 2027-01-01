@@ -47,6 +47,22 @@ function mount(view, options, rail, profiles, root) {
       }
     }
     navigation(view.dialog, root, station, name, options);
+    const english = window.__i18n?.on;
+    const launch = button(root, english ? 'Station expeditions' : '역 탐방 여행', async () => {
+      if (launch.disabled || !view.dialog.open || !root.contains(launch)) return;
+      launch.disabled = true;
+      try {
+        const { openExpedition } = await import('./rail-expedition.js');
+        if (!view.dialog.open || !root.contains(launch)) return;
+        openExpedition(view.dialog, root, options, rail, profiles, (target = station) => show(target));
+      } catch {
+        if (!view.dialog.open) return;
+        if (!root.contains(launch)) show(station);
+        launch.disabled = false;
+        launch.textContent = english ? 'Retry station expeditions' : '역 탐방 여행 다시 시도';
+      }
+    });
+    launch.className = 'expedition-open';
     const next = nextStamp(station, profiles, stamps);
     if (next) {
       const preview = element('article', root);

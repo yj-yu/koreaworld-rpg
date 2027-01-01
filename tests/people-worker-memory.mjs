@@ -88,10 +88,66 @@ assert.deepEqual([...Object.values(pack.a)[0]], [1, -2, 300, 4]);
   all.at(-1).postMessage = () => { throw Error('no transfer'); };
   await assert.rejects(ask(), /no transfer/);
   assert.equal(pictures.waiting, 0);
+  // An abandoned transfer must settle. A fetch that finishes after
+  // disposal must not start another worker.
+  all.at(-1).postMessage = () => {};
+  const abandoned = ask(), fetching = pictures.levels('eye');
+  assert.equal(pictures.waiting, 1);
+  const total = all.length;
   pictures.dispose();
+  await assert.rejects(abandoned, /closed/);
+  await assert.rejects(fetching, /closed/);
+  assert.equal(pictures.waiting, 0);
+  assert.equal(all.length, total);
   show(false);
   assert.ok(all.every(w => w.stops === 1));
   if (original === undefined) delete globalThis.document; else globalThis.document = original;
+}
+
+// Packs can fail on either side of the worker boundary. A retry starts
+// with no listeners, textures or workers from the previous attempt.
+{
+  const THREE = await import('three');
+  const { createLevels } = await import('../public/people/levels.js');
+  const events = new Set(), refs = new Set(), requests = [];
+  const target = {
+    addEventListener(type, cb) { events.add(cb); },
+    removeEventListener(type, cb) { events.delete(cb); },
+  };
+  const saved = globalThis.document;
+  globalThis.document = { ...target, baseURI: 'https://test.invalid/' };
+  const renderer = { domElement: target, getContext: () => null };
+  const pictures = {
+    kind: null,
+    get(name) { refs.add(name); return { t: new THREE.Texture(), ready: Promise.resolve() }; },
+    drop(name) { refs.delete(name); },
+  };
+  try {
+    for (const fault of ['worker', 'face', 'deadline']) {
+      let terminations = 0, stop;
+      const deadline = new Promise((_, no) => { stop = no; });
+      const worker = () => ({
+        postMessage({ id }) {
+          if (fault === 'worker') queueMicrotask(() => this.onmessage?.({ data: { id, error: 'worker' } }));
+        },
+        terminate() { terminations++; },
+      });
+      const people = { pack: async name => {
+        requests.push(name);
+        if (name === 'faces' && fault === 'face') throw Error('face');
+      } };
+      const loading = createLevels({ THREE, renderer, pictures, people, quality: 'lite', worker, deadline, base: '/', motion: '/m' });
+      if (fault === 'deadline') stop(Error('deadline'));
+      await assert.rejects(loading, e => e.message === fault);
+      assert.equal(terminations, 1);
+      assert.equal(events.size, 0);
+      assert.equal(refs.size, 0);
+      assert.deepEqual(requests.splice(0).sort(), ['body-f', 'faces']);
+    }
+  } finally {
+    if (saved === undefined) delete globalThis.document;
+    else globalThis.document = saved;
+  }
 }
 
 // On the display side a full WebGL texture belongs to its worker

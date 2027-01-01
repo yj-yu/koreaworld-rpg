@@ -623,6 +623,8 @@ for(const low of [false,true]) {
     assert.equal(light.visible,k>0);
     // 분수는 가동 철(3월 15일 ~ 10월 31일)에만 켜진다. 게임 시각이 없는 여기서는 철 안이면 예전처럼 해 질 녘과 밤 (tests/banpo-fountain-season.mjs)
     assert.equal(fountain.visible,fountainOn(Date.now(),undefined,false)<0 && k>0 && !low);
+    assert.equal(u.uBanpo.value.z, Number(fountain.visible), 'only show the fountain reflection while the jets are visible');
+    assert.ok(u.uBanpo.value.y > u.uBanpo.value.x, 'the jet span follows increasing deck stations');
     assert.equal(fountain.material.uniforms.uN.value, tod === 'sunset' ? .6 : k);
     assert.equal(fountain.material.uniforms.uT.value, 43.25);
     assert.equal(u.uF.value.z,k);

@@ -422,6 +422,7 @@ if(tN.y==0.&&tRk>.99){
   tRk=0.;gM=0.;
 }
 // The grain of rock is worked out only where rock shows: flat city ground has none.
+float jointLip=0.,fissure=0.,feldspar=0.,basin=0.;
 float tSt=.5,tCk=1.,gEx=.5,gBn=.5,gGr=.5,gJw=0.,gJf=0.,gJn=0.,gFr=0.,gCr2=0.,gRn=0.;
 if(tRk>0.){
   tSt=.5+.5*sin(vTrW.y*1.15+trFL(vTrL.xz,.09,vec2(0.))*5.2);
@@ -446,6 +447,24 @@ if(max(gM,tRk)>0.&&gFar<1.){
   gFr=S(.45,.76,vein)*(1.-S(.01,.064,abs(split+.17*mineral-.54)));
   gCr2=S(.46,.81,split)*(1.-S(.015,.07,abs(vein+.13*mineral-.52)));
   gRn=S(.46,.78,trFL(vTrL.xz,.32,vec2(vec2(vTrW.y*.018,-vTrW.y*.015)))*.65+trN(r03(vTrL.xz,.95,1024.)+vec2(vTrW.y*.035,vTrW.y*.025))*.35)*(1.-S(.84,.915,tN.y));
+  if(uTrace>1.5){
+    // Long dipping sheets cross the shorter splits. Use the existing
+    // mineral field to weather their edges without repeated horizontal lines.
+    vec2 dip=r03(vTrL.xz,.016,1024.);
+    float shelf=fract(vTrW.y*.091+dip.x+dip.y+.31*gEx+.046*split+.011*mineral)-.5;
+    float span=S(.24,.57,.6*split+.4*gEx);
+    float rim=1.-S(.008,.04+.033*gPx,abs(shelf));
+    float edge=S(-.09,-.014,shelf)*(1.-S(-.014,.016,shelf));
+    float joint=1.-S(.005,.024+.018*gPx,abs(split+.035*mineral-.54));
+    fissure=max(rim*span,.52*joint*S(.39,.69,vein))*(1.-S(.26,1.25,gPx));
+    jointLip=edge*span*(1.-S(.18,1.18,gPx));
+    basin=S(.4,.78,.44*split+.34*gEx+.22*vein+.24*fissure+.12*gRn);
+    float detail=1.-S(.012,.068,gPx);
+    if(detail>.001){
+      vec2 chip=r03(vTrL.xz,38.,1024.)+vec2(vTrW.y*22.,-vTrW.y*17.);
+      feldspar=(trN(chip+mineral)-.5)*detail;
+    }
+  }
 }
 vec4 gLines=mix(vec4(gJn,gFr,gCr2,gRn),vec4(.05,.1,.1,.2),gFar);
 gEx=mix(gEx,.5,gFar);gBn=mix(gBn,.5,gFar);gGr=mix(gGr,.5,gFar);gJn=gLines.x;gFr=gLines.y;gCr2=gLines.z;gRn=gLines.w;
@@ -464,6 +483,9 @@ if(uSnow>.001&&uSnowAge!=0.){
     trSn=mix(trSn,min(1.,trSn/max(uSnow,.05))*S(-.05+.03*near,.06-.03*near,hold)*(.82+.18*S(0.,.2,hold)),uSnowAge);
   }
 }
+// A wind-polished face sheds snow before a sheltered ledge does.
+float exposed=max(gM,tRk)*(1.-w0)*step(1.5,uTrace);
+trSn*=1.-exposed*clamp(.52*(1.-S(.58,.92,tN.y))+.46*fissure+.3*basin-.32*jointLip,0.,.94);
 vec3 gCol=mix(vec3(.16,.164,.162),vec3(.345,.322,.288),clamp(gBn*.48+gEx*.26+gGr*.26,0.,1.));\
 gCol*=(.74+.48*gGr)*mix(1.,.44,gRn*.85)*(1.-.52*gJn)*(1.-.36*gFr)*(1.-.22*gCr2);\
 gCol+=vec3(.045,.042,.036)*S(.52,.62,gJf)*(1.-S(.62,.76,gJf))*(1.-gRn*.7);\
@@ -495,6 +517,13 @@ float wetHere=S(0.,.4,uWet*1.4-1.+clamp(.5+3.2*(tCn-.5),0.,1.));
 vec3 tL=mix(tB,mix(vec3(.14,.135,.128),vec3(.3,.29,.27),tSt*.64+tMi*.36)*(.66+.34*tCk),tRk);\
 tL=mix(tL,gMsC,gMs*.84);\
 tL=mix(tL,gCol,gM);\
+if(exposed>.001){
+  vec3 crystal=mix(vec3(.74,.81,.87),vec3(1.08,.96,.87),S(.28,.68,.7*gEx+.3*gGr));
+  float ledge=S(.5,.84,tN.y)*basin*S(.32,.8,basin+.36*gGr);
+  vec3 face=tL*crystal*(.89+.58*(gGr-.5)+.84*feldspar);
+  face=mix(face,vec3(.078,.087,.047)*(.58+.73*tMi),.76*ledge);
+  tL=mix(tL,face*(1.-.63*fissure)*(1.+.24*jointLip),exposed);
+}
 tL=mix(tL,mix(vec3(.038,.048,.034),vec3(.062,.072,.052),tMc)*(.82+.34*tMi),S(0.,.65,w0));\
 // Feet pack the snow on the paved ground of the city as they do on a pavement (road.1.1): wide trodden stretches turn grey and
 // flat while it still lies white where few walk. No count of footfall is at hand here: where the stretches lie is noise and
@@ -717,6 +746,25 @@ if(seaK>.001&&(wM>.001||seaS.x>-14.)){
     tL*=(1.-.49*damp*(1.-.5*film))*(1.-.35*contact*sandy);
     seaWet=.8*damp*(1.-film);
     beach*=1.-.2*damp;
+    if(uTrace>1.5 && foot<.34){
+      // The last crest leaves an irregular capillary front behind the
+      // draining sheet. Keep grains anchored to the beach as water recedes.
+      float lastReach=(1.2+5.*surge)*(.75+.5*trN(r03(l,.031,1024.)+(floor(beat)-1.)*7.3));
+      float high=mix(lastReach,reach,S(.04,.34,s))*.59;
+      float grit=trN(r03(l,15.7,1024.)+tongue);
+      float runnel=trN(r03(l,.78,1024.)+6.2);
+      float mark=d+high+.37*(runnel-.5)+.09*(tongue-.5)+.048*(grit-.5);
+      float exposed=sandy*(1.-film)*(1.-S(.09,.34,foot))*(1.-trSn);
+      float tide=S(-.34,.14+spread,mark);
+      float seam=1.-S(.028,.144+spread,abs(mark));
+      float coarse=S(.63,.85,grit)*(1.-S(.018,.081,foot));
+      float residue=exposed*seam*S(.16,.75,tongue)*(.4+.6*runnel);
+      tL*=1.-exposed*tide*vec3(.18,.21,.23)-residue*(.29+.38*coarse);
+      tL+=vec3(.083,.072,.046)*coarse*exposed*(.24+.76*seam);
+      seaWet=clamp(seaWet+exposed*(.21*tide-.48*seam-.32*coarse),0.,1.);
+      // The backwash breaks into islands instead of a solid white rim.
+      late*=mix(1.,.35+.65*S(.18,.76,tongue*.56+grit*.44),1.-S(.055,.28,foot));
+    }
   }
   // The tide: ground above the level of the water is mud or wet sand, cut by creeks that drain it.
   float bare=0.,overM=0.,flatK=0.;vec3 mud=vec3(.1),riverBed=tL;

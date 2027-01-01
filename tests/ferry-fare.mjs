@@ -32,7 +32,7 @@ assert.equal(won('ulleung', 0, pohang(40), { day: '2026-12-26', ...rest }), won(
 assert.equal(ferryFare(L('ulleung'), 0, pohang(8), { day: '2026-12-26' }).who, null, 'a child already pays half');
 
 // the short crossing has no weekend surcharge, the cruise ship one price; no fare is ever odd
-assert.equal(won('jangbong', 0, seoul(40), rest), 3000); assert.equal(won('cruise', 0, seoul(8), rest), 260000);
+assert.equal(won('jangbong', 0, seoul(40), rest), 3400); assert.equal(won('cruise', 0, seoul(8), rest), 260000);
 for (const l of LINES) for (const e of [0, 1]) for (const age of [null, 0, 5, 15, 40, 80]) for (const o of [{}, rest]) { const w = won(l, e, seoul(age), o); assert.ok(Number.isInteger(w) && w % 100 === 0 && w >= 0 && w <= l.fare * 1.1 + 100, `${l.id} ${w}`); }
 
 // the harbour charges this fare at the counter and on board, and the wallet app lists it

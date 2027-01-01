@@ -62,11 +62,12 @@ test('unused fares follow the original passenger at every actual port', async t 
   change('resident', true);
   assert.equal(api.ticket, null);
   assert.ok(api.ports.every(p => p.ticket === null));
+  globalThis.__game.weekday = 3; // Weekday return tariff from Yeokpo to Yeosu.
   const selected = api.ports.find(p => p.id === 'yeondo');
   seek(selected, OUT + 5);
   await api.buy(selected);
   const local = api.ticket;
-  assert.deepEqual(charges.at(-1), ['resident', -selected.l.fare]);
+  assert.deepEqual(charges.at(-1), ['resident', -21200]);
   assert.ok(api.ports.every(p => p === selected || !p.ticket));
   change('me');
   assert.equal(api.ticket, last);
@@ -81,6 +82,26 @@ test('unused fares follow the original passenger at every actual port', async t 
   change('me');
   change('resident', true);
   assert.equal(api.ticket, null, 'a newly seeded body inherited a forgotten ticket');
+});
+
+test('a Jawol ticket keeps its purchase fare when the passenger or weekday changes', async t => {
+  const { api, game, charges, change, seek } = client(t);
+  const p = api.ports.find(p => p.id === 'jawol');
+  game.weekday = 2;
+  seek(p, OUT + 5);
+  await api.buy(p);
+  const first = p.ticket;
+  assert.deepEqual(charges, [['me', -19300]]);
+  for (const [day, id] of [[6, 'saturday'], [0, 'sunday']]) {
+    game.weekday = day;
+    change(id, true);
+    await api.buy(p);
+    assert.deepEqual(charges.at(-1), [id, -21200]);
+    change('me');
+    await api.buy(p);
+    assert.equal(p.ticket, first);
+  }
+  assert.equal(charges.length, 3, 'no second charge for the weekday ticket');
 });
 
 test('a late counter sale cannot debit the next wallet or unlock another purchase', async t => {

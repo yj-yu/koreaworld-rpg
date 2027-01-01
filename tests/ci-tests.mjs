@@ -295,6 +295,9 @@ assert.deepEqual(regressionGroups(probes, false), [[], probes]);
   assert.deepEqual(flightGroups(mixed, 2), [[flight], [cost, memory]]);
   assert.deepEqual(flightGroups([flight], 2), [[flight], []]);
   assert.deepEqual(flightGroups([cost, memory], 2), [[], [cost, memory]]);
+  const road = { name: 'road-ramps.mjs', args: [] };
+  assert.deepEqual(flightGroups([...mixed, road], 2, true), [mixed, [road]]);
+  assert.deepEqual(flightGroups([memory, road, cost], 1, true), [[], [memory, road, cost]]);
 }
 // No omissions, duplicates or new concurrent tests across the two nightly runners.
 const entries = executionPlan(readdirSync('tests').filter(f => f.endsWith('.mjs') &&
@@ -365,6 +368,15 @@ for (const file of ['public/chunks/manifest.json', 'public/chunks/c_-19_8.bin', 
   assert.ok(names([file]).includes('tower-driveways.mjs'), file);
 }
 assert.ok(names(['public/data/parking/p_-1_-1.bin']).includes('parking-crossings.mjs'));
+// The ramp audit launches its tools by basename. Check each change in isolation.
+for (const file of ['scripts/build-deck-ends.mjs', 'data/roads/deck-joints-osm.json', 'public/data/deck-ends.json',
+  'scripts/fix-deck-joints.mjs', 'scripts/fix-tunnel-cover.mjs', 'scripts/join-seoul-edge-roads.mjs']) {
+  const picked = names([file]);
+  assert.ok(picked.includes('road-ramps.mjs'), file);
+  if (file === 'scripts/build-deck-ends.mjs') assert.ok(picked.includes('elevated-roads.mjs'), file);
+  if (file === 'scripts/fix-tunnel-cover.mjs') assert.ok(picked.includes('road-structures.mjs'), file);
+}
+assert.ok(!names(['public/chunks/c_5_-3.bin']).includes('road-ramps.mjs'), 'ordinary tile edits wait for the nightly ramp audit');
 // The forecourts are fixed in world coordinates. The roads and buildings
 // around them can move even when neither fuel pack changes.
 const forecourts = ['fuel-stations', 'regional-osm-fuel-ev', 'regional-fuel-rail'];

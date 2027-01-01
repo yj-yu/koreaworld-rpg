@@ -37,6 +37,9 @@ globalThis.fetch = async u => {
 }
 const el = () => ({ firstChild: { style: {} }, style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, querySelector: el, querySelectorAll: () => [el(), el()], focus() {}, remove() {}, replaceChildren() {}, appendChild() {}, append() {}, addEventListener() {}, setAttribute() {},
   getContext: () => new Proxy({}, { get: (t, k) => k === 'measureText' ? () => ({ width: 10 }) : /Gradient/.test(k) ? () => ({ addColorStop() {} }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : () => {} }) });
+// This stub would turn on the hardware-dependent adaptive fleet in Node.
+// Drive the full base fleet on both fast and busy runners.
+globalThis.__koopDevTraffic = globalThis.__koopTrafficX = 0;
 globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, getElementById: () => null, body: el(), head: el(), createElement: el, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
 const warn = console.warn; console.warn = (...a) => /\[er\]|er-room/.test(String(a[0])) || warn(...a);
 const meta = json('public/data/traffic-meta.json'); setTrafficMeta(meta); await loadTrafficPack('models/traffic-pack.fmb');
@@ -55,10 +58,14 @@ W.tick = () => {}; // 체포와 식는 시간은 다른 시험이 본다
 W.add(2); await run(20); assert.equal(buses().length, 0, '★2에는 오지 않는다'); assert.equal(D.custody.pursuit?.riotBus ?? null, null, '★3 전에는 모듈도 받지 않는다');
 W.add(1); const PU = () => D.custody.pursuit, R = () => PU()?.riotBus;
 assert.ok(await run(40, () => { if (!buses().length) return false; return true; }), '버스를 부른다 ' + D.why); await tick(50);
+assert.equal(T.stats().devK, 1, 'the base traffic has not been reduced');
 function approach() {
-  const r = R()?.run, ag = r?.ag;
+  const r = R()?.run, ag = r?.ag, m = ag?.motion, y = ag?.yard, fleet = T.stats();
   return JSON.stringify({ phase: R()?.phase, dispatch: D.stats, remaining: r?.left,
-    still: r?.still, edge: ag?.edge?.id, yard: !!ag?.yard, speed: ag?.motion[1], blocked: ag?._who, detour: D.by?.stats });
+    still: r?.still, edge: ag?.edge?.id, speed: m?.[1], blocked: ag?._who, detour: D.by?.stats,
+    roadAt: m?.[0], target: r?.plan?.e?.id, direct: m && Math.hypot(m[4] - st.pos.x, m[6] - st.pos.z),
+    yard: y && { step:y.i, steps:y.path?.length, wait:y.wait, lane:y.q?.ok, retry:!!y.retry },
+    cars:fleet.activeCars, fraction:fleet.devK });
 }
 let most = 0; const t0 = { n: 0 }; assert.ok(await run(150, () => R()?.phase === 'out', () => { most = Math.max(most, buses().length); t0.n += DT; }), `버스가 온다 ${D.why} ${approach()}`);
 const b = buses()[0], m = b.ag.motion; assert.equal(b.ag.kind, 'policecoach'); assert.ok(Math.hypot(m[4] - st.pos.x, m[6] - st.pos.z) < 95); assert.ok(m[1] < .1); console.log(`arrived after ${t0.n.toFixed(0)} s from ${b.base?.name}, ${Math.hypot(m[4] - st.pos.x, m[6] - st.pos.z).toFixed(0)} m away`);
@@ -107,7 +114,10 @@ W.tick = tickW;
     G.traffic = { wanted: { level: 3 } };
     try {
       bus.frame(RULE.wait + DT, 0);
-      const r = bus.run; assert.ok(r); assert.ok(r.left > 28); assert.equal(r.left < r.walk, x === 85);
+      const r = bus.run;
+      assert.ok(r);
+      assert.equal(r.walk, 60);
+      assert.equal(r.left, ({85:42, 93:50, 152:108})[x], 'the approach to the planned parking point');
       const step = () => {
         cars.forEach((a, i) => { a.motion[6] = (i - 3) * 7 + r.t * 3 % 7; });
         d.frame(DT, r.t + DT, st.pos.x, st.pos.z);
@@ -143,6 +153,33 @@ W.tick = tickW;
     const route = ag.yard; step();
     assert.equal(ag.yard, route); assert.equal(bus.phase, 'come');
   });
+  // The planned stop is inside the walking radius, but the target starts
+  // outside it. One short detour changes that only if the crew has a safe walk.
+  for (const blocked of [false,true]) crossing(({ d, bus, r, ag, cars, c, step }) => {
+    const m = ag.motion;
+    assert.equal(r.x - m[4],63);
+    cars.forEach(a => { a.motion[4] = 42.5; });
+    if (blocked) c.coll.push = p => Math.abs(p.x - 65) < .3;
+    let detour = false, stop;
+    for (let i = 0; i < 20 / DT && bus.phase === 'come'; i++) {
+      step();
+      if (ag.yard?.by === r) detour = true;
+      if (detour && m[4] > 33 && !m[1]) stop ??= r.t;
+      assert.ok(m[4] + ag.len / 2 <= 42.5 - cars[0].wid / 2, '교차 차량과의 간격');
+      if (blocked && d.by.stats.tries > 1) break;
+    }
+    assert.ok(detour && stop, '처음에는 차로 우회한다');
+    if (blocked) {
+      assert.equal(bus.phase,'come');
+      assert.equal(d.stats.arrived,0);
+      assert.ok(d.by.stats.tries > 1,'보행로가 막히면 재탐색한다');
+    } else {
+      assert.ok(r.t - stop >= 8,'우회한 뒤에도 충분히 정차한다');
+      assert.equal(d.by.stats.back,1);
+      assert.equal(bus.phase,'out');
+      assert.equal(d.stats.arrived,1);
+    }
+  }, 93);
   // The nose stops 12 mm short of a fast crossing. Looking only 200 ms
   // ahead sees an empty lane while the rear bumper is still passing us.
   const { gap } = await import('../public/traffic-ext/bypass.js');

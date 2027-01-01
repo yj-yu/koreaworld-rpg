@@ -3,6 +3,7 @@
 #define C(x) clamp(x,0.,1.)
 #include <fog_pars_fragment>
 uniform vec3 uF,uL,uC[4],uP[NB];
+uniform vec3 uBanpo;
 uniform samplerCube uRiverSky;
 uniform vec3 uRiverLight;
 
@@ -854,7 +855,15 @@ centre=c;\
     }
     bool rail=b.z<0.;
     vec3 hue=rail?vec3(.079,.64,1.):uP[i];
-    if(b.w<0.||(legacy&&b.w>0.))hue=C(abs(mod((span-b.x)/(b.y-b.x)*5.1+vec3(0.,4.,2.),6.)-3.)-1.);
+    if(b.w<0.||(legacy&&b.w>0.)){
+      // Deck lights remain on between shows. Only the nozzle span casts
+      // the moving colours of the jets. uBanpo.xy uses deck station metres.
+      float stationK=(span-uBanpo.x)/max(uBanpo.y-uBanpo.x,1.);
+      float jets=uBanpo.z*S(-.04,.04,stationK)*(1.-S(.96,1.04,stationK));
+      vec3 lamps=C(abs(mod((span-b.x)/(b.y-b.x)*5.1+vec3(0.,4.,2.),6.)-3.)-1.);
+      vec3 spray=C(abs(fract(stationK*2.+(t-1.2)*.05+vec3(0.,.667,.333))*6.-3.)-1.);
+      hue=mix(.24*lamps+vec3(.085,.081,.074),.18*lamps+.82*spray,jets);
+    }
     float width=rail?40.:52.;
     float caps=0.;
     if(dm<380.)caps=(vn(vW.xz*2.73+vec2(t,-.86*t)).x-.5)*(1.-S(95.,380.,dm));

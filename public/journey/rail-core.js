@@ -45,11 +45,19 @@ export function createRailCore(data, toXZ, saved) {
   // first actual journey, preserving indexOf's first stop on a loop.
   let indexed = false;
   function indexLines() {
+    // Collisions beyond 32 services only trigger an extra exact lookup.
+    // Never use a shared bit alone as proof of a transfer.
+    const positions = new Uint8Array(lines.filter(l => l.st.length <= 255).length * stations.length);
+    for (let i = 0; i < lines.length; i++) lines[i].bit = 1 << (i & 31);
+    let start = 0;
     for (const l of lines) {
-      const Position = l.st.length <= 255 ? Uint8Array : Uint32Array;
-      const position = l.position = new Position(stations.length);
+      l.changes = 0;
+      const position = l.position = l.st.length <= 255
+        ? positions.subarray(start, start + stations.length) : new Uint32Array(stations.length);
+      if (l.st.length <= 255) start += stations.length;
       for (let i = 0; i < l.st.length; i++) {
         const id = l.st[i].i;
+        for (const other of l.st[i].lines) l.changes |= other.bit;
         if (!position[id]) position[id] = i + 1;
       }
     }
@@ -57,7 +65,16 @@ export function createRailCore(data, toXZ, saved) {
   }
   // Most regional stops have just one service. Compact the append buffers
   // once the network is linked, preserving station and service order.
-  for (const station of stations) station.lines = station.lines.slice();
+  const single = new Map();
+  for (const station of stations) {
+    if (station.lines.length !== 1) {
+      station.lines = station.lines.slice();
+      continue;
+    }
+    const line = station.lines[0];
+    if (!single.has(line)) single.set(line, [line]);
+    station.lines = single.get(line);
+  }
   // Sorted references keep the twice-per-second stamp poll local even as
   // the network grows. Preserve the original order for saved station IDs.
   const byX = stations.slice();

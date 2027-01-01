@@ -80,7 +80,9 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   // 가장 가까운 여객선 한 척은 문이 열리고 안에 들어갈 수 있는 모형(../traffic-ext/coastal-ferry-cabin.js)으로 바꾼다.
   // OPEN_LOAD m 안에서 만들기 시작해(작업 스레드) OPEN_R m 안에서 바꾸고, 충돌체도 벽과 바닥, 계단이 있는 것으로 바꾼다. Draw call: 그 배 1, 유리 1
   const OPEN_LOAD = 170, OPEN_R = 75, CABIN_GRACE = 30;
-  let releaseAt = 0;
+  const routes = new Map();
+  api.route = (i, id) => { if (i >= 0) routes.set(i, id); };
+  let releaseAt = 0, fitted;
   let cabin = null, cabinFor = null, retryAt = 0, openMesh = null, openGlass = null, openI = -1;
   const removeCabin = () => {
     for (const o of [openMesh, openGlass]) if (o) {
@@ -89,6 +91,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
       o.geometry.dispose();
     }
     openMesh = openGlass = cabin = null;
+    fitted = undefined;
     openI = -1;
   };
   const leaveFerries = () => {
@@ -98,12 +101,12 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
     glassMat?.dispose();
     glassMat = null;
   };
-  const openShip = (distance, hi) => {
+  const openShip = (distance, hi, route) => {
     // Stop background work at once. Keep an existing cabin across short tile gaps.
     if (distance > RAD[1]) {
       if (cabinFor?.controller) {
         cabinFor.controller.abort();
-        cabinFor = cabin ? { hi: false } : null;
+        cabinFor = fitted ?? null;
       }
       if (cabin) {
         releaseAt ||= t0 + CABIN_GRACE;
@@ -112,12 +115,12 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
       return;
     }
     releaseAt = 0;
-    if (distance < OPEN_LOAD && !disposed && t0 >= retryAt && (!cabinFor || hi && !cabinFor.hi)) {
+    if (distance < OPEN_LOAD && !disposed && t0 >= retryAt && (!cabinFor || cabinFor.route !== route || hi && !cabinFor.hi)) {
       cabinFor?.controller?.abort();
-      const job = cabinFor = { hi, controller: new AbortController() };
+      const job = cabinFor = { hi, route, controller: new AbortController() };
       import('../traffic-ext/coastal-ferry-cabin.js').then(async m => {
         if (disposed || job !== cabinFor) return;
-        const D = await m.loadCabin(hi, job.controller.signal);
+        const D = await m.loadCabin(hi, job.controller.signal, route);
         if (disposed || job !== cabinFor) return;
         job.controller = null;
         removeCabin();
@@ -129,10 +132,11 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
         openGlass.instanceMatrix = openMesh.instanceMatrix;
         for (const o of [openMesh, openGlass]) { o.frustumCulled = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(o); }
         cabin = D.parts;
+        fitted = job;
       }).catch(e => {
         if (disposed || job !== cabinFor) return;
         // Keep a working standard cabin if only the detail upgrade failed.
-        cabinFor = cabin ? { hi: false } : null;
+        cabinFor = fitted ?? null;
         retryAt = t0 + 30;
         console.warn('[port-ferry]', e);
       });
@@ -172,7 +176,12 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
       if (!k) lastFine = top;
       const G = !k && roomD < ROOM_R + 20 ? openBoat(THREE, top ? details.fishingBoat : null, true) : null, o = G && roomD < ROOM_R ? 1 : 0; mats[k].userData.lit.value = litAt(tod) * GLOW[k];
       const d0 = k && S.length ? hypot(D.x[S[0]] - P.x, D.z[S[0]] - P.z) : 1e9;
-      if (k) { openShip(d0, hi); openI = cabin && d0 < OPEN_R ? S[0] : -1; for (const w of [openMesh, openGlass]) if (w) w.count = openI >= 0 ? 1 : 0; }
+      if (k) {
+        const route = routes.get(S[0]);
+        openShip(d0, hi, route);
+        openI = cabin && fitted.route === route && d0 < OPEN_R ? S[0] : -1;
+        for (const w of [openMesh, openGlass]) if (w) w.count = openI >= 0 ? 1 : 0;
+      }
       for (let j = 0; j < S.length; j++) {
         const i = S[j], open = k === 1 && i === openI, a = Math.max(top, o), [m, q] = open ? [openMesh, 0] : j < o ? [room[0], 0] : j < a ? [fine[k], j - o] : j < near ? [meshes[k], j - a] : [far[k], j - near];
         // 잔물결에 살짝 흔들림(어선만 눈에 띄게)

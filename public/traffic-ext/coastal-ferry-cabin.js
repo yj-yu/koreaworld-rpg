@@ -5,6 +5,7 @@
 //   promenade   5.83 m seat saloon, floor seating room, open stern deck    sun deck   8.33 m  benches, wheelhouse
 // The layout (seat blocks, a warm floor room to sit or lie down in, a small shop by the doors) is the usual one of Korean coastal
 // passenger ships, estimated; it follows no particular vessel. Portholes on the lower deck are lit discs, not see-through (simplified).
+import { vesselFor, upperRoom, fittings, bridgeControls } from './vessel-fittings.js';
 import { coastalFerry } from './boat-models.js';
 import { kit, plan, spans, block, poly, tube, lathe, buoy, rail, PAINT, DECK, STEEL } from './boat-geometry.js';
 import { ROOM, GLOSS, TUBE, part, rect, pieces, cut, sheetAt, deckParts, openWalls, partition, leaf, steps, guard, seats, solidBlock, strip, shade } from './boat-cabin.js';
@@ -17,8 +18,10 @@ const H1 = [-0.6, 0.6, -2.0, 0.75], H2 = [-0.6, 0.6, -1.4, 1.25], H3 = [0.4, 1.4
 export const FERRY_DOOR = { x: 5.42, z: 3.55, y: 3.33, w: 1.6 };
 
 /** make = the outside to start from: undefined for the normal model, or the detailed coastalFerry of ./boat-details.js. Returns { G, glass, parts, spots } */
-export function ferryCabin(make) {
-  const G = make ? make(true) : coastalFerry(0, true), { H, top, w1, w2, b0, bridge: b1, h } = G.on, glass = [], S = [], R = kit(0), both = f => { f(1); f(-1); };
+export function ferryCabin(make, route) {
+  const vessel = vesselFor(route);
+  const G = make ? make(true, vessel) : coastalFerry(0, true, vessel), { H, top, w1, w2, b0, bridge: b1, h } = G.on, glass = [], S = [], R = kit(0), both = f => { f(1); f(-1); };
+  if (vessel) fittings(G, S, vessel);
   // the door of the wheelhouse goes on up through the window band
   for (const d of h.holes.filter(d => d.W === b0 && d.door)) { d.y1 = b0.y1; h.holes.push({ ...d, W: b1, y0: b1.y0, y1: 10.2 }); }
   S.push(...openWalls(G, glass, h, w1, { inside: WALL, dado: [3.85, [0.45, 0.5, 0.54]], curtain: [0.16, 0.3, 0.46] }), ...openWalls(G, glass, h, w2, { inside: WALL, dado: [6.55, [0.5, 0.36, 0.22]], curtain: [0.62, 0.52, 0.36] }), ...openWalls(G, glass, h, b0, { inside: WALL }), ...openWalls(G, glass, h, b1, { inside: WALL }));
@@ -79,8 +82,21 @@ export function ferryCabin(make) {
   guard(R, S, [[0.64, -1.4], [0.64, 1.29], [-0.64, 1.29], [-0.64, -1.4]], Y2, 1.0);
 
   // ── main deck: saloon with seats fore and aft, lobby and shop by the side doors, toilets aft ──
-  for (let k = 0; k < 6; k++) { const z = 5.7 + k * 0.95; seats(R, S, 0, Y1, z, 5, 1, { col: NAVY }); both(s => seats(R, S, s * 3.575, Y1, z, 3, 1, { col: NAVY })); }
-  for (let k = 0; k < 9; k++) { const z = -11.9 + k * 0.95; seats(R, S, 0, Y1, z, 5, 1, { col: NAVY }); both(s => (s > 0 || k < 9) && seats(R, S, s * 3.575, Y1, z, 3, 1, { col: NAVY })); }
+  for (let k = 0; k < 6; k++) { const z = 5.7 + k * 0.95; seats(R, S, 0, Y1, z, 5, 1, { col: vessel?.cloth ?? NAVY }); both(s => seats(R, S, s * 3.575, Y1, z, 3, 1, { col: vessel?.cloth ?? NAVY })); }
+  // Leave room for a baggage rack on services with a second seating or sleeping cabin.
+  // Fewer rows also keep detailed models within the 16-bit index budget.
+  const rows = !vessel || vessel.room === 'floor' ? 9 : vessel.room === 'saloon' ? 6 : 7;
+  if (rows < 9) both(s => {
+    solidBlock(R, S, s * 3.58, Y1, -11.93, 1.56, 0.57, 0.65, vessel.band);
+    for (const x of [-0.74, 0.74]) block(R, s * 3.58 + x, Y1 + 0.57, -11.93, 0.07, 0.86, 0.65, GR, STEEL);
+    block(R, s * 3.58, Y1 + 1.43, -11.93, 1.56, 0.06, 0.65, GR, STEEL);
+    for (const x of [-0.45, 0, 0.45]) block(R, s * 3.58 + x, Y1 + 0.57, -11.92, 0.4, x ? 0.61 : 0.73, 0.48, x ? NAVY : vessel.trim, ROOM);
+  });
+  for (let k = 0; k < rows; k++) {
+    const z = -4.3 - k * (rows === 9 ? 0.95 : 6.3 / (rows - 1));
+    seats(R, S, 0, Y1, z, 5, 1, { col: vessel?.cloth ?? NAVY });
+    both(s => seats(R, S, s * 3.575, Y1, z, 3, 1, { col: vessel?.cloth ?? NAVY }));
+  }
   // screen and life jacket lockers at the front
   solidBlock(R, S, 0, Y1, 12.6, 3.6, 0.95, 0.5, [0.8, 0.8, 0.76]); block(R, 0, 4.3, 12.82, 1.7, 0.95, 0.07, K, GLOSS); poly(R, [[-0.8, 4.36, 12.78], [0.8, 4.36, 12.78], [0.8, 5.2, 12.78], [-0.8, 5.2, 12.78]], [0.1, 0.3, 0.5], TUBE, [0, 0, -1]);
   for (const x of [-1.2, 0, 1.2]) block(R, x, 3.25, 12.34, 0.95, 0.5, 0.02, [0.92, 0.27, 0.06], ROOM);
@@ -109,6 +125,7 @@ export function ferryCabin(make) {
   // ── promenade deck: seats forward, warm floor room aft ──
   for (const z of [2.4, 3.35, 4.3, 7.8, 8.75]) { seats(R, S, 0, Y2, z, 4, 1, { col: [0.32, 0.1, 0.12] }); if (z < 8.5) both(s => seats(R, S, s * 3.27, Y2, z, 2, 1, { col: [0.32, 0.1, 0.12] })); }
   both(s => {
+    if (upperRoom(R, S, vessel, s, Y2)) return;
     const x0 = 0.75, x1 = 3.85, P = s > 0 ? rect(x0, x1, -9.9, -3.1) : rect(-x1, -x0, -9.9, -3.1); block(R, s * 2.3, Y2, -6.5, 3.1, 0.2, 6.8, WOOD, ROOM); sheetAt(R, P, Y2 + 0.205, WARM, GLOSS); S.push(part(P, Y2, Y2 + 0.205));
     partition(R, S, s * x0, -9.9, s * x0, -3.1, Y2 + 0.2, Y2 + 0.75, { col: WOOD, gap: [2.8, 4.0], h: 0, see: true }); partition(R, S, s * x0, -3.1, s * x1, -3.1, Y2, Y2 + 1.3, { col: WOOD, see: true });
     for (let k = 0; k < 7; k++) { block(R, s * (3.45 - 0.1 * (k % 2)), Y2 + 0.21, -9.4 + k * 0.92, 0.3, 0.12, 0.46, k % 3 ? [0.75, 0.72, 0.6] : [0.45, 0.2, 0.22], ROOM); } // pillows
@@ -121,7 +138,7 @@ export function ferryCabin(make) {
   solidBlock(R, S, 0, Y3, 9.55, 4.6, 0.85, 0.7, [0.22, 0.27, 0.3]); block(R, 0, 9.18, 9.5, 4.7, 0.06, 0.8, K, GLOSS);
   for (const [x, c] of [[-1.7, [0.05, 0.35, 0.2]], [-0.95, [0.05, 0.2, 0.4]], [0.95, [0.05, 0.2, 0.4]], [1.7, [0.3, 0.22, 0.05]]]) { block(R, x, 9.24, 9.62, 0.6, 0.42, 0.12, K, GLOSS); poly(R, [[x - 0.26, 9.29, 9.555], [x + 0.26, 9.29, 9.555], [x + 0.26, 9.62, 9.555], [x - 0.26, 9.62, 9.555]], c, TUBE, [0, 0, -1]); }
   for (let k = 0; k < 14; k++) block(R, -0.45 + (k % 7) * 0.15, 9.24, 9.28 + (k > 6 ? 0.14 : 0), 0.05, 0.03, 0.05, k % 4 ? [0.6, 0.62, 0.64] : [0.8, 0.1, 0.05], TUBE);
-  lathe(R, [0, 9.0, 9.12], [[0.25, -0.02], [0.28, 0], [0.25, 0.02]], K, GLOSS, { axis: 'z', n: 16 }); both(s => { block(R, s * 0.12, 9.0, 9.13, 0.18, 0.025, 0.02, GR, GLOSS); });
+  bridgeControls(R);
   both(s => { const x = s * 1.3, z = 8.15; lathe(R, [x, Y3, z], [[0.28, 0], [0.28, 0.04], [0.06, 0.06], [0.06, 0.5]], GR, GLOSS, { n: 10 }); block(R, x, 8.85, z, 0.55, 0.12, 0.52, K, ROOM); block(R, x, 8.95, z - 0.26, 0.52, 0.72, 0.1, K, ROOM); S.push(part(rect(x - 0.28, x + 0.28, z - 0.32, z + 0.26), Y3, 9.65, { in: true, see: true })); });
   solidBlock(R, S, 2.75, Y3, 6.75, 1.5, 0.9, 0.9, WOOD); block(R, 2.75, 9.24, 6.75, 1.1, 0.01, 0.75, [0.75, 0.85, 0.88], ROOM); solidBlock(R, S, 0.4, Y3, 6.2, 1.2, 1.7, 0.36, [0.6, 0.63, 0.65]); // chart table, radio and flag cabinet
 
@@ -201,8 +218,8 @@ export function pack(G) {
   return { p: new Float32Array(p), n: new Int8Array(n), c: new Uint8Array(c), s: new Int16Array(s), i: indices };
 }
 /** the model as plain arrays, built off the main thread (./coastal-ferry-worker.js) so that walking up to the ship does not stall a frame */
-export function packed(make) { const { G, glass, parts } = ferryCabin(make); return { ...pack(G), glass: new Float32Array(glass), parts }; }
-export function loadCabin(fine, signal) {
+export function packed(make, route) { const { G, glass, parts } = ferryCabin(make, route); return { ...pack(G), glass: new Float32Array(glass), parts }; }
+export function loadCabin(fine, signal, route) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
     const worker = new Worker(new URL('./coastal-ferry-worker.js', import.meta.url), { type: 'module' });
@@ -216,7 +233,7 @@ export function loadCabin(fine, signal) {
     signal?.addEventListener('abort', abort, { once: true });
     worker.onmessage = event => finish(resolve, event.data);
     worker.onerror = worker.onmessageerror = error => finish(reject, error);
-    try { worker.postMessage(!!fine); }
+    try { worker.postMessage(route ? { fine: !!fine, route } : !!fine); }
     catch (error) { finish(reject, error); }
   });
 }

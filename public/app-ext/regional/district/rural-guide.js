@@ -61,6 +61,12 @@ async function select(s,action,signal,load) {
 
 export async function ruralGuide(action,{previous,signal,enN},load=read) {
   checkAbort(signal);
+  if (action.startsWith('ticket')) {
+    const { ticketGuide } = await import('./ticket-guide.js');
+    checkAbort(signal);
+    const day = globalThis.__game?.weekday ?? tableWeekday();
+    return ticketGuide(action.slice(6),{previous,signal,enN},load,day===0?4:day===6?2:1);
+  }
   let state;
   if (action==='open') {
     const day = globalThis.__game?.weekday ?? tableWeekday();

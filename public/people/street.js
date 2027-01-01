@@ -86,6 +86,7 @@ export function createNearAvatars({ scene, THREE, ground, foot }) {
     if (a.inside === 'home') look.shoes = piece('slides', SLIPPERS[seedOf(id) % SLIPPERS.length]); // no street shoes in a Korean home
     let body = levels.add(look, id); if (!body && forget()) body = levels.add(look, id); if (!body) return null;
     const e = { id, body, raw, duty: a.duty, inside: a.inside || false, size: look.scale || 1, driver: createDriver(stage.bank, look, seedOf(id)), a: null, at: clock, dt: 0, deep: a.deep || 0, hands: null, posed: false, gripDirty: false, turn: seedOf(id) % REST, owed: 0, k: 0, weight: createWeight() };
+    body.roomGuest = !!(a.inside && a.guestScene);
     body.visible = false; e.habits = createHabits(e.driver.acts, { seed: seedOf(id), skirt: inSkirt(look) });
     e.habits.masked = look.props.some(p => p.name === 'mask');
     const list = () => body.info.bones;

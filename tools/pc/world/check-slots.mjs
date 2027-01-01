@@ -39,7 +39,7 @@ const now=Date.now();
 // home here. Starting at 12:30 can roll past a missed 12:45 lunch on
 // the return trip and correctly debit 3000 won for a meal at home.
 const startHour=16.5;
-const parkKey='seoulworld-rpg:rides-pass', parkDay=new Date(now+9*36e5).toISOString().slice(0,10);
+const parkKeys=['seoulworld-rpg:rides-pass','seoulworld-rpg:neungdong-rides-pass'], parkDay=new Date(now+9*36e5).toISOString().slice(0,10);
 const host=residents(regions.find(r=>r.sido==='부산').key,now)
   .find(n=>n.age>25 && n.age<50 && n.anchors?.home && n.plan?.length);
 // The same destination separates rewards for the journey from actor identity.
@@ -64,7 +64,11 @@ const resident=choose();
 const initial=storage({});
 swap(initial,resident.uuid,()=>seedOf(resident,{},now),now);
 initial.setItem(ACTIVE,resident.uuid);
-const {lat,lon}=host.anchors.home;
+// The Busan home pin overlaps a street prop once the area loads. Start on clear
+// ground one metre south, still at home, so a collision correction
+// cannot pass for a save error. Use the game's six-decimal precision.
+const {lat:homeLat,lon:homeLon}=host.anchors.home;
+const lat=+(homeLat-.000009).toFixed(6),lon=+homeLon.toFixed(6);
 let payment,order;
 const activation=JSON.parse(readFileSync(new URL('../../../public/data/phone.json',import.meta.url))).fare.gift;
 let expectedWon=432100+REWARD.arrive[1]+REWARD.spot[1];
@@ -150,7 +154,7 @@ async function visit(slot,byTab) {
     const label=await page.locator('#start').innerText();
     assert.match(label,/이어서 살기/);
     assert.ok(label.includes(resident.displayName));
-    assert.equal(await page.evaluate(k=>localStorage.getItem(k),parkKey),parkDay);
+    for (const key of parkKeys) assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),parkDay);
     const boot=await page.evaluate(({lat,lon})=>{
       const {st,manifest:{origin:o}}=window.__game;
       return Math.hypot(st.pos.x-(lon-o.lon)*o.kx,st.pos.z-(o.lat-lat)*o.kz);
@@ -267,13 +271,17 @@ async function visit(slot,byTab) {
     assert.deepEqual(after,[expectedWon,expectedWon,1]);
     console.log('Phone credit',byTab?'first activation':'reopened',expectedWon-cash);
     await checkMiracle(page,byTab);
+    const last=native?null:await page.evaluate(()=>{
+      const {st,manifest:{origin:o}}=window.__game;
+      return {lat:o.lat-st.pos.z/o.kz,lon:o.lon+st.pos.x/o.kx};
+    });
     // Test both the user closing the tab and the UE process exiting.
     if (byTab) await closeTab(page);
     await session.finish();
     assert.deepEqual(errors,[]);
     const rows=slot.rows;
     assert.equal(rows[ACTIVE],resident.uuid);
-    assert.equal(rows[parkKey],parkDay);
+    for (const key of parkKeys) assert.equal(rows[key],parkDay);
     assert.equal(JSON.parse(rows[RESUME]).u,resident.uuid);
     assert.equal(JSON.parse(rows[RESUME]).cell,cell);
     assert.equal(JSON.parse(rows[QUEST]).won,expectedWon);
@@ -306,7 +314,11 @@ async function visit(slot,byTab) {
       const airborne=JSON.parse(rows[FLIGHT]);
       assert.ok(Math.abs(airborne.alt-saved.alt)<.01);
     } else {
-      assert.ok(Math.hypot((delta.lat-origin.lat)*111000,(delta.lon-origin.lon)*91000)<.1);
+      const drift=Math.hypot((delta.lat-origin.lat)*111000,(delta.lon-origin.lon)*91000);
+      const error=Math.hypot((delta.lat-last.lat)*111000,(delta.lon-last.lon)*91000);
+      console.log('Stationary drift',drift,'m, save error',error,'m');
+      assert.ok(drift<.1);
+      assert.ok(error<.1);
       assert.equal(rows[FLIGHT],undefined);
     }
     console.log('After pagehide',delta.h,Math.round(Math.hypot((delta.lat-lat)*111000,(delta.lon-lon)*91000)),'m');
@@ -348,7 +360,7 @@ try {
   const left=across?await open('web'):await openSlot('web',root);
   const vehicles={[FUEL.keyBy]:JSON.stringify({sedan_c:17.456789}),
     [BATT.keyBy]:JSON.stringify({suv_ev:42.2026})};
-  await left.save({...sampleStorage(initial),...vehicles,[parkKey]:parkDay});
+  await left.save({...sampleStorage(initial),...vehicles,...Object.fromEntries(parkKeys.map(k=>[k,parkDay]))});
   await visit(left,true);
   if (across) {
     assert.equal(await left.finishExchange(),'published');
@@ -368,7 +380,7 @@ try {
     assert.equal(await home.finishExchange(),'published');
     const pc=await open('pc');
     assert.equal(home.revision,pc.revision);
-    assert.equal(pc.rows[parkKey],parkDay);
+    for (const key of parkKeys) assert.equal(pc.rows[key],parkDay);
     // The PC must receive exactly the pose that the browser just saved.
     assert.equal(pc.rows[FLIGHT],home.rows[FLIGHT]);
     await refusePartialSnapshot(home);

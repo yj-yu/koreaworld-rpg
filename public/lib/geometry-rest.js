@@ -87,6 +87,12 @@ function sum(a) {
   const n = a.byteLength >> 2, b = a.byteOffset % 4 ? new Uint8Array(a.buffer, a.byteOffset, a.byteLength) : new Uint32Array(a.buffer, a.byteOffset, n);
   let h = 7;
   for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619) ^ h >>> 13;
+  // Three Uint16 indices per triangle can leave two bytes outside b.
+  // Include the end of the view without reading the next packed attribute.
+  if (b.byteLength < a.byteLength) {
+    const tail = new Uint8Array(a.buffer, a.byteOffset + b.byteLength, a.byteLength - b.byteLength);
+    for (let i = 0; i < tail.length; i++) h = Math.imul(h ^ tail[i], 16777619) ^ h >>> 13;
+  }
   return h;
 }
 
@@ -194,6 +200,9 @@ function wake(a) {
 function load(a) {
   const r = a._r;
   r.laid = false;
+  // A caller may still be editing the original view when a GL buffer
+  // goes away. A disk copy predates those edits. Detached views are empty.
+  if (r.asleep && wide(r.weak?.deref())) { wake(a); return; }
   return r.loading ||= r.read().then(data => {
     stats.loads++;
     // Only attributes registered by sleep() own a separate slice from store().
@@ -267,9 +276,11 @@ function whole(g, pending) {
     if (a?.isInterleavedBufferAttribute) a = a.data;
     const r = a?._r;
     if (!r || !pending && onCard(r) && !r.hole) return;
-    if (pending && r.asleep && wide(r.weak?.deref())) { wake(a); return; } // keep a live, possibly edited array
     r.at = performance.now(); r.laid = false;
-    if (r.hole || r.asleep) { const ready = load(a); pending?.push(ready); all = false; }
+    if (r.hole || r.asleep) {
+      const ready = load(a);
+      if (ready) { pending?.push(ready); all = false; }
+    }
   };
   for (const k in g.attributes) look(g.attributes[k]);
   look(g.index);

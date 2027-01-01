@@ -256,7 +256,7 @@ console.log('[PASS] SWJ1 activity records, playing after import, overlapping his
   assert.deepEqual(merge(remote, saved).passPlan, remote.passPlan);
   assert.deepEqual(merge(saved, saved), saved);
 
-  const limits = { passStamps: 500, passOutings: 500, passMail: 1000, passFavorites: 100 };
+  const limits = { passStamps: 500, passOutings: 500, passMail: 1200, passFavorites: 100 };
   const full = {}, incoming = {}, expected = {};
   const bad = [];
   for (const [key, limit] of Object.entries(limits)) {

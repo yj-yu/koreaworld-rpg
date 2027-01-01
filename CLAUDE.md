@@ -3,8 +3,8 @@
 공공데이터로 대한민국을 웹 브라우저 3D 오픈월드로 만드는 저장소입니다. 세계 ID, 저장 namespace, 멀티플레이 방 접두사, localStorage 키, Cloudflare/R2 이름은 기존 데이터 호환을 위해 `seoulworld-rpg`를 유지합니다.
 
 ## 0. 기준
-- 게임 작업은 [증상별 절차](docs/GAME-SKILLS.md#한국어)에서 시작합니다. 변경 뒤 `node scripts/game-skills.mjs --changed`로 관련 절차를 확인합니다. 재현한 사례에서 빠진 단계가 드러나면 스킬과 검사를 함께 고칩니다.
-- Start with the [gameplay guide](docs/GAME-SKILLS.md#english). After editing, use `node scripts/game-skills.mjs --changed` to find relevant skills. When a reproducible case exposes a missing step, update the skill and its test together.
+- 게임 작업은 [증상별 절차](docs/GAME-SKILLS.md#한국어)에서 시작합니다. 수정 전에는 `node scripts/game-skills.mjs --find 난간`, 수정 후에는 `node scripts/game-skills.mjs --changed`로 관련 절차를 확인합니다. 재현한 사례에서 빠진 단계가 드러나면 스킬과 검사를 함께 고칩니다.
+- Start with the [gameplay guide](docs/GAME-SKILLS.md#english). Try `node scripts/game-skills.mjs --find "cave rails"` before editing and `node scripts/game-skills.mjs --changed` afterwards. When a reproducible case exposes a missing step, update the skill and its test together.
 - 게임이어도 모든 것이 사실적이어야 합니다. 겉모습(건물, 거리, 빛, 날씨)뿐 아니라 플레이(교통, 사람의 움직임, 돈, 시민의 하루와 마음)도 실제와 다르면 고칠 대상입니다.
 - 게임 완성을 우선합니다. 바꾼 장면을 직접 플레이하고 관련 오류를 바로 고칩니다. 업데이트마다 통근 같은 대규모 시뮬레이션 검사를 반복하지 않습니다. 유효한 결과는 재사용하고, 통계와의 종합 비교와 모형 보정은 게임이 완성된 뒤 모아서 합니다. 병합 전 필수 검사는 그대로 지킵니다.
 - 하드웨어 한계는 피할 핑계가 아니라 풀 문제입니다. 한계 안에서 사실감을 지키는 방법을 찾고 제안하는 것도 프로젝트의 목적입니다. 한계 때문에 실제와 다르게 둔 곳은 추정이나 단순화로 표시합니다. 방향 전체는 `docs/VISION.md`.

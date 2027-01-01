@@ -210,9 +210,9 @@ for (const [name, texture, enabled] of [
     assert.ok(pass.fragmentShader.includes(Math.cos(site.ry).toFixed(6).slice(1)));
   }
 }
-// Only this atlas uses station_gangnam_crossing.windows. The exported
+// Test both atlas layouts plus a material with no office grid. The exported
 // V coordinate starts at the ceiling, unlike the two street shaders.
-for (const id of ['gangnam-crossing', 'meritz-tower']) {
+for (const id of ['gangnam-crossing', 'gangnam-avenue', 'gangnam-teheran', 'meritz-tower']) {
   const glass = new MeshStandardMaterial({name:'Sky glazing', map});
   prepareLandmarkMaterial(glass,undefined,undefined,map,id);
   const pass = {...ShaderLib.standard, uniforms:{}};
@@ -220,11 +220,20 @@ for (const id of ['gangnam-crossing', 'meritz-tower']) {
   assert.equal(pass.uniforms.uTrace,tracePass);
   assert.equal(pass.uniforms.uCrossingAtlas.value,id==='gangnam-crossing');
   assert.ok(pass.fragmentShader.includes('uvRoom.y=1.-uvRoom.y;'));
-  const source = readFileSync(new URL('../scripts/blender/station_gangnam_crossing.py',import.meta.url),'utf8');
-  const strips = source.split('GLASS = {')[1].split('}')[0];
-  const grid = [...strips.matchAll(/\), (\d+), (\d+), \d+\),/g)].map(([,rows,bays])=>`vec2(${bays},${rows})`);
-  assert.equal(grid.length,7);
-  assert.ok(pass.fragmentShader.replace(/\s/g,'').includes(grid.join(',')));
+  assert.ok(pass.fragmentShader.includes('coord=uvRoom*grid;'));
+  const actual=Array.from(pass.uniforms.uStrips.value);
+  if (id==='gangnam-crossing') {
+    const source = readFileSync(new URL('../scripts/blender/station_gangnam_crossing.py',import.meta.url),'utf8');
+    const strips = source.split('GLASS = {')[1].split('}')[0];
+    const grid = [...strips.matchAll(/\), (\d+), (\d+), \d+\),/g)].flatMap(([,rows,bays])=>[+bays,+rows]);
+    assert.equal(grid.length,14);
+    assert.deepEqual(actual,grid);
+  } else if (id==='gangnam-avenue') {
+    assert.deepEqual(actual.slice(0,4),[16,11,17,17]);
+    assert.deepEqual(pass.uniforms.uStrip.value,[512,4,520,504]);
+  } else if (id==='gangnam-teheran') {
+    assert.deepEqual(actual.slice(0,8),[28,18,20,11,20,11,14,2]);
+  } else assert.ok(actual.every(n=>n===0));
 }
 for (const hook of [wall,px]) {
   assert.equal(hook[0][1].split('vec3 officeInterior(').length,2);

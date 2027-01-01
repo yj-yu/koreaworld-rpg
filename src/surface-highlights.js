@@ -1,5 +1,5 @@
 import { BufferAttribute, CanvasTexture } from './three-ns.js';
-import { officeInterior, useRooms } from './window-interior.js';
+import { officeBox, officeInterior, useRooms } from './window-interior.js';
 import { seoulHour } from './session-time.js';
 
 // Keep the same uniform objects when the landmark materials arrive.
@@ -219,7 +219,9 @@ vec3 inside = vec3(0.), lamplit = vec3(0.);
   vec2 grid = strip>=0. && strip<7. ? uStrips[int(strip)] : vec2(0.);
   vec2 cells = vec2((night.x-strip*uStrip.x)/uStrip.w,night.y/(uStrip.x>200. ? 240. : 184.))*grid;
   vec2 soft = max(fwidth(vEmissiveMapUv)*1024./vec2(uStrip.w,uStrip.x>200. ? 240. : 184.)*grid,vec2(.001));
-  if (indoor+slit < .5 && grid.x > .5 && cells.x > -.2 && cells.y > -.2 && cells.x < grid.x+.2 && cells.y < grid.y+.2) {
+  bool onStrip = indoor+slit < .5 && grid.x > .5 && cells.x > -.2 && cells.y > -.2 &&
+                 cells.x < grid.x+.2 && cells.y < grid.y+.2;
+  if (onStrip) {
     vec2 cell = clamp(floor(cells),vec2(0.),grid-1.), in1 = cells-cell;
     vec3 facingOut = normalize((vec4(vNormal,0.)*viewMatrix).xyz);
     float who = strip*7.+room*3.+floor(atan(facingOut.z,facingOut.x)*.6366+.3);
@@ -292,12 +294,138 @@ function panelFinish(shader) {
   }`);
 }
 
+// In the shared 4x4 atlas only tagged MBC windows have negative U.
+// The original maps repeat, so caps, distant views and the low tier
+// keep using their exact atlas texels and the existing material batch.
+export function officeGlazing(shader, renderer) {
+  facade(shader);
+  shader.uniforms.uTrace = tracePass;
+  useRooms(shader, renderer);
+  const hook = '#include <emissivemap_fragment>';
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uTrace;\n' + officeInterior)
+    .replace(hook, hook + /* glsl */ `
+#if defined(USE_MAP) && defined(USE_EMISSIVEMAP)
+if (uTrace > 1.5) {
+  vec2 grid = (vMapUv + vec2(8.,0.))*4.;
+  vec2 pixel = max(fwidth(grid),vec2(.0002));
+  float fade = (1.-smoothstep(72.,165.,length(vViewPosition))) *
+               (1.-smoothstep(.035,.12,max(pixel.x,pixel.y)));
+  if (vMapUv.x < 0. && fade > .001) {
+    vec3 eye = normalize(vViewPosition);
+    vec3 up = viewMatrix[1].xyz;
+    vec3 right = normalize(cross(up,normal));
+    float face = clamp(dot(eye,normal),.12,1.);
+    vec2 slope = vec2(dot(eye,right),dot(eye,up))/face;
+    if (vMapUv.x < -10.) {
+      // Lobby wall and three door pairs share one room. Coordinates in
+      // metres from the centre door. Account for the projected vestibule.
+      bool leaf = vMapUv.x < -18.;
+      float east = step(leaf ? 3. : 1.,vMapUv.y);
+      float height = mix(5.35,6.96,east);
+      vec2 p = vec2((vMapUv.x+14.5)*mix(11.3,11.8,east)+mix(1.75,7.,east),
+                    fract(vMapUv.y)*4.*(height+.12)-.12);
+      if (leaf) {
+        p = vec2((vMapUv.x+19.75)*5.74+3.*(mod(floor(vMapUv.y),3.)-1.),fract(vMapUv.y)*10.96);
+        p -= .30*slope;
+      }
+      float blur = clamp(max(pixel.x,pixel.y)*1.35,.006,.13);
+      float floorHit = max(0.,p.y)/max(.001,slope.y);
+      float ceilHit = max(0.,height-p.y)/max(.001,-slope.y);
+      float depth = min(8.,min(floorHit,ceilHit));
+      vec2 rear = p-depth*slope;
+      float ceiling = 1.-smoothstep(7.9,8.,ceilHit);
+      float floorMask = 1.-smoothstep(7.9,8.,floorHit);
+      float panel = abs(fract(rear.x*.4)-.5);
+      float edge = smoothstep(.42,.5,panel);
+      vec3 tint = mix(vec3(.11,.16,.193),vec3(.51,.37,.22),step(.32,fract(floor(rear.x*.4)*.61)));
+      tint *= (.56+.44*smoothstep(.0,3.8,rear.y))*(1.-.77*edge);
+      float slab = abs(fract(depth*.4)-.5);
+      float lamp = officeBox(vec2(panel,slab),vec2(.39,.033),.28*blur);
+      tint = mix(tint,vec3(.43,.39,.33)*(1.-.18*edge)+vec3(2.35,2.25,1.87)*lamp,ceiling);
+      tint = mix(tint,vec3(.14,.15,.16)*(.78+.42*panel+.6*lamp),floorMask);
+      // MBC's 26 x 7 m Media Ocean. The taller lobby fits the screen.
+      // Wall position is estimated. Use original abstract artwork, and
+      // reflect a softer version in the floor along the mirrored ray.
+      if (east > .5) {
+        vec2 uv = vec2(p.x-8.*slope.x-7.,abs(p.y-8.*slope.y)-3.5);
+        float screen = officeBox(uv,vec2(13.,3.5),blur+.37*floorMask)*(1.-ceiling);
+        float ripple = uv.y+.83*sin(.47*uv.x)+.21*cos(.74*uv.x);
+        float veil = smoothstep(-2.4,2.4,ripple+.28*uv.x);
+        vec3 ocean = mix(vec3(.012,.12,.53),vec3(.015,.54,.84),veil);
+        float foam = 1.-smoothstep(.0,.46+floorMask,abs(ripple-.056*uv.x));
+        ocean += vec3(.2,.43,.64)*foam*(.66+.34*sin(.71*uv.x));
+        tint = mix(tint,ocean*1.26,screen*(1.-.71*floorMask));
+        tint += vec3(.0,.035,.062)*(ceiling+floorMask)*smoothstep(.0,7.,depth);
+      }
+      vec2 bar = p-4.9*slope;
+      float desk = officeBox(vec2(abs(bar.x)-8.4,bar.y-.55),vec2(3.2,.55),blur);
+      float rim = officeBox(vec2(abs(bar.x)-8.4,bar.y-1.05),vec2(3.2,.04),blur);
+      tint = mix(tint,vec3(.12,.08,.05)+vec3(.88,.74,.45)*rim,desk*smoothstep(4.84,4.98,depth));
+      vec2 pier = p-2.7*slope;
+      float side = abs(mod(pier.x,6.)-3.);
+      float column = (1.-smoothstep(.25,.27+blur,side))*smoothstep(2.65,2.75,depth);
+      tint = mix(tint,vec3(.57,.54,.49)*(.87-2.*side)*smoothstep(.0,1.,pier.y),column);
+      float through = .34+.66*smoothstep(.18,.8,face);
+      totalEmissiveRadiance = mix(totalEmissiveRadiance,emissive*tint*through*.72,fade);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.025,.061,.085)+tint*through*.23,fade);
+      roughnessFactor = mix(roughnessFactor,.16,fade);
+    } else {
+      // Two 3 m bays share one workspace, with the slab masking the
+      // ceiling void. Unlike the atlas the layout continues across tiles.
+      vec2 bay = floor(grid), at = fract(grid);
+      vec2 suite = floor(vec2(grid.x*.5,grid.y));
+      vec3 N = transformDirectionByInverseViewMatrix(vNormal,viewMatrix);
+      float level = fract((suite.y+.23)*.38197+N.x*.72+N.z*.39);
+      float seed = fract(dot(suite,vec2(.61803,.32971))+.57*level);
+      float aa = max(pixel.x*.5,pixel.y*1.4);
+      vec2 coord = vec2(fract(grid.x*.5),(at.y-.04)/.71);
+      vec3 room = officeInterior(coord,slope*vec2(.65,1.27),seed,aa);
+      // A line of recessed luminaires is continuous behind the mullions.
+      float lamp = officeBox(vec2(fract(grid.x*.5-.14*slope.x)-.5,
+                      coord.y-.28*slope.y-.90),vec2(.42,.012),aa);
+      room += vec3(1.36,1.48,1.54)*lamp;
+      float pull = fract(dot(bay,vec2(.713,.286))+seed*.22);
+      float hem = coord.y-.055*slope.y-.32-.54*fract(7.*pull);
+      float shade = step(.69,pull)*smoothstep(-aa,aa,hem);
+      float slat = .59+.049*cos(148.*hem)*(1.-smoothstep(.006,.025,aa));
+      vec3 fabric = vec3(.84,.92,.95)*slat*smoothstep(-.014,.018,hem);
+      room = mix(room,fabric,.89*shade);
+      vec2 gap = min(at-vec2(.045,.04),vec2(.966,.75)-at);
+      vec2 clear = smoothstep(-pixel,pixel,gap);
+      float pane = clear.x*clear.y;
+      float edge = smoothstep(0.,.035+aa,min(gap.x,gap.y));
+      float trans = 1.-pow(1.-face,4.);
+      // Shadow from the recessed gasket on the reveal and the lower rail.
+      float shadow = smoothstep(.0,.11+aa,at.y)*(.63+.37*smoothstep(.0,.067+aa,gap.x));
+      room *= .58+.42*shadow;
+      // Keep neighbouring rooms on the same circuit, with exceptions
+      // for cleaners and meetings. The source material drives dusk/dawn.
+      float circuit = fract(floor((suite.x+floor(level*2.))*.5)*.382+level*3.3);
+      float occupied = step(.53,circuit+.16*(seed-.5));
+      float power = (.57+.34*fract(seed*6.57))*(.68+.32*smoothstep(.02,.46,coord.y));
+      vec3 lampColor = mix(vec3(.59,.79,1.),vec3(1.,.79,.51),smoothstep(.57,.92,level*.63+seed*.37));
+      vec3 glow = room*lampColor*(.018+power*occupied)*trans*(.53+.47*edge);
+      totalEmissiveRadiance = mix(totalEmissiveRadiance,emissive*glow*pane,fade);
+      vec3 film = vec3(.024,.063,.092)*(.75+.38*pull);
+      vec3 daylight = film + room*vec3(.106,.145,.164)*(.4+.6*edge);
+      diffuseColor.rgb = mix(diffuseColor.rgb,daylight,fade*pane*trans);
+      roughnessFactor = mix(roughnessFactor,.15+.05*pull,fade*pane);
+    }
+  }
+}
+#endif
+`);
+}
+
 // Keep the baked glass and unlit mullions outside the street projection.
 // The atlas in gen_a62_jongno_tower.py has 80 rows for the street, then
 // ten storeys in 160 rows. Align with the model's 56 curved wall segments.
 // Depths behind the glass are estimated. No additional geometry or textures.
 function jongnoGlass(shader) {
   facade(shader);
+  shader.uniforms.uTrace = tracePass;
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTrace;\n' + officeBox);
   const hook = '#include <emissivemap_fragment>';
   shader.fragmentShader = shader.fragmentShader.replace(hook, hook + /* glsl */ `
 #ifdef USE_MAP
@@ -356,6 +484,52 @@ function jongnoGlass(shader) {
     float lightPool = 1. - smoothstep(.0, .56, length(fract(vec2(back.x / 3., depth / 2.4)) - .5));
     inside *= 1. + .36 * lightPool * (1. - column);
     tube *= (1. - column) * mix(.14, 1., max(lobby, door));
+    // The glass wraps around a double-height lobby. Project the fit-out
+    // in metres, independently of the 2.46 m sash pitch. Fit-out and
+    // spacing are estimates. Leave the separate door leaves unobstructed.
+    vec3 fit = vec3(0.);
+    float furnishing = 0.;
+    if (uTrace > 1.5 && lobby > .5 && row < 54.) {
+      float blur = clamp(2.5*aa.x+.36*aa.y,.004,.095);
+      // Warm slatted wall and a pair of steel lift doors at the rear.
+      float unit = abs(mod(back.x,8.61)-4.305);
+      float wood = .4+.085*cos(back.x*26.)*(1.-smoothstep(.018,.09,blur));
+      float steel = .41+.24*smoothstep(0.,.86,unit);
+      vec3 lining = vec3(1.,.67,.42)*wood;
+      float lift = (1.-smoothstep(.96,1.+blur,unit))*(1.-smoothstep(2.4,2.45+blur,back.y));
+      lining = mix(lining,vec3(.8,.87,.92)*steel*smoothstep(.0,.025+blur,unit),lift);
+      lining *= .46+.67*smoothstep(.0,2.6,back.y);
+      lining += vec3(1.9,1.69,1.28)*officeBox(vec2(unit,back.y-2.67),vec2(.49,.035),blur);
+      float wall = (1.-ground)*(1.-ceiling)*(1.-column);
+      fit = lining*wall;
+      furnishing = wall;
+      // Reception counter with a recessed plinth, worktops and displays.
+      vec2 desk = pane+slope*3.65;
+      desk.x = mod(desk.x,17.22)-8.61;
+      float visible = smoothstep(3.65-blur,3.65+blur,depth)*(1.-column);
+      float slab = officeBox(desk-vec2(0.,.54),vec2(2.41,.50),blur);
+      float top = officeBox(desk-vec2(0.,1.02),vec2(2.49,.043),blur);
+      float strip = officeBox(desk-vec2(0.,.16),vec2(2.34,.022),blur);
+      vec2 monitor = vec2(abs(desk.x)-1.02,desk.y-1.28);
+      float lcd = max(officeBox(monitor,vec2(.30,.167),blur),officeBox(monitor,vec2(.053,.25),blur));
+      vec3 oak = vec3(.48,.27,.14)*(.82+.18*cos(desk.x*57.)*(1.-smoothstep(.013,.06,blur)));
+      vec3 counter = mix(oak,vec3(.85,.83,.76),top)+vec3(2.,1.65,1.25)*strip;
+      float mask = max(max(slab,top),lcd)*visible;
+      fit = mix(fit,mix(counter,vec3(.045,.058,.068),lcd),mask);
+      furnishing = mix(furnishing,1.,mask);
+      // Security lanes and glass fins closer to the window, in front
+      // of the columns. Keep the middle of the lobby clear.
+      vec2 lane = pane+slope*1.85;
+      lane.x = abs(mod(lane.x,17.22)-8.61)-5.75;
+      float postX = abs(fract(lane.x+.5)-.5);
+      float gate = officeBox(vec2(postX,lane.y-.49),vec2(.103,.49),blur);
+      float rim = officeBox(vec2(postX,lane.y-.95),vec2(.084,.026),blur);
+      float fin = officeBox(vec2(postX-.24,lane.y-.55),vec2(.137,.33),blur);
+      mask = max(gate,.43*fin)*(1.-smoothstep(2.15,2.2,abs(lane.x)))*smoothstep(1.85-blur,1.85+blur,depth);
+      vec3 barrier = vec3(.19,.24,.26)*(.49+5.*postX)+vec3(.23,1.34,.94)*rim;
+      fit = mix(fit,barrier,mask);
+      furnishing = mix(furnishing,1.,mask);
+    }
     // Green frit between office floors, dark rebates, silver edge of
     // each mullion and a narrow shadow cast inside the glazing.
     float band = (1. - smoothstep(1.12, 1.19, y)) * (1. - lobby) * (1. - door);
@@ -370,6 +544,7 @@ function jongnoGlass(shader) {
     float safety = (1. - smoothstep(.016,.023 + aa.y,abs(y - 1.08))) * door;
     vec3 glass = vec3(.029, .067, .083) * (.77 + .46 * tint);
     glass *= (.3 + 1.5 * inside) * (.57 + .43 * shade);
+    glass = glass*(1.-furnishing)+fit*vec3(.142,.195,.207);
     glass = mix(glass, vec3(.086,.163,.13), band);
     glass += vec3(.046,.085,.11) * (1. - face) * (1. - .73 * band);
     glass += vec3(.25,.26,.24) * tube + vec3(.17) * safety;
@@ -378,6 +553,7 @@ function jongnoGlass(shader) {
     float finish = mix(mix(.149,.37,band), .33, trim);
     roughnessFactor = mix(roughnessFactor, finish, nearGlass);
     vec3 lobbyLight = vec3(1.,.73,.51) * (.022 + inside * inside * .52) + vec3(.84,.78,.64) * tube;
+    lobbyLight = lobbyLight*(1.-furnishing)+fit*vec3(.47,.42,.34);
     vec3 lit = mix(totalEmissiveRadiance * (.26 + inside), emissive * lobbyLight, max(lobby, door));
     lit *= (1. - trim * .97) * (1. - .84 * band) * (.61 + .39 * shade);
     totalEmissiveRadiance = mix(totalEmissiveRadiance, lit, nearGlass);
@@ -403,8 +579,8 @@ function coatedGlazing(shader) {
   vec3 at = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
   // Gangnam station centre (in Seoul metres) and the 0.365 rad street grid.
   at -= vec3(4376.574,26.61,7605.622);
-  mat2 grid = mat2(.934124,.356949,-.356949,.934124);
-  vec2 p = grid * at.xz, d = grid * ray.xz, n = grid * N.xz;
+  mat2 streetAxes = mat2(.934124,.356949,-.356949,.934124);
+  vec2 p = streetAxes * at.xz, d = streetAxes * ray.xz, n = streetAxes * N.xz;
   float side = abs(n.x) > abs(n.y) ? 0. : 2.;
   if (side > 0.) { p = p.yx; d = d.yx; n = n.yx; }
   float dir = sign(n.x);
@@ -433,16 +609,26 @@ function coatedGlazing(shader) {
   reflectedLight.indirectDiffuse *= 1.+min(0.,detail)*.52;
   reflectedLight.directDiffuse *= 1.+min(0.,detail)*.42;
   reflectedLight.indirectSpecular *= 1.-.85*bead;
-  vec2 coord=vec2(.5),uvRoom=vec2(0.);
-  int tile=0;
-  if(uCrossingAtlas && uTrace>1.5){
-    vec2 sheet=vMapUv*1024.-2.5;
-    tile=clamp(int(sheet.x/144.),0,6);
-    const vec2 bays[7]=vec2[7](vec2(13,18),vec2(10,6),vec2(16,16),
-      vec2(8,19),vec2(15,21),vec2(21,17),vec2(14,14));
-    uvRoom=(sheet-vec2(float(tile)*144.,0.))/vec2(139.,439.);
+  // Only project into matching day/night office strips. Posters, shop
+  // interiors and slit windows share this material, including corners.
+  bool suite = false;
+  vec2 coord = vec2(.5);
+  float tile = 0.;
+#ifdef USE_EMISSIVEMAP
+  if (uTrace > 1.5 && onStrip) {
+    // Offsets and half-texel insets from the two Blender window packers.
+    bool avenue = uStrip.x > 200.;
+    vec2 origin = vec2(strip*uStrip.x+uStrip.y, avenue ? 0. : 2.);
+    vec2 size = vec2(uStrip.w, avenue ? 512. : 440.);
+    float inset = avenue ? .6 : .5;
+    vec2 uvRoom=(vMapUv*1024.-origin-inset)/(size-2.*inset);
+    suite = all(greaterThanEqual(uvRoom,vec2(-.001))) && all(lessThanEqual(uvRoom,vec2(1.001)));
     uvRoom.y=1.-uvRoom.y;
-    coord=uvRoom*bays[tile];
+    coord=uvRoom*grid;
+    tile=strip;
+  }
+#endif
+  if (suite) {
     // Small changes in pane angle split reflected edges at the actual seals.
     vec2 bow=fract(coord)-.5;
     float tilt=fract(dot(floor(coord),vec2(.371,.727)))-.5;
@@ -482,25 +668,21 @@ function coatedGlazing(shader) {
   // continuous across adjacent windows and preserving the model's frames.
   float nearPane=1.-smoothstep(52.,143.,length(vViewPosition));
 #ifdef USE_MAP
-  // station_gangnam_crossing.windows packs seven 140x440 day strips,
-  // then separate night, poster and lobby regions. Follow the model's UVs
-  // through clipped panels and corners, including its half-texel insets.
-  if(uCrossingAtlas && uTrace>1.5){
-    // Project the eye independently on each elevation. Derivatives recover
-    // the local UV scale even on a narrow return or a curved corner.
-    vec2 tangent=vec2(N.z,-N.x);
-    vec3 dxWorld=dFdx(at),dyWorld=dFdy(at);
-    vec2 extent=vec2(abs(dot(dxWorld.xz,tangent))+abs(dot(dyWorld.xz,tangent)),
-                     abs(dxWorld.y)+abs(dyWorld.y));
-    vec2 roomCoord=coord*vec2(.25,1.);
-    vec2 pixel=fwidth(roomCoord);
+  // Derivatives must be evaluated across the whole quad even if
+  // only one of the four pixels falls inside the day strip.
+  vec2 roomCoord=coord*vec2(.25,1.);
+  vec2 pixel=fwidth(roomCoord);
+  vec3 dxWorld=dFdx(at),dyWorld=dFdy(at);
+  if (suite) {
     float aa=max(.003,max(pixel.x,pixel.y));
-    if(nearPane>.001 && aa<.09 && all(greaterThanEqual(uvRoom,vec2(-.001))) &&
-        all(lessThanEqual(uvRoom,vec2(1.001)))){
+    if(nearPane>.001 && aa<.09){
+      vec2 tangent=vec2(N.z,-N.x);
+      vec2 extent=vec2(abs(dot(dxWorld.xz,tangent))+abs(dot(dyWorld.xz,tangent)),
+                       abs(dxWorld.y)+abs(dyWorld.y));
       vec3 worldEye=transformDirectionByInverseViewMatrix(eye,viewMatrix);
       vec2 slope=vec2(dot(worldEye.xz,tangent),worldEye.y)/max(.23,facing);
       slope*=clamp(3.45*pixel/max(extent,vec2(.0001)),vec2(.29,.65),vec2(1.4,1.42));
-      float seed=fract(dot(floor(roomCoord),vec2(.618,.278))+.137*float(tile));
+      float seed=fract(dot(floor(roomCoord),vec2(.618,.278))+.137*tile);
       vec3 light=officeInterior(fract(roomCoord),slope,seed,aa);
       // Roller shades are close to the glass and move less than the desk.
       float blind=fract(dot(floor(coord),vec2(.7341,.561))+.9*seed);
@@ -524,7 +706,7 @@ function coatedGlazing(shader) {
       reflectedLight.directDiffuse*=filterLight;
       totalEmissiveRadiance*=mix(vec3(1.),light*1.44,.84*cover);
     }
-  }else
+  }else if(!uCrossingAtlas || uTrace<=1.5)
 #endif
   {
     float floorId=floor(at.y/3.55);

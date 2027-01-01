@@ -42,6 +42,24 @@ export function saveLeg(actor, key, entry, previous, storage) {
   } catch { return false; }
 }
 
+// A return trip may add a missing lookout, never replace the certificate
+// or move the checkpoint of the walk currently in progress.
+export function revisit(actor, row, id, storage) {
+  if (!validKey(row.key) || !Number.isSafeInteger(id)) return false;
+  try {
+    const book = readJournal(actor, storage);
+    const entry = book?.legs[row.key];
+    if (!finished(row, entry)) return false;
+    if (entry.seen.includes(id)) return true;
+    if (entry.seen.length >= 512) return false;
+    entry.seen.push(id);
+    const data = JSON.stringify(book);
+    if (data.length > 160000) return false;
+    (storage ?? globalThis.localStorage).setItem(keyFor(actor), data);
+    return true;
+  } catch { return false; }
+}
+
 // Schedule preferences share the character's existing journal lifecycle.
 // Removing them never touches certificates or the recent checkpoint.
 export function saveSchedule(actor, next, previous, storage) {

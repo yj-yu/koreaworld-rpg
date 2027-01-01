@@ -83,6 +83,16 @@ for(const nz of [.0001,.01,.25,.97,1]){
     }
   }
 }
+// Contact is a per-direction bound. More depth samples on a bearing
+// cannot produce a darker seam or push total obscurance beyond one.
+assert.ok(ao.fragmentShader.includes('nearest=max(nearest,closeHit*exposure)'));
+const tightAO = new Function('ao','tight','fade', 'return ao+' +
+  ao.fragmentShader.match(/ao\+=([^;]*tight[^;]*);/)[1].replace(/^\./,'0.'));
+for (const a of [0,.25,.7,1]) {
+  assert.equal(tightAO(a,0,1),a);
+  assert.equal(tightAO(a,1,0),a);
+  assert.ok(tightAO(a,1,1) >= a && tightAO(a,1,1) <= 1);
+}
 assert.match(ao.fragmentShader, /openArc\+=clearArc/);
 assert.match(ao.fragmentShader, /visibility.*arc\(clamp\(horizon/);
 assert.equal(bound, null);

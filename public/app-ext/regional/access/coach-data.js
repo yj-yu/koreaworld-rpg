@@ -147,6 +147,15 @@ export async function changeDetails(data, { from, via, to, boardAt = via }, cont
   const start = stops?.[leg], end = stops?.[leg + 1];
   const incoming = callsAt(a, via, true, start);
   const onward = [...callsAt(b, to, false, end).values()];
+  // The list groups arrivals at a shared terminal. For two records
+  // with the same label and location, the already loaded onward board
+  // can offer a better kerb. Keep the advertised call mandatory and do
+  // not change the boarding terminal or substitute a different label.
+  const peer = data.twins?.[to];
+  if (onward.length && peer !== undefined && data.places[to][0] === data.places[peer][0] &&
+      data.places[to][1] === data.places[peer][1] && data.places[to][2] === data.places[peer][2]) {
+    onward.push(...callsAt(b, peer, false, end).values());
+  }
   function reuse(first, second) {
     // A nearby stop for another service is not the chosen boarding point.
     // Only prefer a complete pair of matching itinerary pins on a tie.

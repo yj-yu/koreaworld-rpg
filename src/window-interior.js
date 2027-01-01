@@ -2,12 +2,13 @@
 // Window coordinates run from the lower left to the upper right. Slope
 // points towards the eye in units of room widths and heights per depth.
 // Use the existing glass/lighting masks at the caller, never light a new bay.
-export const officeInterior = /* glsl */ `
+export const officeBox = /* glsl */ `
 float officeBox(vec2 p,vec2 halfSize,float aa){
   vec2 d=abs(p)-halfSize;
   return 1.-smoothstep(-aa,aa,max(d.x,d.y));
 }
-vec3 officeInterior(vec2 uv,vec2 slope,float seed,float aa){
+`;
+export const officeInterior = officeBox + /* glsl */ `vec3 officeInterior(vec2 uv,vec2 slope,float seed,float aa){
 #ifdef ROOM_LAYER
   vec4 furniture=furnishedRoom(vViewPosition);
   if(furniture.a>=.999) return furniture.rgb;

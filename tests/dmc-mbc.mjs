@@ -1,6 +1,7 @@
 // Exercise the streamed near mesh with its own collisions and the shipped DEM.
 import assert from 'node:assert/strict';
-import { Raycaster, Vector3 } from 'three';
+import { Raycaster, Vector3, ShaderLib } from 'three';
+import { studioRooms } from '../public/props-ext/office-rooms.js';
 import { heightAt } from '../scripts/bake-props.mjs';
 import { ChunkCollider } from '../src/streamer.js';
 import { loadLandmarks } from './helpers/landmark-block.mjs';
@@ -73,5 +74,26 @@ for (const x of [-19.68, 15.91]) expect(ray(x, 37.6, 5.5, 1), 'metal', .4, 'brid
 for (const s of [-1, 1]) expect(ray(-2, 26, s * 4.8, 1), 'glow', 11.93, 'bridge light');
 expect(ray(-37.12, 70, -3.03, -1), 'metal', 2.112, 'dish interior');
 expect(ray(34, 81, 2, -1), 'glow', .95, 'mast beacon');
+// A single office spans two panes on the plaza side of the eastern
+// tower. The entrance, the inclined atrium and the roof stay clear.
+const windows = [];
+studioRooms(group, world(34, 10, 36), (x, y, z, rx, rz, w, h) => {
+  const at = new Vector3(x, y, z).sub(group.position).applyAxisAngle(up, -models.specs.DMC_MBC_SPEC.ry);
+  assert.ok(at.y > 5 && Number.isFinite(w) && h > 0);
+  if (Math.abs(at.z - 29) < .01) {
+    assert.ok(Math.abs(w - 6) < .01 && Math.abs(h - 5.1 * .71) < .01);
+    windows.push(at);
+  }
+});
+assert.equal(windows.length, 60);
+assert.deepEqual(windows.filter(q => q.y < 6).map(q => Math.round(q.x)), [19, 25, 31, 37, 43, 49]);
+assert.ok(ray(26.15, 0, 34).uv.x < -18);
+assert.ok(ray(-42, 2.5, 20).uv.x >= 0);
+assert.ok(ray(-17, 11, 20).uv.x < 0);
+studioRooms(group, world(450, 5, 80), () => assert.fail('distant rooms'));
+const pass = { ...ShaderLib.standard, uniforms: {} };
+lm.mats.glass.onBeforeCompile(pass, { isWebGLRenderer: true });
+assert.ok(pass.uniforms.uRooms && pass.uniforms.uTrace);
+assert.equal(pass.fragmentShader.split('vec3 officeInterior(').length, 2);
 lm.dispose();
 console.log('[PASS] DMC MBC entrances, radio studio, bridge and roofs');

@@ -70,8 +70,9 @@ for (const [name, n] of [['seoulland', 1], ['gyeongjuWorld', 2]]) {
   pos.set(gate.x, gate.y, gate.z); manager.update(.02, pos);
   providers[0].near(pos.x, pos.z, out);
   const before = bills.length;
-  assert.equal(out.length, 1); await out[0].run();
-  assert.equal(bills.length, before + 1); assert.ok(bills[before] < 0);
+  assert.equal(out.length, 1);
+  await Promise.all([out[0].run(), out[0].run()]);
+  assert.equal(bills.length, before + 1); assert.equal(bills[before], name === 'seoulland' ? -52000 : -54000);
   assert.ok(st.seat() && st.airView.inside);
   move(); clear(); assert.ok(pos.equals(new THREE.Vector3()));
   await out[0].run(); clear(); assert.equal(bills.length, before + 1);

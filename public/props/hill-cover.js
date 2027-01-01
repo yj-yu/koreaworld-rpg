@@ -416,6 +416,17 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
       } else if (t === 0) out.push({ t, x, y: y - 0.1, z, yaw, s: [big * (1.1 + 0.4 * k), big, big * (0.9 + 0.3 * r)], col: SHRUB[c] });
       else if (t === 1) out.push({ t, x, y: y - big * 0.21, z, yaw, tilt: (k - 0.5) * 0.6 + steep * 0.3, s: [big * (1 + 0.5 * r), big * (0.55 + 0.25 * k), big * (0.8 + 0.4 * n)], col: ROCK[c], r: ROCK_R });
       else out.push({ t, x, y, z, yaw, s: [big * 1.2, big, big * 1.2], col: TUFT[c], r: TUFT_R });
+      // Keep small groups on the lee side of high, bare outcrops.
+      // The original point already passed the footprint and trail checks.
+      // The north face of Baegundae crosses the streamed city boundary.
+      // Outside it, check the extra rim against the regional path mask.
+      if (cv === 6 && t === 1 && y > 350 && sl > .32 &&
+          (seoul || !rd(x, z, PATH_CLR + big + .65, 7))) {
+        const rock = out[out.length - 1];
+        rock.tilt *= .6;
+        rock.y -= big * .048;
+        rock.ledge = true;
+      }
       if (cv === 1) out[out.length - 1].wood = true;
       rec[['shrub', 'rock', 'tuft', 'sapling', 'log'][t]]++;
       if (seoul) {
@@ -471,7 +482,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
         return yield* placeGen({ ...ctx, campuses, clear: o.streamer.treeClear, cover, seoul: inSeoul(o, ctx.tx, ctx.tz) });
       }, write: () => {},
       onRebuild: (placed, px, pz) => {
-        let patches = 0, leaves = 0;
+        let patches = 0, leaves = 0, ledges = 0;
         const H = o.heightAt;
         const tint = o.streamer.mats?.tree1?.color;
         if (tint) {
@@ -516,6 +527,20 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
         };
         for (const it of placed) {
           fill(it);
+          if (dense && it.ledge && ledges < 48 && (it.x - px) ** 2 + (it.z - pz) ** 2 < 62 ** 2) {
+            // A split slab and a small tuft, both inside the cleared radius.
+            // Use the existing rock and grass pools and their hard caps.
+            ledges++;
+            const rad = it.s[2] * .53;
+            for (const sign of [-1, 1]) {
+              const angle = it.yaw + sign * .56;
+              const x = it.x + Math.sin(angle) * rad, z = it.z + Math.cos(angle) * rad;
+              const y = H(x, z), c = Mfloor(it.yaw * 4) % 4;
+              if (Math.abs(y - it.y) > rad * 1.2) continue;
+              if (sign < 0) fill({ t: 1, x, y: y - .09 * rad, z, yaw: angle, s: [rad, .56 * rad, .68 * rad], col: ROCK[c] });
+              else fill({ t: 2, x, y: y - .035, z, yaw: angle, s: [.58, .38, .58], col: TUFT[c] });
+            }
+          }
           if (it.wood) strew(it.x, it.z, it.yaw * 3, 1.9);
           if (it.grass) for (let j = 0; j < 4; j++) if (it.grass & (1 << j)) { const [x, z, yaw] = offset(it.x, it.z, it.yaw, j); strew(x, z, yaw * 5, 1.5 + .7 * hash(x, z * 2.1)); }
           if (!dense || !it.grass || (it.x - px) ** 2 + (it.z - pz) ** 2 > 74 ** 2) continue;

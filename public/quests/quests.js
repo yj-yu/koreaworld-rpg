@@ -823,7 +823,15 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
               }, '이삿날 수첩을 열지 못했습니다.'),
             ]);
             // 고양이 도감: 지방 도시 골목의 길고양이와 친해진 털 무늬
-            if (cd.catsCard) { const v = cd.catsCard(); addCard(v.got, v.title, v.desc, []); }
+            if (cd.catsCard) {
+              const v = cd.catsCard();
+              addCard(v.got, v.title, v.desc, [
+                guide('고양이로 하루', async () => {
+                  const { openAlley } = await import('../journey/alley/open.js');
+                  return () => openAlley(cd, THREE);
+                }, '골목을 열 수 없어요.'),
+              ]);
+            }
             // 시장 심부름: 광역시 전통시장 가게 주인의 작은 배달
             if (cd.errandCard) { const v = cd.errandCard(); addCard(v.got, v.title, v.desc, []); }
             // 제기차기: 지방 도시 명소,공원에서 한 판, 도시마다 최고 기록

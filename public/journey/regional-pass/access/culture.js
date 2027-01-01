@@ -53,11 +53,11 @@ export function cultureStops(pack,region,route) {
       pack.rows.length>200 || !pack.links || typeof pack.links!=='object' || Array.isArray(pack.links)) {
     return incompatible();
   }
-  function leg(id,offset) {
+  function leg(id,offset,district = route.district) {
     if (!Object.hasOwn(pack.links,id)) return [];
     const stops = pack.links[id];
     if (!Array.isArray(stops) || stops.length!==3) return incompatible();
-    return stops.map((ids,i)=>groupsAt(route.stops[offset+i],ids,pack.rows,route.district));
+    return stops.map((ids,i)=>groupsAt(route.stops[offset+i],ids,pack.rows,district));
   }
   if (!route.round) return leg(route.id,0);
 
@@ -65,7 +65,8 @@ export function cultureStops(pack,region,route) {
   // Keep empty positions when only one half has sites. The final depot
   // is the original pickup, so it shares that list without another lookup.
   const first = leg(route.id.slice(0,-12),0);
-  const second = leg('rel-'+route.district+'-'+route.id.slice(-12),3);
+  const other = route.secondDistrict ?? route.district;
+  const second = leg('rel-'+other+'-'+route.id.slice(-12),3,other);
   if (!first.length && !second.length) return [];
   const start = first[0] ?? [];
   return [start,first[1] ?? [],first[2] ?? [],second[0] ?? [],second[1] ?? [],second[2] ?? [],start];

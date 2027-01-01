@@ -62,9 +62,16 @@ function filterRows(data,district,stops) {
   return filtered ?? rows;
 }
 
-// Mail routes use the original single-district request. Other routes may
-// cross boundaries, so match each stop to its own administrative district.
+// Mail uses the districts already checked by the province loader.
+// Only request facilities when opening the stop selector.
 export async function journeyRows(route, signal, load = read) {
+  if (route.round && route.secondDistrict && route.secondDistrict!==route.district) {
+    const region = REGIONS.find(r=>r.districts.some(d=>d.id===route.district));
+    const leg = (id,i)=>districtRows(region,id,{signal,load,stops:route.stops.slice(i,i+3)});
+    const [a,b] = await Promise.all([leg(route.district,0),leg(route.secondDistrict,3)]);
+    signal?.throwIfAborted();
+    return [a,a,a,b,b,b,a];
+  }
   if (route.district) {
     const rows = await routeRows(route, signal);
     return route.stops.map(() => rows);

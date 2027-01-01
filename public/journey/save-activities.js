@@ -1,3 +1,4 @@
+import { readNotebook, combineBooks } from './alley/notebook.js';
 import { readMoves, mergeMoves } from './move/record.js';
 import { readCapsule, mergeCapsule } from './capsule-core.js';
 // Optional SWJ1 fields. Keep the shape and merge rule together. Reading builds
@@ -197,8 +198,16 @@ export function activityFields({ maxEntries, validKey, validString, invalid }) {
       },
       merge: mergeCapsule,
     },
+    alleyBook: {
+      read(v, path) {
+        const out = readNotebook(v);
+        if (!out) invalid(path);
+        return out;
+      },
+      merge: combineBooks,
+    },
     passPlan, passTrip, passFavorites: routeIds(100),
-    passStamps: routeIds(500), passOutings: routeIds(500), passMail: routeIds(1000),
+    passStamps: routeIds(500), passOutings: routeIds(500), passMail: routeIds(1200),
     railKm: record({ km: best, n: count }),
     busFare: map(count), hop,
     review: stamp, stars: stamp,

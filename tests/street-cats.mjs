@@ -121,7 +121,10 @@ assert.equal(card.title, '🐈 고양이 도감 (1/6)'); assert.ok(card.desc.inc
 // 4. 연결
 const cdSrc = rd('public/journey/city-discovery.js'), qs = rd('public/quests/quests.js');
 assert.ok(cdSrc.includes('safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z);'));
-assert.ok(qs.includes('if (cd.catsCard) { const v = cd.catsCard(); addCard(v.got, v.title, v.desc, []); }'));
+const catEntry = qs.slice(qs.indexOf('if (cd.catsCard)'), qs.indexOf('if (cd.errandCard)'));
+assert.match(catEntry, /if \(cd\.catsCard\)\s*\{\s*const v = cd\.catsCard\(\);\s*addCard\(v\.got, v\.title, v\.desc, \[\s*guide\('고양이로 하루'/);
+assert.ok(catEntry.includes("await import('../journey/alley/open.js')"));
+assert.ok(catEntry.includes('return () => openAlley(cd, THREE)'));
 for (const s of [rd('public/journey/cat-core.js'), cdSrc, qs]) assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
 
 // 5. 영어

@@ -93,7 +93,7 @@ export function threeShaderAssetsPlugin() {
   // Keep street and landmark material sources together in the existing hashed preload.
   // Preserve the shipped text exactly. Weather patches and WebGPU look for lines in it.
   for (const [name, count] of [
-    ['signs.js', 3], ['window-interior.js', 2], ['landmarks/night.js', 5],
+    ['signs.js', 3], ['window-interior.js', 3], ['landmarks/night.js', 5],
     ['tree-distance.js', 5], ['tree-wind.js', 7], ['props/streetlights.js', 3],
     ['props/park-props.js', 3], ['props/sidewalk-props.js', 5], ['props/boulevard-grates.js', 1],
   ]) {

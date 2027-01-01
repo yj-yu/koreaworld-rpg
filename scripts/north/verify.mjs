@@ -7257,6 +7257,26 @@ assert.ok(!fleet.children.some(m=>m.visible));
   displayHour=saved;
 }
 
+// A trip through the Kuju gate reuses the existing place and vault.
+// Release the four new contacts on departure, even after a short visit.
+{
+  const {x,z}=sites.kuju,name='KP Kuju stonework';
+  const start=boxes.length;
+  const pending=local.prime(x,z,collider);
+  await local.prime(0,0,collider);
+  await pending;
+  assert.equal(scene.getObjectByName(name),undefined);
+  for(let i=0;i<2;i++){
+    await local.prime(x,z,collider);
+    const gate=scene.getObjectByName(name);
+    assert.ok(gate?.isMesh&&gate.geometry.index.count>29000);
+    assert.ok(boxes.length>=start+4);
+    await local.prime(0,0,collider);
+    assert.equal(gate.parent,null);
+    assert.equal(boxes.length,start);
+  }
+}
+
 // Cancel a visit to Huichon and make sure the tread index has
 // released the landing when returning to the south.
 {

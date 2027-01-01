@@ -11,8 +11,8 @@ import { PORTS } from './ports.js';
 import { lines, stateAt, poseAt, gangwayLift, hhmm, STAY, IN, OUT } from './service.js';
 import { createLandings } from './landings.js';
 import { createRiver } from './river.js';
-import { ferryFare } from './fare.js';
-import { dayType } from '../lib/shop-hours.js';
+import { createHelm } from './helm.js';
+import { nextBoat, quote, elapsed } from './booking.js';
 import { gameDay } from '../lib/game-day.js';
 import { logSpend } from '../lib/spend-log.js';
 import { plan, solids, build, boardMesh, movingParts, poseQuay, gatePass, places, world, inside, BOARD } from './quay.js';
@@ -68,7 +68,19 @@ export function createHarbours({ THREE, scene, boats }) {
   for (const l of lines) for (const e of [0, 1]) {
     const id = e ? l.b : l.a, p = PORTS[id], K = KIND[p.ship || 'ferry'], i = p.ship ? -1 : boats.find(p.at[0], p.at[1]); if (i < 0 && !p.ship) { console.warn('[harbours] no berth', id); continue; }
     const w = l.ways[e], q = [w.f, w.f + PI].find(a => { const s = w.at(w.T * 0.02 + 6), dx = s.x - p.at[0], dz = s.z - p.at[1]; return dx * cos(a) - dz * sin(a) < 0; });
+    if (i >= 0) boats.route?.(i, l.id);
     ports.push({ id, l, e, i, K, ...p, ticket: null, yaw: q, f: w.f, ok: null, quay: null, hold: [], sig: '', wait: 0 });
+  }
+  const helm = createHelm(tr);
+  const shipPose = (P, st) => helm.pose(P, st, poseAt(P.l, P.e, st));
+  const bookings = new WeakMap();
+  function departure(P) {
+    const day = gameDay(), hour = ferryHour(G()), minute = Math.floor(hour * 60);
+    if (P.day !== day || P.minute !== minute) {
+      P.day = day; P.minute = minute;
+      P.next = nextBoat(P.l, P.e, day, hour);
+    }
+    return P.next;
   }
   const other = P => ports.find(q => q.l === P.l && q.e !== P.e);
   // the ship of a harbour: a place of port-boats.js, or the one cruise ship, which stands at the harbour nearest to the player
@@ -85,7 +97,9 @@ export function createHarbours({ THREE, scene, boats }) {
   function goes(l, st) {
     if (l.ship && !G()?.cruise) return false; // no sailings before the cruise ship itself is loaded
     const k = l.id + st.n, held = runs.get(k); if (held != null && !(st.stage === 'quay' && st.u < STAY - IN)) return held;
-    const now = inService(ferryHour(G())) && !gale() && !fogHold(); if (runs.size > 60) runs.clear(); runs.set(k, now); return now;
+    const h = ferryHour(G());
+    const early = l.id === 'jeju' && h < 1 + 1 / 60 && ports.some(p => p.l === l && !p.e && departure(p)?.time === '01:00') || l.id === 'yeondo' && h >= 5.5 && h < 6.5;
+    const now = (inService(h) || early) && !gale() && !fogHold(); if (runs.size > 60) runs.clear(); runs.set(k, now); return now;
   }
   const why = () => (gale() ? '풍랑으로 결항' : fogHold() ? '안개로 결항' : '오늘 운항 종료');
 
@@ -131,14 +145,29 @@ export function createHarbours({ THREE, scene, boats }) {
     // The open board has no seconds field. Only redraw when its displayed
     // countdown, boarding state, departure slot or cancellation changes.
     const status = !on ? why() : st.stage !== 'quay' ? ceil(st.left / 60) : st.open ? '탑승 중' : '출항 준비';
-    if (Q.slot === slot && Q.status === status) return;
+    // Poll calendar changes once per second while the same boarding status is visible.
+    const second = Math.floor(st.u);
+    if (Q.slot === slot && Q.status === status && Q.second === second) return;
+    Q.second = second;
+    const sailing = departure(P), key = sailing && sailing.day + sailing.time;
+    if (Q.slot === slot && Q.status === status && Q.departure === key) return;
+    Q.departure = key;
     Q.slot = slot; Q.status = status;
     const line = typeof status === 'number' ? `${status}분 뒤 출항` : status, to = other(P);
     const x = Q.cv.getContext('2d'), [w] = BOARD, F = 'sans-serif', text = (s, X, Y, z, col, a = 'left', mw = 600) => { x.font = `bold ${z}px ${F}`; x.fillStyle = col; x.textAlign = a; x.fillText(s, X, Y, mw); };
     x.textBaseline = 'middle'; x.fillStyle = '#0b2344'; x.fillRect(0, 0, w, 96); text(P.name + (/항$/.test(P.name) ? ' 여객선터미널' : ''), w / 2, 36, 44, '#fff', 'center'); text(P.en, w / 2, 76, 21, '#b9d2ee', 'center');
-    x.fillStyle = '#081a30'; x.fillRect(0, 96, w, 256); x.fillStyle = '#17395f'; x.fillRect(0, 96, w, 44); text('출항 안내', 16, 119, 27, '#fff'); text('DEPARTURES', w - 16, 119, 21, '#ffcf5c', 'right');
+    x.fillStyle = '#081a30'; x.fillRect(0, 96, w, 256); x.fillStyle = '#17395f'; x.fillRect(0, 96, w, 44); text(sailing ? '운항표 예시' : '게임 운항표', 16, 119, 25, '#fff');
+    text(sailing ? 'SAMPLE / KST' : 'SIMULATION', w - 16, 119, 19, '#ffcf5c', 'right');
     const s0 = l.shift + STAY + slot * l.P;
-    for (let k = 0; k < 3; k++) {
+    if (sailing) {
+      text((sailing.offset ? '내일 ' : '') + sailing.time, 16, 179, 34, '#65f3c1', 'left', 160);
+      text(to.name + '행', 188, 179, 30, '#fff', 'left', 430);
+      text(sailing.ship, 16, 234, 28, '#fff', 'left', 340);
+      text(sailing.fare ? '기본 ' + won(sailing.fare) + '원' : '추정 ' + won(l.fare) + '원', w - 16, 234, 25, '#ffcf5c', 'right', 245);
+      const times = sailing.times;
+      text(times.slice(0, 7).join('   '), 16, 285, 22, '#cadaee');
+      text(times.slice(7).join('   ') || sailing.shipEn, 16, 323, 21, '#cadaee');
+    } else for (let k = 0; k < 3; k++) {
       const t = s0 + k * l.P, Y = 140 + k * 70; x.fillStyle = k % 2 ? '#0c2543' : '#12325a'; x.fillRect(0, Y, w, 68);
       const col = !on ? '#ff9d8a' : k ? '#cadaee' : '#65f3c1'; text(hhmm(t), 16, Y + 34, 34, col); text(to.name, 126, Y + 25, 29, '#fff', 'left', 330); text(to.en, 126, Y + 53, 16, '#9db7d3', 'left', 330); text(on ? (k ? '예정' : line) : line, w - 16, Y + 34, 26, col, 'right', 180);
     }
@@ -151,8 +180,9 @@ export function createHarbours({ THREE, scene, boats }) {
   // Keep the single-ticket diagnostic for clients that inspect the last sale.
   let ticket = null, busy = null, disposed = false;
   const has = P => P.ticket != null;
-  function issue(P) {
+  function issue(P, sailing = departure(P)) {
     ticket = P.ticket = { l: P.l, e: P.e };
+    if (sailing) bookings.set(ticket, sailing);
   }
   function consume(P) {
     const used = P.ticket;
@@ -169,18 +199,23 @@ export function createHarbours({ THREE, scene, boats }) {
   }
   // the fare of the citizen the player is: by age, home, and weekday or holiday (fare.js)
   const WHO = { incheon: '인천시민', ulleung: '울릉군민', pohang: '포항시민' };
-  const fareOf = P => ferryFare(P.l, P.e, G()?.npc?.life?.n, { rest: dayType() !== 'wd', day: gameDay() });
+  const fareOf = P => quote(P.l, P.e, G()?.npc?.life?.n, gameDay(), departure(P));
+  function prefix(sailing) {
+    if (!sailing) return '';
+    const en = globalThis.document?.documentElement?.lang === 'en';
+    return (sailing.offset ? tr('내일') + ' ' : '') + sailing.time + ' ' + (en ? sailing.shipEn : sailing.ship) + ' / ';
+  }
   const mins = s => max(1, ceil(s / 60));
   function ticketLabel(P) {
     const st = now(P.l), on = goes(P.l, st), to = nm(other(P)); if (!on) return tr(why());
-    if (has(P)) return st.open ? tr('승선권 있음, 지금 타세요') : tr('승선권 있음, 탑승까지 {n}분', { n: mins(st.u <= OUT ? OUT - st.u : st.land + OUT) });
-    return tr('{to} 승선권 사기 {n}원', { to, n: won(fareOf(P).won) });
+    if (has(P)) return prefix(bookings.get(P.ticket)) + (st.open ? tr('승선권 있음, 지금 타세요') : tr('승선권 있음, 탑승까지 {n}분', { n: mins(st.u <= OUT ? OUT - st.u : st.land + OUT) }));
+    return prefix(departure(P)) + tr('{to} 승선권 사기 {n}원', { to, n: won(fareOf(P).won) });
   }
   async function buy(P) {
     const st = now(P.l); if (busy) return; if (!goes(P.l, st)) { say(why()); return; }
     if (has(P)) { say(st.open ? '승선권이 있어요. 문을 지나 승선 다리로 배에 타세요.' : '승선권이 있어요. 배가 들어오면 타는 곳 문이 열려요.'); return; }
     const sale = busy = {};
-    const F = fareOf(P), to = nm(other(P)), g = G(), owner = g?.st;
+    const sailing = departure(P), F = fareOf(P), to = nm(other(P)), g = G(), owner = g?.st;
     try {
       const q = await wallet(g);
       if (disposed || busy !== sale || G() !== g || g?.st !== owner || has(P)) return;
@@ -188,7 +223,7 @@ export function createHarbours({ THREE, scene, boats }) {
       // Use the same decision as the board, including its locked departures.
       if (!goes(P.l, now(P.l))) { say(why()); return; }
       if (!pay(q, F.won)) return;
-      issue(P);
+      issue(P, sailing);
       if (F.who) say('{to} 승선권을 샀어요. {who} 요금 {n}원이에요.', { to, who: tr(WHO[F.who]), n: won(F.won) }); else say('{to} 승선권을 샀어요. 타는 곳에서 배에 타세요.', { to });
     } finally { if (busy === sale) busy = null; }
   }
@@ -201,11 +236,13 @@ export function createHarbours({ THREE, scene, boats }) {
   const aboard = (st, p, K) => { if (st.mode !== 'walk') return false; const dx = st.pos.x - p.x, dz = st.pos.z - p.z, s = sin(p.yaw), c = cos(p.yaw), a = dx * s + dz * c, b = dx * c - dz * s; return abs(a) < K.hl && abs(b) < K.hw && st.pos.y > 1.6 && st.pos.y < K.top; };
   let jump = null; // the cut in the voyage: { to, local, y, t, until, ashore }
   function cut(P, from, ashore) {
-    const to = other(P), S0 = G().st, h = P.l.min / 60 | 0, m = P.l.min % 60;
+    const to = other(P), S0 = G().st, sailing = bookings.get(P.ticket);
+    const minutes = G().clockH ? elapsed(P.l, sailing, gameDay(), ferryHour(G())) : P.l.min;
+    const h = minutes / 60 | 0, m = minutes % 60;
     const dx = S0.pos.x - from.x, dz = S0.pos.z - from.z, s = sin(from.yaw), c = cos(from.yaw);
-    jump = { from: P, to, sailing: ride.n, y: S0.pos.y, a: dx * s + dz * c, b: dx * c - dz * s, yaw: from.yaw, t: 0, ashore, done: false };
+    jump = { from: P, to, minutes, sailing: ride.n, y: S0.pos.y, a: dx * s + dz * c, b: dx * c - dz * s, yaw: from.yaw, t: 0, ashore, done: false };
     const time = h && m ? tr('{h}시간 {m}분', { h, m }) : h ? tr('{h}시간', { h }) : tr('{m}분', { m });
-    shade(1, tr('{to}까지 가는 중', { to: nm(to) }) + '\n' + tr('실제 뱃길 {t}은 건너뛰어요.', { t: time }));
+    shade(1, tr('{to}까지 가는 중', { to: nm(to) }) + '\n' + tr('대기와 이동 시간 {t}을 건너뛰어요.', { t: time }));
   }
   function carryOver(dt) {
     let J = jump;
@@ -226,7 +263,7 @@ export function createHarbours({ THREE, scene, boats }) {
       // the latter can be farther from the quay than its construction radius.
       const x = J.ashore ? P.at[0] : p.x, z = J.ashore ? P.at[1] : p.z;
       Promise.resolve(g.teleport?.(x, z, true)).catch(() => {}).then(() => { J.loaded = true; });
-      if (!J.local) g.npc?.advClock?.(P.l.min);
+      if (!J.local) g.npc?.advClock?.(J.minutes);
       if (!J.ashore) { const turn = atan2(sin(p.yaw - J.yaw), cos(p.yaw - J.yaw)); S0.yaw += turn; S0.camYaw += turn; } J.at = J.t;
     }
     // held on deck, or on the quay, until the harbour ahead is there
@@ -272,7 +309,7 @@ export function createHarbours({ THREE, scene, boats }) {
     if (!current() || has(P)) return;
     const n = passenger.fare;
     if (!pay(q, n)) { if (current()) landHere(P); return; }
-    issue(P);
+    issue(P, passenger.sailing);
     say('배 안에서 {to} 승선권을 샀어요. {n}원', { to: nm(other(P)), n: won(n) });
   }
   function passenger(dt) {
@@ -289,7 +326,7 @@ export function createHarbours({ THREE, scene, boats }) {
     let beforeCarry = null;
     // after a pause (hidden tab, long hitch) the boat has gone on without its passenger: bring them back to their place on it
     if (ride?.pose && S0.mode === 'walk') {
-      const R = ride, q = now(R.P.l), b = poseAt(R.P.l, R.P.e, q), a = R.pose;
+      const R = ride, q = now(R.P.l), b = shipPose(R.P, q), a = R.pose;
       // The client can miss both departure and the offshore handoff.
       const later = q.n > R.n;
       const pastCut = later || q.n === R.n && q.stage === 'in';
@@ -323,7 +360,7 @@ export function createHarbours({ THREE, scene, boats }) {
       if (berthDistance2(q, S0.pos) >= 2200 ** 2) continue;
       const state = now(q.l);
       if (!goes(q.l, state)) continue;
-      const pose = poseAt(q.l, q.e, state);
+      const pose = shipPose(q, state);
       if (!(beforeCarry && q === ride.P) && !aboard(S0, pose, q.K)) continue;
       const distance = (pose.x - S0.pos.x) ** 2 + (pose.z - S0.pos.z) ** 2;
       if (q !== ride?.P && distance >= closest) continue;
@@ -339,6 +376,7 @@ export function createHarbours({ THREE, scene, boats }) {
     if (departing && !has(P) && ride.fined !== st.n) {
       ride.fined = st.n;
       if (g.ensureQuests) {
+        ride.sailing = departure(P);
         ride.fare = fareOf(P).won;
         onboard(g, ride);
       } else issue(P); // Clients without a purse ride free, as at the counter.
@@ -358,6 +396,7 @@ export function createHarbours({ THREE, scene, boats }) {
     const current = ride, P = current.P, st = now(P.l), owner = G()?.st;
     if (st.stage === 'quay' || st.stage !== current.stage || st.n !== current.n) return;
     if (st.stage === 'out' && !has(P)) return;
+    if (helm.near(out, ride, st, now, has, () => !jump && ride === current && G()?.st === owner)) return;
     const to = st.stage === 'out' ? other(P) : P;
     out.push({ kind: 'deck', x, z, d: 3, r: 4, low: 1, icon: '⏩', label: tr('{to}에 바로 도착하기', { to: nm(to) }), run: async () => {
       // A prompt can outlive a sailing or be tapped twice during the fade.
@@ -366,7 +405,7 @@ export function createHarbours({ THREE, scene, boats }) {
       if (!owner?.pos || G()?.st !== owner || !aboard(owner, current.pose, P.K)) return false;
       if (st.stage === 'out') {
         if (!has(P)) return false;
-        cut(P, poseAt(P.l, P.e, q), true);
+        cut(P, shipPose(P, q), true);
       } else landHere(P);
       return true;
     } });
@@ -381,6 +420,7 @@ export function createHarbours({ THREE, scene, boats }) {
   function changeBody({ detail }) {
     if (disposed) return;
     const { prev, id, fresh } = detail || {};
+    helm.reset();
     busy = pending = ride = null;
     if (jump) { jump = null; shade(0); }
     const saved = fresh ? null : awayTickets.get(id);
@@ -410,14 +450,16 @@ export function createHarbours({ THREE, scene, boats }) {
     update(dt, Pl, tod) {
       if (disposed || !Pl) return; const g = G(); let any = false; mat.userData.lit.value = litAt(tod);
       if (!asked && g?.interact?.register) { asked = true; g.interact.register({ near }); }
+      helm.step(dt, ride, jump, now, has, g?.st);
       passenger(dt); // may take the player to the other harbour, so before the distances below
+      helm.check(ride, jump);
       for (const P of ports) {
         const d2 = berthDistance2(P, Pl);
         if (d2 > P.K.see ** 2 || P.ship && ports.some(q => q !== P && q.ship && berthDistance2(q, Pl) < d2)) { if (P.steer) { steer(P, null); P.steer = false; } if (P.quay) { free(P); } P.sig = ''; continue; }
         any = true; P.wait -= dt; if (d2 < SEE ** 2 && P.wait <= 0) { P.wait = 1.5; lay(P); } else if (d2 > (SEE + 200) ** 2 && P.quay) { free(P); P.sig = ''; }
         const st = now(P.l), on = P.ok !== false && goes(P.l, st), Q = P.quay;
         if (P.ok === false) { if (P.steer) { steer(P, null); P.steer = false; } continue; }
-        const p = on ? poseAt(P.l, P.e, st) : { x: P.at[0], z: P.at[1], yaw: P.f }; steer(P, p); P.steer = true; P.pose = p;
+        const p = on ? shipPose(P, st) : { x: P.at[0], z: P.at[1], yaw: P.f }; steer(P, p); P.steer = true; P.pose = p;
         if (!Q) continue;
         const open = on && st.open, S0 = g.st, [a, b] = inside(Q.pl, S0.pos.x, S0.pos.z), gx = Q.pl.gang.x1, onway = a < gx + 0.1 && a > 0 && abs(b - Q.pl.gang.z) < 1.4 && S0.pos.y > min(Q.pl.gang.y0, Q.pl.gang.y1) - 0.4;
         const lift = gangwayLift(st, on), down = lift < .05, pass = gatePass(open && down, has(P), Q.bodies.gate.on, a - gx);
@@ -431,6 +473,7 @@ export function createHarbours({ THREE, scene, boats }) {
     },
     dispose() {
       disposed = true;
+      helm.reset();
       globalThis.removeEventListener?.('koop:body', changeBody);
       awayTickets.clear();
       busy = pending = ride = jump = null;

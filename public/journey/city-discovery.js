@@ -143,14 +143,21 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward, requeste
   // City stamps, local passports and journey codes never own this field.
   // Read it at the write boundary so an older tab cannot erase a delivery
   // or revive a journal removed since this city was loaded.
-  function writeSnapshot(state, importHomes = false) {
+  function writeSnapshot(state, importHomes = false, importAlley = false) {
     const raw = localStorage.getItem(STORE_KEY);
     const latest = raw == null ? null : JSON.parse(raw);
     const libraryRelay = latest?.libraryRelay;
+    // Only an explicit import can replace an outing from a newer tab.
+    if (importAlley && JSON.stringify(latest?.alleyBook) !== JSON.stringify(core.saved.alleyBook)) {
+      throw Error('Alley progress changed during import');
+    }
+    const alleyBook = importAlley ? state.alleyBook : latest?.alleyBook;
     // An older tab collecting a city stamp must not roll back a move.
     // Only an explicit import containing this field replaces the notebook.
     const movingHomes = importHomes ? state.movingHomes : latest?.movingHomes;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ ...state, libraryRelay, movingHomes }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ ...state, libraryRelay, movingHomes, alleyBook }));
+    if (alleyBook === undefined) delete core.saved.alleyBook;
+    else core.saved.alleyBook = alleyBook;
     if (!importHomes && JSON.stringify(movingHomes) !== JSON.stringify(core.saved.movingHomes)) {
       if (movingHomes === undefined) delete core.saved.movingHomes;
       else core.saved.movingHomes = movingHomes;
@@ -4809,7 +4816,7 @@ body.photo-mode #view-hint{display:none}`;
     let draft;
     try {
       draft = prepareImport(next, now, mode);
-      writeSnapshot(draft, Object.hasOwn(next, 'movingHomes'));
+      writeSnapshot(draft, Object.hasOwn(next, 'movingHomes'), Object.hasOwn(next, 'alleyBook'));
     } catch {
       return { ok: false, msg: '❌ 저장 실패. 남은 공간과 권한을 확인하세요' };
     }
@@ -4954,6 +4961,17 @@ body.photo-mode #view-hint{display:none}`;
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
   const api = { get visit() { return visit; }, clamCard: clams.page, clams, checkPuddle, puddleCard, get puddles() { return puddles; }, checkTop, topAct, topCard, get tops() { return tops; }, checkPinwheel, pinwheelAct, pinwheelCard, get pinwheels() { return pinwheels; }, checkTuho, tuhoAct, tuhoCard, get tuho() { return tuho; }, checkMeteor, meteorAct, meteorCard, get meteors() { return meteors; }, checkBell, bellAct, bellCard, get bells() { return bells; }, checkStone, stoneAct, stoneCard, get stones() { return stones; }, checkBubble, bubbleAct, bubbleCard, get bubbles() { return bubbles; }, checkPlane, planeAct, planeCard, get planes() { return planes; }, checkEcho, echoAct, echoCard, get echo() { return echo; }, checkFire, fireCard, get fire() { return fire; }, checkSnow, snowAct, snowCard, get snow() { return snow; }, checkPicnic, picnicCard, get picnic() { return picnic; }, checkBusk, buskClap, buskCard, get busk() { return busk; }, checkFish, fishNow, fishReel, fishCard, get fishing() { return fishing; }, checkKite, kiteNow, kiteLand, kiteCard, get kite() { return kite; }, checkPigeons, pigeonCard, get pigeons() { return pigeons; }, checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkYut, yutAct, yutCard, get yut() { return yut; }, get yutGame() { return ytGame; }, checkBoat, boatAct, boatCard, get boats() { return boats; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cityPages, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  api.storeAlleyBook = (alleyBook, expected) => {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      const current = raw == null ? {} : JSON.parse(raw);
+      if (!current || typeof current !== 'object' || Array.isArray(current) ||
+          JSON.stringify(current.alleyBook) !== expected) return false;
+      localStorage.setItem(STORE_KEY, JSON.stringify({ ...current, alleyBook }));
+      core.saved.alleyBook = alleyBook;
+      return true;
+    } catch { return false; }
+  };
   api.storeMovingHomes = movingHomes => {
     try {
       // A move is independent of errands, library deliveries and other tabs.

@@ -226,21 +226,47 @@ export function create(K) {
   let tool = null, toolAt = null; const INK = [-.30, .841, .06], PRINT = [.29, .833, .06];
   function makeTool() { const B = K.shapes().at(0, 0, 0); B.post(0x5b2f1e, 0, 0, 0, .042, .042, .022, 14); B.post(0x8a5232, 0, .022, 0, .034, .017, .03, 12); B.post(0x8a5232, 0, .052, 0, .015, .013, .045, 10); B.add(new THREE.SphereGeometry(.024, 10, 8), 0x9c6340, 0, .112, 0); const m = B.mesh('visit-stamp', { roughness: .45 }); m.userData.off = m.position.clone(); K.show(m); return m; }
   function putTool(s, x, y, z) { tool ||= makeTool(); const q = local(s, x, y, z), o = tool.userData.off; tool.position.set(q.x + o.x, q.y + o.y, q.z + o.z); tool.visible = true; }
-  const stampIt = s => one(async () => {
-    const h = G().hands, y = .118, from = local(s, INK[0], INK[1] + y, INK[2]), to = local(s, PRINT[0], PRINT[1] + y, PRINT[2]), stand = local(s, 0, 0, .78), look = local(s, 0, 0, 0), hold = { stand, facing: { x: look.x, z: look.z }, hand: 'cup', palm: [-.15, -1, .05] };
-    if (h?.do) {
-      if (!await h.do('use_at', from, { ...hold, push: .012, times: 2, hold: .7, back: .06, touch: () => cue('switch', .16, undefined, undefined, { rate: .7 }) }) || dead || !s.mesh) return;
-      let t = 0; const p = { x: from.x, y: from.y, z: from.z }, fly = k => { const e = k * k * (3 - 2 * k), up = sin(PI * e) * .13; p.x = from.x + (to.x - from.x) * e; p.y = from.y + (to.y - from.y) * e + up; p.z = from.z + (to.z - from.z) * e; putTool(s, INK[0] + (PRINT[0] - INK[0]) * e, INK[1] + (PRINT[1] - INK[1]) * e + up, INK[2]); };
-      let down = false; toolAt = s; const ok = await h.do('use_at', () => p, { ...hold, reach: .1, hold: 1.25, move: (_, q) => { if (!s.mesh) return; t = q; fly(min(1, q / .55)); if (q > .62 && !down) { down = true; print(s); } } });
-      if (tool && s.mesh) putTool(s, ...INK); toolAt = null; if (!ok || !down) return;
-    } else print(s);
-  });
-  function print(s) {
-    const first = !K.kept.stamps?.[s.id], r = C.press(K.kept, s.id, today(), { tilt: (random() - .5) * .42, ink: .72 + random() * .28 }), P = C.PAGES[r.page]; paper(s); K.save();
-    globalThis.__koopSfx?.thump?.(.35); setTimeout(() => showPage(r.page, r.full ? 7 : 5), 420); s.turn = r.page; s.lookT = performance.now(); if (first && !r.full) K.reward(25);
-    if (r.full) { K.reward(P.xp + (r.all ? 300 : 0), P.won); setTimeout(() => { if (dead) return; K.say(P.id === 'palace' ? '궁궐 쪽을 다 채웠어요! 한 달 동안 네 궁궐과 종묘에 그냥 들어갑니다.' : P.id === 'town' ? '시장과 성곽 쪽을 다 채웠어요! 전통시장 상품권 {w}원을 받았습니다.' : '골목과 절 쪽을 다 채웠어요! 찻값 {w}원을 받았습니다.', { w: P.won.toLocaleString() }); if (r.all) setTimeout(() => !dead && K.say('도장 열네 개를 모두 모았어요! 옛 서울을 다 걸었습니다.'), 5200); }, 1600); }
+  // A prompt can outlive the visitor, the loaded desk or even the stamp it offers.
+  function deskAction(s, q, has) {
+    const current = checkVisitor(K), mesh = s.mesh, kept = K.kept;
+    const valid = () => !dead && current() && desk === s && s.mesh === mesh && K.kept === kept &&
+      hypot(P().x - q.x, P().z - q.z) < 1.5 && abs(P().y - s.H) < 1.2;
+    return one(async () => {
+      if (!valid() || !K.onFoot() || card || kept.stamps?.[s.id] !== has) return;
+      if (has) return look(s);
+      await stampIt(s, valid);
+    });
   }
-  const look = s => () => { const now = performance.now(); s.turn = now - (s.lookT ?? -1e9) < 14000 ? (s.turn + 1) % C.PAGES.length : s.page; s.lookT = now;          // again soon after: the next page
+  async function stampIt(s, valid) {
+    const h = G().hands, y = .118, from = local(s, INK[0], INK[1] + y, INK[2]), to = local(s, PRINT[0], PRINT[1] + y, PRINT[2]), stand = local(s, 0, 0, .78), look = local(s, 0, 0, 0), hold = { stand, valid, mustFinish: true, facing: { x: look.x, z: look.z }, hand: 'cup', palm: [-.15, -1, .05] };
+    if (h?.do) {
+      if (!await h.do('use_at', from, { ...hold, push: .012, times: 2, hold: .7, back: .06, touch: () => cue('switch', .16, undefined, undefined, { rate: .7 }) }) || !valid()) return;
+      const p = { x: from.x, y: from.y, z: from.z }, fly = k => { const e = k * k * (3 - 2 * k), up = sin(PI * e) * .13; p.x = from.x + (to.x - from.x) * e; p.y = from.y + (to.y - from.y) * e + up; p.z = from.z + (to.z - from.z) * e; putTool(s, INK[0] + (PRINT[0] - INK[0]) * e, INK[1] + (PRINT[1] - INK[1]) * e + up, INK[2]); };
+      let down = false;
+      toolAt = s;
+      try {
+        await h.do('use_at', () => p, { ...hold, reach: .1, hold: 1.25, move: (_, phase) => {
+          if (!valid()) return;
+          fly(min(1, phase / .55));
+          if (phase > .62 && !down) { down = true; print(s, valid); }
+        } });
+      } finally {
+        toolAt = null;
+        if (!dead && tool && s.mesh && desk === s) putTool(s, ...INK);
+      }
+    } else print(s, valid);
+  }
+  function print(s, valid) {
+    const r = C.press(K.kept, s.id, today(), { tilt: (random() - .5) * .42, ink: .72 + random() * .28 });
+    if (!r.first) return;
+    const P = C.PAGES[r.page];
+    paper(s); K.save(); K.fun();
+    globalThis.__koopSfx?.thump?.(.35);
+    setTimeout(() => { if (valid()) showPage(r.page, r.full ? 7 : 5); }, 420);
+    s.turn = r.page; s.lookT = performance.now(); if (!r.full) K.reward(25);
+    if (r.full) { K.reward(P.xp + (r.all ? 300 : 0), P.won); setTimeout(() => { if (!valid()) return; K.say(P.id === 'palace' ? '궁궐 쪽을 다 채웠어요! 한 달 동안 네 궁궐과 종묘에 그냥 들어갑니다.' : P.id === 'town' ? '시장과 성곽 쪽을 다 채웠어요! 전통시장 상품권 {w}원을 받았습니다.' : '골목과 절 쪽을 다 채웠어요! 찻값 {w}원을 받았습니다.', { w: P.won.toLocaleString() }); if (r.all) setTimeout(() => valid() && K.say('도장 열네 개를 모두 모았어요! 옛 서울을 다 걸었습니다.'), 5200); }, 1600); }
+  }
+  const look = s => { const now = performance.now(); s.turn = now - (s.lookT ?? -1e9) < 14000 ? (s.turn + 1) % C.PAGES.length : s.page; s.lookT = now;          // again soon after: the next page
     G().hands?.react?.('take', { seconds: .5 }); showPage(s.turn, 5); };
 
   function jongmyoBooth(d) {
@@ -288,7 +314,7 @@ export function create(K) {
   // ---- E key and frame
   function near(x, z, out) {
     if (busy || card || !K.onFoot()) return; const y = P().y;          // no offer under an open page
-    if (desk?.mesh) { const s = desk, q = local(s, 0, 0, .6), d = hypot(x - q.x, z - q.z); if (d < 1.5 && abs(y - s.H) < 1.2) { const has = K.kept.stamps?.[s.id]; out.push({ kind: 'visit', s, x: q.x, z: q.z, d, r: 1.4, low: -1, icon: has ? '📖' : '🔖', label: K.L(has ? '도장 수첩 보기' : '기념 도장 찍기'), run: has ? look(s) : stampIt(s) }); } }
+    if (desk?.mesh) { const s = desk, q = local(s, 0, 0, .6), d = hypot(x - q.x, z - q.z); if (d < 1.5 && abs(y - s.H) < 1.2) { const has = K.kept.stamps?.[s.id]; out.push({ kind: 'visit', s, x: q.x, z: q.z, d, r: 1.4, low: -1, icon: has ? '📖' : '🔖', label: K.L(has ? '도장 수첩 보기' : '기념 도장 찍기'), run: deskAction(s, q, has) }); } }
     const p = close; if (!p) return;
     for (const w of windowsOf(p)) { const d = hypot(x - w.x, z - w.z); if (d > 1.5 || abs(y - w.y) > 1.6) continue; const label = windowLabel(w); if (label) out.push({ kind: 'visit', s: w, x: w.x, z: w.z, d, r: 1.35, low: -1, icon: w.combi ? '🎫' : '🎟️', label, run: buy(w, label) }); }
     const A = p.person?.A; if (A) { const d = hypot(x - A.x, z - A.z), label = d < 3 && gateLabel(p); if (label) out.push({ kind: 'visit', s: p.person, x: A.x, z: A.z, d, r: 2.9, low: -1, icon: '🎟️', label, run: gate(p) }); }

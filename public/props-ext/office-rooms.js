@@ -52,7 +52,7 @@ void main(){
 // The window atlas has a day and a night copy of each office strip. Clip
 // rows to the part of the sheet that a stepped or corner elevation uses.
 export function* landmarkRooms(mesh, strips, avenue, T) {
-  const pitch = avenue ? 512 : 144, height = avenue ? 504 : 440;
+  const pitch = avenue ? 512 : 144, height = avenue ? 512 : 440;
   const panels = yield* quads(mesh, (u,v,uv) => {
     if (v*1024 > height+4 || u<0) return;
     const tile = Math.floor(u*1024/pitch), rows = strips[tile*2+1], cols = strips[tile*2];
@@ -110,6 +110,37 @@ export function towerRooms(F, eye, add) {
   }
 }
 
+// MBC has two-bay offices. Read only the tagged upper storeys of
+// prismFaces, never the inclined atrium, roof or ground-floor doors.
+// All vertices are local to the translated near group.
+export function studioRooms(block, eye, add) {
+  const origin = block.position;
+  if (Math.abs(eye.x-origin.x)>110 || Math.abs(eye.z-origin.z)>110) return;
+  for (const mesh of block.children) {
+    if (!mesh.visible || !mesh.material?.emissiveMap) continue;
+    const { position:p, uv, normal } = mesh.geometry.attributes;
+    for (let i=0; i<p.count; i+=6) {
+      if (uv.getX(i)>=0 || uv.getX(i)<-10 || Math.abs(normal.getY(i))>.001) continue;
+      const x=origin.x+p.getX(i), y=origin.y+p.getY(i), z=origin.z+p.getZ(i);
+      const rx=normal.getZ(i), rz=-normal.getX(i);
+      const depth=(eye.z-z)*rx-(eye.x-x)*rz;
+      if (depth<=0 || depth>RANGE) continue;
+      const cols=2*(uv.getX(i+1)-uv.getX(i)), rows=4*uv.getY(i+2);
+      const width=Math.hypot(p.getX(i+1)-p.getX(i),p.getZ(i+1)-p.getZ(i))/cols;
+      const pitch=(p.getY(i+2)-p.getY(i))/rows;
+      const across=(eye.x-x)*rx+(eye.z-z)*rz;
+      // A clipped final bay stays on the projected interior.
+      const start=Math.max(0,Math.floor((across-RANGE)/width));
+      const end=Math.min(Math.floor(cols+.001),Math.ceil((across+RANGE)/width));
+      for (let j=start; j<end; j++) {
+        const mid=(j+.5)*width;
+        for (let k=0; k<rows-.5; k++)
+          add(x+mid*rx,y+(k+.04)*pitch,z+mid*rz,rx,rz,width,.71*pitch,0,1,.24);
+      }
+    }
+  }
+}
+
 // Some landmark models stand a few centimetres in front of the streamed
 // tower they replace. Use just the landmark grid on the overlapping floors.
 export function overlaps(q, face) {
@@ -128,9 +159,9 @@ export function createOfficeRooms(T,scene,towers) {
   let frames=0, near, heroes, lastScale=1;
   const stats=globalThis.__roomStats={ count:0, draws:0, triangles:0 };
   let target, material, uniforms, dead=false;
-  function submit(x,y,z,rx,rz,w,h,sill=0,top=1) {
+  function submit(x,y,z,rx,rz,w,h,sill=0,top=1,meetingRate=.55) {
     if(w<1.36 || w>6.5 || (eye.x-x)**2+(eye.y-y-h*.5)**2+(eye.z-z)**2>(RANGE+4)**2) return;
-    nearby.push({x,y,z,rx,rz,w,h,sill,top});
+    nearby.push({x,y,z,rx,rz,w,h,sill,top,meetingRate});
   }
   function refresh(relief) {
     anchor.copy(eye);
@@ -140,6 +171,10 @@ export function createOfficeRooms(T,scene,towers) {
     let pending=false;
     for(const block of heroes?.children || []){
       if(!block.visible) continue;
+      if(block.name==='lm-near-dmc-mbc'){
+        studioRooms(block,eye,submit);
+        continue;
+      }
       const id=block.name.slice('lm-near-gangnam-'.length), strips=relief.strips[id];
       if(!strips) continue;
       block.traverseVisible(m=>{
@@ -241,7 +276,8 @@ export function createOfficeRooms(T,scene,towers) {
       const q=chosen[i];
       const {x,y,z,rx,rz,w,h,sill,top}=q;
       const seed=Math.abs(Math.sin(x*13.43+z*7.911+y*27.17)*1456.78)%1;
-      const m=variants[w<2.95?0:w>4.3 && seed<.55?2:1], j=m.count++;
+      const meeting = w>4.3 && seed<q.meetingRate;
+      const m=variants[w<2.95 ? 0 : meeting ? 2 : 1], j=m.count++;
       const width=seed<.27 || seed>.82 ? -w : w;
       m.instanceMatrix.array.set([rx*width,0,rz*width,0,0,h,0,0,-rz,0,rx,0,x,y,z,1],j*16);
       m.instanceColor.array.set([sill,top,seed],j*3);

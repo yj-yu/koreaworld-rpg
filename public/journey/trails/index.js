@@ -28,6 +28,9 @@ export function mount(root, ctx) {
   const sports = event => directory(event, sports, () => import('./sports/view.js').then(m => m.openSports));
   const storage = event => directory(event, storage, () => import('./storage/view.js').then(m => m.openStorage));
   const camps = event => directory(event, camps, () => import('./camps/view.js').then(m => m.openCamps));
+  const expedition = (event, region) => directory(event, expedition, () => import('./expedition/view.js')
+    .then(m => (panel, context, exit) => m.openExpedition(panel, context, exit, rows,
+      (row, id) => show(row, null, id), region)));
   async function directory(event, retry, load) {
     if (disposed || !root.contains(event.currentTarget)) return;
     clear();
@@ -74,7 +77,7 @@ export function mount(root, ctx) {
         button(t('다시 시도'), () => plan(row)), button(t('코스 목록'), list));
     }
   }
-  async function show(row, goal = null) {
+  async function show(row, goal = null, region = null) {
     if (disposed) return;
     clear();
     request = new AbortController();
@@ -96,9 +99,10 @@ export function mount(root, ctx) {
       ]);
       if (signal.aborted) return;
       release = detail(root, ctx, line, list, itinerary(rows, row), show, plan, goal);
+      if (region) root.prepend(button(t('세 길 답사기'), event => expedition(event, region)));
     } catch (err) {
       if (signal.aborted) return;
-      root.replaceChildren(muted(t('경로를 불러올 수 없어요.')), button(t('다시 시도'), () => show(row, goal)));
+      root.replaceChildren(muted(t('경로를 불러올 수 없어요.')), button(t('다시 시도'), () => show(row, goal, region)));
       if (rows) root.append(button(t('코스 목록'), list));
     }
   }
@@ -166,6 +170,7 @@ export function mount(root, ctx) {
     const actions = element('div', '', 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px');
     actions.append(toggle, button(t('운동장 세 곳 돌기'), sports));
     root.append(actions, button(t('사계절 캠핑 도장'), camps), button(t('자전거 보관소 찾기'), storage));
+    root.append(button(t('세 길 답사기'), expedition));
     if (planning) root.append(muted(t('시작할 구간을 고르면 걸을 시간과 오르막에 맞춰 일정을 나눠요.')));
     root.append(button(t('국토종주 자전거길 편의시설'), cycleStops));
     root.append(search, controls, counter, cards, credits(t));

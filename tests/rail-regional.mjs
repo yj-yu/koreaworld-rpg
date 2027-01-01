@@ -170,3 +170,46 @@ for (const n of [255, 256]) {
   assert.equal(network.trip(end,0,20000,0).min,n-2);
   assert.equal(line.position,index);
 }
+
+// Paired services use the shared calls only. Check each corridor in both
+// directions, including one-sided calls and the two different Gyeongju stops.
+for (const [id, from, to, seconds, skipped] of [
+  ['ch', '제천', '정읍', 13665, '극락강'],
+  ['cj', '제천', '여수엑스포', 19200, '주덕'],
+  ['db', '동대구역', '부전', 8940, '센텀'],
+  ['dy', '동대구역', '동해', 17070, '신기'],
+  ['dd', '동대구역', '강릉', 14940, '영해'],
+  ['gm', '부전', '목포', 16890, '벌교'],
+  ['cy', '동대구역', '영주', 18660, '이원'],
+  ['gb', '부전', '목포', 20280, '예당'],
+  ['dj', '동대구역', '진주', 8850, '진례'],
+  ['jb', '청량리', '부전', 20850, '봉양'],
+  ['td', '청량리', '동해', 17070, '신기'],
+]) {
+  const line = core.lines.find(l => l.id === id);
+  assert.equal(line.st[0].name, from);
+  assert.equal(line.st.at(-1).name, to);
+  assert.equal(line.seconds.at(-1), seconds);
+  assert.ok(!line.st.some(s => s.name === skipped));
+  if (id === 'cy') assert.ok(line.st.includes(stations.get('대전역')));
+  if (id === 'gb') assert.ok(line.st.includes(stations.get('벌교')));
+  if (id === 'db') assert.ok(line.st.includes(stations.get('신경주')));
+  if (id === 'dd') assert.ok(line.st.includes(stations.get('서경주')));
+  for (const [a, b] of [[from, to], [to, from]]) {
+    const trip = ride(stations.get(a), stations.get(b));
+    assert.equal(trip.via, undefined, id);
+    assert.ok(trip.min <= Math.round((data.access + seconds) / 60));
+  }
+}
+
+// A line with ordinal 32 shares a bit with line 0. Their disjoint stops
+// must not create a transfer. The real interchange on line 31 must work.
+{
+  const stops = ['A', 'B', 'C', 'D', 'E'].map((n, i) => [n, 20000 * i, 0]);
+  const services = Array.from({ length: 33 }, (_, i) =>
+    [i, String(i), i === 31 ? [1, 2] : i === 32 ? [3, 4] : [0, 1], [0, 600]]);
+  const network = createRailCore({ stations: stops, lines: services, access: 60, transfer: 120 }, (x, z) => [x, z], {});
+  assert.equal(network.trip(0, 0, 80000, 0), null);
+  assert.deepEqual(network.trip(0, 0, 40000, 0),
+    { from: 'A', to: 'C', via: 'B', line: '0', nextLine: '31', min: 23 });
+}

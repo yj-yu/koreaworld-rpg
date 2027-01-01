@@ -121,7 +121,26 @@ for (const [name,,x,z] of signs) {
   assert.equal(nextTarget(inbound,inbound.legs.length,{x,z}).stop,undefined,name+' arrival');
 }
 assert.equal(separate,5);
-const transfer = planTransfer(rail,find('오송'),find('철암'));
+// Osong now has a one-change option via Yeongju. The fastest route
+// still uses both old interchanges. A pre-expansion bookmark in fewest-
+// changes mode must not silently skip the new interchange on reload.
+const osong = find('오송'), cheoram = find('철암');
+const fewer = planTransfer(rail,osong,cheoram,false);
+const quicker = planTransfer(rail,osong,cheoram,true);
+assert.deepEqual(fewer.legs.map(l=>l.to.name),['영주','철암']);
+assert.equal(fewer.legs[0].line.id,'cy');
+assert.deepEqual(quicker.legs.map(l=>l.to.name),['제천','동백산','철암']);
+assert.ok(quicker.seconds<fewer.seconds);
+assert.equal(replanIndex(quicker,2,fewer),0);
+assert.ok(savePlan({...quicker,fast:false},2,storage));
+const migrated = readPlan(rail,storage);
+assert.equal(migrated.index,0);
+assert.equal(migrated.route.legs[0].to.name,'영주');
+assert.ok(savePlan(quicker,2,storage));
+assert.equal(readPlan(rail,storage).index,2);
+
+// Seodaejeon keeps the same two changes under both preferences.
+const transfer = planTransfer(rail,find('서대전'),cheoram);
 assert.equal(transfer.legs[1].to.name,'동백산');
 assert.ok(savePlan(transfer,2,storage));
 const resumed = readPlan(rail,storage);
@@ -130,7 +149,7 @@ assert.equal(nextTarget(resumed.route,1,{x,z}).stop.name,'제천','do not skip a
 assert.equal(nextTarget(resumed.route,resumed.index,{x,z}).stop.name,'철암');
 
 // Re-selecting the same arrival or changing preference at Dongbaeksan
-// must not send the traveller back to Osong. A finished trip can restart.
+// must not send the traveller back to Seodaejeon. A finished trip can restart.
 for (const fast of [false,true]) {
   const replanned = planTransfer(rail,transfer.start,transfer.end,fast);
   const index = replanIndex(resumed.route,resumed.index,replanned);

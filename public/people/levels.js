@@ -94,17 +94,53 @@ export function createCastQueue() {
   return { add, remove, notice, start };
 }
 
-export async function createLevels({ THREE, renderer, camera, base, motion, bank, quality = 'high', people, pictures, worker = () => new Worker(new URL('./parts-worker.js', import.meta.url), { type: 'module' }), shadowRange = 110, far = 420 }) {
+// A doorway can reveal a roomful of individual people at once. After
+// the usual choice (including the shared street cast), use the spare
+// worker slot for their first bodies. Start at most two extra requests
+// per frame, even when the helper has every garment in memory.
+export function createGuestQueue(canStart, fetch) {
+  const waiting = [];
+  let at = 0, left = 0, now = 0, active = false;
+  function begin(clock) { waiting.length = at = 0; now = clock; left = 2; }
+  function start() {
+    if (active || !left || at === waiting.length || !canStart()) return;
+    while (at < waiting.length) {
+      const p = waiting[at++], s = p.shape;
+      if (p.dead || !p.visible || !p.seen || s.mesh || s.dead || s.asking >= 0 || s.failed > now) continue;
+      left--; active = true;
+      // fetchShape handles failures and records the retry time.
+      void fetch(s, 3).then(() => { active = false; start(); });
+      break;
+    }
+  }
+  return { begin, add(p) { waiting.push(p); }, start };
+}
+
+export async function createLevels({ THREE, renderer, camera, base, motion, bank, quality = 'high', people, pictures, deadline, worker = () => new Worker(new URL('./parts-worker.js', import.meta.url), { type: 'module' }), shadowRange = 110, far = 420 }) {
   const Q = typeof quality === 'string' ? QUALITY[quality] : quality, live = Q.near[0] + Q.near[1] + Q.near[2], art = createArt({ THREE, renderer, base, sizes: Q.art, pictures });
-  const B = createBatches({ THREE, renderer, live, people: Q.people + Q.flock, sizes: Q.stores, art, lost: () => refill() }), group = B.group, all = new Map();
-  const helper = createHelper({ worker, start: { base: new URL(base, document.baseURI).href, motion: new URL(motion, document.baseURI).href, room: Q.packs }, failed: e => trouble('worker', e) });
-  const rigs = await helper.start(), walks = createWalks({ THREE, bank, rigs, ...(renderer.writeLayer && { first: 4096 }) /* WebGPU keeps the table it was given */ }); B.bake.value = walks.texture; B.setRigs(rigs, bank.bones);
-  { const [faces, body] = await Promise.all([people.pack('faces'), people.pack('body-f')]); B.look.uMoves.value = createMoves(THREE, faces, body).face(body, body.a.position, { seed: 0 }).uniforms.uMoves.value; }
-  await art.ready;
+  // The face packs and pictures need no rig. Start them alongside the
+  // worker so a retry need not wait for a second round of downloads.
+  let B, helper, rigs, walks;
+  try {
+    B = createBatches({ THREE, renderer, live, people: Q.people + Q.flock, sizes: Q.stores, art, lost: () => walks && refill() });
+    helper = createHelper({ worker, start: { base: new URL(base, document.baseURI).href, motion: new URL(motion, document.baseURI).href, room: Q.packs }, failed: e => trouble('worker', e) });
+    const ready = Promise.all([helper.start(), people.pack('faces'), people.pack('body-f'), art.ready]);
+    const [loaded, faces, body] = await (deadline ? Promise.race([ready, deadline]) : ready);
+    rigs = loaded;
+    walks = createWalks({ THREE, bank, rigs, ...(renderer.writeLayer && { first: 4096 }) /* WebGPU keeps the table it was given */ });
+    B.bake.value = walks.texture; B.setRigs(rigs, bank.bones);
+    B.look.uMoves.value = createMoves(THREE, faces, body).face(body, body.a.position, { seed: 0 }).uniforms.uMoves.value;
+  } catch (e) {
+    // No stage will own these listeners or buffers after a failed start.
+    helper?.dispose(); art.dispose(); walks?.texture.dispose(); B?.dispose();
+    throw e;
+  }
+  const group = B.group, all = new Map();
 
   const rows = Array.from({ length: live }, (_, i) => live - 1 - i), seats = Array.from({ length: Q.people }, (_, i) => Q.people - 1 - i), jointData = B.joints.image.data, place = B.place.image.data;
   const frustum = new THREE.Frustum(), vp = new THREE.Matrix4(), ball = new THREE.Sphere(new THREE.Vector3(), 1.25), order = [], origin = group.position, count = { live: 0, far: 0, shown: [0, 0, 0, 0], triangles: 0 }; let frame = 0;
   let busy = 0, clock = 0, street = null; const shapes = new Set(), cast = createCastQueue(), flocks = new Set();
+  const guests = createGuestQueue(() => busy < 2 && !globalThis.document?.hidden, fetchShape);
 
   // What is drawn of a person: up to five shapes. Usually one person's own; a member of the cast lends theirs to many.
   class Shape {
@@ -166,7 +202,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
   // far shapes: when there is no room, folded clothes of people out of sight go first
   function keepFar(mesh) { let r = B.stores.far.put(mesh); if (!r) for (const p of all.values()) if (p.shape.folded && !p.seen) { p.shape.unfold(); if ((r = B.stores.far.put(mesh))) break; } return r; }
   // The graphics context was lost and came back: every shape is built again, the closest people first. What is known about a person stays.
-  function refill() { walks.whole(); for (const s of shapes) { const had = s.mesh; Object.assign(s, { mesh: null, near: [null, null, null], sat: ['', '', ''], folded: null, foldedFor: '', failed: 0, full: -1 }); if (had && s.lend) cast.add(s); } }
+  function refill() { guests.begin(clock); walks.whole(); for (const s of shapes) { const had = s.mesh; Object.assign(s, { mesh: null, near: [null, null, null], sat: ['', '', ''], folded: null, foldedFor: '', failed: 0, full: -1 }); if (had && s.lend) cast.add(s); } }
   async function fetchShape(s, l, wanted = '') {
     busy++; s.asking = l; const pose = l < 3 || s.mesh ? wanted : '';
     try {
@@ -233,8 +269,10 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
       order.sort((a, b) => a.rank - b.rank);
 
       // who may be how detailed: by size on the screen, a little stubborn so nobody flickers between two shapes
+      guests.begin(clock);
       const left = [...Q.near]; let needed = 0;
       for (const p of order) {
+        if (p.roomGuest && p.seen && !p.mesh) guests.add(p);
         const sharp = focal / p.distance;
         let l = p.seen ? 0 : 3;
         while (l < 3 && (sharp * (p.want <= l ? 1.1 : 1) < SHARP[l] || left[l] < 1 || l < p.least)) l++;
@@ -262,6 +300,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
         if (!next && later) { next = later.shape; pose = later.pose; l = 3; }
       }
       if (!cast.start(clock, busy, !!next, fetchShape) && next) void fetchShape(next, l, pose);
+      guests.start();
 
       // moving and placing
       const lists = NEAR.map(() => []), farList = [], shadow = [], under = []; let near1 = 0; count.live = count.far = count.triangles = 0; count.shown.fill(0);
@@ -293,7 +332,7 @@ export async function createLevels({ THREE, renderer, camera, base, motion, bank
       B.stores.ground.show(under, undefined, underMany); B.lists.far = farList; B.lists.shadow = shadow; B.lists.farMany = farMany; B.lists.shadowMany = shadowMany; B.place.needsUpdate = true;
       if (!B.poses) B.joints.needsUpdate = true;
     },
-    dispose() { helper.dispose(); art.dispose(); walks.texture.dispose(); B.dispose(); all.clear(); },
+    dispose() { guests.begin(clock); helper.dispose(); art.dispose(); walks.texture.dispose(); B.dispose(); all.clear(); },
   };
   return levels;
 }

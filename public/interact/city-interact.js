@@ -60,6 +60,26 @@ export const svcRatio = (by, sd, k, name = '') => { const a = by?.[sd], s = by?.
   const i = /^(laundry|tailor)$/.test(k) ? 0 : k === 'stay' || k === 'inn' ? 1 : k === 'bath' || k === 'jjim' ? 4 : k === 'hair' ? (/남자|남성|이발/.test(name) ? 2 : 3) : -1;
   return i >= 0 ? q(i) : Math.exp([0, 2, 3, 4].reduce((t, j) => t + Math.log(q(j)), 0) / 4); };
 const ecoTaxi = t => t && { base: t.taxiBase, baseM: t.taxiBaseM, stepM: t.taxiStepM, night: t.night || [[22, 23, 1.2], [23, 24, t.nightPeak || 1.2], [0, 2, t.nightPeak || 1.2], [2, 4, 1.2]] };
+// Sweep one component of a step past the chairs. The other component
+// can slide. Use the same 36 cm minimum as the guest aisles. A seated
+// person needs shoulder room too, just outside the 44 cm bump distance.
+export function pastChairs(seats, occupied, axis, from, side, step) {
+  const dir = Math.sign(step);
+  let distance = Math.abs(step);
+  for (let i = 0; i < seats.length; i++) {
+    const ahead = (seats[i][axis] - from) * dir;
+    if (ahead <= 0 || ahead >= distance + .46) continue;
+    const across = seats[i][1 - axis] - side;
+    if (Math.abs(across) >= .46) continue;
+    const radius = occupied?.(i) ? .46 : .36;
+    if (Math.abs(across) >= radius) continue;
+    const edge = ahead - Math.sqrt(radius * radius - across * across);
+    if (edge <= 0) return 0;
+    if (edge < distance) distance = edge;
+  }
+  return dir * distance;
+}
+
 // Walk from the doorway, then down a clear aisle. Only run on entry.
 // Keep the same shoulder clearance as step() plus room for a first stride.
 export function shopEntry(room, people) {
@@ -1711,6 +1731,7 @@ export async function createCityInteract(g) {
   let indP = null, retry = '';
   const indoor = () => (indP ||= import(new URL('interact/indoor-ui.js', D.baseURI).href + retry).then(m => m.indoorUi({ D, cls: 'ci-inside', id: 'ci-ui', active: () => !!inside, isBusy: () => open, toast: m2 => g.toast(m2), noOut: T.noOut })));
   // 가게 안: 실내 방을 문 앞에 만들고 카메라를 실내 레이어만 보게 합니다
+  const diners = new Map(); // Nearby tables between visits in this world.
   let inside = null, roomMod = null, peopleMod = null, peopleIn = false;
   // A missing optional module should only affect this visit. Browsers
   // remember a failed import by URL even after the connection recovers.
@@ -1788,6 +1809,8 @@ export async function createCityInteract(g) {
   async function enter0(c) {
     // Capture a valid walk before the passage and lazy imports. Recheck the
     // couple at the door once the room can actually offer them a table.
+    // Cut the street interval at the door. A first shader compile is not a longer outing.
+    const arrivalTime = {at: Date.now(), h: hourNow()};
     const mine = entering, host = g.npc?.(), walk = host?.life?.lastWalk;
     const admission = walk && host.takeCompanion?.(c,true) ? {walk, at:Date.now(), control} : null;
     // 입장 중 시민 모델이 불러와지는 경우에도 문을 통과한 뒤 같은 명단과 외모를 쓴다.
@@ -1829,7 +1852,7 @@ export async function createCityInteract(g) {
     let people = null, closed = false;
     function attachPeople(N) {
       if (!spm || !N?.ready || !N.pool || people) return;
-      people = spm.shopPeople({ occupied: seatAt, G: window.__game || g, N, room, O: room.group.position, shop: c, admission, name: c.name, kind, sk: c.sk, J, hourNow, T, fmt, THREE, LAYER: mod.LAYER, low: lowDev, dayMul: crowdDayMul(J.crowd?.[c.sk] ? c.sk : kind, J.crowd) * eventMul(J.crowd?.event?.[c.sk] ? c.sk : kind, J.crowd, (window.__game || g).news?.crowd?.(at.x, at.z, 1)) });
+      people = spm.shopPeople({ occupied: seatAt, diners, arrivalTime, G: window.__game || g, N, room, O: room.group.position, shop: c, admission, name: c.name, kind, sk: c.sk, J, hourNow, T, fmt, THREE, LAYER: mod.LAYER, low: lowDev, dayMul: crowdDayMul(J.crowd?.[c.sk] ? c.sk : kind, J.crowd) * eventMul(J.crowd?.event?.[c.sk] ? c.sk : kind, J.crowd, (window.__game || g).news?.crowd?.(at.x, at.z, 1)) });
     }
     room.assist = (x, z) => inside?.people?.crew?.assist(x, z);
     attachPeople(g.npc?.());
@@ -1896,6 +1919,17 @@ export async function createCityInteract(g) {
     // Arrive in the doorway and walk on to the clear spot. Any movement key takes over at once.
     let goal = shopEntry(room, people), [lx, lz] = room.door;
     if (hit(lx, lz) || !globalThis.requestAnimationFrame) { [lx, lz] = goal; goal = null; } else lz = Math.max(goal[1], lz - .35);
+    const chairs = kind === 'rest' || kind === 'cafe' ? room.seats : null;
+    function stride(vx, vz, dt) {
+      const px = lx, pz = lz;
+      const dx = chairs ? pastChairs(chairs, people?.occupiedChair, 0, lx, lz, vx * dt) : vx * dt;
+      if (!hit(lx + dx, lz)) lx += dx;
+      const dz = chairs ? pastChairs(chairs, people?.occupiedChair, 1, lz, lx, vz * dt) : vz * dt;
+      if (!hit(lx, lz + dz)) lz += dz;
+      // Feet stop at a chair even when the player is still holding forward.
+      if (chairs && dt > 0) g.velVec.set((lx - px) / dt, 0, (lz - pz) / dt);
+      else g.velVec.set(vx, 0, vz);
+    }
     // Friends of the same shop: the sign's own spot on the map is the same on every device
     const company = openPlace({ id: roomId('shop' + (c.sk || kind), c.name || '', c.x, c.z), scene: rs, layer: mod.LAYER, o: { x: ox, y, z: oz }, at: { x: c.x, z: c.z } });
     const mates = createFriendsTable({ room, dishes: dishNames, seat: () => seatAt && !seatAt.lean ? { x: seatAt.x - ox, z: seatAt.z - oz } : null, giveUp: () => { stand(); g.toast(globalThis.__i18n?.tr?.(T.seatBusy) ?? T.seatBusy); } });
@@ -1936,15 +1970,14 @@ export async function createCityInteract(g) {
         if (to) {
           const dx = to[0] - lx, dz = to[1] - lz, d = hypot(dx, dz), v = Math.min(out ? 2.4 : f ? sp : 1.5, d / dt), vx = d ? dx / d * v : 0, vz = d ? dz / d * v : 0;
           const px = lx, pz = lz;
-          if (!hit(lx + vx * dt, lz)) lx += vx * dt; if (!hit(lx, lz + vz * dt)) lz += vz * dt;
-          if (d < .05 || hypot(lx - px, lz - pz) < v * dt * .2) goal = null; else g.velVec.set(vx, 0, vz);
+          stride(vx, vz, dt);
+          if (d < .05 || hypot(lx - px, lz - pz) < v * dt * .2) { goal = null; g.velVec.set(0, 0, 0); }
           const face = out ? 0 : d > .4 ? Math.atan2(dx, dz) : st.yaw, e = face - st.yaw; st.yaw += Math.atan2(Math.sin(e), Math.cos(e)) * Math.min(1, dt * 12);
           if (out) { const c = Math.PI - st.camYaw; st.camYaw += Math.atan2(Math.sin(c), Math.cos(c)) * Math.min(1, dt * 7); st.camPitch += (.16 - st.camPitch) * Math.min(1, dt * 5); }
         } else if (f || sd) {
           const a = st.camYaw + Math.PI - Math.atan2(sd, f), go = sp * (g.npc?.()?.room?.ease(Math.sin(a), Math.cos(a)) ?? 1), vx = Math.sin(a) * go, vz = Math.cos(a) * go; // people in the way: npc/room-reacts.js
-          if (!hit(lx + vx * dt, lz)) lx += vx * dt;
-          if (!hit(lx, lz + vz * dt)) lz += vz * dt;
-          g.velVec.set(vx, 0, vz); const d = a - st.yaw; st.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 12);
+          stride(vx, vz, dt);
+          const d = a - st.yaw; st.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 12);
         }
         st.pos.set(ox + lx, y, oz + lz); st.vy = 0; st.onGround = true;
         const pr = g.getPerson(); pr.position.copy(st.pos); pr.rotation.set(0, st.yaw, 0);
@@ -1955,6 +1988,8 @@ export async function createCityInteract(g) {
       // The picture indoors is door.view(). st.camDist only carries the wheel and the pinch there.
       clampCamera() { if (!(st.camDist > 0)) st.camDist = ZOOM; },
       out(walking) {
+        // Only a room we crossed into can change the table list.
+        people?.depart?.();
         company(); mates.dispose(); people?.dispose(); outlook?.toRoom(); if (outlook) st.window = g.scene.userData.outlook = null;
         if (GR && R0) GR.render = R0; baseMask = baseRender = null; globalThis.__game?.weather?.winter?.enter(); rs.remove(room.group); street.drop(); room.dispose(); cam.layers.mask = mask; closed = true;
         if (arrival !== st.tpFrom) { st.camDist = outside.camDist; return; } // already somewhere else

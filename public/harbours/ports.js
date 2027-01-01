@@ -4,7 +4,7 @@
 // ship 'cruise': the big cruise ship (public/traffic-ext/cruise-ship.js), no place in port-boats.bin;
 //   the berth is hand-placed along the drawn shore, yaw with the land on the +x side.
 // Lines join harbours that real coastal ferries join. min (sailing time), fare (won, an adult on a weekday) and the two boats per line are
-// ESTIMATES of the usual size, not a live timetable or price list, and no operator is named. Published fares of 2026, without the fuel surcharge:
+// route defaults. For departures and vessel-specific fares see published.js and docs/COASTAL-SAILINGS.md. Base fares exclude fuel:
 // baengnyeong 71,700, jawol 20,800 out and 19,300 back (the Incheon terminal fee is only in the way out), jeju 35,400.
 // fee: is the terminal fee in the fare from a, from b. back: the fare from b if it differs. pass: whose residents pay less. flat: no weekend
 // surcharge. fare.js works out what one passenger pays.
@@ -30,12 +30,12 @@ export const PORTS = {
 };
 export const LINES = [
   { id: 'baengnyeong', a: 'incheon', b: 'baengnyeong', min: 240, fare: 71700, fee: [1, 1], pass: 'incheon' },
-  { id: 'jawol', a: 'incheon2', b: 'jawol', min: 60, fare: 20800, back: 19300, fee: [1, 0], pass: 'incheon' },
-  { id: 'jangbong', a: 'sammok', b: 'jangbong', min: 40, fare: 3000, flat: 1, pass: 'incheon' },
+  { id: 'jawol', a: 'incheon2', b: 'jawol', min: 50, fare: 20800, back: 19300, fee: [1, 0], pass: 'incheon' },
+  { id: 'jangbong', a: 'sammok', b: 'jangbong', min: 40, fare: 3400, flat: 1, pass: 'incheon' },
   { id: 'ulleung', a: 'pohang', b: 'jeodong', min: 180, fare: 78000, fee: [1, 1], pass: 'ulleung' },
   { id: 'ulleung2', a: 'hupo', b: 'jeodong2', min: 160, fare: 65000, fee: [1, 1], pass: 'ulleung' },
-  { id: 'jeju', a: 'mokpo', b: 'jeju', min: 270, fare: 35400 },
+  { id: 'jeju', a: 'mokpo', b: 'jeju', min: 270, fare: 35400, fee: [1, 1] },
   { id: 'cruise', a: 'cbusan', b: 'cjeju', min: 660, fare: 260000, ship: 'cruise' },
   { id: 'cruise2', a: 'cincheon', b: 'cseogwipo', min: 900, fare: 320000, ship: 'cruise' },
-  { id: 'yeondo', a: 'yeosu', b: 'yeondo', min: 100, fare: 17000 },
+  { id: 'yeondo', a: 'yeosu', b: 'yeondo', min: 100, fare: 22700, back: 21200, fee: [1, 0] },
 ];

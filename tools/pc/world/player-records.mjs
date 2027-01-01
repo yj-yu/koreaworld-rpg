@@ -61,6 +61,7 @@ const parkPasses={
   'seoulworld-rpg:rides-pass':passDay,
   'seoulworld-rpg:everland-pass':passDay,
   'seoulworld-rpg:seoulland-pass':passDay,
+  'seoulworld-rpg:neungdong-rides-pass':passDay,
   'seoulworld-rpg:gyeongju-pass':passDay
 };
 const whole={

@@ -15,9 +15,10 @@ export const wetFrontage = { value: null };
 export const streetIrradiance = { value: null };
 export function streetLight(shader) {
   shader.uniforms.uStreetLight = streetIrradiance;
+  shader.uniforms.uStreetDetail = tracePass;
   const hook = '#include <aomap_fragment>';
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
-    '#include <common>\nuniform sampler2D uStreetLight;').replace(hook, hook + /* glsl */ `
+    '#include <common>\nuniform sampler2D uStreetLight; uniform float uStreetDetail;').replace(hook, hook + /* glsl */ `
 #if NUM_HEMI_LIGHTS > 0
 {
   vec3 local = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz - vec3(4376.574,26.61,7605.622);
@@ -29,7 +30,18 @@ export function streetLight(shader) {
     float day = smoothstep(.035,.23,hemisphereLights[0].skyColor.g);
     float influence = day*(1.-smoothstep(184.,240.,edge))*(1.-smoothstep(45.,86.,local.y));
     // Sunlit masonry returns warmer light than open blue sky.
-    reflectedLight.indirectDiffuse *= 1.-vec3(.75,.87,.98)*((1.-sky)*influence);
+    vec3 transmission=1.-vec3(.75,.87,.98)*((1.-sky)*influence);
+    if(uStreetDetail>1.5){
+      // A vertical face under an overhang can still see sunlit pavement.
+      // Estimate its share of open sky from the two higher probes. The
+      // reflected term borrows only the energy the lower probe lost.
+      float up=(normal*mat3(viewMatrix)).y;
+      float facing=1.-smoothstep(-.45,.86,up);
+      float opening=clamp((light.b-sky)*1.9,0.,1.);
+      float base=smoothstep(-.2,1.25,local.y)*(1.-smoothstep(6.,19.,local.y));
+      transmission+=vec3(.68,.53,.38)*(1.-transmission)*opening*facing*base;
+    }
+    reflectedLight.indirectDiffuse *= transmission;
   }
 }
 #endif

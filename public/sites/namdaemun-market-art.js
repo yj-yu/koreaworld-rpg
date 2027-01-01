@@ -88,9 +88,24 @@ export async function paint(s, pause, skip = []) {
   await cell('tools', 200, 128, (c, w, h) => { c.clearRect(0, 0, w, h); rect(c, 0, 3, w, 3, '#7c8185'); for (let i = 0; i < 9; i++) { const x = 12 + i * 22, t = i % 4, l = rr(62, 82); rect(c, x - 1.6, 5, 3.4, l, '#aeb4b8'); rect(c, x + .8, 5, 1, l, '#eef2f4'); c.fillStyle = '#c3c9cc'; c.beginPath(); if (t === 0) c.arc(x, l + 10, 10, 0, 7); else if (t === 1) { c.arc(x, l + 14, 10, 0, 7); } else if (t === 2) c.rect(x - 8, l, 16, 30); else c.ellipse(x, l + 12, 7, 14, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(40,46,52,.55)'; c.beginPath(); c.ellipse(x + 2, l + 13, 5, 6, 0, 0, 7); c.fill(); if (t === 2) for (let q = 0; q < 3; q++) c.clearRect(x - 5 + q * 4, l + 5, 1.8, 20); } });
   await cell('sack', 128, 128, (c, w, h) => { shade(c, 0, 0, w, h, '#e9ecee', '#aab2b8'); for (let i = 0; i < 26; i++) { c.globalAlpha = .35; c.fillStyle = pick(CLOTH); c.beginPath(); c.ellipse(rr(0, w), rr(0, h), rr(10, 26), rr(8, 18), rr(0, 3), 0, 7); c.fill(); } c.globalAlpha = 1; for (let i = 0; i < 44; i++) { const x = rr(0, w), y = rr(0, h); c.strokeStyle = i % 3 ? 'rgba(255,255,255,.65)' : 'rgba(40,50,60,.3)'; c.lineWidth = rr(.8, 2.6); c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + rr(-14, 14), y + 12, x + rr(-24, 24), y + rr(10, 34)); c.stroke(); } c.strokeStyle = '#d23a3a'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 40); c.lineTo(w, 46); c.moveTo(0, 90); c.lineTo(w, 86); c.stroke(); }, .22);
   await cell('carton', 96, 128, (c, w, h) => { shade(c, 0, 0, w, h, '#c79d66', '#a67c48'); for (let i = 0; i < 40; i++) rect(c, 0, rr(0, h), w, 1, 'rgba(90,55,20,.12)'); rect(c, 0, h * .44, w, 15, 'rgba(222,196,140,.9)'); text(c, '남대문', w * .5, 26, 22, '#3a2b1a'); text(c, '취급주의', w * .5, 98, 17, '#b0302a'); }, .25);
-  for (const [id, a] of [['red', '#c4252c'], ['blue', '#2458a6']]) await cell('st' + id, 64, 128, (c, w, h) => { for (let i = 0; i < 4; i++) rect(c, i * 16, 0, 16, h, i & 1 ? '#f1ece0' : a); shade(c, 0, 0, w, h, 'rgba(255,255,255,.1)', 'rgba(60,40,20,.22)'); for (let i = 0; i < 12; i++) rect(c, rr(0, w), rr(0, h * .6), 1, rr(20, 60), 'rgba(60,45,30,.18)'); }, .3);
-  // 88 high: signs
-  await cell('stgreen', 64, 88, (c, w, h) => { for (let i = 0; i < 4; i++) rect(c, i * 16, 0, 16, h, i & 1 ? '#efe9da' : '#2f7a4c'); shade(c, 0, 0, w, h, 'rgba(255,255,255,.1)', 'rgba(60,40,20,.22)'); }, .3);
+  for (const [id, a] of [['red', '#b12b32'], ['blue', '#2e5689'], ['green', '#326550']]) {
+    await cell('st' + id, 64, id === 'green' ? 88 : 128, (c, w, h) => {
+      for (let x = 0; x < w; x += 16) {
+        rect(c, x, 0, 16, h, x % 32 ? '#e6dcc8' : a);
+        const g = c.createLinearGradient(x, 0, x + 16, 0);
+        g.addColorStop(0, 'rgba(40,24,8,.32)');
+        g.addColorStop(.13, 'rgba(255,253,226,.16)');
+        g.addColorStop(.65, 'rgba(40,24,8,.03)');
+        g.addColorStop(1, 'rgba(40,24,8,.16)');
+        rect(c, x, 0, 16, h, g);
+      }
+      shade(c, 0, 0, w, h, 'rgba(255,248,224,.1)', 'rgba(46,32,20,.26)');
+      if (id !== 'green') for (let i = 0; i < 12; i++) rect(c, rr(0, w), rr(0, h * .6), 1, rr(20, 60), 'rgba(60,45,30,.18)');
+      for (let y = 1; y < h; y += 3) rect(c, 0, y, w, 1, 'rgba(65,45,18,.068)');
+      rect(c, 0, h - 7, w, 2, 'rgba(34,20,12,.28)');
+      for (let x = 0; x < w; x += 4) rect(c, x, h - 5, 2, 1, 'rgba(252,239,211,.62)');
+    }, .3);
+  }
   const CD = [['골라 골라!', '무조건 5,000원', '#ffe24d', '#1a1a1a', '#cf1f26'], ['양말 10켤레', '10,000원', '#fbfaf3', '#1c3f8f', '#cf1f26'], ['신상 입고', '한 장 만 원', '#ff9ec0', '#1a1a1a', '#1c3f8f'], ['모자 전부', '7,000원부터', '#fbfaf3', '#cf1f26', '#1a1a1a'], ['두 개 사면', '더 싸요!', '#b6ef7a', '#1a1a1a', '#cf1f26']];
   for (let i = 0; i < CD.length; i++) await cell('c' + i, 124, 88, card(...CD[i]), .6);
   // 64 high: plain matters

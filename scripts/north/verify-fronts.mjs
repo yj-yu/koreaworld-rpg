@@ -10,6 +10,7 @@ const shops=new URL('../../public/app-ext/north-fronts.js',import.meta.url).href
 const pohang=new URL('../../public/app-ext/north-pohang.js',import.meta.url).href;
 const jangchon=new URL('../../public/app-ext/north-jangchon.js',import.meta.url).href;
 const samjiyon=new URL('../../public/app-ext/north-samjiyon.js',import.meta.url).href;
+const suyang=new URL('../../public/app-ext/north-suyang-row.js',import.meta.url).href;
 const haeju=new URL('../../public/app-ext/north-haeju-hotel.js',import.meta.url).href;
 const jangja=new URL('../../public/app-ext/north-jangja-mooring.js',import.meta.url).href;
 const onjong=new URL('../../public/app-ext/north-onjong-gables.js',import.meta.url).href;
@@ -63,6 +64,7 @@ export function facade(atlas,tx,tz) {
   if(tx===-312&&(tz===-640||tz===-641))return changsonggakBlock;
   if(tx===42&&tz===-440)return kumyaBlock;
   if(atlas.fronts.some(([x,z])=>x===tx && z===tz))return shops;
+  if(tx===-225 && tz===-107)return suyang;
   if(tx===-225 && tz===-106)return haeju;
   if(tx===-201 && tz===-316)return jangchon;
   return seafront.has(tx+','+tz)?pohang:homes;
@@ -70,6 +72,58 @@ export function facade(atlas,tx,tz) {
 
 // Draw the hotel from its own packed record on the local terrain.
 // Adjacent cells must keep their previous wall selection.
+async function verifySuyang(w,atlas,render){
+  const cost=({wall,det})=>{
+    const data=[wall,det].filter(Boolean).flatMap(g=>[g.pos,g.norm,g.col,g.uv,g.detail,g.idx]);
+    assert.ok(data.every(a=>a.every(Number.isFinite)));
+    return [data.reduce((b,a)=>b+a.byteLength,0),(wall.idx.length+(det?.idx.length||0))/3];
+  };
+  const tx=-225,tz=-107,route=w.north.walls(tx,tz);
+  assert.equal(route,suyang);
+  for(const [i,k] of [[0,1],[0,-1],[1,0],[-1,0]]){
+    const other=w.north.walls(tx+i,tz+k);
+    assert.equal(other,facade(atlas,tx+i,tz+k));
+    assert.notEqual(other,route);
+  }
+  const {buildings}=decodeChunk((await w.buildChunk(tx,tz)).raw);
+  const dem=await w.buildTerrain(tx>>1,tz>>1);
+  const found=buildings.filter(({pts:p})=>Math.hypot(p[0]+112192.5,p[1]+53055.898)<.01);
+  assert.equal(found.length,1);
+  const run=(list,mod=route,lod='near')=>render(encodeChunk(tx,tz,list,[]),dem,mod,lod);
+  const a=await run(found),b=await run(found,route,'mid');
+  assert.deepEqual(a.wall,b.wall);
+  assert.ok(!b.coll&&!b.det);
+  const [row,...trim]=a.coll;
+  assert.equal(row.win,84);
+  assert.ok(row.pts.every((v,i)=>v===found[0].pts[i]));
+  assert.ok(trim.every(t=>!t.win&&t.pts.every(Number.isFinite)));
+  const ground=trim.filter(t=>t.bx==null);
+  assert.equal(ground.length,3);
+  const poles=ground.filter(t=>t.top>row.top-3&&t.top<row.top-1);
+  assert.equal(ground.filter(t=>t.top>row.top-.3).length,1); // downpipe
+  assert.equal(poles.length,2);
+  for(const t of poles)assert.equal(t.rt,undefined);
+  const signs=trim.filter(t=>t.rt>row.top-7.1&&t.rt<row.top-6.9&&t.top>row.top-1.15);
+  assert.equal(signs.length,1);
+  const [size,n]=cost(a),[old,m]=cost(await run(found,homes));
+  const [net,total]=cost(await run(buildings)),[prior,was]=cost(await run(buildings,homes));
+  assert.equal(total-was,n-m);
+  assert.equal(net-prior,size-old);
+  for(const item of found){
+    const pts=item.pts.slice();
+    pts[6]+=1.11;
+    for(const house of [{...item,pts},{...item,hEst:0},{...item,h:item.h+2},{...item,flags:item.flags^8}]){
+      const next=await run([house]),standard=await run([house],homes);
+      assert.deepEqual(next.wall,standard.wall);
+      assert.deepEqual(next.det,standard.det);
+      assert.deepEqual(next.coll,standard.coll);
+    }
+  }
+  const tris=n-m,bytes=size-old;
+  assert.ok(tris>0&&tris<16500&&bytes>0&&bytes<1800000);
+  console.log('Haeju barber',tris,bytes,'84 panes, two grounded poles and overhead sign');
+}
+
 async function verifyHotel(w,atlas,build,tx,tz,url,x,z,height,windows){
   assert.equal(w.north.walls(tx,tz),url);
   for(const [i,j] of [[1,0],[-1,0],[0,1],[0,-1]]){
@@ -648,6 +702,7 @@ export async function verifyCounters(w,atlas,manifest) {
       assert.equal(out?.type,'built',out?.message);
       return out;
     };
+    await verifySuyang(w,atlas,render);
     await verifyHotel(w,atlas,render,-225,-106,haeju,-112141,-52683.4,18,175);
     await verifyPohang(w,render);
     {

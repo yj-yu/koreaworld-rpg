@@ -5,7 +5,7 @@ import { critique, improve, generate, seoulLooks } from './avatar-style.js';
 import { createMotion } from './avatar-motion.js';
 import { collection, trimFor, collectionToken, readCollectionToken } from './collection.js';
 import * as LK from './look.js';
-import { wanted, onGiveUp, onAgain, calm, reason, giveUp, trouble } from '../people/switch.js';
+import { wanted, canDraw, onGiveUp, onAgain, calm, reason, giveUp, trouble } from '../people/switch.js';
 
 let AM, amP, SKEY, PKEY, MPATH, PARTS, COLORS, AVC;
 const { max: Mx, min: Mn, hypot: Mh, floor: Mf, round: Mr, sin: Ms, cos: Mc, PI } = Math;
@@ -151,13 +151,30 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   // 몸은 public/people/player.js가 만든다. 프로필은 바로 바뀌고, 옷을 받는 동안에는 입고 있던 몸이 남는다. 첫 몸이 오기 전에는 아무도 보이지 않는다
   let standing = false; // 몸이 화면에 한 번이라도 섰는가 (로딩 화면이 기다린다)
   let player = null, playerP = null, wornP = null, fitP = null, fit = null, clip = null;
-  const wearReal = p => { const mine = playerP ||= import('../people/player.js').then(m => m.createPlayer(skins.casual, localSkin)); return mine.then(x => { if (mine !== playerP) return x.dispose(); player = x; return x.wear(p); }).catch(e => giveUp('player', e)); };
-  const offs = [onGiveUp(() => { player?.dispose(); player = playerP = fitP = fit = null; }), onAgain(() => { if (prof) wornP = wearReal(prof); })];
+  function wearReal() {
+    // Profiles may change while people are offline. Keep the latest look and
+    // wait for onAgain instead of caching a rejected stage until the next retry.
+    if (!prof || !canDraw()) return;
+    const mine = playerP ||= import('../people/player.js').then(async m => {
+      if (playerP !== mine) return;
+      const next = await m.createPlayer(skins.casual, localSkin);
+      if (playerP !== mine) { next.dispose(); return; }
+      return player = next;
+    });
+    const body = wornP = mine.then(x => {
+      if (wornP === body) return x.wear(prof);
+    }).then(() => {
+      if (wornP === body) standing = true;
+    }, e => {
+      // A late response from a discarded body must not hide its replacement.
+      if (wornP === body) giveUp('player', e);
+    });
+  }
+  const offs = [onGiveUp(() => { player?.dispose(); player = playerP = wornP = fitP = fit = null; }), onAgain(wearReal)];
   function wear(p) {
     // 시작할 때 서 있던 간단한 대역은 치운다
     if (!prof) for (const c of skins.casual?.children || []) if (c.name !== AVC[22]) c.visible = false;
-    prof = p; worn++; status = 'ready'; if (!wanted()) return;
-    const body = wornP = wearReal(p); void body.finally(() => { if (wornP === body) standing = true; });
+    prof = p; worn++; status = 'ready'; wearReal();
   }
 
   let firstLook = null, fails = 0, retryT = 0;
@@ -757,7 +774,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   }
   if (D) ensureUI();
   return {
-    get status() { return status; }, get ready() { return status === 'ready'; }, get standing() { return standing || status === 'ready' && !wanted(); }, get wardrobeOpen() { return wOpen; },
+    get status() { return status; }, get ready() { return status === 'ready'; }, get standing() { return standing || status === 'ready' && !canDraw(); }, get wardrobeOpen() { return wOpen; },
     get wornGeneration() { return worn; },
     get portraitImage() { return portraitProfile === prof ? portrait : null; },
     get profile() { return prof ? structuredClone(prof) : null; },
@@ -782,7 +799,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     ensureReady, preload, apply, makeDouble, drawIdPhoto, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, tok, onlineToken, untok, update, gesture: name => player?.body?.acts.start(name), acting: () => player?.body?.acts.active() || [], sit: height => motion.sit(height),
     dispose() {
       if (D) closeW(true);
-      for (const off of offs) off(); player?.dispose(); player = playerP = null;
+      for (const off of offs) off(); player?.dispose(); player = playerP = wornP = null;
       panelEl?.remove(); topBtn?.remove();
     },
   };

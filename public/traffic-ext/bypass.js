@@ -315,11 +315,19 @@ export function createBypass(c, turnBack = null) {
     while (go > 0 && Y.i < last) { const a = P[Y.i], b = P[Y.i + 1], L = hypot(b.x - a.x, b.z - a.z) || 1e-6, k = L * (1 - Y.k); if (go < k) { Y.k += go / L; go = 0; } else { go -= k; Y.i++; Y.k = 0; if (P[min(last, Y.i + 1)].d !== b.d) { m[1] = 0; break; } } }
     if (P[Y.i].w) stats.walk += v * dt;
     const a = P[Y.i], b = P[min(last, Y.i + 1)], k = Y.k, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, h = atan2(a.tz, a.tx) + turn(atan2(b.tz, b.tx) - atan2(a.tz, a.tx)) * k;
-    pose(ag, m, x, z, cos(h), sin(h), dt); place(run, ag, Y);
+    pose(ag, m, x, z, cos(h), sin(h), dt);
+    const lane = place(run, ag, Y);
     if (Y.i >= last) { back(run, Y); return; }
     ag.sig = Y.stop ? 2 : 0; c.draw?.(ag);
     if (Y.stop && Y.wait > 3.5) { back(run, Y); return; }
     if (!Y.stop && !Y.retry && Y.wait > 2 + (ag.order || 0) % 5 * .3) {
+      // A short bypass can bring the crew within walking distance.
+      // Return to normal dispatch only from a standstill in a matching lane.
+      // It checks the stop again and waits before opening the doors.
+      if (!v && !P.home && !run.turn && !run.carry && run.state === 'drive' &&
+          run.waitOnFoot && aligned(m,lane) && run.waitOnFoot(run)) {
+        back(run, Y); return;
+      }
       begin(run);
       if (!v && ag._who === 0 && ag._wr?.active && ag.ru && !P.home && !run.turn && !run.carry && run.state === 'drive') Y.retry = run.search;
       else dropPath(Y);
@@ -333,7 +341,9 @@ export function createBypass(c, turnBack = null) {
   function place(run, ag, Y) {
     const q = Y.track(ag.motion[4], ag.motion[6]); if (!q) return; ag.edge = q.e; ag.motion[0] = q.s; ag.lo = q.l; Y.q = q;
     let bl = ag.lane, bd = Infinity; for (let i = 0, n = c.laneCount(q.e); i < n; i++) { const d = abs(c.laneOffset(q.e, i, ag.wid, q.s) - q.l); if (d < bd) { bd = d; bl = i; } } ag.lane = bl;
+    return q;
   }
+  const aligned = (m, q) => q?.ok && abs(turn(atan2(m[8], m[7]) - atan2(q.tz, q.tx))) < .1;
   function back(run, Y) {
     const { ag } = run; ag.yard = null; run.search = null; run.jam = 0; run.still = 0; stats.back++;
     ag.nf = ag.nx = ag.n2 = ag.n2e = ag.shiftE = ag.otE = ag._pE = ag._le = ag.cv = null; ag.turn = ag.pt = ag.swT = ag.stuckT = 0; ag.lv = 0; ag.rhT = ag.rhG = 0; ag.rhX = 0; ag._gx = NaN; ag._hs = 0;
@@ -342,7 +352,7 @@ export function createBypass(c, turnBack = null) {
   }
   const flip = L => L.map((p, i) => ({ ...p, d: -(L[i + 1] || p).d })).reverse(); // d는 그 자리로 들어오는 움직임의 앞뒤
   /** 더는 길이 없다: 차도 위면 그대로 이어 달리고, 아니면 거기서 끝낸다 */
-  function leave(run, Y) { const m = run.ag.motion, q = Y.track?.(m[4], m[6]); if (q?.ok && abs(turn(atan2(m[8], m[7]) - atan2(q.tz, q.tx))) < .1) { back(run, Y); return; } run.misses = 0;
+  function leave(run, Y) { const m = run.ag.motion, q = Y.track?.(m[4], m[6]); if (aligned(m,q)) { back(run, Y); return; } run.misses = 0;
     if (Y.trail?.length > 6) { Y.path = flip(Y.trail); Y.path.home = true; Y.trail = null; Y.i = Y.k = Y.wait = 0; return; } // 갇혔다: 온 길을 그대로 되짚어 차도로 물러난다
     if (++Y.n > 6) { stats.left++; run.lostWay = true; } }
   /** 정해진 길 path를 따라가 그 끝에 선다 (길가로 붙기: kerb.js). 막히면 차도 위에 선 채로 놓아준다 */

@@ -11,6 +11,19 @@ export const make = ({ DMC_MBC_SPEC, localFrame }) => {
     const base = (x, z, w, d, top = 5) => box('stone', x, o.skirt, z, w, top-o.skirt, d, 0xbdbbb5);
     const sides = [-1, 1];
 
+    // Shift whole atlas repeats on the six front vertices from prismFaces.
+    // Negative U identifies the lobby (-16) or doors (-20). The integer
+    // part of V identifies the hall and door pair for a continuous view.
+    const uv = A.b.glass.uv;
+    const lobby = (u, v, ...args) => {
+      const start = uv.length;
+      box('glass', ...args);
+      for (let i = start; i < start + 12; i += 2) {
+        uv[i] += u;
+        uv[i+1] += v;
+      }
+    };
+
     // 높이 차가 큰 광장. 기단은 각 충돌 윤곽 안에 두고 두 현관의 문턱을 따로 맞춘다.
     base(-1.25, 2, 34.5, 24);
     base(34, 3, 36, 52);
@@ -18,7 +31,7 @@ export const make = ({ DMC_MBC_SPEC, localFrame }) => {
     for (const x of [-51.5, -24.5]) base(x, 12.3, 9, 3.4);
     base(-38, 12.3, 18, 3.4, -.23);
     for (const [x, z, w, y] of [[-1.25, 14, 34.5, -.55], [34, 29, 36, -2.15]]) {
-      box('glass', x, y, z, w-.6, 4.92-y, .16, 0x7097aa, (w-.6)/12, 4.92-y);
+      lobby(-16, z === 29 ? 1 : 0, x, y, z, w-.6, 4.92-y, .16, 0x7097aa, (w-.6)/12, 4.92-y);
       for (let j = -6; j <= 6; j++) trim(x+j*(w-.6)/12, y, z+.11, .16, 4.96-y, .26);
       trim(x, 4.86, z, w+.18, .23, .84);
     }
@@ -27,7 +40,7 @@ export const make = ({ DMC_MBC_SPEC, localFrame }) => {
       trim(x, y+2.72, z+.31, 9.4, .32, .67, ink);
       for (const dx of [-3, 0, 3]) {
         const a = x+dx;
-        box('glass', a, y, z+.24, 2.87, 2.74, .28, 0xabc7d4, 1.435, 2.74);
+        lobby(-20, (z === 29 ? 4 : 1) + dx/3, a, y, z+.24, 2.87, 2.74, .28, 0xabc7d4, 1.435, 2.74);
         for (const s of sides) {
           trim(a+s*1.4, y, z+.4, .13, 2.75, .21);
           trim(a+s*.19, y+.8, z+.48, .052, .76, .23, steel);
@@ -83,6 +96,7 @@ export const make = ({ DMC_MBC_SPEC, localFrame }) => {
     }
     light(-38, 3.96, 14.12, 1.28, .21, .16, 0xf04738);
 
+    const firstOffice = uv.length;
     // 두 동의 유닛 커튼월. 큰 스튜디오 층과 촘촘한 사무실 층의 수평선을 구분한다.
     for (const [x, z, w, d, h, top, u, v, ph] of o.towers) {
       const west = x < 0;
@@ -128,6 +142,9 @@ export const make = ({ DMC_MBC_SPEC, localFrame }) => {
 
     // 복층 연결통로. 중앙의 열린 창을 남기고 광장에서 보이는 천장에 매입등을 단다.
     box('glass', -2, 38.8, 0, 36.2, 8.8, 12.6, 0x93c1ce, 3, 4.4);
+    // Shift complete repeats only. officeGlazing reads the negative U
+    // tag. clearGlassCaps resets horizontal faces before rendering.
+    for (let i = firstOffice; i < uv.length; i += 2) uv[i] -= 8;
     trim(-2, 38, 0, 36.54, .9, 13.4);
     trim(-2, 47.48, 0, 36.54, .97, 13.4);
     trim(-2, 43, 0, 36.3, .24, 13, steel);

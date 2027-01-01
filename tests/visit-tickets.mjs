@@ -70,7 +70,9 @@ const files = ['tickets.js', 'tickets-core.js'].map(f => 'public/visit/' + f).fi
     options?.onMove?.();
     return true;
   }
+  const fun = [];
   const game = {
+    life: { act: name => { if (name === 'fun') fun.push(player.uuid); } },
     st, scene, camera:new THREE.PerspectiveCamera(), npc:{ life:{ n:player } },
     hands:createHands({st,keys:new Set(),velVec:new THREE.Vector3()}), streamer:{ collider },
     heightAt: () => 0, surfaceAt: () => 0, clockH: () => clock,
@@ -117,7 +119,7 @@ const files = ['tickets.js', 'tickets-core.js'].map(f => 'public/visit/' + f).fi
     for (const pin of pins) {
       const id = Object.keys(C.PALACES).find(id => C.PALACES[id].name === pin[0]);
       const en = id === 'changdeokgung'; globalThis.__i18n = en ? {tr:s => english[s] ?? s} : null;
-      const before = spent, price = C.PALACES[id].won;
+      const before = spent, price = C.PALACES[id].won, initial = fun.length;
       shift = id === 'jongmyo';
       const palace = site.palaces.find(p => p.id === id);
       let ticket = await jump(pin);
@@ -143,10 +145,38 @@ const files = ['tickets.js', 'tickets-core.js'].map(f => 'public/visit/' + f).fi
       const stamp = await follow();
       if (id === 'gyeongbokgung') assert.ok(Math.hypot(stamp.s.X - stamp.s.x, stamp.s.Z - stamp.s.z) >= 2.5);
       assert.equal(stamp?.label,en?'Press the stamp':'기념 도장 찍기');
-      await press(stamp);
+      assert.equal(fun.length,initial,'a fare and gate check are not stamps');
+      if (id === 'gyeongbokgung') {
+        const interrupted = stamp.run();
+        assert.ok(st.seat);
+        st.seat(.05);
+        player.uuid = 'two';
+        for (let i=0; i<140 && st.seat; i++) { st.seat(.05); await Promise.resolve(); }
+        await interrupted;
+        assert.equal(K.kept.stamps?.[id],undefined,'a change of player cancels the stamp');
+        assert.equal(rewards,after);
+        assert.equal(fun.length,initial);
+        player.uuid = 'one';
+      }
+      await press(pick());
       assert.ok(K.kept.stamps?.[id]);
+      assert.deepEqual(fun.slice(initial),['one'],'one new stamp, even on page completion');
+      if (id === 'gyeongbokgung') {
+        player.uuid = 'two'; flush();
+        assert.equal(site.show.card,null,'the delayed page belongs to the stamp owner');
+        player.uuid = 'one';
+      } else {
+        flush(); assert.ok(site.show.card);
+      }
       await tick();
+      const stale = stamp.run();
+      assert.ok(!st.seat,'a stale prompt cannot start the hand again');
+      await stale;
+      assert.equal(fun.length,initial+1,'an old press cannot award the same stamp');
       assert.equal(pick()?.label,en?'Look at the stamp book':'도장 수첩 보기');
+      await press(pick());
+      assert.equal(fun.length,initial+1,'reading the stamp book never awards a stamp');
+      await tick();
       await jump(pin); assert.equal((await follow()).icon,'📖');
       assert.equal(spent,before+price);
     }

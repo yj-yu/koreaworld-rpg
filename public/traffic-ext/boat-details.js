@@ -87,8 +87,8 @@ export function fishingBoat(open = false) {
   return G;
 }
 
-export function coastalFerry(open = false) {
-  const G = M.coastalFerry(2, open), { H, w1, w2, bridge } = G.on, yd = 3.0, S = spans(bridge);
+export function coastalFerry(open = false, vessel) {
+  const G = M.coastalFerry(2, open, vessel), { H, w1, w2, bridge } = G.on, yd = 3.0, S = spans(bridge);
   seams(G, H, [0.045, 0.14, 0.36], [0.75, 1.25], 0.02, 0.95, [0.08, 0.2, 0.32, 0.44, 0.56, 0.68, 0.8], 0.4, 1.5); draught(G, H, 0.95, 0.45, 2.0); draught(G, H, 0.02, 0.45, 1.5); loadLine(G, H, 0.48, 0.95);
   // freeing ports and hull vents, sockets of the gangway gate
   both(s => {

@@ -38,9 +38,12 @@ void main(){
   plume=mix(plume,.5,smoothstep(.36,1.,max(px.x*3.7,px.y*9.)));
   float foam=.52*plume+.48*grains;
   // The solid core thins into filaments. Integrate its coverage when a pixel spans a row of jets.
-  float shift=(plume-.5)*(.025+.26*spread);
+  // The tail shears into strands. Average its coverage again when the
+  // camera can no longer separate adjacent nozzles.
+  float breakup=spread*smoothstep(.18,.82,foam)*(1.-smoothstep(.12,.65,px.x));
+  float shift=(plume-.5)*(.025+.26*spread)+(grains-.5)*.35*breakup;
   float f=abs(fract(v.x+shift)-.5);
-  float w=.043+.095*spread;
+  float w=.043+.095*spread*(.55+.72*foam);
   float blur=sqrt(w*w+.19*px.x*px.x);
   float core=exp(-f*f/(blur*blur))*w/blur;
   float mist=exp(-f*f/(.036+.13*spread));
@@ -50,7 +53,8 @@ void main(){
   float jet=core*mix(.96,.39,spread)+mist*(.08+.39*spread)*smoothstep(.19,.76,foam);
   // A broken fringe of pale spray at the river. No extra particles or transparent pass.
   float impact=1.-smoothstep(.04,.62+1.5*plume,z);
-  float spray=impact*(.30+.60*foam);
+  jet*=1.-.54*breakup;
+  float spray=impact*(.16+.66*foam)*mix(.38+.62*smoothstep(.26,.67,plume),1.,far);
   float a=clamp(uA*(jet*(1.-.63*impact)+spray),0.,1.);
   float hue=v.x/190.*2.+v.z*.05;
   vec3 lamp=clamp(abs(fract(hue+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.);
@@ -512,6 +516,7 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
       uF: { value: new THREE.Vector3(0, 0.85, 0) }, tSeoulNight, uWave: SWAY_U.uWave, // 바람 따라 물결 (tree-wind.js waveK)
       uL: { value: new THREE.Vector3(0.3, 0.7, 0.5).normalize() },
       uC: { value: HAN_PAL }, uRows: { value: H._hanWater?.rows },
+      uBanpo: { value: new THREE.Vector3(JET[0], JET[1], 0) },
       uRiverSky: { value: null }, uRiverLight: { value: new THREE.Vector3() },
       uA: { value: new Float32Array(brA) }, uB: { value: new Float32Array(brB) }, uP: { value: new Float32Array(brC) },
     },
@@ -1215,7 +1220,9 @@ function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer, eye) {
       if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color?.setScalar(night ? 1 : 0.72); }
       if (fountainMesh) {
         const G = globalThis.__game, on = fountainOn(Date.now(), G?.hour ?? G?.clockH?.(), /rain|snow/.test(G?.weather?.mode));
-        fountainMesh.visible = !lowSpec && (on < 0 ? lv > 0 : on > 0); fountainMat.uniforms.uA.value = .9; fountainMat.uniforms.uN.value = night ? 1 : dusk ? .6 : 0;
+        fountainMesh.visible = !lowSpec && (on < 0 ? lv > 0 : on > 0);
+        u.uBanpo.value.z = Number(fountainMesh.visible);
+        fountainMat.uniforms.uA.value = .9; fountainMat.uniforms.uN.value = night ? 1 : dusk ? .6 : 0;
       }
       if (sunDir) u.uL.value.copy(sunDir);
       const pal = night ? [0x071324, 0x102542, 0x1c365c, 0x8ab2eb, 0.14] : dusk ? [0x2c3644, 0x41505f, 0xa9b0bc, 0xffd280, 0.08] : [0x3a5f62, 0x52787a, 0xb3c8d2, 0xfff7e2, 0]; // 낮: 실제 한강처럼 탁한 청회녹색(예전 남색은 바다 같았음)

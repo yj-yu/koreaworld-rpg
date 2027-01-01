@@ -34,3 +34,22 @@
 #rail-ledger .ledger-dates div { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; }
 #rail-ledger time { flex: none; color: #235951; }
 #rail-ledger article button { width: 100%; margin-top: 4px; overflow-wrap: anywhere; }
+
+#rail-ledger .expedition-header strong { min-width: 0; overflow-wrap: anywhere; }
+#rail-ledger .expedition-header button { flex: none; min-width: 44px; }
+#rail-ledger .expedition-open { width: 100%; margin-top: 10px; border-color: #63dacf; }
+#rail-ledger .expedition-badge {
+  display: block;
+  margin: 10px auto;
+  padding: 12px;
+  text-align: center;
+  color: #7f3313;
+  border: 4px double currentColor;
+  border-radius: 24px;
+}
+#rail-ledger .expedition-log { padding-left: 24px; }
+#rail-ledger .expedition-log li { line-height: 2; padding-left: 4px; }
+#rail-ledger .expedition-log summary { cursor: pointer; padding: 7px 0; }
+#rail-ledger .expedition-log [aria-current] { color: #8ef2db; font-weight: 700; }
+
+#rail-ledger article { word-break: keep-all; }

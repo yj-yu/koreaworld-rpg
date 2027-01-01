@@ -91,10 +91,10 @@ export function fishingBoat(level = 0, open = false) {
 }
 
 // open: leave the house walls, windows and doors to ./coastal-ferry-cabin.js, which builds them with real openings and rooms behind
-export function coastalFerry(level = 0, open = false) {
-  const G = kit(level), h = open ? openKit(level) : G, lod = G.lod, NV = [0.035, 0.11, 0.3], BL = [0.05, 0.2, 0.46], TD = [0.16, 0.3, 0.27], yd = 3.0;
+export function coastalFerry(level = 0, open = false, vessel) {
+  const G = kit(level), h = open ? openKit(level) : G, lod = G.lod, NV = vessel?.band ?? [0.035, 0.11, 0.3], BL = vessel?.trim ?? [0.05, 0.2, 0.46], TD = [0.16, 0.3, 0.27], yd = 3.0;
   const top = t => 3.25 + 1.75 * smooth(0.66, 1, t);
-  const o = { z0: y => -22.4 - 0.55 * clamp(y / 3.2, 0, 1), z1: y => 19.6 + 3.3 * clamp((y + 0.7) / 5.7, 0, 1) ** 1.1, half: t => 5.42 * (0.93 + 0.07 * smooth(0, 0.22, t)) * bow(t, 0.68, 0.72) + 0.03, keel: t => -0.9 + 0.5 * smooth(0.2, 0, t), top, vee: t => 0.9 * smooth(0.7, 1, t), wl: 0.25, bot: [[0.36, 0.04, 0.035], PAINT], bands: [[0.05, [W, PAINT]], [0.48, [NV, PAINT]], [0.54, [[0.1, 0.42, 0.68], PAINT]], [1, [W, PAINT]]] };
+  const o = { z0: y => -22.4 - 0.55 * clamp(y / 3.2, 0, 1), z1: y => 19.6 + 3.3 * clamp((y + 0.7) / 5.7, 0, 1) ** 1.1, half: t => 5.42 * (0.93 + 0.07 * smooth(0, 0.22, t)) * bow(t, 0.68, 0.72) + 0.03, keel: t => -0.9 + 0.5 * smooth(0.2, 0, t), top, vee: t => 0.9 * smooth(0.7, 1, t), wl: 0.25, bot: [[0.36, 0.04, 0.035], PAINT], bands: [[0.05, [W, PAINT]], [0.48, [NV, PAINT]], [0.54, [vessel?.trim ?? [0.1, 0.42, 0.68], PAINT]], [1, [W, PAINT]]] };
   const H = hull(G, o); deckIn(G, H, o, yd, { th: 0.12, deck: [TD, DECK], inner: [OFF, PAINT], cap: [W, PAINT], capW: 0.22, capH: 0.08 });
   for (const s of [1, -1]) {
     sweep(G, H.line(t => 2.55 + 0.5 * smooth(0.7, 1, t), s, 0.03, 0, 0.98), 0.18, 0.18, K, RUBBER);
@@ -140,7 +140,7 @@ export function coastalFerry(level = 0, open = false) {
   if (!lod) { block(G, 0, 11.55, mz + 0.45, 0.6, 0.07, 1.0, W); lamp(G, 0, 13.0, mz - 0.25, BRASS, 0.09); block(G, 0, 12.7, mz - 0.1, 0.24, 0.2, 0.14, K); for (const s of [1, -1]) tube(G, [[s * 1.4, 12.2, mz - 0.2], [s * 1.4, 13.0, mz - 0.2]], 0.018, W); }
   radar(G, 0, 11.62, mz + 0.6, 1.9); dome(G, 2.3, 10.5, 7.2, 0.5); dome(G, -2.5, 10.5, 6.8, 0.32); block(G, -1.9, 10.5, 9.4, 0.5, 0.4, 0.5, OFF);
   // funnel: raked, rounded, red with a white band and black top, exhausts, louvres
-  const f = (h, zb, zf) => plan(G, h, zb, zf, h * 0.75, h * 0.95), F = [[8.32, 1.15, -8.9, -5.3], [10.3, 1.08, -9.15, -5.85], [10.7, 1.07, -9.2, -5.95], [11.45, 1.04, -9.3, -6.15], [12.0, 1.0, -9.4, -6.3]], fc = [RED, W, RED, K];
+  const f = (h, zb, zf) => plan(G, h, zb, zf, h * 0.75, h * 0.95), F = [[8.32, 1.15, -8.9, -5.3], [10.3, 1.08, -9.15, -5.85], [10.7, 1.07, -9.2, -5.95], [11.45, 1.04, -9.3, -6.15], [12.0, 1.0, -9.4, -6.3]], fc = vessel ? [vessel.band, W, vessel.trim, K] : [RED, W, RED, K];
   for (let k = 0; k < 4; k++) walls(G, f(...F[k].slice(1)), F[k][0], f(...F[k + 1].slice(1)), F[k + 1][0], fc[k]); cap(G, f(0.95, -9.35, -6.35), 11.96, K, DECK); slab(G, plan(G, 1.7, -9.8, -4.7, 0.3), 8.32, 0.3, W);
   if (!lod) { for (const [x, z] of [[0.38, -7.5], [-0.38, -7.5], [0, -8.4]]) lathe(G, [x, 11.9, z], [[0.17, 0], [0.17, 0.5], [0.13, 0.5], [0.13, 0.35]], GR, STEEL); for (const s of [1, -1]) for (let k = 0; k < 6; k++) block(G, s * 1.13, 8.95 + k * 0.16, -7.3, 0.08, 0.08, 1.1, [0.4, 0.03, 0.025]); }
   if (!lod) for (const s of [1, -1]) { fire(G, s * 4.55, 3.7, s > 0 ? -7.6 : 6.2, s); fire(G, s * 3.95, 6.5, -4.3, s); block(G, s * 5.3, 9.18, 9.32, 0.5, 0.42, 0.04, s > 0 ? RED : [0.03, 0.42, 0.12]); }
