@@ -210,5 +210,27 @@ export function createIslandReturn(config = {}) {
     return emit('resume', { status: next, interruptedFrom: null });
   }
   return { select, depart, arrive, reachStop, waitForConnection, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
-    restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
+    restore(saved) {
+      if (!saved || ![1].includes(Number(saved.version))) return fail('저장된 귀환 여정을 읽을 수 없습니다.');
+      const status = Object.values(RETURN_STATUS).includes(saved.status) ? saved.status : RETURN_STATUS.IDLE;
+      const plan = saved.plan && typeof saved.plan === 'object' ? copy(saved.plan) : null;
+      if (plan) {
+        plan.baseDay ??= Number(saved.day || 0);
+        plan.arrivalDay ??= plan.baseDay + Math.floor(Number(plan.arrival || 0) / DAY);
+        if (plan.bus) {
+          plan.bus.day ??= plan.baseDay + Math.floor(Number(plan.bus.at || 0) / DAY);
+          plan.bus.departure = minute(plan.bus.departure);
+        }
+      }
+      const history = Array.isArray(saved.history)
+        ? saved.history.filter(item => item && typeof item.event === 'string').slice(-32)
+        : [];
+      const completed = [...new Set(Array.isArray(saved.completed) ? saved.completed.filter(Boolean).map(String) : [])];
+      state = {
+        ...copy(saved), version: 1, status, plan, day: Number(saved.day || plan?.baseDay || 0),
+        rewardGranted: false, history, completed,
+      };
+      config.onChange?.(snapshot());
+      return snapshot();
+    } };
 }
