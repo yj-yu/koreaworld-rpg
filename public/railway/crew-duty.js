@@ -9,7 +9,7 @@ const save = () => { try { localStorage.setItem(KEY, encode(state)); } catch {} 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 const card = async (title, body, choices) => {
   const V = await import('../god/visit.js');
-  return new Promise(done => V.sideCard(`<div class="k" translate="no">${esc(tr(title))}</div><p class="t" translate="no">${esc(tr(body))}</p>`, choices.map(t => ({ t: tr(t) })), done, tr('나가기'));
+  return new Promise(done => V.sideCard(`<div class="k" translate="no">${esc(tr(title))}</div><p class="t" translate="no">${esc(tr(body))}</p>`, choices.map(t => ({ t: tr(t) })), done, tr('나가기')));
 };
 const prompt = (out, s) => { const g = G(); const p = g.st.pos, x = (s.lon - g.manifest.origin.lon) * g.manifest.origin.kx, z = (g.manifest.origin.lat - s.lat) * g.manifest.origin.kz; const d = Math.hypot(p.x - x, p.z - z); if (d < 48) out.push({ kind:'railway-crew-duty', placeId:'railway-'+s.id, x, z, r:48, d, icon:'🚆', label:tr('승무 교대실'), run:() => open(s) }); };
 async function open(station) {
