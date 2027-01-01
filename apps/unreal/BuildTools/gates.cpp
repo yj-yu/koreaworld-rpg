@@ -4,6 +4,7 @@
 #include "../Source/KOOPWorldEditor/KoopGateTiles.h"
 #include "../Source/KOOPWorldEditor/KoopTilePress.h"
 #include "../Source/KOOPWorldEditor/KoopGateTimber.h"
+#include "../Source/KOOPWorldEditor/KoopGateStone.h"
 #include <cstring>
 #include <cassert>
 #include <fstream>
@@ -395,11 +396,95 @@ static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windo
     assert(!Model.Form(Source,{}));
 }
 
+static void ArchTest(const std::string& Site,KoopGate::Id Count,KoopGate::Id Crowns,bool Street)
+{
+    using namespace KoopGate;
+    auto Data=Read(Site+"-stone.kwm"),Paper=Read(Site+".kwt");
+    KoopGeometry::View Source;
+    KoopTexture::View Atlas;
+    assert(Source.Open(Data.data(),Data.size()) && Atlas.Open(Paper.data(),Paper.size()));
+    Arch Model;
+    assert(Model.Form(Source,Atlas,Street));
+    assert(Model.Retained==Source.Indices-18*Count);
+    assert(Model.Indices==Model.Retained+3*Count*(Street ? 358 : 3392));
+    for (Id I=0;I<Model.Indices;++I) assert(Model.Index(I)<Model.Vertices);
+
+    // Preserve the order and both paint charts of every untouched triangle.
+    Id Original=0;
+    for (Id I=0;I<Model.Retained;I+=3)
+    {
+        for (;;)
+        {
+            assert(Original<Source.Indices);
+            Id J=0;
+            for (;J<3;++J)
+            {
+                const auto P=Source.At(Source.Index(Original+J));
+                if (std::memcmp(&P,&Model.At(Model.Index(I+J)),sizeof(P))) break;
+            }
+            Original+=3;
+            if (J==3) break;
+        }
+    }
+
+    // Every front seam closes in reverse order. Only the inner and
+    // outer rear arcs and the two spring lines meet the existing wall.
+    std::map<std::pair<Vec,Vec>,bool> Borders;
+    for (Id I=Model.Retained;I<Model.Indices;I+=3)
+    {
+        auto At=[&](Id J)->const Point& {return Model.At(Model.Index(I+J));};
+        const Vec A=Position(At(0)),B=Position(At(1)),C=Position(At(2));
+        const Vec Face=Cross(Delta(C,A),Delta(B,A));
+        assert(Length(Face)>.1);
+        assert(Dot(Unit(Face),Unit(Add(Add(Normal(At(0)),Normal(At(1))),Normal(At(2)))))>.90);
+        for (Id J=0;J<3;++J)
+        {
+            const auto& P=At(J);
+            assert(std::abs(Length(Normal(P))-1.)<.001);
+            assert(P.UV[0]==P.Tags[0] && P.UV[1]==P.Tags[1]);
+            const Vec Start=Position(P),End=Position(At((J+1)%3));
+            const auto Edge=Borders.emplace(std::minmax(Start,End),Start<End);
+            if (!Edge.second)
+            {
+                assert(Edge.first->second!=(Start<End));
+                Borders.erase(Edge.first);
+            }
+        }
+    }
+    assert(Borders.size()==2*Count*(Street ? 9 : 28)+2*Crowns*(Street ? 11 : 34));
+    std::cout<<Site<<(Street ? " street arch " : " arch ")<<Count<<" stones, "<<Model.Indices/3
+             <<" triangles, "<<Model.Retained/3<<" unmodified triangles\n";
+
+    auto Other=Read(Site=="gwanghwamun-gate" ? "sungnyemun.kwt" : "gwanghwamun-gate.kwt");
+    KoopTexture::View Wrong;
+    assert(Wrong.Open(Other.data(),Other.size()) && !Model.Form(Source,Wrong,Street));
+    auto& Pixel=Paper[24+4*(694*1024+236)+1];
+    Pixel^=1;
+    assert(!Model.Form(Source,Atlas,Street) && !Model.Vertices && !Model.Indices);
+    Pixel^=1;
+    // A changed return is no longer safe to replace.
+    for (Id I=0;I<Source.Vertices;++I)
+    {
+        auto P=Source.At(I);
+        if (std::abs(P.UV[0]*1024.-240.)>.12 || std::abs(P.UV[1]*1024.-694.)>.12) continue;
+        P.Tags[0]=0;
+        std::memcpy(Data.data()+16+I*sizeof(P),&P,sizeof(P));
+    }
+    assert(!Model.Form(Source,Atlas,Street) && !Model.Vertices && !Model.Indices);
+}
+
 int main()
 {
     using namespace KoopSurfaces;
     static_assert(HasRaster(EFinish::GateTimber) && HasRaster(EFinish::GateTiles));
     static_assert(!HasRaster(EFinish::Original) && HasRaster(EFinish::Tablet));
+    static_assert(HasRaster(EFinish::GateStone));
+    for (bool Street:{false,true})
+    {
+        ArchTest("gwanghwamun-gate",110,6,Street);
+        ArchTest("sungnyemun",42,2,Street);
+        ArchTest("heunginjimun",42,2,Street);
+    }
     PressTest();
     TabletTest("gwanghwamun-gate",506);
     TabletTest("sungnyemun",328);

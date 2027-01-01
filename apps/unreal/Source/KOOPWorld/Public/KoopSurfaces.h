@@ -470,18 +470,20 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
         if (Maps->GetObjectField(TEXT("albedo"))->TryGetNumberField(TEXT("uv"),Channel) && Channel==0.)
             return EFinish::GateTiles;
     }
-    if (Maps->Values.Num()!=2) return EFinish::Original;
-    for (const TCHAR* Key:{TEXT("albedo"),TEXT("glow")})
-    {
-        double Channel;
-        if (!Maps->HasTypedField<EJson::Object>(Key) || !Maps->GetObjectField(Key)->TryGetNumberField(TEXT("uv"),Channel) ||
-            Channel!=0.) return EFinish::Original;
-    }
-    if (Part.GetNumberField(TEXT("vertices"))==4 && Part.GetNumberField(TEXT("indices"))==6)
+    if (Maps->Values.Num()!=2 || !Maps->HasTypedField<EJson::Object>(TEXT("albedo")) ||
+        !Maps->HasTypedField<EJson::Object>(TEXT("glow"))) return EFinish::Original;
+    const auto Colour=Maps->GetObjectField(TEXT("albedo")),Glow=Maps->GetObjectField(TEXT("glow"));
+    double AlbedoUV,LightUV;
+    if (!Colour->TryGetNumberField(TEXT("uv"),AlbedoUV) || AlbedoUV!=0. ||
+        !Glow->TryGetNumberField(TEXT("uv"),LightUV)) return EFinish::Original;
+    if (LightUV==0. && Part.GetNumberField(TEXT("vertices"))==4 && Part.GetNumberField(TEXT("indices"))==6)
         return EFinish::Tablet;
     if (Part.GetNumberField(TEXT("vertices"))>=1000 && Part.GetBoolField(TEXT("nanite")) &&
-        Maps->GetObjectField(TEXT("albedo"))->GetStringField(TEXT("name"))==
-        Maps->GetObjectField(TEXT("glow"))->GetStringField(TEXT("name"))) return EFinish::GateTimber;
+        Colour->GetStringField(TEXT("name"))==Glow->GetStringField(TEXT("name")))
+    {
+        if (LightUV==1.) return EFinish::GateStone;
+        if (LightUV==0.) return EFinish::GateTimber;
+    }
     return EFinish::Original;
 }
 
@@ -535,6 +537,11 @@ inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
     {
         constexpr uint64 Stamp=KOOP_LETTER_KEY;
         return FString::Printf(TEXT("_Rim%08X%08X"),uint32(Stamp>>32u),uint32(Stamp));
+    }
+    if (Finish==EFinish::GateStone)
+    {
+        constexpr uint64 Stamp=KOOP_GATE_STONE_KEY;
+        return FString::Printf(TEXT("_GateStone%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (Finish==EFinish::GateTimber)
     {

@@ -45,6 +45,7 @@
 #include "KoopGateTiles.h"
 #include "KoopTilePress.h"
 #include "KoopGateTimber.h"
+#include "KoopGateStone.h"
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -660,6 +661,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
 
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
+    const bool bStone=Finish==KoopSurfaces::EFinish::GateStone;
     const bool bSteel=Finish==KoopSurfaces::EFinish::JamsilSteel;
     const bool bLenses=Finish==KoopSurfaces::EFinish::JamsilLights;
     const bool bGold=Finish==KoopSurfaces::EFinish::Yeouido;
@@ -667,16 +669,16 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const bool bGallery=Finish==KoopSurfaces::EFinish::Gallery;
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
     // The untextured beacon material is shared by all registered sites.
-    const FString Graph=(bSteel || bGallery) ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
+    const FString Graph=(bSteel || bGallery || bStone) ? FString() : bBeacon ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet,
                   const auto* Raster,const KoopGate::Surface* Distant=nullptr,float SourceSize=0.f)
     {
         UMaterialInterface* Material=nullptr;
-        if (bSteel || bGallery)
+        if (bSteel || bGallery || bStone)
         {
-            // Untextured geometry shares the existing vertex paint and PBR settings.
+            // Keep the original material, including its UV1 lighting on the gate base.
             const FString BasePath=ContentRoot+Original+TEXT(".")+Original;
             auto* Base=LoadObject<UStaticMesh>(nullptr,*BasePath);
             if (Base) Material=Base->GetMaterial(0);
@@ -697,7 +699,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         const float SourceScreen=SourceSize>0.f ? SourceSize : bPlaza ? .89f : bSteel ? .83f : bLenses ? .54f :
             Finish==KoopSurfaces::EFinish::GateTiles ? .29f :
             Finish==KoopSurfaces::EFinish::GateTimber ? .43f :
-            bGold ? .26f : Distant ? .31f : 0.f;
+            bStone ? .48f : bGold ? .26f : Distant ? .31f : 0.f;
         FMeshNaniteSettings Nanite;
         if (bCoastal)
         {
@@ -758,6 +760,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Finish==KoopSurfaces::EFinish::Namsan ? TEXT("KOOP_NAMSAN") :
             Finish==KoopSurfaces::EFinish::JamsilCurtain ? TEXT("KOOP_JAMSIL_CURTAIN") :
             bGold ? TEXT("KOOP_YEOUIDO") :
+            bStone ? TEXT("KOOP_GATE_STONE") :
             bSteel ? TEXT("KOOP_JAMSIL_STEEL") :
             bBeacon ? TEXT("KOOP_BEACON") :
             bGallery ? TEXT("KOOP_GALLERY") :
@@ -844,6 +847,11 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
             Compact.Form(Input,Paint,KoopNamsan::Detail::Compact) &&
             Distant.Form(Input,Paint,KoopNamsan::Detail::Distant) &&
             Save(Tower,nullptr,&Compact,&Distant);
+    }
+    if (bStone)
+    {
+        KoopGate::Arch Blocks,Street;
+        return Blocks.Form(Input,Paint) && Street.Form(Input,Paint,true) && Save(Blocks,nullptr,&Street);
     }
     if (Finish==KoopSurfaces::EFinish::GateTimber)
     {

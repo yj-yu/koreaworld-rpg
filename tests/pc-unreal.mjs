@@ -104,13 +104,21 @@ try {
   for (const name of ['gwanghwamun-gate','sungnyemun','heunginjimun']) {
     const id='models/heroes/'+name;
     const gate=await readModel(readFileSync(join(root,'public',id+'.glb')),id);
-    let sign,roof,wood;
+    let sign,roof,wood,stone;
     for (const group of gate.getRoot().listNodes()) for (const p of group.getMesh()?.listPrimitives()??[]) {
       const m=p.getMaterial(),uv=m.getBaseColorTextureInfo();
       if (uv && !m.getEmissiveTexture() && uv.getTexCoord()===0) {
         assert(!roof,id);
         roof=m.getBaseColorTexture();
         writeFileSync(join(out,name+'-roof.kwm'),encodeMesh(group,p,true,surfaceCoordinates(p)));
+        continue;
+      }
+      if (uv && m.getEmissiveTexture() && m.getEmissiveTextureInfo().getTexCoord()===1 &&
+          uv.getTexCoord()===0 && p.getAttribute('POSITION').getCount()>=1000) {
+        assert(!stone,id);
+        stone=m.getBaseColorTexture();
+        assert.equal(stone,m.getEmissiveTexture(),id);
+        writeFileSync(join(out,name+'-stone.kwm'),encodeMesh(group,p,true,surfaceCoordinates(p)));
         continue;
       }
       if (uv && m.getEmissiveTexture() && m.getEmissiveTextureInfo().getTexCoord()===0 &&
@@ -129,7 +137,7 @@ try {
       assert(!sign,id);
       sign=m.getBaseColorTexture();
     }
-    assert(roof && sign && roof===sign && wood===sign,id);
+    assert(roof && sign && roof===sign && wood===sign && stone===sign,id);
   }
   // Only the registered channels are safe fixture names. Read their actual
   // GLBs and verify that each location still belongs to the browser atlas.
