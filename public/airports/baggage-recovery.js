@@ -1,52 +1,139 @@
 // Regional-airport baggage lifecycle shared by bag drop and the later recovery desk.
-// Records are deliberately plain data so save/restore does not retain UI or scene objects.
+// Records are plain data so save and restore never retain UI or scene objects.
+
 export const BAGGAGE_STATES = Object.freeze({
   accepted: 'accepted',
   delayed: 'delayed',
   claimed: 'claimed',
   cancelled: 'cancelled',
 });
+
 export const BAGGAGE_LOCATIONS = Object.freeze({
   arrivalBelt: 'arrival-belt',
   recoveryDesk: 'baggage-desk',
   alternateTerminal: 'alternate-terminal',
 });
+
 const LOCATIONS = new Set(Object.values(BAGGAGE_LOCATIONS));
+const STATES = new Set(Object.values(BAGGAGE_STATES));
 const finite = value => Number.isFinite(value) ? value : 0;
+const validLocation = value => LOCATIONS.has(value) ? value : BAGGAGE_LOCATIONS.arrivalBelt;
+const nowOf = (value, clock) => finite(value ?? clock());
+
 const copy = record => record ? {
   ...record,
   flight: record.flight ? { ...record.flight } : null,
   notice: record.notice ? { ...record.notice } : null,
+  reward: record.reward ? { ...record.reward } : null,
+  notifications: Array.isArray(record.notifications)
+    ? record.notifications.map(item => ({ ...item }))
+    : [],
 } : null;
-const validLocation = value => LOCATIONS.has(value) ? value : BAGGAGE_LOCATIONS.arrivalBelt;
-const nowOf = (value, clock) => finite(value ?? clock());
 
-export function createBaggageRecovery({ clock = () => Date.now(), delayMs = 0 } = {}) {
+const result = (ok, reason, record = null, extra = {}) => ({
+  ok, reason, record: copy(record), rewardGranted: false, ...extra,
+});
+
+export function createBaggageRecovery({
+  clock = () => Date.now(),
+  delayMs = 0,
+  defaultReward = 0,
+} = {}) {
   const records = new Map();
+  let nextNoticeId = 1;
+
   const at = value => nowOf(value, clock);
 
+  function queue(record, kind, payload = {}) {
+    const item = {
+      id: nextNoticeId++,
+      tag: record.tag,
+      kind,
+      at: at(payload.at),
+      location: record.location,
+      ...payload,
+    };
+    delete item.atInput;
+    record.notice = { ...item };
+    record.notifications = Array.isArray(record.notifications)
+      ? record.notifications
+      : [];
+    record.notifications.push(item);
+    return item;
+  }
+
+  function normaliseReward(reward, rewardAmount) {
+    if (reward && typeof reward === 'object') {
+      return {
+        amount: finite(reward.amount),
+        id: reward.id || null,
+        granted: reward.granted === true,
+      };
+    }
+    return {
+      amount: Math.max(0, finite(rewardAmount ?? defaultReward)),
+      id: null,
+      granted: false,
+    };
+  }
+
   function accepted({
-    tag, flight = null, acceptedAt = at(), availableAt = null,
-    ownerId = null, delegateCode = null, location = BAGGAGE_LOCATIONS.arrivalBelt,
+    tag,
+    flight = null,
+    acceptedAt = at(),
+    availableAt = null,
+    checkInClosesAt = null,
+    ownerId = null,
+    delegateCode = null,
+    delegateExpiresAt = null,
+    location = BAGGAGE_LOCATIONS.arrivalBelt,
+    rewardAmount = defaultReward,
   } = {}) {
     if (!tag) return null;
+    const acceptedTime = at(acceptedAt);
+    const closingTime = checkInClosesAt == null ? null : at(checkInClosesAt);
+    if (closingTime != null && acceptedTime > closingTime) {
+      return result(false, 'intake-closed', null, {
+        tag,
+        acceptedAt: acceptedTime,
+        checkInClosesAt: closingTime,
+      });
+    }
+
     const old = records.get(tag);
-    if (old?.state === BAGGAGE_STATES.claimed || old?.state === BAGGAGE_STATES.cancelled) return copy(old);
+    if (old?.state === BAGGAGE_STATES.claimed || old?.state === BAGGAGE_STATES.cancelled) {
+      return copy(old);
+    }
+
     const record = {
       tag,
-      flight: flight ? { slot: flight.slot, number: flight.number, to: flight.dest?.code ?? flight.to } : null,
-      acceptedAt: at(acceptedAt),
-      availableAt: availableAt == null ? at(acceptedAt) + Math.max(0, delayMs) : at(availableAt),
-      state: old?.state === BAGGAGE_STATES.delayed ? old.state : BAGGAGE_STATES.accepted,
+      flight: flight
+        ? { slot: flight.slot, number: flight.number, to: flight.dest?.code ?? flight.to }
+        : null,
+      acceptedAt: acceptedTime,
+      checkInClosesAt: closingTime,
+      availableAt: availableAt == null
+        ? acceptedTime + Math.max(0, delayMs)
+        : at(availableAt),
+      state: old?.state === BAGGAGE_STATES.delayed
+        ? old.state
+        : BAGGAGE_STATES.accepted,
       reason: old?.reason ?? null,
       location: validLocation(old?.location ?? location),
       ownerId: old?.ownerId ?? ownerId,
       delegateCode: old?.delegateCode ?? delegateCode,
+      delegateExpiresAt: old?.delegateExpiresAt ?? (
+        delegateExpiresAt == null ? null : at(delegateExpiresAt)
+      ),
       claimedAt: old?.claimedAt ?? null,
       claimedBy: old?.claimedBy ?? null,
       payoutGranted: old?.payoutGranted === true,
       cancelledAt: old?.cancelledAt ?? null,
       notice: old?.notice ?? null,
+      notifications: Array.isArray(old?.notifications)
+        ? old.notifications.map(item => ({ ...item }))
+        : [],
+      reward: normaliseReward(old?.reward, rewardAmount),
     };
     records.set(tag, record);
     return copy(record);
@@ -59,75 +146,142 @@ export function createBaggageRecovery({ clock = () => Date.now(), delayMs = 0 } 
       record.state = BAGGAGE_STATES.accepted;
       record.reason = null;
       record.notice = null;
+      queue(record, 'available', { until: record.availableAt });
     }
     return copy(record);
   }
 
-  function delay(tag, { until = at(), reason = 'delayed', location } = {}) {
+  function delay(tag, {
+    until = at(),
+    reason = 'delayed',
+    location,
+    at: noticeAt,
+  } = {}) {
     const record = records.get(tag);
-    if (!record || record.state === BAGGAGE_STATES.claimed || record.state === BAGGAGE_STATES.cancelled) return null;
+    if (!record || record.state === BAGGAGE_STATES.claimed ||
+        record.state === BAGGAGE_STATES.cancelled) return null;
     record.state = BAGGAGE_STATES.delayed;
     record.availableAt = Math.max(record.availableAt, at(until));
     if (location) record.location = validLocation(location);
     record.reason = reason;
-    record.notice = { kind: 'delay', reason, until: record.availableAt, location: record.location };
+    queue(record, 'delay', {
+      reason,
+      until: record.availableAt,
+      at: noticeAt,
+    });
     return copy(record);
   }
 
-  function move(tag, { location, until = null, reason = 'handoff-location-changed' } = {}) {
+  function move(tag, {
+    location,
+    until = null,
+    reason = 'handoff-location-changed',
+    at: noticeAt,
+  } = {}) {
     const record = records.get(tag);
-    if (!record || record.state === BAGGAGE_STATES.claimed || record.state === BAGGAGE_STATES.cancelled || !location) return null;
+    if (!record || record.state === BAGGAGE_STATES.claimed ||
+        record.state === BAGGAGE_STATES.cancelled || !location) return null;
     record.location = validLocation(location);
-    if (until != null && at(until) > at()) {
+    const readyAt = until == null ? null : at(until);
+    if (readyAt != null && readyAt > at()) {
       record.state = BAGGAGE_STATES.delayed;
-      record.availableAt = Math.max(record.availableAt, at(until));
+      record.availableAt = Math.max(record.availableAt, readyAt);
       record.reason = reason;
-      record.notice = { kind: 'location-change', reason, until: record.availableAt, location: record.location };
-    } else {
-      record.notice = { kind: 'location-change', reason, until: record.availableAt, location: record.location };
     }
+    queue(record, 'location-change', {
+      reason,
+      until: record.availableAt,
+      at: noticeAt,
+    });
     return copy(record);
   }
 
-  function cancel(tag, { at: cancelledAt = at(), reason = 'cancelled' } = {}) {
+  function cancel(tag, {
+    at: cancelledAt = at(),
+    reason = 'cancelled',
+  } = {}) {
     const record = records.get(tag);
     if (!record || record.state === BAGGAGE_STATES.claimed) return null;
     record.state = BAGGAGE_STATES.cancelled;
     record.cancelledAt = at(cancelledAt);
     record.reason = reason;
-    record.notice = { kind: 'cancelled', reason, location: record.location };
+    queue(record, 'cancelled', { reason, at: cancelledAt });
     return copy(record);
+  }
+
+  function grantReward(record, recipient) {
+    if (!record || record.payoutGranted || record.reward?.granted) return false;
+    record.payoutGranted = true;
+    record.reward = {
+      ...(record.reward || { amount: 0, id: null }),
+      granted: true,
+      id: record.reward?.id || `${record.tag}:${record.claimedAt}:${recipient}`,
+    };
+    return true;
   }
 
   function claim(tag, options = at()) {
     const opts = typeof options === 'number' ? { now: options } : (options || {});
     const record = records.get(tag);
-    if (!record) return { ok: false, reason: 'unknown', rewardGranted: false };
+    if (!record) return result(false, 'unknown');
     const current = status(tag, opts.now);
-    if (current.state === BAGGAGE_STATES.delayed) return { ok: false, reason: 'delayed', record: current, rewardGranted: false };
-    if (current.state === BAGGAGE_STATES.cancelled) return { ok: false, reason: 'cancelled', record: current, rewardGranted: false };
-    if (current.state === BAGGAGE_STATES.claimed) return { ok: false, reason: 'already-claimed', record: current, rewardGranted: false };
-    if (opts.location && opts.location !== record.location) return { ok: false, reason: 'wrong-location', record: current, rewardGranted: false };
-    const recipient = opts.recipient ?? 'owner';
-    if (recipient === 'delegate') {
-      if (!record.delegateCode || opts.delegateCode !== record.delegateCode) {
-        return { ok: false, reason: 'delegate-not-authorized', record: current, rewardGranted: false };
-      }
-    } else if (record.ownerId != null && opts.ownerId != null && opts.ownerId !== record.ownerId) {
-      return { ok: false, reason: 'owner-mismatch', record: current, rewardGranted: false };
+    if (current.state === BAGGAGE_STATES.delayed) {
+      return result(false, 'delayed', current);
     }
+    if (current.state === BAGGAGE_STATES.cancelled) {
+      return result(false, 'cancelled', current);
+    }
+    if (current.state === BAGGAGE_STATES.claimed) {
+      return result(false, 'already-claimed', current);
+    }
+    if (opts.location && opts.location !== record.location) {
+      return result(false, 'wrong-location', current);
+    }
+
+    const recipient = opts.recipient ?? 'owner';
+    if (recipient !== 'owner' && recipient !== 'delegate') {
+      return result(false, 'invalid-recipient', current);
+    }
+    if (recipient === 'delegate') {
+      const expired = record.delegateExpiresAt != null &&
+        at(opts.now) > record.delegateExpiresAt;
+      if (!record.delegateCode || opts.delegateCode !== record.delegateCode || expired) {
+        return result(false, expired ? 'delegate-expired' : 'delegate-not-authorized', current);
+      }
+    } else if (record.ownerId != null && opts.ownerId !== record.ownerId) {
+      return result(false, 'owner-not-verified', current);
+    }
+
     record.state = BAGGAGE_STATES.claimed;
     record.claimedAt = at(opts.now);
     record.claimedBy = recipient;
-    record.payoutGranted = true;
     record.notice = null;
-    return { ok: true, record: copy(record), rewardGranted: true };
+    const rewardGranted = grantReward(record, recipient);
+    return {
+      ok: true,
+      reason: null,
+      record: copy(record),
+      rewardGranted,
+      reward: record.reward ? { ...record.reward } : null,
+    };
   }
 
   function revisit(tag, options = at()) {
     const opts = typeof options === 'number' ? { now: options } : (options || {});
     const record = status(tag, opts.now);
-    if (!record) return { found: false, canClaim: false, claimed: false, cancelled: false, delayed: false };
+    if (!record) {
+      return {
+        found: false, canClaim: false, claimed: false, cancelled: false,
+        delayed: false, nextAction: 'unknown',
+      };
+    }
+    const nextAction = record.state === BAGGAGE_STATES.delayed
+      ? 'return-after-delay'
+      : record.state === BAGGAGE_STATES.accepted
+        ? 'claim-at-location'
+        : record.state === BAGGAGE_STATES.claimed
+          ? 'complete'
+          : 'contact-desk';
     return {
       found: true,
       canClaim: record.state === BAGGAGE_STATES.accepted,
@@ -136,6 +290,7 @@ export function createBaggageRecovery({ clock = () => Date.now(), delayMs = 0 } 
       delayed: record.state === BAGGAGE_STATES.delayed,
       location: record.location,
       notice: record.notice,
+      nextAction,
       record,
     };
   }
@@ -145,20 +300,81 @@ export function createBaggageRecovery({ clock = () => Date.now(), delayMs = 0 } 
     return record?.notice ? { ...record.notice, tag } : null;
   }
 
-  function exportState() { return [...records.values()].map(copy); }
+  function pollNotices({ afterId = 0, limit = 20 } = {}) {
+    const max = Math.max(1, Math.min(100, Math.floor(limit)));
+    const items = [];
+    for (const record of records.values()) {
+      for (const item of record.notifications || []) {
+        if (item.id > afterId) items.push({ ...item });
+      }
+    }
+    items.sort((a, b) => a.id - b.id);
+    const page = items.slice(0, max);
+    return {
+      items: page,
+      nextId: page.length ? page[page.length - 1].id : afterId,
+      hasMore: items.length > page.length,
+    };
+  }
+
+  function acknowledgeNotice(id) {
+    const numericId = Number(id);
+    if (!Number.isInteger(numericId) || numericId < 1) return false;
+    for (const record of records.values()) {
+      const index = (record.notifications || []).findIndex(item => item.id === numericId);
+      if (index >= 0) {
+        record.notifications[index] = {
+          ...record.notifications[index],
+          acknowledged: true,
+        };
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function rewardStatus(tag) {
+    const record = records.get(tag);
+    if (!record) return { found: false, granted: false, amount: 0, id: null };
+    return {
+      found: true,
+      granted: record.payoutGranted === true || record.reward?.granted === true,
+      amount: record.reward?.amount || 0,
+      id: record.reward?.id || null,
+    };
+  }
+
+  function exportState() {
+    return [...records.values()].map(copy);
+  }
 
   function restoreState(saved) {
     let rows;
-    try { rows = typeof saved === 'string' ? JSON.parse(saved) : saved; } catch { return 0; }
+    try {
+      rows = typeof saved === 'string' ? JSON.parse(saved) : saved;
+    } catch {
+      return 0;
+    }
     if (!Array.isArray(rows)) return 0;
     let restored = 0;
     for (const row of rows) {
-      if (!row?.tag || !Object.values(BAGGAGE_STATES).includes(row.state)) continue;
+      if (!row?.tag || !STATES.has(row.state)) continue;
+      const old = records.get(row.tag);
+      if (old?.state === BAGGAGE_STATES.claimed ||
+          old?.state === BAGGAGE_STATES.cancelled) continue;
+      const notifications = Array.isArray(row.notifications)
+        ? row.notifications.map(item => ({ ...item }))
+        : [];
+      for (const item of notifications) {
+        if (Number.isInteger(item.id)) nextNoticeId = Math.max(nextNoticeId, item.id + 1);
+      }
       records.set(row.tag, {
         ...row,
         location: validLocation(row.location),
         payoutGranted: row.payoutGranted === true,
         notice: row.notice ? { ...row.notice } : null,
+        notifications,
+        reward: normaliseReward(row.reward, 0),
         flight: row.flight ? { ...row.flight } : null,
       });
       restored++;
@@ -167,7 +383,19 @@ export function createBaggageRecovery({ clock = () => Date.now(), delayMs = 0 } 
   }
 
   return {
-    accepted, status, delay, move, cancel, claim, revisit, notice,
-    exportState, restoreState, size: () => records.size,
+    accepted,
+    status,
+    delay,
+    move,
+    cancel,
+    claim,
+    revisit,
+    notice,
+    pollNotices,
+    acknowledgeNotice,
+    rewardStatus,
+    exportState,
+    restoreState,
+    size: () => records.size,
   };
 }
