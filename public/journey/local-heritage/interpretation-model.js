@@ -63,7 +63,7 @@ export function migrateInterpretation(value) {
   const base = createInterpretation(value?.siteIds, value?.topic);
   if (!value || typeof value !== 'object') return base;
   return { ...base, ...value,
-    siteIds: unique(value.siteIds || base.siteIds).filter(id => sites.some(item => item.id === id)).slice(0, 3),
+    siteIds: (() => { const ids = unique(value.siteIds || base.siteIds).filter(id => sites.some(item => item.id === id)).slice(0, 3); return ids.length ? ids : base.siteIds; })(),
     panels: Array.isArray(value.panels) ? value.panels : base.panels,
     feedback: Array.isArray(value.feedback) ? value.feedback : [],
     consent: value.consent && typeof value.consent === 'object' ? value.consent : {} };
