@@ -410,7 +410,7 @@ export function createRegional(ui) {
     state.beforeHistory = state.screen;
     show('history');
   }
-  const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, search, back, redraw, start, move, ring, exit, cancel, refundLast: () => settlement.refundLast(),
+  const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, search, back, redraw, start, move, ring, exit, cancel, refundLast: () => { const r = settlement.refundLast(); toast(t(r.ok ? 'refundDone' : 'refundExpired')); redraw(); },
     boarding, minute, extend, replan, direct, reload, home, load };
   return {
     reload, back,
