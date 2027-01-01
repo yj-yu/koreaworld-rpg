@@ -12,8 +12,11 @@
 | 모델, 소리, 영상 비교 / Model, sound and video review | [게임 미디어 / Game media](../.claude/skills/korea-game-media/SKILL.md) |
 
 ```sh
+node scripts/game-skills.mjs --help
 node scripts/game-skills.mjs src/walking.js
 node scripts/game-skills.mjs public/interact/loose.js
+node scripts/game-skills.mjs public/caves/walk.js
+node scripts/game-skills.mjs scripts/bench-street-decks.mjs
 node scripts/game-skills.mjs --changed
 node scripts/game-skills.mjs --check
 ```
@@ -25,6 +28,8 @@ node scripts/game-skills.mjs --check
 예를 들어 상자를 옮긴 뒤 예전 위치에 설 수 있으면 상호작용과 충돌 두 절차를 쓴다. 같은 상자를 들기 전, 든 동안, 내려놓은 뒤의 원래 자리와 새 자리를 확인한다. 보이지 않는 상자가 여전히 발을 받치면 배치 갱신을 먼저 조사한다.
 
 ### 절차를 고칠 때
+
+새 예제를 추가할 때는 해당 `koop-` 스킬 안에 `public/caves/walk.js` 같은 파일 경로나 `node tests/caves-build.mjs` 같은 실제 명령을 인라인 코드로 적는다. 다음 실행부터 추천기가 이 파일을 그 스킬에 연결한다. 두 분야에 걸치면 양쪽에서 같은 파일을 안내한다. `node scripts/ci-tests.mjs only` 뒤에 나열한 검사도 각각 연결된다. 폴더 단위 규칙은 `scripts/game-skills.mjs`에서 관리한다.
 
 1. 실패하는 입력과 기대 결과를 고정한다. 기존 시험을 먼저 찾고 실제 결함이 드러나는 작은 사례를 남긴다.
 2. 바뀐 코드로 동일한 사례와 가까운 반례를 실행한다. 속도를 다루면 같은 조건으로 전후를 측정한다. 근거와 수치는 PR에 남긴다.
@@ -39,6 +44,8 @@ Read [the shared instructions](../AGENTS.md) at the repository root, then pick t
 For example, if an old parcel position still supports a walker, use both playtesting and collision. Probe the source and destination before pickup, during carry and after dropping the same parcel. If hidden geometry still supports the feet, check placement invalidation first.
 
 ### Improving a skill
+
+Write a literal path such as `public/caves/walk.js` or a command such as `node tests/caves-build.mjs` in inline code in the relevant `koop-` skill. On the next run the helper connects that file to the skill. Reference a shared file in both skills when a check spans two areas. The helper also recognizes each file listed after `node scripts/ci-tests.mjs only`. Maintain directory patterns in `scripts/game-skills.mjs`.
 
 1. Pin the failing input and expected result. Find an existing test first and keep the smallest case that exposes the defect.
 2. Exercise the same case and a nearby counterexample after the change. Compare performance under identical conditions. Put evidence and measurements in the PR.

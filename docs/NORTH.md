@@ -1691,6 +1691,12 @@ Search for **Paddy Lane, Kaepung**. The lane is about 1.2 km southeast of the ho
 
 Short seedlings in spring grow past knee height in summer. In autumn the north field has a strip of cut rice laid out in rows and a line of tied stacks beside the track. In winter only the stubble remains. The [map and photographs](NORTH_PHOTOS.md#gaepung-field) show the fields and track. This scene combines observations from several dates. The individual sluices, stacks, cart position and working hours are estimates.
 
+### 개성 판문구역 조강리 / Jogang-ri, Kaesong
+
+조강리 논이 끝나는 곳(37.786277, 126.592440)에 맞배지붕을 얹은 세 동이 줄지어 있다. 논 쪽에서 보면 가운데 박공 양쪽으로 발코니가 들어가 있고, 창살 뒤로 색이 다른 커튼이 보인다. 집 사이로 돌아가면 뒤편의 높은 땅에 공동 출입문이 있다. [사진과 배치 근거](NORTH_PHOTOS.md#jogang-row)에는 실물과 추정한 부분을 구분했다.
+
+Three whitewashed blocks stand along the fields at 37.786277, 126.592440. Face them from the paddies to see the inset balconies, small solar panels, laundry and iron grilles. Walk up between the buildings to the entrances on the higher side of the bank. See the [photographs and siting notes](NORTH_PHOTOS.md#jogang-row).
+
 ### 개성 림한리 살림집 / Rimhan-ri Homes, Kaesong
 
 북한 지도에서 **개성 림한리 살림집**을 찾으면 낮은 담장 너머로 둥근 아치 두 개가 보인다. 파란 지붕을 따라 서쪽으로 걸으면 흰 박공이 두 개씩 나란히 선 집이 나온다. 동쪽에서 밭 쪽으로 돌면 평지붕 집 두 채가 한 단 낮은 땅에 서 있다. 경사에 따라 현관 앞 돌계단의 단수가 달라진다. 대문 가까이에서 벽돌 사이로 마당을 들여다볼 수 있다. 늦가을이면 어린나무 잎이 물들고 겨울에는 지지대와 매듭이 드러난다.
