@@ -159,6 +159,11 @@ def guide(arc, source):
 def unreal(arc):
     source = ROOT / "apps/unreal"
     arc.add(source, "KOOPWorld.uproject")
+    # Source-only editor dependencies from the game's shader directory.
+    # No paths are taken from the model pack.
+    for i in range(3):
+        name = f"lettering.{i}.glsl"
+        arc.add(ROOT, "data/shaders/streamer-shaders/" + name, "BuildTools/StreetShaders/" + name)
     for sub in ("BuildTools", "Source", "Config"):
         for file in sorted((source / sub).rglob("*")):
             if file.suffix in {".h", ".cpp", ".cs", ".py", ".ini"} or file.name in ("skips.mjs", "graphics.json", "cinematic.json"):

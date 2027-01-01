@@ -29,6 +29,7 @@ PACKED = {"Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth",
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Street lettering": {"Eye": "float3", "Course": "float2", "MaskHeight": "float", "Detail": "float"},
     "Windbreak shear": {"LocalCm":"float2", "GradeN":"float", "GradeE":"float"},
     "Windbreak normals": {"Facing":"float3", "GradeN":"float", "GradeE":"float"},
     "Windbreak atlas": {"Ribbon":"float2", "Season":"float"},
@@ -94,12 +95,39 @@ SCALAR = {"District roughness", "District metal", "Weather opacity", "Roughness"
           "Passenger contact", "Seat hardware", "Picnic occupancy"}
 
 
+def lettering_text(header=HEADER):
+    project = header.parents[2]
+    folder = (project / "BuildTools/StreetShaders" if (project / "Inputs/Unreal/World.json").is_file()
+              else project.parent.parent / "data/shaders/streamer-shaders")
+    return [(folder / f"lettering.{i}.glsl").read_text(encoding="utf-8-sig") for i in range(3)]
+
+
+def lettering_sources(header):
+    # Read the build rules to exercise exactly the translations UBT uses,
+    # without a second set of shader constants or a generated file in git.
+    rules = header.with_name("KOOPWorldEditor.Build.cs").read_text(encoding="utf-8")
+    code = lettering_text(header)
+    pairs = re.findall(r'^\s*\("([^"]+)", "([^"]+)"\),$', rules, re.M)
+    pattern = re.search(r'Regex\.Replace\(text, @"([^"]+)"', rules)
+    if not pattern or not pairs:
+        raise ValueError("Missing shop lettering build rules")
+
+    def adapt(text, layer):
+        for a, b in pairs:
+            text = text.replace(a, b)
+        if layer:
+            text = text.replace("inkNoise(", "Ink.inkNoise(").replace("inkHash(", "Ink.inkHash(")
+        return re.sub(pattern[1], r"\g<1>f", text) + "\n"
+    return {"ShopFunctions": adapt(code[0], False), "ShopLayer": adapt("\n".join(code[1:]), True)}
+
+
 def expressions(header=HEADER):
     text = header.read_text(encoding="utf-8")
     strings = r'\s*((?:"(?:[^"\\]|\\.)*"\s*)+)'
     def decode(literal):
         return ast.literal_eval("(" + literal + ")")
     blocks = {k: decode(s) for k, s in re.findall(r'const FString (\w+) = TEXT\(' + strings + r'\);', text)}
+    blocks.update(lettering_sources(header))
     calls = r'Custom\(TEXT\("([^"]+)"\),\s*((?:\w+\s*\+\s*)*)TEXT\(' + strings + r'\),'
     shaders = {k: "".join(blocks[key] for key in re.findall(r'\w+',prefix)) + decode(s) for k, prefix, s in re.findall(calls, text)}
     if not shaders or len(shaders) != text.count("Custom(TEXT(") or not (set(EXTRA) | VERTEX) <= shaders.keys():
@@ -118,8 +146,21 @@ def expressions(header=HEADER):
             ret = "float2"
         output = "SV_Position" if name in VERTEX_STAGE else "SV_Target"
         resources = ("Texture2D GridTex; SamplerState GridTexSampler;" if name == "Pavement sample" else "")
-        if name == "Lobby sample":
+        arguments = ", ".join(args)
+        declarations = ""
+        pixel = {"float4":"result", "float3":"float4(result, 1)", "float2":"float4(result, 0, 1)", "float":"float4(result.xxx, 1)"}[ret]
+        if name in ("Lobby sample", "Street lettering"):
             resources = "Texture2D Sheet; SamplerState SheetSampler;"
+        if name == "Street lettering":
+            pins = re.findall(r'Output\(TEXT\("(Ink\w+)"\),CMOT_Float([13])\);', text)
+            if len(pins) != 5:
+                raise ValueError("Missing lettering outputs")
+            for key, channels in pins:
+                field = ("float" if channels == "1" else "float3") + " " + key
+                params += ", out " + field
+                arguments += ", " + key
+                declarations += field + ";\n    "
+            pixel = "float4(result + InkNormal + InkGlow, InkMask + InkRough + InkMetal)"
         yield name, f"""
 {resources}
 {ret} Expression({params})
@@ -128,8 +169,8 @@ def expressions(header=HEADER):
 }}
 float4 main({inputs}) : {output}
 {{
-    {ret} result = Expression({', '.join(args)});
-    return { {"float4":"result", "float3":"float4(result, 1)", "float2":"float4(result, 0, 1)", "float":"float4(result.xxx, 1)"}[ret] };
+    {declarations}{ret} result = Expression({arguments});
+    return {pixel};
 }}
 """
 

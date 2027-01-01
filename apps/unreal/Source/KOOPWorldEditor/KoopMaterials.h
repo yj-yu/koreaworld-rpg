@@ -22,6 +22,7 @@
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
+#include "KoopStreetInk.inl"
 
 namespace KoopMaterials
 {
@@ -309,6 +310,137 @@ inline void Create(UMaterial* M, const FString& Style, bool DoubleSided, const T
         Mask->A=bLast;
         return Mask;
     };
+    if (Style==TEXT("lettering"))
+    {
+        M->bTangentSpaceNormal=false;
+        M->bUsedWithNanite=false;
+        const auto& Layer=Layers.FindChecked(TEXT("albedo"));
+        auto* Atlas=Node<UMaterialExpressionTextureObjectParameter>(M,-950,-2640);
+        Atlas->ParameterName=TEXT("SignBook");
+        Atlas->Texture=Layer.Texture;
+        Atlas->SamplerType=Layer.Sampler;
+        Atlas->UpdateParameterGuid(true,true);
+        auto* Eye=Node<UMaterialExpressionWorldPosition>(M,-950,-2400);
+        Eye->WorldPositionShaderOffset=WPT_CameraRelative;
+        auto* Metric=Node<UMaterialExpressionTextureCoordinate>(M,-950,-2200);
+        Metric->CoordinateIndex=2;
+        const FString InkClass = TEXT(
+            "struct FKoopInk\n"
+            "{\n");
+        const FString InkContext = TEXT(
+            "};\n"
+            "FKoopInk Ink;\n"
+            "float2 vMapUv=Ribbon;\n"
+            "float vSgEm=RoadTag.x,vSgAge=RoadTag.y,vSgPh=Course.y;\n"
+            "float2 vSgAt=float2(Course.x,Pcm.z*.01f);\n"
+            "float uSgT=SecondsInScene;\n"
+            "float3 vViewPosition=-Eye*.01f;\n"
+            "float3 vx=ddx(vViewPosition),vy=ddy(vViewPosition);\n"
+            "float2 alongX=ddx(vSgAt),alongY=ddy(vSgAt);\n"
+            "float3 faceArea=cross(vx,vy);\n"
+            "float n2=dot(faceArea,faceArea);\n"
+            "float3 normal=(n2>1.e-20f) ? faceArea*rsqrt(max(n2,1.e-20f)) : float3(0.f,0.f,1.f);\n"
+            "if (dot(normal,vViewPosition)<0.f) normal=-normal;\n"
+            "float3 vColor=Tint;\n"
+            "float4 diffuseColor=float4(1.f,1.f,1.f,1.f);\n"
+            "float roughnessFactor=.5f,metalnessFactor=.15f;\n"
+            "float3 totalEmissiveRadiance=0.f;\n"
+            "float3 emissive=lerp(.08f,1.f,saturate(NightAmount)).xxx;\n"
+            "float2 logical=float2(4096.f,MaskHeight);\n"
+            "float2 deltaX=ddx(vMapUv),deltaY=ddy(vMapUv);\n"
+            "float2 sampleAt=vMapUv*logical;\n"
+            "float scale=max(length(deltaX*logical),length(deltaY*logical));\n"
+            "bool glyph=max(sampleAt.x,sampleAt.y)>=64.f;\n"
+            "float focus=1.f-smoothstep(4.f,15.f,scale);\n"
+            "float range=1.f-smoothstep(105.f,310.f,length(vViewPosition));\n"
+            "InkNormal=normal;\n"
+            "InkMetal=.13f;\n"
+            "InkRough=.61f;\n"
+            "InkMask=1.f;\n"
+            "float high=Detail<.5f ? 0.f : range*(glyph ? focus : 1.f);\n"
+            "float rate=(abs(vSgEm-.461f)<.002f || abs(vSgEm-.472f)<.002f) ? 0.f : max(0.f,vSgEm);\n"
+            "InkGlow=Tint*emissive.r*min(1.25f,rate)*(1.f-.18f*vSgAge);\n"
+            "// Ordinary play and the far figures keep the original lettering, with\n"
+            "// one sample per glyph. Never mip the solid aluminium into a letter.\n"
+            "[branch] if (glyph && high<1.f) {\n"
+            "    float level=min(1.f,6.f/max(scale,.01f));\n"
+            "    InkMask=Sheet.SampleGrad(SheetSampler,vMapUv,deltaX*level,deltaY*level).r;\n"
+            "}\n"
+            "[branch] if (high<=0.f) return Tint;");
+        auto* Ink=Custom(TEXT("Street lettering"),InkClass + ShopFunctions + InkContext + ShopLayer + TEXT(
+            "\n"
+            "// Match surface water and snow to the rest of the street.\n"
+            "// Small drops cling to the top coat. Filter them back to a continuous\n"
+            "// wet film before a drop becomes smaller than a pixel.\n"
+            "float rain=saturate(Wetness);\n"
+            "float sky=saturate(.62f+.38f*normal.z);\n"
+            "float film=rain*sky*(1.f-.40f*rust)*(1.f-.29f*old);\n"
+            "float dropFocus=1.f-smoothstep(.0018f,.010f,footprint);\n"
+            "float fine=dropFocus*film;\n"
+            "float3 unbent=normal;\n"
+            "[branch] if (fine>.0001f) {\n"
+            "    float2 d=panel*float2(41.f,32.f);\n"
+            "    float2 q=floor(d);\n"
+            "    float h=Ink.inkHash(q);\n"
+            "    float2 o=float2(h,Ink.inkHash(q+13.f))-.5f;\n"
+            "    float2 at=frac(d)-.5f-o*.47f;\n"
+            "    at.y*=.73f;\n"
+            "    float r=.075f+.115f*h;\n"
+            "    float w=1.f-smoothstep(.45f*r,r,length(at));\n"
+            "    float dome=step(.4f,h)*w*fine;\n"
+            "    float3 side=cross(normal,float3(0.f,0.f,1.f));\n"
+            "    float2 slope=at/max(.03f,r)*dome;\n"
+            "    normal=normalize(normal+.36f*(side*slope.x+float3(0.f,0.f,slope.y)));\n"
+            "    diffuseColor.rgb*=1.f-.11f*dome;\n"
+            "}\n"
+            "// A deposit on the top returns leaves the vertical lettering readable.\n"
+            "float powder=saturate(SnowCover)*smoothstep(.36f,.93f,unbent.z);\n"
+            "powder=saturate(powder*(.91f+.16f*patina));\n"
+            "// Finite normal variance at glancing angles. No derivatives inside\n"
+            "// divergent material branches, including along the outer silhouette.\n"
+            "float variance=min(.10f,.012f*dot(bevel,bevel)*saturate(span)+.005f*fine*(1.f-dropFocus));\n"
+            "float finish=lerp(roughnessFactor,clamp(.145f+.14f*old,.13f,.41f),film);\n"
+            "float grainRough=sqrt(sqrt(saturate(finish*finish*finish*finish+variance)));\n"
+            "float gloss=lerp(grainRough,.9f,powder);\n"
+            "float3 enamel=lerp(diffuseColor.rgb*(1.f-.085f*film),float3(.72f,.78f,.84f),powder);\n"
+            "InkMetal=lerp(.13f,metalnessFactor*(1.f-powder),high);\n"
+            "InkRough=lerp(.61f,gloss,high);\n"
+            "InkNormal=normalize(lerp(InkNormal,normal,high));\n"
+            "InkGlow=lerp(InkGlow,totalEmissiveRadiance*(1.f-powder),high);\n"
+            "InkMask=lerp(InkMask,diffuseColor.a,high);\n"
+            "return lerp(Tint,enamel,high);"),-1550);
+        Input(Ink,TEXT("Eye"),Eye);
+        Input(Ink,TEXT("Course"),Metric);
+        Input(Ink,TEXT("MaskHeight"),Param(TEXT("BookHeight"),float(Layer.Texture->Source.GetSizeY()),-1950));
+        Input(Ink,TEXT("Detail"),Param(TEXT("LetterDetail"),0.f,-1770));
+        Input(Ink,TEXT("Sheet"),Atlas);
+        // One evaluation supplies all five channels. Pin zero is the paint.
+        auto Output=[Ink](const TCHAR* Name,ECustomMaterialOutputType Type)
+        {
+            auto& Pin=Ink->AdditionalOutputs.AddDefaulted_GetRef();
+            Pin.OutputName=FName(Name);
+            Pin.OutputType=Type;
+        };
+        Output(TEXT("InkMask"),CMOT_Float1);
+        Output(TEXT("InkGlow"),CMOT_Float3);
+        Output(TEXT("InkNormal"),CMOT_Float3);
+        Output(TEXT("InkRough"),CMOT_Float1);
+        Output(TEXT("InkMetal"),CMOT_Float1);
+        // Keep the editor pins in declaration order without depending on
+        // private editor helpers. The custom node supplies the first pin.
+        auto& Outputs=Ink->GetOutputs();
+        Outputs.SetNum(1);
+        for (const auto& Extra:Ink->AdditionalOutputs)
+            Outputs.AddDefaulted_GetRef().OutputName=Extra.OutputName;
+        Data->BaseColor.Connect(0,Ink);
+        Data->OpacityMask.Connect(1,Ink);
+        Data->EmissiveColor.Connect(2,Ink);
+        Data->Normal.Connect(3,Ink);
+        Data->Roughness.Connect(4,Ink);
+        Data->Metallic.Connect(5,Ink);
+        M->PostEditChange();
+        return;
+    }
     if (Style==TEXT("windbreak"))
     {
         M->SetShadingModel(MSM_TwoSidedFoliage);

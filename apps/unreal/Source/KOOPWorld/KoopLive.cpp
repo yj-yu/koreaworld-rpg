@@ -1510,7 +1510,18 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 const bool bEmission=JsonVector(Part,TEXT("emission"),Glow);
                 FSiteLight Site;
                 Site.bPanes=View.bCinematic && !View.bBaseOnly && KoopSurfaces::BindPanes(Mat,*Part);
-                if (SiteLights && (Tile || KoopSurfaces::YardProfile(*Part)))
+                const bool bLetters=KoopSurfaces::Lettering(*Part);
+                const bool bCoating=bLetters && View.bCinematic && !View.bBaseOnly;
+                if (bLetters)
+                {
+                    // The original masked lettering is almost flush with its
+                    // backing. Let the building cast the wall shadow once.
+                    Batch->SetCastShadow(false);
+                    Mat->SetScalarParameterValue(TEXT("Night"),View.Night);
+                    View.Lamps.Emplace(Mat);
+                    if (bCoating) Mat->SetScalarParameterValue(TEXT("LetterDetail"),1.f);
+                }
+                if (SiteLights && (Tile || KoopSurfaces::YardProfile(*Part) || bCoating))
                 {
                     Site.Material=Mat;
                     Site.bWeatherOnly=true;

@@ -14,6 +14,7 @@
 #include "KoopSkips.h"
 #include "KoopMesh.h"
 #include "KwtReader.h"
+#include "KoopLettering.h"
 #include "Engine/Texture2D.h"
 #include "AssetCompilingManager.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -67,14 +68,14 @@ UTexture2D* BakeTexture(const FString& Directory, const TSharedPtr<FJsonObject>&
     TArray<uint8> Bytes;
     KoopTexture::View Image;
     if (!FFileHelper::LoadFileToArray(Bytes, *FPaths::Combine(Directory, TEXT("Textures"), Name + TEXT(".kwt"))) ||
-        !Image.Open(Bytes.GetData(), Bytes.Num()) || Image.Mode != Mode) return nullptr;
+        !Image.Open(Bytes.GetData(), Bytes.Num(), Mode==3) || Image.Mode != Mode) return nullptr;
 
     UPackage* Package = CreatePackage(*Path);
     UTexture2D* Texture = NewObject<UTexture2D>(Package, *Name, RF_Public | RF_Standalone);
     Texture->PreEditChange(nullptr);
-    Texture->Source.Init(Image.Width, Image.Height, 1, 1, TSF_BGRA8, Image.Pixels);
+    Texture->Source.Init(Image.Width, Image.Height, 1, 1, Mode==3 ? TSF_G8 : TSF_BGRA8, Image.Pixels);
     Texture->SRGB = Mode == 0;
-    Texture->CompressionSettings = Mode == 2 ? TC_Normalmap : Mode == 1 ? TC_Masks : TC_Default;
+    Texture->CompressionSettings = Mode==3 ? TC_Grayscale : Mode == 2 ? TC_Normalmap : Mode == 1 ? TC_Masks : TC_Default;
     const TextureAddress Address[] = {TA_Wrap, TA_Clamp, TA_Mirror};
     Texture->AddressX = Address[Image.WrapS];
     Texture->AddressY = Address[Image.WrapT];
@@ -92,6 +93,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     if (FPackageName::DoesPackageExist(Path))
         return LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + Name));
     TMap<FString, KoopMaterials::FLayer> Layers;
+    const bool bLettering=KoopSurfaces::Lettering(*Part);
     if (Part->HasField(TEXT("maps")))
     {
         const auto Maps = Part->GetObjectField(TEXT("maps"));
@@ -104,9 +106,10 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
             const auto Map = Pair.Value->AsObject();
             const int32 Channel = Map->GetIntegerField(TEXT("uv"));
             if (Channel < 0 || Channel > 1 || (bNormal && Channel != 0)) return nullptr;
-            auto* Texture = BakeTexture(Directory, Map, bNormal ? 2 : bColour ? 0 : 1);
+            auto* Texture = BakeTexture(Directory, Map, bLettering ? 3 : bNormal ? 2 : bColour ? 0 : 1);
             if (!Texture) return nullptr;
             Layers.Add(Slot, KoopMaterials::FLayer{Texture, Channel,
+                bLettering ? SAMPLERTYPE_LinearGrayscale :
                 bNormal ? SAMPLERTYPE_Normal : bColour ? SAMPLERTYPE_Color : SAMPLERTYPE_Masks});
         }
     }
@@ -115,7 +118,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     FString Alpha;
     Part->TryGetStringField(TEXT("alpha"),Alpha);
     const int32 Slot=KoopSurfaces::YardSlot(*Part);
-    const FString Style=KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
+    const FString Style=bLettering ? FString(TEXT("lettering")) :
+        KoopSurfaces::Windbreak(*Part) ? FString(TEXT("windbreak")) :
         KoopSurfaces::ShopProfile(*Part) ? FString(TEXT("frontage")) :
         bPaper ? FString(TEXT("paper")) : Slot==5 ? FString(TEXT("picnic")) : Slot==6 ? FString(TEXT("brook")) :
         KoopSurfaces::YardProfile(*Part) ? FString(TEXT("yard")) : Kind;
@@ -131,7 +135,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 // Each level is the original model, with no second reduction pass.
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
-              bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bWindbreak=false)
+              bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bWindbreak=false,
+              const KoopLettering::Frame* Letters=nullptr)
 {
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
@@ -140,7 +145,7 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
     auto Normals = Attr.GetVertexInstanceNormals();
     auto Colours = Attr.GetVertexInstanceColors();
     auto UVs = Attr.GetVertexInstanceUVs();
-    UVs.SetNumChannels(2);
+    UVs.SetNumChannels(Letters ? 3 : 2);
     Desc.ReserveNewVertices(Reader.Vertices);
     Desc.ReserveNewVertexInstances(Reader.Indices);
     Desc.ReserveNewTriangles(Reader.Indices / 3);
@@ -176,6 +181,11 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             // carries local centimetres for the ground slope.
             UVs.Set(Corner,1,bWindbreak ? FVector2f(V.P[0],V.P[1]) :
                 LocalProfile ? FVector2f(V.P[2]*.01f,float(LocalProfile)) : FVector2f(V.Tags[0],V.Tags[1]));
+            if (Letters)
+            {
+                const auto Ink=Letters->Project(V.P[0],V.P[1],V.N[0],V.N[1]);
+                UVs.Set(Corner,2,FVector2f(Ink.Along,Ink.Phase));
+            }
         }
         Desc.CreateTriangle(Group, MakeArrayView(Corners), nullptr);
     }
@@ -401,7 +411,7 @@ bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
     return Mesh->GetRenderData() && SaveGenerated(Mesh);
 }
 
-bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
+bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,const FJsonObject& Group)
 {
     const FString Name = Part->GetStringField(TEXT("name"));
     const FString Kind = Part->GetStringField(TEXT("material"));
@@ -483,6 +493,22 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     const int32 Shop=KoopSurfaces::ShopProfile(*Part);
     const bool bWindbreak=KoopSurfaces::Windbreak(*Part);
     if (Part->HasField(TEXT("windbreak")) && !bWindbreak) return false;
+    KoopLettering::Frame Letters;
+    const bool bLettering=Part->HasField(TEXT("lettering"));
+    if (bLettering)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Display=nullptr;
+        if (!KoopSurfaces::Lettering(*Part) || Part->GetStringField(TEXT("lettering"))!=KoopMaterials::InkRevision ||
+            !Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/seoul-")) ||
+            !Group.TryGetArrayField(TEXT("display"),Display) || !Display || Display->Num()!=5) return false;
+        double Origin[5];
+        for (int32 I=0;I<5;++I)
+        {
+            const auto& Field=(*Display)[I];
+            if (!Field.IsValid() || Field->Type!=EJson::Number || !Field->TryGetNumber(Origin[I])) return false;
+        }
+        if (!Letters.Open(Origin)) return false;
+    }
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;
@@ -516,7 +542,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part)
     const bool bLods=Check.HasLods();
     if (bLods) Mesh->bAutoComputeLODScreenSize=false;
     if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,
-                  Shop ? Shop : Yard,bWindbreak))
+                  Shop ? Shop : Yard,bWindbreak,bLettering ? &Letters : nullptr))
         return false;
     // A rigid shared mould throughout the stands. Let ISM choose one
     // authored size per chair by projected diameter, including telephoto views.
@@ -657,7 +683,7 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         for (const auto& Variant : Group->AsObject()->GetArrayField(TEXT("variants")))
             for (const auto& Part : Variant->AsObject()->GetArrayField(TEXT("parts")))
             {
-                if (!BakePart(Source, Part->AsObject()))
+                if (!BakePart(Source, Part->AsObject(), *Group->AsObject()))
                 {
                     UE_LOG(LogTemp, Error, TEXT("KO-OP failed to bake %s"), *Group->AsObject()->GetStringField(TEXT("id")));
                     return 2;

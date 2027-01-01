@@ -1,6 +1,8 @@
 // Standalone smoke test for the actual C++ reader used by the Unreal commandlet.
 #include "../Source/KOOPWorld/Public/KoopMesh.h"
 #include "../Source/KOOPWorldEditor/KwtReader.h"
+#include "../Source/KOOPWorldEditor/KoopLettering.h"
+#include <stdexcept>
 #include "../Source/KOOPWorld/KoopDetail.h"
 #include "../Source/KOOPWorld/Public/KoopArc.h"
 #include <algorithm>
@@ -101,7 +103,13 @@ std::vector<bool> TwoSided(const KoopGeometry::View& M)
     Sides.reserve(Count);
     for (std::uint32_t F = 0; F < Count; ++F)
     {
-        std::uint64_t K[3]{Corner[M.Index(3*F)], Corner[M.Index(3*F+1)], Corner[M.Index(3*F+2)]};
+        std::uint64_t K[3];
+        for (unsigned I=0;I<3;++I)
+        {
+            const auto At=M.Index(3*F+I);
+            if (At>=M.Vertices) throw std::out_of_range("invalid face index");
+            K[I]=Corner[At];
+        }
         if (K[0] == K[1] || K[1] == K[2] || K[0] == K[2]) continue;
         // Swapping two corners reverses the face and changes this parity.
         const bool Odd = ((K[0] > K[1]) != (K[1] > K[2])) != (K[0] > K[2]);
@@ -157,6 +165,30 @@ int main(int argc, char** argv)
         if (Image.Open(Texture, 28)) return 9;
         Texture[Index] = Value;
     }
+    {
+        KoopLettering::Frame Frame;
+        double Origin[5]={3,-2,-75000,75000,0};
+        if (!Frame.Open(Origin) || Frame.East!=3750 || Frame.South!=-1250) return 25;
+        const auto A=Frame.Project(-123,310,-1,0);
+        const auto B=Frame.Project(-123,310,0,1);
+        if (std::abs(A.Along-3753.1f)>.001f || std::abs(B.Along-1248.77f)>.001f ||
+            !(A.Phase>=0 && A.Phase<1 && A.Phase==B.Phase)) return 26;
+        Origin[2]=25000;
+        if (Frame.Open(Origin)) return 27;
+    }
+    {
+        std::vector<std::uint8_t> Sheet(24+4096u*4096u);
+        std::copy_n(Texture,24,Sheet.begin());
+        Sheet[4]=Sheet[8]=0;
+        Sheet[5]=Sheet[9]=16;
+        Sheet[12]=3;
+        Sheet[16]=1;
+        Sheet.back()=217;
+        if (Image.Open(Sheet.data(),Sheet.size()) || !Image.Open(Sheet.data(),Sheet.size(),true) ||
+            Image.Pixels[4096u*4096u-1]!=217 || Image.Open(Sheet.data(),Sheet.size()-1,true)) return 29;
+        Sheet[16]=0;
+        if (Image.Open(Sheet.data(),Sheet.size(),true)) return 30;
+    }
     unsigned Maps = 0;
     for (const auto& Name : Files)
     {
@@ -164,7 +196,7 @@ int main(int argc, char** argv)
         std::vector<std::uint8_t> Bytes((std::istreambuf_iterator<char>(File)), {});
         if (Name.size() >= 4 && Name.substr(Name.size()-4) == ".kwt")
         {
-            if (!Image.Open(Bytes.data(), Bytes.size()) || Image.Open(Bytes.data(), Bytes.size()-1)) return 10;
+            if (!Image.Open(Bytes.data(), Bytes.size(),true) || Image.Open(Bytes.data(), Bytes.size()-1,true)) return 10;
             ++Maps;
             continue;
         }

@@ -155,6 +155,10 @@ class MaterialTests(unittest.TestCase):
             self.assertEqual(export(), {"Inputs/Unreal/Textures/"+t["name"]+".kwt": t["hash"]
                                          for t in maps.values()})
             with ZipFile(exporter.OUT / "out.zip") as z:
+                for i in range(3):
+                    name = f"lettering.{i}.glsl"
+                    self.assertEqual(z.read("KOOP/BuildTools/StreetShaders/" + name),
+                                     (exporter.ROOT / "data/shaders/streamer-shaders" / name).read_bytes())
                 for preset in ("graphics.json", "cinematic.json"):
                     name = "KOOP/BuildTools/" + preset
                     self.assertEqual(z.namelist().count(name), 1)

@@ -114,6 +114,21 @@ inline int32 ShopProfile(const FJsonObject& Part)
     return int32(Kind);
 }
 
+inline bool Lettering(const FJsonObject& Part)
+{
+    FString Key,Name,Alpha;
+    if (!Part.TryGetStringField(TEXT("lettering"),Key) || Key.Len()!=16 ||
+        !Part.TryGetStringField(TEXT("sourceNode"),Name) || Name!=TEXT("Seoul shop lettering") ||
+        !Part.TryGetStringField(TEXT("alpha"),Alpha) || Alpha!=TEXT("Mask420000") ||
+        !Part.HasTypedField<EJson::Object>(TEXT("maps")) || Part.GetBoolField(TEXT("twoSided")) ||
+        Part.GetBoolField(TEXT("nanite")) || Part.GetStringField(TEXT("material"))!=TEXT("prop")) return false;
+    for (const TCHAR C:Key)
+        if (!((C>='0' && C<='9') || (C>='a' && C<='f'))) return false;
+    const auto& Maps=Part.GetObjectField(TEXT("maps"));
+    return Maps->Values.Num()==1 && Maps->HasTypedField<EJson::Object>(TEXT("albedo")) &&
+        Maps->GetObjectField(TEXT("albedo"))->GetIntegerField(TEXT("uv"))==0;
+}
+
 inline bool Windbreak(const FJsonObject& Part)
 {
     bool bTree=false;
@@ -133,6 +148,7 @@ inline bool Windbreak(const FJsonObject& Part)
 // both package names together, keeping the input KWM and logical ID intact.
 inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
 {
+    if (Lettering(Part)) return TEXT("_Ink")+Part.GetStringField(TEXT("lettering"))+Suffix();
     if (Windbreak(Part)) return TEXT("_Windbreak")+Suffix();
     if (const int32 Shop=ShopProfile(Part)) return TEXT("_Frontage")+FString::FromInt(Shop)+Suffix();
     const int32 Yard=YardProfile(Part),Slot=YardSlot(Part);
