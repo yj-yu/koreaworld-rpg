@@ -127,7 +127,6 @@ export async function trainGuide(command, value, state, context) {
       html += button('trainsave', '선택한 막차 일정 저장');
       html += button('trainrecover', '이 열차를 놓쳤을 때 대체 일정 보기');
     }
-    }
     try {
       const next = insertRide(stops, leg, stations(pair).map(trainStop));
       if (next.length > stops.length) html += button('trainadd', '이 구간에 승하차 역 넣기');
@@ -136,5 +135,6 @@ export async function trainGuide(command, value, state, context) {
       html += '<b>일정에 같은 장소가 있거나 남은 칸이 부족합니다.</b>';
     }
   }
-  return show(html, { data, leg, day, pair, calls, window, page });
+  return show(html, { data, leg, day, pair, calls, window, page, selectedIndex, recovery });
 }
+
