@@ -10,6 +10,25 @@ import { createPicker } from './coach-picker.js';
 import { atCoachPoint, coachImport, coachQuote, shortStop } from './bus-net.js';
 import { createCoachRecovery } from './coach-recovery.js';
 
+export function syncCoachTransfer(recovery, service, stop) {
+  const plan = service?.transferPlan?.(stop)
+    || service?.connectionAt?.(stop)
+    || service?.connection
+    || null;
+  if (!plan?.id || !recovery?.beginTransfer) return false;
+  const current = recovery.status?.().transfer;
+  if (current?.connectionId === String(plan.id)
+      && current?.status !== 'completed') return false;
+  return !!recovery.beginTransfer({
+    connectionId: plan.id,
+    fromStop: plan.fromStop || plan.from || '',
+    toStop: plan.toStop || plan.to || stop?.sn || stop?.id || '',
+    departAt: plan.departAt,
+    arriveAt: plan.arriveAt,
+    target: plan.target || service?.wish || '',
+  });
+}
+
 const { min, max, abs, hypot, atan2, sin, cos, ceil, floor, round, exp } = Math;
 const NEAR = 14;                  // 정류장에 서 있다고 보는 거리(m)
 const REACH = 16;                 // 열린 문까지 걸어가 타는 거리(m), bus-call.js BOARD_RADIUS와 같다
@@ -619,6 +638,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         const s = eta(); head = placed(stop.sn || '');
         line = call && !call.came ? say(s < 45 ? 'soon' : 'eta', call.bus, ceil(s / 60)) : tr(T[none ? 'off' : 'look']);
         if (c.service?.()) {
+          syncCoachTransfer(recovery, c.service(), stop);
           recovery.checkTransfer(now(), recoveryDue(stop));
           soon = c.service().due(stop, fleet());
           const later = soon.filter(d => !call || d.bus !== call.bus && (call.came || d.min * 60 > s)) // 불러 둔 버스보다 먼저 온다는 말은 하지 않는다
@@ -688,7 +708,10 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       }
       if (t.spot?.out && open(bus) >= .5) leave(t.spot.door === 'front' ? 0 : 1);
     } else {
-      if (stop) recovery.checkTransfer(now(), recoveryDue(stop));
+      if (stop) {
+        syncCoachTransfer(recovery, c.service?.(), stop);
+        recovery.checkTransfer(now(), recoveryDue(stop));
+      }
       // Touch movement and teleportation have no held movement key. Drop
       // the old wait before scanning so it cannot pin a distant stop.
       if (armed && (st.mode !== 'walk' || st.bike || st.seat || busy() || hypot(P.x - spot[0], P.z - spot[1]) > 1.2)) {
