@@ -652,7 +652,13 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
         const bool bLit=Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight"));
         const bool bCoastal=bBeacon || bGallery;
+        if (KoopSurfaces::HasRaster(Finish)!=(bCoastal || Raster!=nullptr))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Conventional detail mismatch for %s"),*Source);
+            return false;
+        }
         const float SourceScreen=bPlaza ? .89f : bSteel ? .83f : bLenses ? .54f :
+            Finish==KoopSurfaces::EFinish::GateTiles ? .29f :
             Finish==KoopSurfaces::EFinish::GateTimber ? .43f :
             bGold ? .26f : Distant ? .31f : 0.f;
         FMeshNaniteSettings Nanite;
@@ -819,8 +825,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     }
     if (Finish==KoopSurfaces::EFinish::GateTiles)
     {
-        KoopGate::Roof Tiles;
-        return Tiles.Form(Input,Paint) && Save(Tiles,nullptr,NoRaster);
+        KoopGate::Roof Tiles,Street;
+        return Tiles.Form(Input,Paint) && Street.Form(Input,Paint,true) && Save(Tiles,nullptr,&Street);
     }
     if (Finish==KoopSurfaces::EFinish::Tablet)
     {

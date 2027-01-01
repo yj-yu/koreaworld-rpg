@@ -3,6 +3,7 @@
 #include "Dom/JsonObject.h"
 #include "Misc/Crc.h"
 #include "KoopLandmark.h"
+#include "KoopReliefLevels.h"
 #include "KoopShops.h"
 #include "KoopFrame.h"
 #include "KoopSiteSeason.h"
@@ -338,8 +339,6 @@ inline bool PlazaSkin(const FJsonObject& Part)
     return true;
 }
 
-enum class EFinish : uint8 { Original, Yard, Plaza, Tablet, GateTiles, GateTimber, ChannelLetters, Namsan, JamsilCurtain, JamsilSteel, JamsilLights, Lighthouse, Gallery, Yeouido };
-
 inline bool JamsilMaps(const FJsonObject& Part,bool bLights)
 {
     if (!Part.HasTypedField<EJson::Object>(TEXT("maps"))) return false;
@@ -568,12 +567,7 @@ inline EFinish SelectFinish(bool bYard,bool bDetail,const FJsonObject& Group,con
     if (bYard) return EFinish::Yard;
     if (!bDetail) return EFinish::Original;
     const EFinish Finish=Relief(Group,Variant,Part);
-    // Explicit raster LODs keep these within budget without Nanite.
-    if (Finish==EFinish::ChannelLetters || Finish==EFinish::Lighthouse ||
-        Finish==EFinish::Gallery || Finish==EFinish::JamsilCurtain ||
-        Finish==EFinish::JamsilLights || Finish==EFinish::JamsilSteel ||
-        Finish==EFinish::Namsan || Finish==EFinish::Yeouido || Finish==EFinish::Plaza)
-        return Finish;
+    if (HasRaster(Finish)) return Finish;
     return Finish!=EFinish::Original && AllowNaniteDetail(bDetail) ? Finish : EFinish::Original;
 }
 UStaticMesh* LoadPart(const FJsonObject& Part,EFinish Finish=EFinish::Original);

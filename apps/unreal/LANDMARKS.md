@@ -87,7 +87,9 @@
 
 광화문, 숭례문, 흥인지문 처마에서 시선을 비스듬히 올렸다가 지붕 두 면이 만나는 모서리로 이동합니다. 시네마틱에서는 수키와 끝이 닫히고, 광화문 처마의 반달 테두리와 작은 꽃무늬가 빛을 받습니다. 비가 오면 기와 골이 어두워지고, 눈은 둥근 옆면과 수직 끝판보다 골에 많이 남습니다. 눈이 아래 목재와 단청까지 번지지 않는지 봅니다. 같은 거리에서 `--base`와 비교합니다.
 
-[공용 제작기](../../scripts/blender/gen_gwanghwamun_gate.py)가 정한 기와 중심선, 어깨와 양쪽 경사를 [에디터](Source/KOOPWorldEditor/KoopGateTiles.h)가 읽습니다. 광화문은 원래 그림의 20단, 두 도성문은 14단을 따릅니다. 4,540구간을 처마에서 추녀마루까지 1,432줄로 잇습니다. 겹침 턱 8.3mm와 골 깊이 13.2mm는 화면 표현을 위한 값입니다. 마루 장식, 벽 기와, 부재 위치와 충돌은 원본에 맡깁니다. 기존 작가 모델을 먼저 선택하고, 나나이트가 꺼져 있거나 그림과 형상이 바뀌면 공용 모델을 유지합니다.
+[공용 제작기](../../scripts/blender/gen_gwanghwamun_gate.py)가 정한 기와 중심선, 어깨와 양쪽 경사를 [에디터](Source/KOOPWorldEditor/KoopGateTiles.h)가 읽습니다. 광화문은 원래 그림의 20단, 두 도성문은 14단을 따릅니다. 4,540구간을 처마에서 추녀마루까지 1,432줄로 잇습니다. 겹침 턱 8.3mm와 골 깊이 13.2mm는 화면 표현을 위한 값입니다. 마루 장식, 벽 기와, 부재 위치와 충돌은 원본에 맡깁니다. 기존 작가 모델을 먼저 선택하고, 그림과 형식이 달라져 가공할 수 없으면 공용 모델을 유지합니다.
+
+시네마틱과 실시간 1080p에서 나나이트가 꺼져 있으면 거리용 기와를 씁니다. 한 단마다 겹침 턱을 남기고 수키와와 수막새의 접점을 13개에서 7개로 줄입니다. 세 곳의 변환 입력은 나나이트 3,377,178면, 거리용 866,286면입니다. 화면 크기 0.29 미만에서는 같은 패키지의 원본을 씁니다. `r.Nanite 0`과 `1`로 처마 아래에서 해를 등진 수막새를 보고 틈과 그림자를 확인합니다.
 
 처음 빌드할 때 `KOOP_GATE_ROOF`를 확인합니다. 배치와 그림을 따로 추가하지 않습니다. 기와 재질과 메시를 고치면 아래 검사를 먼저 돌립니다. 그 뒤 실제 기기에서 큰 처마 아래와 모서리의 밝은 선, 그림자 떨림, 비와 눈, 나나이트 페이지 사용량을 확인합니다.
 
@@ -318,7 +320,9 @@ Run `node tests/pc-unreal.mjs` after a change to the [palace](../../scripts/blen
 
 Start just below an eave, then look up at a shallow angle and cross the hip. Compare cinematic and `--base` at the same distance. Check the closed end tiles and the scalloped lip above the little flowers at Gwanghwamun. Rain darkens the channels. Snow should collect in the troughs first, leaving the vertical discs and sheltered paint clear.
 
-The [editor](Source/KOOPWorldEditor/KoopGateTiles.h) joins 4,540 measured runs into 1,432 continuous ribs from the [shared generator](../../scripts/blender/gen_gwanghwamun_gate.py). Match the original 20 courses at the palace and 14 at the city gates. The 8.3 mm lip and 13.2 mm trough are visual estimates. Keep the existing roof figures, lime ridges, wall tiles and world transforms. Leave collision to the game. An artist package still wins. A layout change or unavailable Nanite keeps the original part.
+The [editor](Source/KOOPWorldEditor/KoopGateTiles.h) joins 4,540 measured runs into 1,432 continuous ribs from the [shared generator](../../scripts/blender/gen_gwanghwamun_gate.py). Match the original 20 courses at the palace and 14 at the city gates. The 8.3 mm lip and 13.2 mm trough are visual estimates. Keep the existing roof figures, lime ridges, wall tiles and world transforms. Leave collision to the game. An artist package still wins. An incompatible layout keeps the original part.
+
+With Nanite off, cinematic and realtime 1080p select a street mesh. Keep every lap and fit the round ends to the barrel tiles at seven points instead of thirteen. Across the gates the inputs have 3,377,178 triangles for Nanite and 866,286 for conventional rendering. Use the source in the same package below screen size 0.29. Look across the ends towards the sun with `r.Nanite 0` and `1` and check for gaps and changing shadows.
 
 Look for `KOOP_GATE_ROOF` on the first bake. All three optional meshes together use 3,377,178 input triangles in place of 32,398. They reuse the same colour maps, placements and material slots. This is an editor input budget. Measure cooked bytes, page traffic, shadow stability and frame times on the target device. Run `node tests/pc-unreal.mjs` for the three real models, shared seams, normals, end counts, changed paint and the shader probes.
 

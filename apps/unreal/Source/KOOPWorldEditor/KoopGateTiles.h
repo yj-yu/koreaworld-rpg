@@ -363,11 +363,16 @@ class Roof : public Panels
         const double T=Row-std::floor(Row);
         return .83*(Ease(0.,.03,T)-Ease(.03,1.,T));
     }
-    static std::vector<double> Levels(const Slope& F,double Low,double High)
+    // Thin the barrel arch, not the number of ribs or overlap lips.
+    // The last arc also defines the outer rim of each end tile.
+    bool Street=false;
+    int Steps=32,Sections=12;
+    std::vector<double> Levels(const Slope& F,double Low,double High) const
     {
         std::vector<double> Result{Low};
         for (int J=0;J<F.Laps;++J) for (double Step:{0.,.03,.14,.56})
         {
+            if (Street && Step>.03) continue;
             const double V=(J+Step)/F.Laps;
             if (V>Low+.0005 && V<High-.0005) Result.push_back(V);
         }
@@ -386,7 +391,6 @@ class Roof : public Panels
         const double T=std::sin(3.141592653589793*Lane(F,P));
         return Lap(V*F.Laps)-1.32*T*T;
     }
-    static constexpr int Steps=32;
     bool Fascia(const Slope& F,int I,bool Positive,std::vector<Point>& Points)
     {
         // The upper line meets the roof and the lower line meets the
@@ -394,8 +398,8 @@ class Roof : public Panels
         // is no opening, even under the tight curve at the corners.
         const auto& Q=F.Trim[I];
         const bool Palace=F.Laps==20;
-        constexpr int Across=Steps*4;
-        const int Rings=Palace ? 17 : 10;
+        const int Across=Steps*4;
+        const int Rings=Street ? (Palace ? 9 : 6) : (Palace ? 17 : 10);
         Points.resize((Across+1)*Rings);
         const double Count=double(F.Grid.size());
         for (int K=0;K<=Across;++K)
@@ -417,9 +421,11 @@ class Roof : public Panels
             const double Y[17]={0.,.12*Rim,.38*Rim,.67*Rim,.81*Rim,.89*Rim,.94*Rim,Rim,Rim+.036,
                                 .61,.65,.69,.758,.824,.87,.917,1.};
             const double Edge[9]={0.,1.03,1.26,1.28,1.26,1.67,1.62,1.26,0.};
-            for (int J=0;J<Rings;++J)
+            constexpr int Mould[]={0,1,3,5,8,10,12,14,16};
+            for (int Row=0;Row<Rings;++Row)
             {
-                const double V=J==Rings-1 ? 1. : Y[J];
+                const int J=Street ? Mould[Row] : Row;
+                const double V=Row==Rings-1 ? 1. : Y[J];
                 double Relief=J<9 ? Arc*Edge[J] : 0.;
                 if (Palace && J>=9)
                 {
@@ -433,7 +439,7 @@ class Roof : public Panels
                 {
                     return Blend(Blend(Q.P[0].UV[C],Q.P[1].UV[C],U),Blend(Q.P[2].UV[C],Q.P[3].UV[C],U),V);
                 };
-                Points[J*(Across+1)+K]=AtPoint(Q.P[0],P,UV(0),UV(1),0.,0.);
+                Points[Row*(Across+1)+K]=AtPoint(Q.P[0],P,UV(0),UV(1),0.,0.);
             }
         }
         return Grid(Across+1,Rings,Points,!Positive);
@@ -484,11 +490,12 @@ class Roof : public Panels
         const Vec O=Mix(A,B,.5);
         const double Span=Dot(Delta(B,A),F.Along);
         if (Span<16. || Span>28.) return false;
-        constexpr int W=Sections*2+1;
+        const int W=Sections*2+1;
         constexpr double Ring[][2]={{1.,0.},{.98,.94},{.90,1.32},{.81,1.19},{.74,.67},{.62,.59},{0.,.84}};
         std::vector<Point> Disk;
         for (const auto& Row:Ring) for (int I=0;I<W;++I)
         {
+            if (Street && (Row[0]==.98 || Row[0]==.81 || Row[0]==.62)) continue;
             Vec P=Position(ArcPoints[std::min(I,W-1-I)]);
             const double Along=Dot(Delta(P,A),F.Along)/Span;
             const double Line=Blend(A[2],B[2],Along);
@@ -502,8 +509,7 @@ class Roof : public Panels
     }
     // Measure each span at both ends. The last pair of shoulders can
     // be clipped by a diagonal crest, or converge at the upper point.
-    static constexpr int Sections=12;
-    static bool Arc(const Slope& F,const Rib& R,const Point& Source,std::vector<Point>& Points,bool& Tip)
+    bool Arc(const Slope& F,const Rib& R,const Point& Source,std::vector<Point>& Points,bool& Tip) const
     {
         const double Start=.25*R.Level;
         if (R.End<=Start || R.End>Start+.25) return false;
@@ -602,9 +608,11 @@ class Roof : public Panels
     }
 
 public:
-    bool Form(const KoopGeometry::View& Source,const KoopTexture::View& Day)
+    bool Form(const KoopGeometry::View& Source,const KoopTexture::View& Day,bool Compact=false)
     {
         *this=Roof{};
+        Street=Compact;
+        if (Street) {Steps=16; Sections=6;}
         Chart Layout;
         std::vector<Quad> Caps,Aprons;
         std::vector<Slope> Faces;

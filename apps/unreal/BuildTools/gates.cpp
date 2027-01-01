@@ -1,4 +1,5 @@
 // Use the web exports, including the rotated UVs at Sungnyemun.
+#include "../Source/KOOPWorld/Public/KoopReliefLevels.h"
 #include "../Source/KOOPWorldEditor/KoopGateRelief.h"
 #include "../Source/KOOPWorldEditor/KoopGateTiles.h"
 #include "../Source/KOOPWorldEditor/KoopGateTimber.h"
@@ -78,7 +79,7 @@ static void TabletTest(const std::string& Site,int Width)
     assert(!Model.Form({},Atlas));
 }
 
-static void RoofTest(const std::string& Site,int Ends,int Laps)
+static void RoofTest(const std::string& Site,int Ends,int Laps,bool Street=false)
 {
     using namespace KoopGate;
     auto Data=Read(Site+"-roof.kwm"),Paper=Read(Site+".kwt");
@@ -87,10 +88,11 @@ static void RoofTest(const std::string& Site,int Ends,int Laps)
     assert(Source.Open(Data.data(),Data.size()));
     assert(Atlas.Open(Paper.data(),Paper.size()));
     Roof Model;
-    assert(Model.Form(Source,Atlas));
+    assert(Model.Form(Source,Atlas,Street));
     assert(Model.Vertices<1200000 && Model.Indices%3==0 && Model.Indices<6000000);
     int Centre=0,Caps=0,Sides=0,Bed=0;
-    std::map<Vec,int> Seams;
+    std::map<Vec,int> Seams,Mouths,Disks;
+    if (Street) assert(Model.Indices/3<410000);
     for (Id I=0;I<Model.Vertices;++I)
     {
         const auto& P=Model.At(I);
@@ -101,12 +103,14 @@ static void RoofTest(const std::string& Site,int Ends,int Laps)
         if (U>248.)
         {
             if (U==256. && V==0.) ++Centre;
+            ++Disks[Position(P)];
             continue;
         }
         assert(V>=0 && V<=Laps);
         if (U>=120.)
         {
             assert(std::abs(1024.*P.UV[0]-144.)<=4.01 && std::abs(1024.*P.UV[1]-750.)<=4.01);
+            if (V==0.) ++Mouths[Position(P)];
             ++Caps;
             continue;
         }
@@ -116,8 +120,13 @@ static void RoofTest(const std::string& Site,int Ends,int Laps)
         if (V>0 && V<Laps && (std::abs(1024.*P.UV[0]-(Laps==20 ? 451. : 515.))<.12 ||
             std::abs(1024.*P.UV[0]-(Laps==20 ? 701. : 1021.))<.12)) ++Seams[Position(P)];
     }
-    assert(Centre==Ends && Bed>100000 && Caps>200000 && Sides>1000);
-    assert(Seams.size()>2000);
+    assert(Centre==Ends && Sides>1000);
+    // The rim uses the same arch including both shoulders. A vertex
+    // missing from the end disk would expose daylight at a grazing angle.
+    assert(int(Mouths.size())==Ends*(Street ? 7 : 13));
+    for (const auto& Edge:Mouths) assert(Disks.count(Edge.first));
+    assert(Bed>(Street ? 19000 : 100000) && Caps>(Street ? 35000 : 200000));
+    assert(Seams.size()>(Street ? 950 : 2000));
     for (const auto& Edge:Seams) assert(Edge.second%2==0);
     for (Id I=0;I<Model.Indices;I+=3)
     {
@@ -131,10 +140,10 @@ static void RoofTest(const std::string& Site,int Ends,int Laps)
         if (P.Tags[0]<248.) assert(Face[2]>=0.);
         assert(Dot(Unit(Face),Unit(Add(Add(Normal(P),Normal(Q)),Normal(R))))>.61);
     }
-    std::cout<<Site<<" roof "<<Model.Vertices<<" vertices, "<<Model.Indices/3<<" triangles, "
+    std::cout<<Site<<(Street ? " street roof " : " roof ")<<Model.Vertices<<" vertices, "<<Model.Indices/3<<" triangles, "
              <<Seams.size()<<" shared points, "<<Centre<<" ends\n";
     Paper[24+4*(744*1024+138)]^=1;
-    assert(!Model.Form(Source,Atlas) && !Model.Vertices && !Model.Indices);
+    assert(!Model.Form(Source,Atlas,Street) && !Model.Vertices && !Model.Indices);
     std::fill(Paper.begin()+24,Paper.end(),255);
     assert(!Model.Form(Source,Atlas));
     assert(!Model.Form({},Atlas));
@@ -240,12 +249,18 @@ static void TimberTest(const std::string& Site,int Rafters,int Flowers,int Windo
 
 int main()
 {
+    using namespace KoopSurfaces;
+    static_assert(HasRaster(EFinish::GateTimber) && HasRaster(EFinish::GateTiles));
+    static_assert(!HasRaster(EFinish::Original) && !HasRaster(EFinish::Tablet));
     TabletTest("gwanghwamun-gate",506);
     TabletTest("sungnyemun",328);
     TabletTest("heunginjimun",162);
     RoofTest("gwanghwamun-gate",520,20);
     RoofTest("sungnyemun",456,14);
     RoofTest("heunginjimun",456,14);
+    RoofTest("gwanghwamun-gate",520,20,true);
+    RoofTest("sungnyemun",456,14,true);
+    RoofTest("heunginjimun",456,14,true);
     TimberTest("gwanghwamun-gate",132,276,64);
     TimberTest("sungnyemun",58,464,28);
     TimberTest("heunginjimun",58,464,28);
