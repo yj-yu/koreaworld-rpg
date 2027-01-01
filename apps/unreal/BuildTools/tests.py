@@ -501,6 +501,28 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Stale"):
             prepare.bundle_results(views, report, csv, self.path / "bad.zip")
 
+    def test_tower_light(self):
+        folder = self.path / "Textures"
+        folder.mkdir()
+        payload = struct.pack("<4sIIIII", b"KWT1", 16, 2048, 1, 1, 1) + bytes(4*16*2048)
+        key = hashlib.sha256(payload).hexdigest()
+        entry = {"hash": key, "name": "T_1_" + key[:24]}
+        target = folder / (entry["name"] + ".kwt")
+        target.write_bytes(payload)
+        part = dict(material="prop", twoSided=False, nanite=True, towerLight=entry,
+                    maps={k: {"uv": 0} for k in ("albedo", "glow", "normal", "orm")})
+        textures = {}
+        prepare.check_tower_light(self.path, part, textures)
+        self.assertEqual(textures, {target: (key, 1)})
+        for edit in ({"towerLight": {}}, {"nanite": False}, {"twoSided": True}, {"alpha": "Blend"},
+                     {"maps": {**part["maps"], "glow": {"uv": 1}}}):
+            with self.assertRaisesRegex(ValueError, "Invalid tower light"):
+                prepare.check_tower_light(self.path, {**part, **edit}, textures)
+        for bad in (payload[:-1], payload[:-1]+b"A", b"BAD!"+payload[4:]):
+            target.write_bytes(bad)
+            with self.assertRaisesRegex(ValueError, "Invalid tower mask"):
+                prepare.check_tower_light(self.path, part, textures)
+
     def test_texture_binding(self):
         folder = self.path / "Textures"
         folder.mkdir()

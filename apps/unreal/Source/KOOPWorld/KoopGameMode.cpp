@@ -105,7 +105,7 @@ FString KoopSurfaces::PartPackage(const FJsonObject& Part,EFinish Finish)
         for (const TCHAR C:Seats) if (!FChar::IsHexDigit(C)) return FString();
     }
     const FString Original=AssetRoot+Part.GetStringField(TEXT("name"))+MeshRevision(Part,Seats);
-    const FString Skin=ReliefSuffix(Finish);
+    const FString Skin=ReliefSuffix(Finish,Part);
     if (!Skin.IsEmpty())
     {
         const FString Folded=Original+Skin;
@@ -153,7 +153,7 @@ UStaticMesh* KoopSurfaces::LoadPart(const FJsonObject& Part,EFinish Finish)
     const FString Package = PartPackage(Part,Finish);
     if (Package.IsEmpty()) return nullptr;
     UStaticMesh* Mesh = ReadMesh(Package);
-    const FString Skin=ReliefSuffix(Finish);
+    const FString Skin=ReliefSuffix(Finish,Part);
     if (!Skin.IsEmpty() && Package.EndsWith(Skin) && (!Mesh || !Mesh->GetMaterial(0))) return LoadPart(Part);
     if (Finish==EFinish::Yard && TurningKind(Part) && !Mesh && Package.EndsWith(TurningSuffix())) return LoadPart(Part);
     if (Finish==EFinish::Yard && PaperKind(Part) && Package.EndsWith(PaperSuffix()) &&

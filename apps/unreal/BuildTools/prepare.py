@@ -237,6 +237,23 @@ def check_districts(directory, paints, textures):
             codes.add(code)
 
 
+def check_tower_light(directory, part, textures):
+    entry = part["towerLight"]
+    maps = part.get("maps", {})
+    ensure(isinstance(entry, dict) and set(entry) == {"name", "hash"} and
+           isinstance(entry["hash"], str) and re.fullmatch("[a-f0-9]{64}", entry["hash"]) and
+           entry["name"] == "T_1_" + entry["hash"][:24] and part.get("nanite") is True and
+           part.get("twoSided") is False and part["material"] == "prop" and
+           not ({"paneGrid", "alpha"} & part.keys()) and set(maps) == {"albedo", "glow", "normal", "orm"}
+           and all(m.get("uv") == 0 for m in maps.values()), "Invalid tower light")
+    path = directory / "Textures" / (entry["name"] + ".kwt")
+    header = struct.pack("<4sIIIII", b"KWT1", 16, 2048, 1, 1, 1)
+    ensure(path.stat().st_size == len(header) + 4*16*2048, "Invalid tower mask dimensions")
+    data = path.read_bytes()
+    ensure(data.startswith(header) and hashlib.sha256(data).hexdigest() == entry["hash"] and
+           textures.setdefault(path, (entry["hash"], 1)) == (entry["hash"], 1), "Invalid tower mask")
+
+
 def check_surface(directory, part, textures):
     slots = {"albedo": 3 if "lettering" in part else 0, "glow": 0, "normal": 2, "orm": 1, "ao": 1}
     maps = part.get("maps")
@@ -947,6 +964,10 @@ def check_pack(directory):
                 ensure(material in ("prop", "terrain", "road", "wall", "shop", "glass", "det", "water"), "Invalid surface")
                 mesh_name = "SM_1_" + material + ("_Both_" if part["twoSided"] else "_Front_") + digest[:24]
                 mesh_name += check_surface(directory, part, textures)
+                if "towerLight" in part:
+                    ensure(group["category"] == "prop" and name == "models/heroes/namsan-tower"
+                           and variant["tier"] == "base", "Unexpected tower light")
+                    check_tower_light(directory, part, textures)
                 if "lobby" in part:
                     ensure(group["category"] == "prop" and name == "models/heroes/lotte-tower" and
                            part in variants[-1]["parts"], "Unexpected lobby surface")

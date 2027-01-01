@@ -31,6 +31,7 @@ PACKED = {"Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade nor
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Tower wash": {"Original": "float3", "SpotTint": "float3", "Mount": "float2", "Optics": "float3"},
     "Sports motion": {"Joint":"float2", "RowStart":"float", "RestPosition":"float3"},
     "Sports normals": {"Joint":"float2", "RowStart":"float", "Facing":"float3"},
     "Sports body": {"Joint":"float2", "Other":"float2", "RowStart":"float", "RestPosition":"float3"},
@@ -246,6 +247,7 @@ def expressions(header=HEADER):
         if text.count(directive) != 1:
             raise ValueError(f"Missing gate material {name}")
         text = text.replace(directive, header.with_name(name).read_text(encoding="utf-8"))
+    text += header.with_name("KoopTowerLightMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopRosterSkin.h").read_text(encoding="utf-8")
     text += header.with_name("KoopSupportMould.h").read_text(encoding="utf-8")
     strings = r'\s*((?:"(?:[^"\\]|\\.)*"\s*)+)'
@@ -263,7 +265,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name == "Supporter atlas" or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Supporter atlas", "Tower wash") or name.startswith(("Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)

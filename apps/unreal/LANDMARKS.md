@@ -131,6 +131,12 @@
 - `north-onsong.js`가 만든 전구와 전선 행렬을 원본 장면에서 읽습니다. 경사지의 전선은 두 끝의 높이를 따르고 중력 방향으로 처집니다. 원본이 행렬을 바꾸거나 기준 타일이 바뀔 때만 위치를 갱신합니다.
 - `KXB1`의 비트 값 8과 가로 시설물 전송이 모두 켜지고 모델이 있을 때만 `ONS1`을 보냅니다. 전구는 원본의 발광 세기를 따릅니다. 노면은 원본 조명표의 세기를 사용하며 기존 가로등과 조명 수 한도를 공유합니다. 실내, 단면 보기, `--base`에서는 끕니다. `node tools/pc/world/test-stops.mjs --sanitize`로 밝기와 경사, 장면 해제, 손상된 데이터를 점검합니다.
 
+### 남산타워 대기질 조명
+
+- [관광지 원본](../../public/sites/namsan-tower.js)의 `glow`가 장면에 보이는 동안만 선형 RGB를 보낸다. 등급, 일몰, 시야 거리, 관람 중 소등은 원본이 결정한다. 별도 기상 요청이 없다. 양쪽이 동의한 시네마틱 연결에서 `KXB1`의 값 16과 `NSL1`을 사용한다. 색 12바이트와 머리말 8바이트가 추가되고, 블록이 사라지면 검정으로 돌아간다.
+- [동기화 도구](../../tools/pc/world/tower-wash.mjs)는 원본 `wash`의 밝기와 반지름을 16 x 2048 선형 마스크 한 장에 기록한다. Nanite 외벽의 UV0과 창문 발광을 유지하고 UV1에 원통 방향과 높이, UV2에 축에서의 거리와 법선 방향을 넣는다. 비어 있는 층의 빛은 끈다. 투명 외피나 점광원을 추가하지 않는다. PC 전용 모델과 기존 연결은 그대로다.
+- 축이 바뀌면 [투영](Source/KOOPWorld/Public/KoopTowerLight.h)과 [원본 비교](../../tools/pc/world/test-tower-wash.mjs)를 함께 확인한다. `node tests/pc-unreal.mjs`로 네 색, 주간, 먼 지상, 높은 시점, 타일 해제를 검증한다. 실제 기기에서는 전망대 유리가 물들지 않는지, 재진입 시 이전 등급이 남지 않는지 본다.
+
 ### 남산서울타워 철골
 
 - [원본 생성기](../../scripts/blender/gen_hero_namsan_tower.py)가 만드는 빨간색과 흰색 철탑 부재, 난간과 지지대의 네 면으로 축과 반지름을 찾습니다. 같은 축에 구부린 강관 끝과 이음쇠를 추가합니다. 이음쇠 모양과 표면 굴곡은 근접 관찰을 위한 추정입니다. 탑 높이, 안테나 위치, 전경과 충돌은 원본을 유지합니다.
@@ -280,6 +286,12 @@ Direct mode inspects geometry and movement. Use paired mode and switch with F8 f
 
 - Read bulb and cable transforms from the scene created by `north-onsong.js`. A wire on a hill follows both attachment heights and sags vertically. Refresh geometry only on a layout change or a tile rebase.
 - Send `ONS1` only when the model, street fixtures and bit value 8 of `KXB1` are available. Lenses take the original emission. Street illumination uses the source gain and shares the street light budget. Hide it indoors, in cutaways and with `--base`. Run `node tools/pc/world/test-stops.mjs --sanitize` to check intensity, shear, removal and malformed rows.
+
+### N Seoul Tower air quality lights
+
+- The [site](../../public/sites/namsan-tower.js) owns the grade, sunset, distance, visibility and visit state. Sample its visible `glow` in linear RGB. There is no second weather request. A negotiated cinematic view uses `KXB1` bit value 16 and `NSL1` with 12 bytes of colour and an 8 byte header. An absent block resets the wash to black.
+- [Sync](../../tools/pc/world/tower-wash.mjs) unwraps the original `wash` strength and radius into one 16 x 2048 linear mask. Preserve UV0 and window emission on the Nanite exterior. UV1 holds angle and height, UV2 holds the radius and radial facing. Keep the gaps dark. No transparent shell or point lights. Dedicated PC models still take priority and older links retain their appearance.
+- If the axis moves, check [projection](Source/KOOPWorld/Public/KoopTowerLight.h) against the [source fixture](../../tools/pc/world/test-tower-wash.mjs). Run `node tests/pc-unreal.mjs` for all four colours, daylight, distant street, high viewpoint and site disposal. On the target machine check the gaps over the glass and verify the previous grade clears on reentry.
 
 ### N Seoul Tower steel
 

@@ -226,6 +226,7 @@ export function worldFrame(g = globalThis.__game) {
         wave:optional(river?.uWave?.value),speed:optional(weather?.liveData?.windSpeedMs),
         live:!!weather?.liveOn,snow:optional(weather?.snow),shade:optional(g.env?.sunShade),
       }}),
+      ...(!inside && !secondary && globalThis.__koopTower && {tower:globalThis.__koopTower()}),
       ...(!inside && !secondary && globalThis.__koopSkyline && {skyline:globalThis.__koopSkyline()}),
       night: g.env?.tod === 'night', moonAltitude: optional(moon?.alt),
       moonAzimuth: optional(moon?.az), moonFraction: optional(moon?.frac),

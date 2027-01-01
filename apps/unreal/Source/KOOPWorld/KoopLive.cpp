@@ -658,6 +658,26 @@ struct FKoopLiveView
     TMap<FString,FLiveModel> Actors;
     TMap<int32,TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
     KoopSkyline::FView Skyline;
+    struct FTowerWash
+    {
+        TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Materials;
+        FLinearColor Current=FLinearColor::Black;
+
+        void Bind(UMaterialInstanceDynamic* Mat)
+        {
+            Materials.RemoveAllSwap([](const auto& M){return !M.IsValid();});
+            Materials.Emplace(Mat);
+            Mat->SetVectorParameterValue(TEXT("TowerWash"),Current);
+        }
+        void Update(const KoopTowerLight::Tint& P)
+        {
+            const FLinearColor Next(P.R,P.G,P.B);
+            if (Next==Current) return;
+            Current=Next;
+            for (auto& Item:Materials)
+                if (auto* Mat=Item.Get()) Mat->SetVectorParameterValue(TEXT("TowerWash"),Current);
+        }
+    } Tower;
     FKoopPavement Pavement;
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> Lamps;
     uint32 SitePhase=3u;
@@ -787,6 +807,8 @@ struct FKoopLiveView
         // Floor sections have no art dependency. Sports additionally
         // require the secondary scene and a working pose material.
         uint32 Capability=4u;
+        if ((Features&KoopLayers::SkylineData) && Catalog.Contains(TEXT("models/heroes/namsan-tower")) &&
+            KoopSurfaces::AllowNaniteDetail(bCinematic)) Capability|=16u;
         if ((Features&KoopLayers::StreetData) && Onsong.Group) Capability|=8u;
         if ((Features&KoopLayers::SceneData) && Sports.Material())
         {
@@ -905,6 +927,7 @@ struct FKoopLiveView
         Actors.Empty();
         Materials.Empty();
         Skyline={};
+        Tower={};
         Lamps.Empty();
         SitePhase=3u;
         Reading = TFuture<FSceneryBatch>();
@@ -1591,8 +1614,11 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                 Site.bPanes=View.bCinematic && !View.bBaseOnly && KoopSurfaces::BindPanes(Mat,*Part);
                 if (View.bCinematic && !View.bBaseOnly)
                 {
-                    const FString Relief=KoopSurfaces::ReliefSuffix(KoopSurfaces::Relief(*Group,*Variant,*Part));
+                    const auto Finish=KoopSurfaces::Relief(*Group,*Variant,*Part);
+                    const FString Relief=KoopSurfaces::ReliefSuffix(Finish,*Part);
                     Site.bOutdoorFinish=!Relief.IsEmpty() && Mesh->GetName().EndsWith(Relief);
+                    if (Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::Namsan && Part->HasField(TEXT("towerLight")))
+                        View.Tower.Bind(Mat);
                 }
                 if ((bPark || bHall) && View.bCinematic && !View.bBaseOnly && KoopSurfaces::Turf(*Part))
                 {
@@ -2468,6 +2494,7 @@ void AKoopController::TickLocalGame()
                 [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);});
             L.Windows(Layers,Outside ? Ray : FLinearColor::Black);
             L.Skyline.Update(Outside && !L.bBaseOnly ? Layers.Skyline : 0.f);
+            L.Tower.Update(Outside && !L.bBaseOnly ? Layers.Tower : KoopTowerLight::Tint{});
             L.Han.Conditions(Outside && Layers.HasRiver ? Layers.Han : KoopLayers::River{});
             L.Weather(1.f-Daylight,Outside ? Air.Wet : 0.f,Outside ? Air.Snow : 0.f,
                 Outside && F.Weather==2 ? Layers.Atmosphere.Density : 0.f);

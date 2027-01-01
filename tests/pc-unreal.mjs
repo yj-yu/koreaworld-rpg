@@ -67,6 +67,7 @@ try {
   writeFileSync(join(out,'plaza.kwm'),encodeMesh(shell,skin,true,surfaceCoordinates(skin)));
   writeFileSync(join(out,'plaza.kwt'),await encodeTexture(paint.getBaseColorTexture().getImage(),0,
     wrap.getWrapS(),wrap.getWrapT()));
+  run(process.execPath,[join(root,'tools/pc/world/test-tower-wash.mjs')],out);
   const tower=await readModel(readFileSync(join(root,'public/models/heroes/namsan-tower.glb')),'models/heroes/namsan-tower');
   const [mast]=tower.getRoot().listNodes().filter(n=>n.getMesh());
   const [painted]=mast.getMesh().listPrimitives();

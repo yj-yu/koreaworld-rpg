@@ -129,6 +129,7 @@ export function liveArt(folder=root,boards=boardInputs(folder)) {
     'src/season.js','public/props-ext/tree-grow.js','public/props-ext/street-trees.js','public/props-ext/street-tree-work.js','public/textures',
     // The live UE bake also runs the browser's procedural building modules.
     'src/landmarks','public/landmarks','src/surface-highlights.js',...hallInputs,
+    'public/sites/namsan-tower-build.js','public/sites/namsan-tower-rules.js',
     'public/places/sites.js','src/streamer.js',...new Set([...yards.flatMap(s=>yardFiles(s.id)),...yardInputs(folder)]),
     ...new Set([...optics.map(n=>'public/'+n),...districtInputs(folder),...transportInputs(folder),...displayInputs(folder)]),
     ...art];

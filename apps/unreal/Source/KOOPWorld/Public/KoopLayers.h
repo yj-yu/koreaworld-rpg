@@ -6,6 +6,7 @@
 #include "KoopScene.h"
 #include "KoopMatch.h"
 #include "KoopRoster.h"
+#include "KoopTowerLight.h"
 #include "KoopStreet.h"
 #include "KoopOnsong.h"
 #include "KoopGestures.h"
@@ -222,6 +223,8 @@ struct Frame
     float Districts[4]={.0855f,.345f,.24495f,.2461f};
     float Rates[4]={.36f,0.f,.36f,.36f};
     U32 LandmarkPhase=3u; // Day, sunset, night, or legacy without a schedule.
+    KoopTowerLight::Tint Tower{};
+    bool HasTower=false;
     float Skyline=-1.f; // Absent on older links. Zero is an explicit lights-out.
     Air Atmosphere{};
     bool HasAir=false;
@@ -270,9 +273,9 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>19 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        if (Length>Size-16 || !N || N>20 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[19]{};
+        U32 Seen[20]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -311,6 +314,14 @@ struct Frame
                 // ends after four rates, independent of the layer order.
                 std::memcpy(Result.Rates,Data+Cursor,sizeof(Result.Rates));
                 for (const float Rate:Result.Rates) if (!KoopLive::Level(Rate)) return false;
+            }
+            else if (!std::memcmp(Tag,"NSL1",4))
+            {
+                static_assert(sizeof(Result.Tower)==12,"Tower light layout");
+                if (Result.Base.State.Inside || Bytes!=sizeof(Result.Tower)) return false;
+                std::memcpy(&Result.Tower,Data+Cursor,Bytes);
+                if (!Result.Tower.Valid()) return false;
+                Result.HasTower=true;
             }
             else if (!std::memcmp(Tag,"ATM1",4) || !std::memcmp(Tag,"ATM2",4))
             {
@@ -470,10 +481,10 @@ struct Frame
         if (Result.Roster.Rows && (!Result.Match.Rows || Result.Match.Info.Mesh!=Result.Roster.Field)) return false;
         if (Result.Match.Rows && (Result.Secondary.Items ||
             (Result.Match.Info.Kind==KoopMatch::Dome)!=(Result.Tour.Id!=0))) return false;
-        if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver) && InScene) return false;
+        if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver || Result.HasTower) && InScene) return false;
         if (N>11u+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
               U32(Result.Windbreaks.Count!=0)+U32(Result.Onsong.Rows!=nullptr)+
-              U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;
+              U32(Result.HasTower)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;
         if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count ||
                         Result.Shops.Count || Result.Windbreaks.Count || Result.Onsong.Rows)) return false;
         if (Result.Labels.Items && !Result.Fixtures.Count) return false;

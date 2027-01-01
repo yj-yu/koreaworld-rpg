@@ -81,6 +81,12 @@ public class KOOPWorld : ModuleRules
         string Tower = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopNamsan.h");
         ExternalDependencies.Add(Tower);
         string Lattice = Tablet + File.ReadAllText(Tower).Replace("\r\n", "\n");
+        foreach (string Light in new[] {Path.Combine(ModuleDirectory, "Public", "KoopTowerLight.h"),
+                                        Path.Combine(Path.GetDirectoryName(Graph)!, "KoopTowerLightMaterial.h")})
+        {
+            ExternalDependencies.Add(Light);
+            Lattice += File.ReadAllText(Light).Replace("\r\n", "\n");
+        }
         string NamsanKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Lattice)));
         PublicDefinitions.Add("KOOP_NAMSAN_KEY=0x" + NamsanKey.Substring(0, 16) + "ULL");
         // Refresh only the affected gate parts for a change to one

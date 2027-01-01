@@ -213,7 +213,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     const bytes=readInput(input);
     if (installed && layers.skyline && !requestedSkyline) {
       requestedSkyline=true;
-      await page.evaluate(installSkyline).catch(error=>
+      await page.evaluate(installSkyline,layers.tower).catch(error=>
         console.warn('옥상 조명 생략 / Skipping skyline lights',error.message));
     }
     if (installed && layers.shops && !requestedShops) {

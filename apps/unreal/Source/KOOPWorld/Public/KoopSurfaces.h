@@ -352,12 +352,21 @@ inline EFinish Relief(const FJsonObject& Group,const FJsonObject& Variant,const 
     return EFinish::Original;
 }
 
-inline FString ReliefSuffix(EFinish Finish)
+inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
 {
     if (Finish==EFinish::Namsan)
     {
         constexpr uint64 Stamp=KOOP_NAMSAN_KEY;
-        return FString::Printf(TEXT("_Namsan%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+        FString Wash;
+        if (Part.HasTypedField<EJson::Object>(TEXT("towerLight")))
+        {
+            FString Digest;
+            if (!Part.GetObjectField(TEXT("towerLight"))->TryGetStringField(TEXT("hash"),Digest) || Digest.Len()!=64)
+                return FString();
+            for (const TCHAR C:Digest) if (!FChar::IsHexDigit(C)) return FString();
+            Wash=TEXT("_W")+Digest.Left(24);
+        }
+        return FString::Printf(TEXT("_Namsan%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Wash+Suffix();
     }
     if (Finish==EFinish::ChannelLetters)
     {

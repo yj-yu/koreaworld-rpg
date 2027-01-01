@@ -23,6 +23,8 @@
 #include "KoopGateRelief.h"
 #include "KoopChannelLetters.h"
 #include "KoopNamsan.h"
+#include "KoopTowerLight.h"
+#include "KoopTowerLightMaterial.h"
 #include "KoopGateTiles.h"
 #include "KoopGateTimber.h"
 #include "Engine/Texture2D.h"
@@ -197,6 +199,11 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
                           Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
                           Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
+    if (Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight")))
+    {
+        auto* Mask=BakeTexture(Directory,Part->GetObjectField(TEXT("towerLight")),1);
+        if (!KoopTowerLightMaterial::Bind(Material,Mask)) return nullptr;
+    }
     if (bClub && !KoopClubInk::Bind(Material)) return nullptr;
     return SaveGenerated(Material) ? Material : nullptr;
 }
@@ -206,7 +213,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
               bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bLocalCm=false,
-              const KoopLettering::Frame* Letters=nullptr)
+              const KoopLettering::Frame* Letters=nullptr,bool bTowerLight=false)
 {
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
@@ -215,7 +222,9 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
     auto Normals = Attr.GetVertexInstanceNormals();
     auto Colours = Attr.GetVertexInstanceColors();
     auto UVs = Attr.GetVertexInstanceUVs();
-    UVs.SetNumChannels(Letters ? 3 : 2);
+    UVs.SetNumChannels((Letters || bTowerLight) ? 3 : 2);
+    TArray<KoopTowerLight::UV> Light;
+    if (bTowerLight) Light.Reserve(Reader.Vertices);
     Desc.ReserveNewVertices(Reader.Vertices);
     Desc.ReserveNewVertexInstances(Reader.Indices);
     Desc.ReserveNewTriangles(Reader.Indices / 3);
@@ -229,6 +238,7 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
         const auto ID = Desc.CreateVertex();
         Positions[ID] = FVector3f(V.P[0], V.P[1], V.P[2]);
         Vertices.Add(ID);
+        if (bTowerLight) Light.Add(KoopTowerLight::Project(V));
     }
 
     for (uint32 T = 0; T < Reader.Indices; T += 3)
@@ -251,7 +261,13 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             // channel carries centimetres unaffected by a world rebase.
             UVs.Set(Corner,1,bLocalCm ? FVector2f(V.P[0],V.P[1]) :
                 LocalProfile ? FVector2f(V.P[2]*.01f,float(LocalProfile)) : FVector2f(V.Tags[0],V.Tags[1]));
-            if (Letters)
+            if (bTowerLight)
+            {
+                const auto& Beam=Light[I];
+                UVs.Set(Corner,1,FVector2f(Beam.U,Beam.V));
+                UVs.Set(Corner,2,FVector2f(Beam.Radius,Beam.Exposure));
+            }
+            else if (Letters)
             {
                 const auto Ink=Letters->Project(V.P[0],V.P[1],V.N[0],V.N[1]);
                 UVs.Set(Corner,2,FVector2f(Ink.Along,Ink.Phase));
@@ -541,14 +557,14 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
 {
     const FString Source=Part->GetStringField(TEXT("name"));
     const FString Original=Source+KoopSurfaces::MeshRevision(*Part,FString());
-    const FString Name=Original+KoopSurfaces::ReliefSuffix(Finish);
+    const FString Name=Original+KoopSurfaces::ReliefSuffix(Finish,*Part);
     const FString Path=ContentRoot+Name;
     if (FPackageName::DoesPackageExist(Path))
         return LoadObject<UStaticMesh>(nullptr,*(Path+TEXT(".")+Name))!=nullptr;
 
     if (Finish==KoopSurfaces::EFinish::ChannelLetters)
         return BakeChannelLetters(Directory,*Part,Group,Name,Original);
-    const FString Graph=TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish);
+    const FString Graph=TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     auto Save=[&](const auto& Panels,const FLinearColor* Sheet)
     {
         UMaterial* Material=BakeMaterial(Directory,Part,Graph,false,Sheet,Finish);
@@ -557,7 +573,8 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         UPackage* Package=CreatePackage(*Path);
         UStaticMesh* Mesh=NewObject<UStaticMesh>(Package,*Name,RF_Public|RF_Standalone);
         Mesh->GetStaticMaterials().Add(FStaticMaterial(Material,SlotName,SlotName));
-        if (!AddLevel(Mesh,Panels,0,false,true,0.f)) return false;
+        const bool bLit=Finish==KoopSurfaces::EFinish::Namsan && Part->HasTypedField<EJson::Object>(TEXT("towerLight"));
+        if (!AddLevel(Mesh,Panels,0,false,true,0.f,0,false,nullptr,bLit)) return false;
         FMeshNaniteSettings Nanite;
         Nanite.bEnabled=true;
         Nanite.PositionPrecision=4;

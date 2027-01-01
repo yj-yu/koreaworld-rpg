@@ -291,6 +291,10 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         }
       } catch (error) { console.warn('기본 모델 사용 / Keeping the plain model',id,error.message); }
     }
+    if (id==='models/heroes/namsan-tower') {
+      const {towerLight}=await import('./world/tower-wash.mjs');
+      towerLight(pack,variants);
+    }
     const group={ id, category: id === manifest.light ? 'studio' : 'prop', variants };
     if (displays.has(id)) group.display=displays.get(id);
     product.groups.push(group);
