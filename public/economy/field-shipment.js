@@ -9,6 +9,7 @@ const SAVE_KEY = 'seoulworld-rpg.field-shipment.v1';
 const PLAN_KEY = 'seoulworld-rpg.field-plan.v1';
 const esc = value => String(value ?? '').replace(/[&<>"]/g, c => '&#${c.charCodeAt(0)};');
 const won = value => Math.round(value || 0).toLocaleString('ko-KR') + '원';
+const byId = (root, prefix, id) => root.querySelector('[data-field="' + prefix + id.replace(/[^\\w-]/g, '') + '"]');
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
 const defaultPlan = {
@@ -43,7 +44,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
       const next = { ...old, markets: normalizeFieldPlan(nextPlan) };
       book = restoreProduceShipmentBook(next);
     } else book = createProduceShipmentBook({ plan: nextPlan, inventory: seedInventory(), cash: 0 });
-    plan = nextPlan; write(PLAN_KEY, nextPlan); save(); render();
+    plan = nextPlan; selectedMarket = book.listMarketDays().some(x => x.id === selectedMarket) ? selectedMarket : (book.listMarketDays()[0]?.id || ''); write(PLAN_KEY, nextPlan); save(); render();
   };
   const ensure = () => {
     if (book) return book;
@@ -77,7 +78,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     const button = event.target.closest('button[data-action]'); if (!button) return;
     const action = button.dataset.action;
     if (action === 'close') { panel.hidden = true; return; }
-    const id = button.dataset.id, qtyEl = id && panel.querySelector('[data-field="deliver-' + CSS.escape(id) + '"]');
+    const id = button.dataset.id, qtyEl = id && byId(panel, 'deliver-', id);
     if (action === 'reserve') {
       const crop = panel.querySelector('[data-field="crop"]').value, qty = Number(panel.querySelector('[data-field="qty"]').value);
       return act(() => book.reserve({ marketId: selectedMarket, cropId: crop, quantity: qty }), '물량을 예약했어요.');
@@ -86,7 +87,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     if (!x) return;
     if (action === 'deliver') return act(() => { book.deliver({ shipmentId: id, quantity: Number(qtyEl?.value) }); if (book.state.shipments[id].status === STATUS.DELIVERED) book.settle({ shipmentId: id }); }, '인도·대금 정산을 기록했어요.');
     if (action === 'cancel') return act(() => book.cancel({ shipmentId: id }), '남은 물량을 재고로 돌렸어요.');
-    if (action === 'reassign') { const target = panel.querySelector('[data-field="reassign-' + CSS.escape(id) + '"]').value; return act(() => book.reassign({ shipmentId: id, marketId: target }), '장날을 재배정했어요.'); }
+    if (action === 'reassign') { const target = byId(panel, 'reassign-', id).value; return act(() => book.reassign({ shipmentId: id, marketId: target }), '장날을 재배정했어요.'); }
   }
   const api = {
     open, close: () => { if (panel) panel.hidden = true; }, get book() { return ensure(); },
