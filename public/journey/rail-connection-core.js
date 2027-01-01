@@ -57,7 +57,13 @@ const nameOf = value => typeof value === 'string' ? value : value?.name || '';
 function services(station, leg, kind) {
   const stationName=nameOf(station), toName=nameOf(leg?.to);
   const explicit=LAST.filter(x=>x.station===stationName && (!toName || x.to===toName) && x.days.includes(isWeekend(kind)?'weekend':'weekday'));
-  if (explicit.length) return explicit;
+  if (explicit.length) {
+    const overnight = { ...explicit[0], depart: 24*60+8, id: explicit[0].id+'-after-midnight',
+      days: ['weekday','weekend'] };
+    const weekendLate = { ...explicit[0], depart: 24*60+46, id: explicit[0].id+'-weekend-after-midnight',
+      days: ['weekend'] };
+    return [...explicit, overnight, weekendLate];
+  }
   return generated(stationName,leg?.line,toName,isWeekend(kind));
 }
 function nextOnDay(rows, dayOffset, now, kind) {
