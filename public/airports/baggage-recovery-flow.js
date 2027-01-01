@@ -1,0 +1,191 @@
+import { BAGGAGE_STATES, createBaggageRecovery } from './baggage-recovery.js';
+
+export const BAGGAGE_FLOW_STEPS = Object.freeze({
+  choice: 'choice',
+  waiting: 'waiting',
+  complete: 'complete',
+  blocked: 'blocked',
+  cancelled: 'cancelled',
+});
+
+const LABELS = Object.freeze({
+  owner: { ko: '본인이 수하물 찾기', en: 'Claim the bag yourself' },
+  delegate: { ko: '대리 수령인 확인', en: 'Verify a delegate' },
+  wait: { ko: '지연 안내 확인 후 재방문', en: 'Read the delay notice and return' },
+  move: { ko: '인수 장소 변경', en: 'Change the handoff location' },
+  cancel: { ko: '수하물 인수 취소', en: 'Cancel baggage recovery' },
+  retry: { ko: '다시 확인', en: 'Check again' },
+});
+
+const option = (id, enabled = true) => ({ id, enabled, label: LABELS[id] || LABELS.retry });
+
+const result = (step, action, data = {}) => ({
+  step,
+  action,
+  ...data,
+});
+
+const currentRecord = (recovery, tag, now) => recovery.revisit(tag, { now });
+
+export function createBaggageRecoveryFlow({
+  recovery = createBaggageRecovery(),
+  clock = () => Date.now(),
+} = {}) {
+  const sessions = new Map();
+
+  function optionsFor(view) {
+    if (!view.found) return [];
+    if (view.cancelled) return [option('retry', false)];
+    if (view.claimed) return [option('retry', false)];
+    if (view.delayed) return [option('wait'), option('move')];
+    return [option('owner'), option('delegate'), option('move'), option('cancel')];
+  }
+
+  function view(tag, now = clock(), returning = false) {
+    const current = currentRecord(recovery, tag, now);
+    if (!current.found) {
+      return result(BAGGAGE_FLOW_STEPS.blocked, 'unknown', {
+        tag,
+        returning,
+        reason: 'unknown',
+        options: [],
+      });
+    }
+    const step = current.cancelled
+      ? BAGGAGE_FLOW_STEPS.cancelled
+      : current.claimed
+        ? BAGGAGE_FLOW_STEPS.complete
+        : current.delayed
+          ? BAGGAGE_FLOW_STEPS.waiting
+          : BAGGAGE_FLOW_STEPS.choice;
+    return result(step, 'view', {
+      tag,
+      returning,
+      state: current.record.state,
+      location: current.location,
+      nextAction: current.nextAction,
+      notice: current.notice,
+      options: optionsFor(current),
+      record: current.record,
+    });
+  }
+
+  function begin({ tag, now = clock(), returning = false } = {}) {
+    const screen = view(tag, now, returning);
+    sessions.set(tag, { lastStep: screen.step, lastAt: now });
+    return screen;
+  }
+
+  function choose(tag, action, {
+    now = clock(),
+    ownerId,
+    delegateCode,
+    location,
+    newLocation,
+    until,
+    reason,
+  } = {}) {
+    const before = view(tag, now, sessions.has(tag));
+    if (!before.record) return before;
+    if (before.step === BAGGAGE_FLOW_STEPS.complete ||
+        before.step === BAGGAGE_FLOW_STEPS.cancelled) {
+      return result(before.step, 'no-op', {
+        tag,
+        reason: before.step === BAGGAGE_FLOW_STEPS.complete
+          ? 'already-claimed'
+          : 'cancelled',
+        record: before.record,
+      });
+    }
+
+    if (action === 'wait' || action === 'retry') {
+      const after = view(tag, now, true);
+      sessions.set(tag, { lastStep: after.step, lastAt: now });
+      return result(after.step, action, {
+        tag,
+        reason: after.notice?.reason || before.reason || 'return-later',
+        notice: after.notice,
+        location: after.location,
+        record: after.record,
+      });
+    }
+
+    if (action === 'move') {
+      const moved = recovery.move(tag, {
+        location: newLocation,
+        until,
+        reason: reason || 'player-selected-handoff',
+      });
+      if (!moved) return result(BAGGAGE_FLOW_STEPS.blocked, action, {
+        tag, reason: 'move-not-available', record: before.record,
+      });
+      const after = view(tag, now, true);
+      sessions.set(tag, { lastStep: after.step, lastAt: now });
+      return result(after.step, action, {
+        tag,
+        location: after.location,
+        notice: after.notice,
+        record: after.record,
+      });
+    }
+
+    if (action === 'cancel') {
+      const cancelled = recovery.cancel(tag, { reason: reason || 'player-cancelled', at: now });
+      const after = view(tag, now, true);
+      sessions.set(tag, { lastStep: after.step, lastAt: now });
+      return result(after.step, action, {
+        tag,
+        reason: cancelled?.reason || 'cancelled',
+        record: after.record,
+      });
+    }
+
+    if (action === 'owner' || action === 'delegate') {
+      const claim = recovery.claim(tag, {
+        now,
+        location,
+        ownerId,
+        recipient: action === 'delegate' ? 'delegate' : 'owner',
+        delegateCode,
+      });
+      if (!claim.ok) {
+        const after = view(tag, now, true);
+        sessions.set(tag, { lastStep: after.step, lastAt: now });
+        return result(BAGGAGE_FLOW_STEPS.blocked, action, {
+          tag,
+          reason: claim.reason,
+          notice: after.notice,
+          location: after.location,
+          record: claim.record || after.record,
+          rewardGranted: false,
+        });
+      }
+      sessions.set(tag, { lastStep: BAGGAGE_FLOW_STEPS.complete, lastAt: now });
+      return result(BAGGAGE_FLOW_STEPS.complete, action, {
+        tag,
+        reason: null,
+        location: claim.record.location,
+        record: claim.record,
+        rewardGranted: claim.rewardGranted === true,
+        reward: claim.reward,
+      });
+    }
+
+    return result(BAGGAGE_FLOW_STEPS.blocked, action, {
+      tag, reason: 'unknown-action', record: before.record,
+    });
+  }
+
+  function revisit(tag, now = clock()) {
+    return begin({ tag, now, returning: true });
+  }
+
+  return {
+    begin,
+    choose,
+    revisit,
+    view,
+    recovery,
+    labels: LABELS,
+  };
+}
