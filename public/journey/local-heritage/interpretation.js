@@ -1,5 +1,5 @@
 import { element, button, select, openDirectory, tr } from '../directory-controls.js';
-import { audiences, formats, topics, sites, createInterpretation, setAudience, recordConsent, writePanel, recordFeedback, scoreInterpretation } from './interpretation-model.js';
+import { audiences, formats, topics, sites, createInterpretation, setAudience, recordConsent, writePanel, reorderPanels, recordFeedback, scoreInterpretation } from './interpretation-model.js';
 import { readInterpretation, writeInterpretation } from './interpretation-save.js';
 import { createInterpretationArchive } from './interpretation-archive.js';
 
@@ -20,7 +20,7 @@ export function openInterpretation(province = '') {
     output.replaceChildren();
     const result = scoreInterpretation(state);
     element('p', output, tr('점수') + ': ' + result.score + ' / 100');
-    for (const id of state.siteIds) {
+    for (const id of [...state.panels].sort((a, b) => a.order - b.order).map(panel => panel.siteId)) {
       const item = sites.find(site => site.id === id);
       const card = element('article', output);
       element('strong', card, item.name);
