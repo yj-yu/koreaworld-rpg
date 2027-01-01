@@ -65,6 +65,20 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       manifest.assets[asset]={base:entry};
     }
   }
+  const displays=new Map();
+  if (national) {
+    const {displaySites}=await import('./world/display-sites.mjs');
+    const {cookDisplays}=await import('./world/display-models.mjs');
+    const tiles=new Set(extraTiles.map(t=>t.join('_')));
+    const rows=displaySites().filter(s=>profile==='atlas' || tiles.has(s.placement.slice(0,2).join('_')));
+    for (const {id,entry,glb,placement} of await cookDisplays(rows)) {
+      if (manifest.assets[id]) throw Error('Duplicate street model '+id);
+      generated.set(id,glb);
+      manifest.assets[id]={base:entry};
+      displays.set(id,placement);
+    }
+    if (rows.length) console.log('Stationary street displays',displays.size,'of',rows.length);
+  }
   const pack = join(out, 'Unreal'), geom = join(pack, 'Meshes');
   mkdirSync(geom, { recursive: true });
   const textures = texturePack(pack);
@@ -252,7 +266,9 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         }
       } catch (error) { console.warn('기본 모델 사용 / Keeping the plain model',id,error.message); }
     }
-    product.groups.push({ id, category: id === manifest.light ? 'studio' : 'prop', variants });
+    const group={ id, category: id === manifest.light ? 'studio' : 'prop', variants };
+    if (displays.has(id)) group.display=displays.get(id);
+    product.groups.push(group);
   }
   if (national) {
     // Keep the tour out of the street catalogue and actor transforms.

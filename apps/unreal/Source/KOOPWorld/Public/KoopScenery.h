@@ -2,11 +2,22 @@
 // Engine-independent selection for each square kilometre. Higher levels
 // replace lower ones. Moving the origin must invalidate stale I/O as well
 // as resident meshes, even when a player crosses the country in one tick.
+#include <cmath>
 #include <cstdint>
 
 namespace KoopScenery
 {
 enum : int { Empty=0, Vista=1, District=2, Streets=3 };
+
+// One catalogue anchor per stationary street model. Positive tile Z
+// points south, so the north component is non-positive in each tile.
+inline bool ValidDisplay(const double (&P)[5])
+{
+    return std::abs(P[0])<1000. && P[0]==std::trunc(P[0]) &&
+           std::abs(P[1])<1000. && P[1]==std::trunc(P[1]) &&
+           P[2]>-100000. && P[2]<=0. && P[3]>=0. && P[3]<100000. &&
+           std::abs(P[4])<=400000.;
+}
 
 // Stop between whole sections or whole model groups. A late asset may
 // take many ticks. Do not replay the last section or commit partial art.

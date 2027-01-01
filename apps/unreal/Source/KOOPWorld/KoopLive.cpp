@@ -573,6 +573,7 @@ struct FKoopLiveView
     FIntPoint Centre = FIntPoint::ZeroValue;
     TMap<FIntPoint,FLoadedRegion> Loaded;
     TMap<FString,FJsonLink> Catalog;
+    TMap<FIntPoint,TArray<FSiteInstances>> Displays;
     FKoopShopLayer Shops;
     FKoopWindbreakLayer Windbreaks;
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FixtureWeather;
@@ -1264,7 +1265,14 @@ struct FKoopLiveView
         if (HasStaging()) RequestBatch(Now);
         while (HasStaging())
         {
-            if (!Upload.IsValid()) Upload=MoveTemp(BatchReady[NextRegion++]);
+            if (!Upload.IsValid())
+            {
+                Upload=MoveTemp(BatchReady[NextRegion++]);
+                // Join once on the game thread, before the regular tier
+                // prefetch and upload cursor. Districts and vistas stay light.
+                if (Upload->Level==KoopScenery::Streets)
+                    if (const auto* Local=Displays.Find(Upload->Key)) Upload->Props.Append(*Local);
+            }
             const auto Key=Upload->Key;
             if (!Wanted(*Upload))
             {
@@ -1790,7 +1798,7 @@ void KoopLiveInternal::ReadProps(FPendingRegion& Destination,const FJsonLink& La
         FString ID;
         double Angle;
         FVector Location, Scale;
-        if (!Row->TryGetStringField(TEXT("asset"),ID) || ID.IsEmpty() ||
+        if (!Row->TryGetStringField(TEXT("asset"),ID) || ID.IsEmpty() || ID.StartsWith(TEXT("exhibits/")) ||
             !Row->TryGetNumberField(TEXT("yaw"),Angle) || !FMath::IsFinite(Angle) ||
             !JsonVector(Row,TEXT("location"),Location) || !JsonVector(Row,TEXT("scale"),Scale) ||
             Scale.GetMin() <= 0) continue;
@@ -2100,6 +2108,25 @@ bool AKoopController::LinkLocalGame()
             Live->Catalog.Add(G->GetStringField(TEXT("id")),G);
         Live->Shops.Register(G);
         Live->Windbreaks.Register(G);
+        const TArray<TSharedPtr<FJsonValue>>* Anchor=nullptr;
+        if (G->TryGetArrayField(TEXT("display"),Anchor) && Anchor && Anchor->Num()==5 &&
+            G->GetStringField(TEXT("category"))==TEXT("prop") && G->GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/")))
+        {
+            double P[5];
+            int32 I=0;
+            for (;I<5;++I)
+            {
+                const auto& Field=(*Anchor)[I];
+                if (!Field.IsValid() || Field->Type!=EJson::Number || !Field->TryGetNumber(P[I])) break;
+            }
+            if (I==5 && KoopScenery::ValidDisplay(P))
+            {
+                const FIntPoint Key(static_cast<int32>(P[0]),static_cast<int32>(P[1]));
+                auto& Set=Live->Displays.FindOrAdd(Key).AddDefaulted_GetRef();
+                Set.Asset=G->GetStringField(TEXT("id"));
+                Set.Transforms.Emplace(FQuat::Identity,FVector(P[2],P[3],P[4]),FVector::OneVector);
+            }
+        }
         FString TransportKey;
         if (G->TryGetStringField(TEXT("transport"),TransportKey) && TransportKey.Len()==40 &&
             G->GetStringField(TEXT("id")).StartsWith(TEXT("transport/")) &&

@@ -597,6 +597,25 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_shop({"id": "ordinary", "variants": [base]})
 
+    def test_display(self):
+        part = dict(material="prop", sourceNode="KP street posters")
+        base = dict(tier="base", parts=[part])
+        g = dict(id="exhibits/posters/0", category="prop", display=[-1, 2, 0, 99875.5, 3200], variants=[base])
+        prepare.check_display(g)
+        prepare.check_display({**g, "variants": [dict(tier="detail", package="local"), base]})
+        for position in [None, [], [0, 0, 0, 0], [False, 0, 0, 0, 0], [0, 1.5, 0, 0, 0],
+                         [0, -1000, 0, 0, 0], [0, 0, 1, 0, 0], [0, 0, -100000, 0, 0],
+                         [0, 0, 0, 100000, 0], [0, 0, 0, -1, 0], [0, 0, 0, 0, float("nan")]]:
+            with self.assertRaises(ValueError):
+                prepare.check_display({**g, "display": position})
+        for edit in [dict(id="foreign"), dict(id="exhibits/../1"), dict(category="actor"),
+                     dict(variants=[{**base, "parts": []}]), dict(variants=[{**base, "package": "native"}])]:
+            with self.assertRaises(ValueError):
+                prepare.check_display({**g, **edit})
+        for edit in [dict(material="road"), dict(sourceNode="foreign"), dict(officeBands=[])]:
+            with self.assertRaises(ValueError):
+                prepare.check_display({**g, "variants": [{**base, "parts": [{**part, **edit}]}]})
+
     def test_windbreak(self):
         name = prepare.WINDBREAK_MODELS[0]
         part = dict(windbreak=True, material="prop", sourceNode=name.split("/")[1], twoSided=True, nanite=False,

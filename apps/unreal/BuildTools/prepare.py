@@ -483,6 +483,28 @@ SHOP_MODELS = tuple("fixtures/shop-" + k for k in (
 WINDBREAK_MODELS = ("fixtures/windbreak-road", "fixtures/windbreak-field")
 
 
+def check_display(group):
+    name = group["id"]
+    if not name.startswith("exhibits/") and "display" not in group:
+        return
+    point = group.get("display")
+    ensure(re.fullmatch(r"exhibits/[a-z0-9-]+/(?:0|[1-9][0-9]{0,2})", name)
+           and group["category"] == "prop" and type(point) is list and len(point) == 5
+           and all(type(t) is int and abs(t) < 1000 for t in point[:2])
+           and all(type(n) in (int, float) and math.isfinite(n) for n in point[2:])
+           and -100000 < point[2] <= 0 and 0 <= point[3] < 100000 and abs(point[4]) <= 400000,
+           "Incorrect street display anchor")
+    for variant in group["variants"]:
+        if variant.get("tier") != "base":
+            continue
+        parts = variant.get("parts", [])
+        ensure("package" not in variant and 1 <= len(parts) <= 8, "Missing street display fallback")
+        for part in parts:
+            ensure(part.get("sourceNode", "").startswith("KP ") and part.get("material") == "prop"
+                   and not ({"shopFinish", "paneGrid", "seatPlan", "yardSlot", "lampRamp", "officeBands",
+                             "windbreak"} & part.keys()), "Incorrect street display finish")
+
+
 def check_windbreak(group):
     name = group["id"]
     match = name in WINDBREAK_MODELS
@@ -568,6 +590,7 @@ def check_pack(directory):
         check_lenses(group)
         check_shop(group)
         check_windbreak(group)
+        check_display(group)
         variants = group["variants"]
         ensure(variants and variants[-1]["tier"] == "base", "The model requires a fallback")
         ranks = [{"ultra": 0, "detail": 1, "base": 2}.get(v["tier"], -1) for v in variants]

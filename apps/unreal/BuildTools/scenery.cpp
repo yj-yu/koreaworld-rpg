@@ -118,6 +118,12 @@ bool Check(const Site& Source)
 int main(int Argc,char** Argv)
 {
     using namespace KoopScenery;
+    if (!ValidDisplay({-1.,0.,0.,99875.,3200.}) ||
+        ValidDisplay({0.,.5,0.,0.,0.}) ||
+        ValidDisplay({0.,-1000.,0.,0.,0.}) ||
+        ValidDisplay({0.,0.,-100000.,0.,0.}) ||
+        ValidDisplay({0.,0.,0.,100000.,0.}) ||
+        ValidDisplay({0.,0.,0.,0.,std::numeric_limits<double>::quiet_NaN()})) return 1;
     constexpr Range Shared{},Mini{1,2,4},Ultra{1,5,12},Inspect{0,0,0};
     static_assert(!Shared.Wants(0,0,0,0,Vista) && Shared.Wants(0,0,1,-1,Streets));
     static_assert(Inspect.Wants(0,0,0,0,Streets) && !Inspect.Wants(0,0,0,-1,Streets));
