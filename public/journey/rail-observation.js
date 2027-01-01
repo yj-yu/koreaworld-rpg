@@ -1,6 +1,6 @@
 import { openDirectory, button, element, tr } from './directory-controls.js';
 import { RAIL_DATA } from './rail-data.js';
-import { createRailObservations } from './rail-observation-core.js';
+import { createRailObservations, seedRailVisits } from './rail-observation-core.js';
 
 const css = `
 .rail-observe{display:grid;gap:12px;max-width:680px}.rail-observe section{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;background:rgba(255,255,255,.04)}
@@ -21,7 +21,7 @@ export function openRailObservation(options = {}, cd = {}) {
   if (!previous) {
     try { previous = JSON.parse(localStorage.getItem(key)); } catch {}
   }
-  const obs = createRailObservations(RAIL_DATA, previous || {});
+  const obs = createRailObservations(RAIL_DATA, seedRailVisits(previous || {}, cd.rail?.saved));
   const save = () => {
     cd.railObservation = obs.saved;
     try { localStorage.setItem(key, JSON.stringify(cd.railObservation)); } catch {}
