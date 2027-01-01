@@ -129,17 +129,42 @@ export function openExpedition(dialog, root, options, rail, profiles, back) {
     const log = element('article', root);
     element('strong', log, t('여행 기록', 'Travel log'));
     const timeline = element('ol', log, null, 'expedition-log');
+    const order = route.stops.map((_, i) => i);
     stops.forEach((stop, i) => {
       const row = element('li', timeline);
       if (i < completed) {
         const detail = element('details', row);
         element('summary', detail, '✓ ' + displayStation(stop));
         element('small', detail, question(route, i, profiles, english).explanation);
+        const clue = observation(route, i, english);
+        action(detail, t('현장 단서 재탐색', 'Revisit field clue'), () => revisitObservation(route, i));
+        if (observationProgress(localStorage, route).found > i) {
+          element('small', detail, t('단서 기록됨', 'Clue recorded'));
+        } else {
+          element('small', detail, clue.revisit);
+        }
       } else {
         row.textContent = displayStation(stop);
         if (i === completed) row.setAttribute('aria-current', 'step');
       }
     });
+  }
+
+  function revisitObservation(route, index) {
+    const clue = observation(route, index, !!window.__i18n?.on);
+    header(t('현장 단서 재탐색', 'Revisit field clue'), true);
+    const panel = element('article', root, null, 'ledger-ticket');
+    element('strong', panel, displayStation(route.stops[index]));
+    element('p', panel, clue.prompt);
+    const feedback = element('div', panel);
+    feedback.setAttribute('role', 'status');
+    clue.choices.forEach((choice, choiceIndex) => action(panel, choice, () => {
+      const result = inspectObservation(localStorage, route, index, choiceIndex);
+      feedback.textContent = result.correct
+        ? t('단서를 도감에 기록했습니다.', 'Clue added to the atlas.') + ' ' + result.clue.detail
+        : t('아직 단서를 찾지 못했습니다. 현장을 다시 살펴보세요.', 'The clue is still missing. Look around the scene again.');
+    }));
+    action(root, t('여행 기록으로 돌아가기', 'Back to travel log'), () => show(route));
   }
 
   function quiz(route, index) {
