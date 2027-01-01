@@ -709,6 +709,23 @@ class LocalTools(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare.check_letter_vertices(data, 4)
 
+    def test_seasonal_displays(self):
+        for name, nodes in prepare.SEASON_DISPLAYS.items():
+            parts = [dict(sourceNode=node, material="prop", twoSided=bool(alpha), maps={"albedo": {"uv": 0}},
+                          **({"alpha": alpha} if alpha else {})) for node, alpha in nodes.items()]
+
+            def check(rows):
+                prepare.check_display(dict(id=name, category="prop", display=[2, -1, -1, 2, 0],
+                                           variants=[dict(tier="base", parts=rows)]))
+
+            check(parts)
+            for patch in [dict(sourceNode="KP other"), dict(twoSided=not parts[-1]["twoSided"]),
+                          dict(alpha="Mask400000"), dict(maps={}), dict(maps={"albedo": {"uv": 1}})]:
+                with self.assertRaises(ValueError):
+                    check([*parts[:-1], {**parts[-1], **patch}])
+            with self.assertRaises(ValueError):
+                check(parts + [parts[-1]])
+
     def test_display(self):
         part = dict(material="prop", sourceNode="KP street posters")
         base = dict(tier="base", parts=[part])

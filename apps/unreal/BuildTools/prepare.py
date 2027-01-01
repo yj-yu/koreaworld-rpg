@@ -667,6 +667,16 @@ def check_river_vertices(payload, nv, water):
                (water is None or abs(z - water*100) <= .01), "River surface outside its cell")
 
 
+# These base nodes are addressed by name by the outdoor state stream.
+# Reject a changed split or shader input before the editor bakes the tiles.
+SEASON_DISPLAYS = {
+    "exhibits/kuju-yard/0": {"KP Kuju stonework": "Mask500000", "KP Kuju leaves": "Mask500000"},
+    "exhibits/hoeryong-walk-street/0": {"KP Hoeryong piers": None, "KP Hoeryong willows": "Mask410000",
+                                       "KP Hoeryong crowns": "Mask410000"},
+    "exhibits/onsong-park/0": {"KP practice streets": None},
+}
+
+
 def check_display(group):
     name = group["id"]
     crossing = name.startswith("exhibits/han-")
@@ -705,6 +715,15 @@ def check_display(group):
             continue
         parts = variant.get("parts", [])
         ensure("package" not in variant and 1 <= len(parts) <= 8, "Missing street display fallback")
+        expected = SEASON_DISPLAYS.get(name)
+        if expected:
+            ensure(len(parts) == len(expected) and {p.get("sourceNode") for p in parts} == expected.keys(),
+                   "Incorrect seasonal display nodes")
+            for p in parts:
+                alpha = expected[p["sourceNode"]]
+                ensure(p.get("alpha") == alpha and p.get("twoSided") is bool(alpha)
+                       and set(p.get("maps", {})) == {"albedo"} and p["maps"]["albedo"].get("uv") == 0,
+                       "Incorrect seasonal display surface")
         for part in parts:
             ensure(part.get("sourceNode", "").startswith("KP ") and part.get("material") == "prop"
                    and not ({"shopFinish", "paneGrid", "seatPlan", "yardSlot", "lampRamp", "officeBands",

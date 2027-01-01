@@ -230,7 +230,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       requestedStreet=true;
       try {
         const { streetBlock,onsongBlock,GLYPH_CELL }=await import('./street.mjs');
-        if (await page.evaluate(installStreet,layers.onsong)) {
+        if (await page.evaluate(installStreet,{row:layers.onsong,sites:layers.seasons})) {
           encodeRow=onsongBlock;
           encodeStreet=streetBlock;
           if (layers.scene) await page.evaluate(installStopLetters,GLYPH_CELL);
@@ -257,6 +257,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     if (frame?.fixtures) {
       try {
         if (encodeStreet) frame.street=encodeStreet(frame.fixtures.rows??frame.fixtures);
+        if (layers.seasons) frame.seasons=frame.fixtures.seasons;
         if (layers.onsong && encodeRow && frame.fixtures.heads) frame.onsong=encodeRow(frame.fixtures);
       }
       catch (error) {

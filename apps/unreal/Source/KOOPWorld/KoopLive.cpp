@@ -17,6 +17,7 @@
 #include "KoopRosterLayer.h"
 #include "KoopShopLayer.h"
 #include "KoopOnsongLayer.h"
+#include "KoopSiteSeasonLayer.h"
 #include "KoopDistrictView.h"
 #include "KoopLandmark.h"
 #include "KoopSeatLayer.h"
@@ -584,6 +585,7 @@ struct FKoopLiveView
     FKoopShopLayer Shops;
     FKoopWindbreakLayer Windbreaks;
     FKoopOnsongLayer Onsong;
+    FKoopSiteSeasonLayer SiteSeason;
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> FixtureWeather;
     TMap<FString,FString> TransportArt;
     struct FServicePaint
@@ -809,6 +811,9 @@ struct FKoopLiveView
         uint32 Capability=4u;
         if ((Features&KoopLayers::SkylineData) && Catalog.Contains(TEXT("models/heroes/namsan-tower")) &&
             KoopSurfaces::AllowNaniteDetail(bCinematic)) Capability|=16u;
+        if ((Features&KoopLayers::StreetData) && (Catalog.Contains(TEXT("exhibits/kuju-yard/0")) ||
+            Catalog.Contains(TEXT("exhibits/hoeryong-walk-street/0")) ||
+            Catalog.Contains(TEXT("exhibits/onsong-park/0")))) Capability|=256u;
         if ((Features&KoopLayers::StreetData) && Onsong.Group) Capability|=8u;
         if ((Features&KoopLayers::SceneData) && Sports.Material())
         {
@@ -918,6 +923,7 @@ struct FKoopLiveView
         Shops.Clear();
         Windbreaks.Clear();
         Onsong.Clear();
+        SiteSeason={};
         FixtureWeather.Reset();
         DynamicHeads.Reset();
         for (auto& Spot : CarPool) if (Spot.IsValid()) Spot->DestroyComponent();
@@ -1690,6 +1696,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     SiteLights->Add(Site);
                 }
                 Batch->SetMaterial(0,Mat);
+                if (const uint32 SiteBit=KoopSurfaces::SeasonBit(*Part))
+                    View.SiteSeason.Bind(Batch,Mat,SiteBit);
                 if (Trim && View.Roofs)
                     Trim->Bind(Owner,Batch,KoopEaveAsset::Package(*View.Roofs,*Variant,*Part),Offset,bStage);
             }
@@ -2489,6 +2497,7 @@ void AKoopController::TickLocalGame()
             }
             L.Fixtures(this,L.bInside || L.bCutaway || L.bBaseOnly ? KoopStreet::Batch{} : Layers.Fixtures);
             const bool Outside=!L.bInside && !L.bCutaway;
+            L.SiteSeason.Apply(Outside && !L.bBaseOnly ? Layers.Sites : KoopSiteSeason::State{});
             if (L.Onsong.Apply(this,Outside && !L.bBaseOnly ? Layers.Onsong : KoopOnsong::Batch{},
                 [&](const FJsonLink& Group){return LiveBatches(this,L,Group,FVector::ZeroVector);},
                 [&](){return L.Surface(this,KoopLive::Surface::Model);})) L.StreetAt=0;

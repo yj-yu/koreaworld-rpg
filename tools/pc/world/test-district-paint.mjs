@@ -13,6 +13,7 @@ import { atlasSheets,districtSheets,withDistricts,stageDistricts } from './distr
 import { canPaint } from './transport-paint.mjs';
 import { displaySites } from './display-sites.mjs';
 import { cookDisplays } from './display-models.mjs';
+import { checkSeasonRows,visitSeasons } from './test-seasonal-displays.mjs';
 import { readModel } from '../gltf.mjs';
 import { encodeMesh } from '../ue-mesh.mjs';
 import { encodeFrame } from './protocol.mjs';
@@ -153,6 +154,7 @@ async function compatibility() {
   compile(['-std=c++17','-Wall','-Wextra','-Werror','-Wshadow',
     ...flags,tool('districts.cpp'),'-o',here('read')],{stdio:'inherit'});
   execFileSync(here('read'),[directory],{stdio:'inherit'});
+  await checkSeasonRows(directory,crowd,frame,flags);
 }
 async function roof(id,glb,entry,nodes) {
   const {addPavilion}=await import('./pavilion.mjs');
@@ -201,9 +203,10 @@ async function roof(id,glb,entry,nodes) {
 async function displays() {
   const rows=displaySites(),ids=new Set(),sheets=new Set();
   const all=process.argv.includes('--all');
-  const sample=rows.filter(r=>all || /^exhibits\/(kaesong-gantry|taebong|cycle-parking)\/0$/.test(r.id));
+  const sample=rows.filter(r=>all || /^exhibits\/(kaesong-gantry|taebong|cycle-parking|kuju-yard|hoeryong-walk-street|onsong-park)\/0$/.test(r.id));
   assert.ok(sample.length>=3);
   const models=await cookDisplays(sample);
+  await visitSeasons(sample,models);
   assert.equal(models.length,sample.length);
   let triangles=0;
   for (const [i,{id,placement,glb,entry}] of models.entries()) {

@@ -269,7 +269,7 @@ export function withLayers(base,blocks) {
   const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
     Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20)+
     Number(!!blocks.MCH1?.length)+Number(!!blocks.ONS1?.length)+Number(!!blocks.JNT1?.length)+
-    Number(blocks.NSL1?.length===12)+Number(!!blocks.HRO1?.length);
+    Number(blocks.NSL1?.length===12)+Number(!!blocks.HRO1?.length)+Number(!!blocks.NDS1?.length);
   if (list.length>limit || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
@@ -295,12 +295,25 @@ export async function crowdTables(session,social=false) {
   return {table,faces,rigs,tracks};
 }
 
+export function seasonBlock(state) {
+  const {active,willow}=state??{};
+  if (!Number.isInteger(active) || active<1 || active>63 ||
+      ((active&2) && !(active&1)) || ((active&16) && !(active&8))) return;
+  const tint=!!(active&8);
+  if (tint && (!Array.isArray(willow) || willow.length!==3 ||
+      !willow.every(v=>Number.isFinite(v) && v>=0 && v<=1))) return;
+  const block=Buffer.alloc(tint?16:4);
+  block.writeUInt32LE(active);
+  if (tint) for (let i=0;i<3;i++) block.writeFloatLE(willow[i],4+4*i);
+  return block;
+}
+
 export function frameWriter(folder,session,now=()=>performance.now(),social=false) {
   const ready=join(folder,'Features.kxl');
   // Keep the 12-byte KXA1 contract with older readers. New renderers
   // publish the second capability word before the original ready marker.
   const extension=join(folder,'Features2.kxl');
-  let fineRoster=false,tower=false,sports=false,supporters=false,badges=false,roster=false,partitions=false,onsong=false;
+  let seasons=false,fineRoster=false,tower=false,sports=false,supporters=false,badges=false,roster=false,partitions=false,onsong=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -385,6 +398,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               tower=!!((advertised&capabilities.skyline) && (features&16));
               partitions=!!(features&4);
               onsong=!!((advertised&capabilities.street) && (features&8));
+              seasons=!!((advertised&capabilities.street) && (features&256));
             }
           }
         }
@@ -448,6 +462,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     if ((advertised&capabilities.activities) && outside) blocks.ACT1=frame.activities;
     if ((advertised&capabilities.street) && outside) blocks.STR1=frame.street;
     if (onsong && outside) blocks.ONS1=frame.onsong;
+    if (seasons && outside) blocks.NDS1=seasonBlock(frame.seasons);
     if (blocks.STR1 && (advertised&capabilities.scene)) blocks.SGN1=frame.labels;
     return withLayers(base,blocks);
   }
@@ -468,6 +483,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get scene(){return !!(advertised&capabilities.scene);},
     get partitions(){return partitions;},
     get onsong(){return onsong;},
+    get seasons(){return seasons;},
     get match(){return sports;},
     get badges(){return badges;},
     get roster(){return roster;},

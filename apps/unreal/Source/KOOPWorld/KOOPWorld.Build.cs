@@ -78,6 +78,11 @@ public class KOOPWorld : ModuleRules
         string Contours = Tablet + File.ReadAllText(Returns).Replace("\r\n", "\n");
         string LetterKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Contours)));
         PublicDefinitions.Add("KOOP_LETTER_KEY=0x" + LetterKey.Substring(0, 16) + "ULL");
+        string Foliage = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopSeasonPaint.h");
+        ExternalDependencies.Add(Foliage);
+        string Season = File.ReadAllText(Foliage).Replace("\r\n", "\n");
+        string SeasonKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Season)));
+        PublicDefinitions.Add("KOOP_SEASON_KEY=0x" + SeasonKey.Substring(0, 16) + "ULL");
         string Tower = Path.Combine(Path.GetDirectoryName(Graph)!, "KoopNamsan.h");
         ExternalDependencies.Add(Tower);
         string Lattice = Tablet + File.ReadAllText(Tower).Replace("\r\n", "\n");

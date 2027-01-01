@@ -1,7 +1,8 @@
 // Optional, local only. Keep the web placement workers in charge of
 // sidewalk fit, campus offsets, low-spec fallback and tile retirement.
 // The optional northern row also has a translated parent and sheared wire spans.
-export function installStreet(withRow=false) {
+export function installStreet(options=false) {
+  const withRow=options===true || !!options?.row,sites=!!options?.sites;
   const g=globalThis.__game;
   if (!g?.scene?.isScene) return false;
   const old=new WeakMap();
@@ -47,8 +48,26 @@ export function installStreet(withRow=false) {
   globalThis.__koopStreet=(ox,oz)=>{
     const rows=[];
     if (!g.scene.visible) return rows;
-    let seen=0,heads,wires,power;
+    let seen=0,heads,wires,power,active=0,willow;
+    // The original view controls streaming, season and foliage cuts.
+    // Sample it once with the other street fixtures. Do not inspect
+    // arbitrary children, nor run another calendar or collision test.
     for (const m of g.scene.children){
+      if (sites && m.isMesh && m.visible && m.material?.visible && m.name?.startsWith('KP ')) {
+        if (m.name==='KP practice streets') active|=32;
+        else if (m.name==='KP Hoeryong piers') active|=4;
+        else if (m.name==='KP Kuju stonework' || m.name==='KP Hoeryong willows') {
+          const g=m.geometry,n=g?.index?.count,range=g?.drawRange;
+          if (n && range.start===0 && range.count>0 && (!m.isInstancedMesh || m.count)) {
+            const all=range.count>=n;
+            if (m.name==='KP Kuju stonework') active|=all?3:1;
+            else if (m.material.color?.isColor) {
+              active|=all?24:8;
+              willow=m.material.color.toArray();
+            }
+          }
+        }
+      }
       if (!m.isInstancedMesh || !m.visible || !m.material?.visible || !m.count) continue;
       if (withRow && (m.name==='KP Onsong lamps' || m.name==='KP Onsong drops')) {
         const key=m.name==='KP Onsong lamps'?4:8;
@@ -67,10 +86,12 @@ export function installStreet(withRow=false) {
       if (!model || (seen&model) || !m.matrixWorld.elements.every((x,i)=>x===(i%5?0:1))) continue;
       seen|=model;
       rows.push(...read(m,model,ox,oz));
-      if (seen===(withRow?15:3)) break;
+      if (!sites && seen===(withRow?15:3)) break;
     }
     // Keep the original array shape on old sessions and all other roads.
-    if (heads?.length) return {rows,heads,wires:wires??[],power,glow:g.streetlights?.glow};
+    if (heads?.length || active) return {rows,
+      ...(heads?.length && {heads,wires:wires??[],power,glow:g.streetlights?.glow}),
+      ...(active && {seasons:{active,willow}})};
     return rows;
   };
   return true;

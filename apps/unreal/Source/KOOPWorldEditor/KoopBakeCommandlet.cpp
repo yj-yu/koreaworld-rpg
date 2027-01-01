@@ -23,6 +23,7 @@
 #include "KoopGateRelief.h"
 #include "KoopChannelLetters.h"
 #include "KoopNamsan.h"
+#include "KoopSeasonPaint.h"
 #include "KoopTowerLight.h"
 #include "KoopTowerLightMaterial.h"
 #include "KoopGateTiles.h"
@@ -204,6 +205,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         auto* Mask=BakeTexture(Directory,Part->GetObjectField(TEXT("towerLight")),1);
         if (!KoopTowerLightMaterial::Bind(Material,Mask)) return nullptr;
     }
+    if (!KoopSeasonPaint::Bind(Material,KoopSurfaces::SeasonBit(*Part))) return nullptr;
     if (bClub && !KoopClubInk::Bind(Material)) return nullptr;
     return SaveGenerated(Material) ? Material : nullptr;
 }

@@ -9,6 +9,7 @@
 #include "KoopTowerLight.h"
 #include "KoopStreet.h"
 #include "KoopOnsong.h"
+#include "KoopSiteSeason.h"
 #include "KoopGestures.h"
 #include "KoopYard.h"
 #include "KoopShops.h"
@@ -218,6 +219,7 @@ struct Frame
     KoopYard::Sample Yard;
     KoopStreet::Batch Fixtures;
     KoopOnsong::Batch Onsong;
+    KoopSiteSeason::State Sites;
     KoopShops::Batch Shops;
     KoopWindbreaks::Batch Windbreaks;
     // Default matches the original constant evening estimate on KWF4.
@@ -274,9 +276,9 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>21 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        if (Length>Size-16 || !N || N>22 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[21]{};
+        U32 Seen[22]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -358,6 +360,10 @@ struct Frame
                 if (!Signs.Open(Data+Cursor,Bytes) || Signs.Count>48 || Signs.Options!=KoopScene::Exterior ||
                     Signs.Ambient!=0 || Signs.Key!=0) return false;
                 for (U32 I=0;I<Signs.Count;++I) if (Signs.At(I).Style!=KoopScene::Plate) return false;
+            }
+            else if (!std::memcmp(Tag,"NDS1",4))
+            {
+                if (Result.Base.State.Inside || !Result.Sites.Open(Data+Cursor,Bytes)) return false;
             }
             else if (!std::memcmp(Tag,"ONS1",4))
             {
@@ -490,9 +496,9 @@ struct Frame
         if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver || Result.HasTower) && InScene) return false;
         if (N>11u+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
               U32(Result.Windbreaks.Count!=0)+U32(Result.Onsong.Rows!=nullptr)+
-              U32(Result.FineRoster.Rows!=nullptr)+U32(Result.HasTower)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;
+              U32(Result.Sites.Active!=0)+U32(Result.FineRoster.Rows!=nullptr)+U32(Result.HasTower)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;
         if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count ||
-                        Result.Shops.Count || Result.Windbreaks.Count || Result.Onsong.Rows)) return false;
+                        Result.Shops.Count || Result.Windbreaks.Count || Result.Onsong.Rows || Result.Sites.Active)) return false;
         if (Result.Labels.Items && !Result.Fixtures.Count) return false;
         if (PaintBytes && !Result.Transport.Bind(PaintBytes,PaintLength)) return false;
         // Blocks may arrive in either order. Never pair a face by array

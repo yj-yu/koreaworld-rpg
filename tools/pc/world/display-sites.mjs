@@ -1,5 +1,5 @@
-// Read the browser's registrations. Only reviewed stationary factories
-// qualify here. Anything with a watch, frame or season belongs to live play.
+// Read the browser's registrations. Only reviewed parts are baked. The
+// seasonal cuts and practice vehicle still follow the running site.
 import { lstatSync,readFileSync,realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,10 +11,31 @@ import { hanShaders } from './han-inputs.mjs';
 
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const entries=new Set(['kaesong-gantry','haeju-steps','taebong','bipa-pier','fuel-court',
-  'jungphyong-green','koryo-map','postboxes','posters','cycle-parking'].map(k=>'north-'+k+'.js'));
-const grounded=new Set(['north-kaesong-gantry.js','north-haeju-steps.js','north-jungphyong-green.js']);
+  'jungphyong-green','koryo-map','postboxes','posters','cycle-parking',
+  'kuju-yard','hoeryong-walk-street','onsong-park'].map(k=>'north-'+k+'.js'));
+const grounded=new Set(['north-kaesong-gantry.js','north-haeju-steps.js','north-jungphyong-green.js',
+  'north-hoeryong-walk-street.js','north-onsong-park.js']);
 
-export function displaySites(code=readFileSync(join(root,'public/app-ext/north-world.js'),'utf8'),sites=world) {
+// loadNorth projects the named atlas entry by the public chunk origin.
+// Match the actual filter. Do not assume a coordinate for the south gate.
+function kuju(filter,dir) {
+  const [fn]=filter?.arguments??[],v=fn?.params?.[0]?.name,expr=fn?.body;
+  if (filter?.type!=='CallExpression' || filter.callee?.object?.name!=='sites' ||
+      filter.callee.property?.name!=='filter' || filter.arguments.length!==1 ||
+      fn?.type!=='ArrowFunctionExpression' || !v || fn.params.length!==1 ||
+      expr?.operator!=='===' || expr.left?.object?.name!==v || expr.left?.property?.name!=='key' ||
+      expr.right?.value!=='kuju') throw Error('Review Kuju registration');
+  const atlas=join(dir,'north/atlas.bin'),chunks=join(dir,'chunks/manifest.json');
+  if (realpathSync(atlas)!==atlas || realpathSync(chunks)!==chunks) throw Error('Linked gate registry');
+  const {sites}=JSON.parse(inflateRawSync(readFileSync(atlas),{maxOutputLength:64*1024*1024}));
+  const rows=sites.filter(p=>p.key===expr.right.value);
+  if (rows.length!==1) throw Error('Expected one Kuju gate');
+  const {origin:o}=JSON.parse(readFileSync(chunks,'utf8'));
+  const [site]=rows;
+  return [{...site,x:(site.lon-o.lon)*o.kx,z:(o.lat-site.lat)*o.kz}];
+}
+
+export function displaySites(code=readFileSync(join(root,'public/app-ext/north-world.js'),'utf8'),sites=world,dir=realpathSync(join(root,'public'))) {
   const {program,errors}=parseSync('north-world.js',code);
   if (errors.length) throw Error('Invalid north scenery registry');
   const load=program.body.find(n=>n.declaration?.id?.name==='loadNorth')?.declaration;
@@ -25,10 +46,11 @@ export function displaySites(code=readFileSync(join(root,'public/app-ext/north-w
     if (!entries.has(file)) continue;
     const single=selection?.type==='ArrayExpression' && selection.elements.length===1;
     const ref=single?selection.elements[0]:selection;
-    if (ref?.type!=='Identifier' || !Object.hasOwn(sites,ref.name) || seen.has(file))
+    const gate=file==='north-kuju-yard.js';
+    if (seen.has(file) || (!gate && (ref?.type!=='Identifier' || !Object.hasOwn(sites,ref.name))))
       throw Error('Check scenery registration '+file);
     seen.add(file);
-    const places=single?[sites[ref.name]]:sites[ref.name];
+    const places=gate ? kuju(selection,dir) : single?[sites[ref.name]]:sites[ref.name];
     if (!Array.isArray(places) || !places.length || rows.length+places.length>128)
       throw Error('Invalid scenery sites '+file);
     for (const [i,site] of places.entries()) {
@@ -88,7 +110,7 @@ export function displayInputs(folder) {
   const barrier=[...hanInputs,'public/app-ext/north-world.js','public/north/atlas.bin','public/north/surface.bin'];
   if (!lstatSync(path,{throwIfNoEntry:false})) return barrier;
   if (realpathSync(path)!==path) throw Error('Linked scenery registry');
-  const rows=displaySites(readFileSync(path,'utf8'));
+  const rows=displaySites(readFileSync(path,'utf8'),world,dir);
   if (!rows.length) return barrier;
   const {modules,terrain}=displaySources(dir,rows);
   const registry=paintModules(dir,['app-ext/north-world.js'],'scenery registry');

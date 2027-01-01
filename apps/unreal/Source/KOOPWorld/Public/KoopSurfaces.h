@@ -5,6 +5,7 @@
 #include "KoopLandmark.h"
 #include "KoopShops.h"
 #include "KoopFrame.h"
+#include "KoopSiteSeason.h"
 
 class UStaticMesh;
 class UMaterialInstanceDynamic;
@@ -209,8 +210,27 @@ inline bool Fans(const FJsonObject& Part)
     return Part.TryGetStringField(TEXT("sourceNode"),Label) && Label==TEXT("Jamsil supporters");
 }
 
+inline uint32 SeasonBit(const FJsonObject& Part)
+{
+    FString Node;
+    if (!Part.TryGetStringField(TEXT("sourceNode"),Node) || !Node.StartsWith(TEXT("KP "))) return 0;
+    if (Node==TEXT("KP Kuju stonework")) return KoopSiteSeason::Stone;
+    if (Node==TEXT("KP Kuju leaves")) return KoopSiteSeason::Leaves;
+    if (Node==TEXT("KP Hoeryong piers")) return KoopSiteSeason::Piers;
+    if (Node==TEXT("KP Hoeryong willows")) return KoopSiteSeason::Trunks;
+    if (Node==TEXT("KP Hoeryong crowns")) return KoopSiteSeason::Crowns;
+    if (Node==TEXT("KP practice streets")) return KoopSiteSeason::Course;
+    return 0;
+}
+
 inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
 {
+    const uint32 Season=SeasonBit(Part);
+    if (Season&(KoopSiteSeason::Trunks|KoopSiteSeason::Leaves|KoopSiteSeason::Crowns))
+    {
+        constexpr uint64 Stamp=KOOP_SEASON_KEY;
+        return FString::Printf(TEXT("_Leaf%u_%08X%08X"),Season,uint32(Stamp>>32),uint32(Stamp))+Suffix();
+    }
     if (Fans(Part))
     {
         FString CastKey;
