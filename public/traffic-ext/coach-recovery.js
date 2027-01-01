@@ -94,8 +94,20 @@ export function createCoachRecovery({
       point: cleanPoint(point),
       serviceKey: cleanName(serviceKey),
       at: now(),
-      status: 'selected',
+      status: transfer?.status === 'missed' ? 'rebooked' : 'selected',
+      replacement: transfer?.status === 'missed' ? '' : undefined,
     };
+    // The destination picker is the recovery screen's explicit rebooking
+    // action. Moving from missed -> rebooked here makes the next board
+    // attempt legal, while the actual replacement vehicle is still checked
+    // by boardTransfer(). Do not mark a transfer rebooked merely by opening
+    // the picker; this branch runs only after the user picks a destination.
+    if (transfer?.status === 'missed') {
+      transfer.status = 'rebooked';
+      transfer.target = to;
+      transfer.rebookedAs = '';
+      transfer.reason = '';
+    }
     revision++;
     persist();
     return true;
@@ -238,6 +250,12 @@ export function createCoachRecovery({
   function boardTransfer(bus = '') {
     if (!transfer || (transfer.status !== 'rebooked' && transfer.status !== 'planned')) return false;
     if (transfer.rebookedAs && bus && transfer.rebookedAs !== String(bus)) return false;
+    // A manually chosen replacement has no vehicle id until the live coach
+    // reaches the stop. Lock the id on first boarding so a second, stale
+    // board event cannot consume the same recovery twice.
+    if (transfer.status === 'rebooked' && !transfer.rebookedAs && bus) {
+      transfer.rebookedAs = String(bus);
+    }
     transfer.status = 'boarded'; revision++; persist(); return true;
   }
 
