@@ -348,7 +348,7 @@ export async function createCityInteract(g) {
     const xs = xferOf(free ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : kind || (rf ?? J.fare.bus), false, no, sido);
     return { nt, af, ez, fw, free, std, xs, fare: xs.n, sido };
   }
-  async function busEnter(no, active, coach, stop) {
+  async function busEnter(no, active, coach, stop, context) {
     // 고속, 시외, 공항버스: 거리, 나이, 시각으로 셈한 운임 { n, night }(bus-net.js coachQuote). 환승할인과 K-패스가 없다
     if (coach) {
       let broke = false;
@@ -360,7 +360,12 @@ export async function createCityInteract(g) {
       if (airport && !ticket?.ok) return false;
       const amount = ticket ? ticket.amount : coach.n;
       const ok = await pay(amount, fmt(coach.night ? T.coachNight : T.busBoard, { n: amount.toLocaleString() }), active, null, null, () => (broke = true));
-      if (ticket) { if (ok || broke) airportFare.commit(ticket.id); else airportFare.abort(ticket.id, 'payment-failed'); }
+      if (ticket) {
+        if (ok) {
+          airportFare.commit(ticket.id);
+          if (context?.bus) { context.bus.__airportFareId = ticket.id; context.bus.__airportFareLedger = airportFare; }
+        } else airportFare.abort(ticket.id, broke ? 'insufficient-funds' : 'payment-failed');
+      }
       if (!ok && broke) g.toast(T.busPoor);
       return ok || broke;
     }
