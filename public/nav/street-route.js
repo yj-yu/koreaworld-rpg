@@ -33,6 +33,9 @@ export function follow(G) {
     storage: typeof localStorage !== 'undefined' ? localStorage : null,
     reroute: async context => {
       discard();
+      // A reroute is an explicit user-visible transition. Clear the throttle
+      // so the new legal route is requested in this same interaction tick.
+      sent = -Infinity;
       api.notice = context.reason === 'route-deviation' ? '경로 이탈: 합법 경로를 다시 찾는 중' : '통제 구간: 합법 우회 경로를 찾는 중';
       plan();
       return { routeId: `${goal.x}:${goal.z}:${guidance.state.revision}` };
@@ -77,7 +80,9 @@ export function follow(G) {
     status() {
       const snapshot = guidance.sync();
       return { ...snapshot.state, activeControls: snapshot.activeControls,
-        controlIds: snapshot.controlIds, nextTransition: snapshot.nextTransition, notice: api.notice };
+        controlIds: snapshot.controlIds,
+        activeControlLabels: snapshot.activeControls.map(control => control.label || control.name || control.id),
+        nextTransition: snapshot.nextTransition, notice: api.notice };
     },
     stop() {
     clearInterval(timer);
@@ -206,7 +211,13 @@ export function follow(G) {
     // On an island without a road the line stays away until the player has moved on.
     const deviated = off > 3 && hypot(p.x - last.x, p.z - last.z) > 30;
     if (deviated) {
-      guidance.observeDeviation({ routeId: `${rev}:${goal.x}:${goal.z}` });
+      const deviationRouteId = `${rev}:${goal.x}:${goal.z}`;
+      // Go through the same recovery state machine used by a blocked
+      // junction. This invokes the reroute adapter, retires the stale
+      // worker, and restores the normal instruction after a legal route
+      // is returned. Calling only observeDeviation left the map showing a
+      // notice without actually requesting a new route.
+      void guidance.recover({ routeId: deviationRouteId }, []);
       api.notice = '경로 이탈: 재탐색 중';
     }
     if (!last || last.key !== map.network().key || deviated || lost && hypot(p.x - last.x, p.z - last.z) > 300 ||

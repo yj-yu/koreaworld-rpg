@@ -81,3 +81,11 @@ test('legal exit reports the specific construction controls and next transition 
   assert.deepEqual(result.blockedBy, [{ id: 'lane-a', label: '함평 2번 교차로' }]);
   assert.equal(g.snapshot().nextTransition, '2027-01-02T04:00:00.000Z');
 });
+
+
+test('live vehicle entry point invokes the recovery adapter on deviation and exposes labels', async () => {
+  const routeSource = await readFile(new URL('../public/nav/street-route.js', import.meta.url), 'utf8');
+  assert.match(routeSource, /void guidance\\.recover\\(\\{ routeId: deviationRouteId \\}, \\[\\]\\)/);
+  assert.match(routeSource, /sent = -Infinity/);
+  assert.match(routeSource, /activeControlLabels: snapshot\\.activeControls\\.map/);
+});

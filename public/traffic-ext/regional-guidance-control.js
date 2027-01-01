@@ -74,7 +74,8 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
 
   function sync(time = now()) {
     const active = activeControls(time);
-    const wasControlled = state.phase === 'rerouted' || state.reason === 'temporary-control';
+    const wasControlled = state.phase === 'rerouted' || state.phase === 'deviated' ||
+      state.reason === 'temporary-control' || state.reason === 'route-deviation';
     if (wasControlled && active.length === 0) {
       state.recovered = true;
       state.phase = 'restored';
