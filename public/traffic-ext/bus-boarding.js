@@ -8,6 +8,7 @@
 import { FLANK, FLOOR, SEE, doorOpen, doorPoint, drawDoors, gateZ, isCoach, onBus, oneDoor, stepUp } from './bus-doors.js';
 import { createPicker } from './coach-picker.js';
 import { atCoachPoint, coachImport, coachQuote, shortStop } from './bus-net.js';
+import { createAirportBusSettlement } from './airport-bus-settlement.js';
 
 const { min, max, abs, hypot, atan2, sin, cos, ceil, floor, round, exp } = Math;
 const NEAR = 14;                  // 정류장에 서 있다고 보는 거리(m)
@@ -82,6 +83,43 @@ export function createBusBoarding(c) {
   const say = (k, a, m) => { const no = c.no(a); if (isCoach(a)) return k === 'bus' ? label(no, c.name(a)) : tr(T[k + 'C']).replace('{no}', label(no, c.name(a))).replace('{m}', m); return tr(T[k][no ? 1 : 0]).replace('{no}', globalThis.__i18n?.name?.(String(no)) ?? no).replace('{m}', m); };
   const open = a => doorOpen(a, now());
   let stop = null, call = null, step = null, armed = false, scan = 0, stay = 0, gap = 0, none = false, idle = 0, gone = 0, served = 0;
+
+  // Airport-coach settlement is shared by the physical tap path and the
+  // receipt shown on the in-game bus bar. Keep it outside the frame loop:
+  // one small localStorage record, one controller per boarding session.
+  const airportStoreKey = 'seoulworld.airportBusSettlement.v1';
+  let airportStore, airportSettlement;
+  function settlement() {
+    if (airportSettlement) return airportSettlement;
+    airportStore = { airportBusSettlement: null };
+    try {
+      const raw = localStorage.getItem(airportStoreKey);
+      airportStore.airportBusSettlement = raw ? JSON.parse(raw) : null;
+    } catch {}
+    const save = () => {
+      try { localStorage.setItem(airportStoreKey, JSON.stringify(airportStore.airportBusSettlement)); } catch {}
+    };
+    airportSettlement = createAirportBusSettlement(airportStore, save, () => Date.now());
+    return airportSettlement;
+  }
+  const airportRoute = (route, destination, km, fare) => ({
+    kind: route?.kind, name: route?.no || route?.id || '공항버스',
+    from: route?.from || '', to: destination?.name || route?.to || '',
+    km: Number.isFinite(km) ? km : 0, fare,
+  });
+  const airportRide = bus => {
+    const S = c.service?.(), route = S?.of?.(bus), to = goal(bus);
+    if (route?.kind !== 'airport' || !to) return null;
+    const ticket = places.find(p => p.across === 0 && p.kind === route.kind && chosen(S, p) && atCoachPoint(to, p.x, p.z));
+    const fare = quote(route.kind, ticket ? ticket.km : to.km, to.name, route.from, S?.run?.(bus));
+    return { S, route, to, fare, ticket };
+  };
+  const money = n => Number.isFinite(n) ? Math.round(n).toLocaleString('ko-KR') + '원' : '-';
+  const settlementLine = snap => {
+    if (!snap) return '';
+    const transfer = snap.transfer ? '환승 가능 ' + snap.transferRemainingMin + '분' : '환승 없음';
+    return '잔액 ' + money(snap.balance) + ' · ' + transfer + ' · 내역 ' + snap.ledger.length + '건';
+  };
 
   // Only retry a stalled bus at this stop after 90 seconds. Keep
   // different buses and different stops independent.
@@ -509,8 +547,27 @@ export function createBusBoarding(c) {
   // 요금은 문 안 단말기에서 낸다(지하철 개찰구와 같은 지갑). 지갑이 아직 없으면 그냥 탄다
   const pay = async (bus, active) => {
     const I = G()?.interact;
-    if (!I?.busEnter) return true;
     const to = goal(bus), service = c.service?.(), r = service?.of(bus);
+    // Airport coaches use the same persisted settlement for charge, transfer,
+    // cancellation and the receipt. Do not also call the generic wallet tap.
+    const airRide = airportRide(bus);
+    if (airRide) {
+      const { route, to: destination, fare } = airRide;
+      const result = settlement().board({
+        route: airportRoute(route, destination, destination.km, fare),
+        from: route.from, to: destination.name, air: { fare: () => fare },
+        at: Date.now(),
+      });
+      if (!result.ok) {
+        c.toast?.(result.reason === 'insufficient'
+          ? '공항버스 잔액이 부족해요. ' + money(result.balance)
+          : '공항버스 승차가 이미 처리됐어요.');
+        return false;
+      }
+      c.toast?.((result.transfer ? '공항버스 환승 적용 · ' : '공항버스 결제 완료 · ') + settlementLine(settlement().snapshot()));
+      return true;
+    }
+    if (!I?.busEnter) return true;
     // Match the selected boarding quote, not the vehicle's live remaining
     // distance. Never reuse a price from another bay, service class or town.
     const ticket = to && service?.wish && chosen(service, to) && bus.edge === placesN &&
@@ -534,6 +591,16 @@ export function createBusBoarding(c) {
     if (!bus || open(bus) < .5) return false;
     gate = gate === 0 || gate === 'front' || oneDoor(bus) ? 0 : 1;
     const say = c.text('alight', bus), no = c.no(bus);
+    const airRide = airportRide(bus);
+    if (airRide) {
+      const result = settlement().alight({ to: airRide.to.name || bus.edge?.sn, at: Date.now() });
+      if (result.ok && result.airport) {
+        c.toast?.('공항버스 하차 · 잔액 ' + money(result.balance) +
+          ' · ' + airRide.to.name + ' · 환승 ' + result.transferExpiresAt
+          ? '공항버스 하차 · ' + settlementLine(settlement().snapshot())
+          : '공항버스 하차 완료');
+      }
+    }
     c.drop();
     const [x, z] = doorPoint(bus, gate, IN), [ox, oz] = doorPoint(bus, gate, 2.35), y0 = ground(ox, oz, bus.motion[5]);
     P.set(x, bus.motion[5] + FLOOR, z); st.yaw = atan2(ox - x, oz - z);
@@ -611,6 +678,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       const o = open(bus) >= .5;
       act = o ? 'off2' : c.trip()?.bell ? 'rung' : 'bell'; on = act === 'rung'; head = say('bus', bus);
       if (o) line = placed(bus.edge?.sn || '');
+      const airRide = airportRide(bus);
+      if (airRide) line = [line, settlementLine(settlement().snapshot())].filter(Boolean).join(' · ');
       const g = goal(bus); if (g) to = tr(T.fly).replace('{to}', brief(g.name));
     } else if (!step && !busy() && st.mode === 'walk' && !st.seat) {
       const here = offer();
