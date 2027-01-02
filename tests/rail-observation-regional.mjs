@@ -8,6 +8,7 @@ assert.equal(REGIONAL_RAIL_STATION_COUNT, 51);
 
 const obs = createRailObservations(RAIL_DATA);
 assert.equal(obs.routes.length, 9);
+assert.equal(obs.observationStations.length, 51);
 assert.equal(new Set(obs.routes.flatMap(route => route.stops.map(station => station.name))).size, 51);
 assert.equal(obs.progress().totalClues, 153);
 
