@@ -27,6 +27,7 @@ export function createBoundaryTourSession({routes, storage=defaultStorage(), key
     resumeSaved:(id,opts)=>mutate(()=>core.resumeSaved(id,opts)),
     restore:record=>mutate(()=>core.restore(record)),
     revisit:id=>mutate(()=>core.revisit(id)),
+    resumeAt:(hub,direction)=>mutate(()=>core.resumeAt(hub,direction)),
     checkpoint:()=>core.checkpoint(),
     routeRecord:id=>core.routeRecord(id),
     snapshot:()=>core.snapshot(),
