@@ -49,10 +49,15 @@ test('playthrough API keeps selection, boarding reason and recovery contract tog
   assert.equal(selected.selected, true);
   const board = service.boardingDecision({ arrivalMinute: 1280 });
   assert.equal(board.selected, true);
-  assert.equal(board.canBoard, true);
+  assert.equal(board.canBoard, false);
+  assert.equal(board.walkComplete, false);
+  resumed.beginWalking('hampyeong-market-east');
+  resumed.advanceWalking(180);
+  assert.equal(resumed.boardingDecision({ arrivalMinute: 1280 }).canBoard, true);
   const saved = service.save();
   const resumed = createHampyeongMarketDay({ day: 12, minute: 1280, layout: { closure: { start: 300, end: 1290 } } });
   assert.equal(resumed.restore(saved), true);
+  assert.equal(resumed.walkingProgress().completed, false);
   assert.equal(resumed.routePlan().recovery.normalizesAfterClosure, true);
   resumed.tick({ day: 12, minute: 1290 });
   assert.equal(resumed.state.selectedReplacement, null);

@@ -73,7 +73,8 @@ export function createHampyeongMarketDay(options = {}) {
     routeId: layout.routeId,
     selectedReplacement: null,
     connectedToLastBus: false,
-    awarded: new Set()
+    awarded: new Set(),
+    walking: { target: null, distanceM: 0, completed: false, startedAt: null }
   };
   const key = () => `${state.routeId}:${state.day}:${state.minute}`;
 
@@ -93,6 +94,7 @@ export function createHampyeongMarketDay(options = {}) {
     if (state.phase === 'normal') {
       state.selectedReplacement = null;
       state.connectedToLastBus = false;
+      state.walking = { target: null, distanceM: 0, completed: false, startedAt: null };
     }
     return snapshot();
   }
@@ -121,13 +123,46 @@ export function createHampyeongMarketDay(options = {}) {
     const stop = replacements().find(s => s.id === id);
     if (!stop) return null;
     state.selectedReplacement = stop.id;
-    return { ...stop, selected: true };
+    state.connectedToLastBus = false;
+    state.walking = { target: stop.id, distanceM: 0, completed: false, startedAt: state.minute };
+    return { ...stop, selected: true, walking: walkingProgress() };
   }
 
   function cancelSelection() {
     state.selectedReplacement = null;
     state.connectedToLastBus = false;
+    state.walking = { target: null, distanceM: 0, completed: false, startedAt: null };
     return snapshot();
+  }
+
+  // Walking is an explicit playable handoff. It is serializable so a reload
+  // cannot silently turn an unfinished detour into a boarded ride.
+  function walkingProgress() {
+    const stop = state.walking.target && replacements().find(s => s.id === state.walking.target);
+    const totalM = stop?.walkM || 0;
+    return {
+      target: stop?.id || null,
+      distanceM: Math.min(totalM, Math.max(0, state.walking.distanceM)),
+      totalM,
+      ratio: totalM ? Math.min(1, Math.max(0, state.walking.distanceM / totalM)) : 0,
+      completed: !!stop && state.walking.completed && state.walking.distanceM >= totalM
+    };
+  }
+
+  function beginWalking(id = state.selectedReplacement) {
+    const stop = replacements().find(s => s.id === id);
+    if (!stop) return null;
+    state.selectedReplacement = stop.id;
+    state.walking = { target: stop.id, distanceM: 0, completed: false, startedAt: state.minute };
+    return walkingProgress();
+  }
+
+  function advanceWalking(distanceM = 0) {
+    const progress = walkingProgress();
+    if (!progress.target) return progress;
+    state.walking.distanceM = Math.min(progress.totalM, progress.distanceM + Math.max(0, Number(distanceM) || 0));
+    state.walking.completed = state.walking.distanceM >= progress.totalM;
+    return walkingProgress();
   }
 
   // The route adapter consumes this single plan instead of guessing from the UI label.
@@ -146,7 +181,7 @@ export function createHampyeongMarketDay(options = {}) {
       active: detouring,
       stops,
       selectedReplacement: selected ? { ...selected } : null,
-      walking: transfer,
+      walking: { ...transfer, progress: walkingProgress() },
       lastBus: connection,
       resumesAt: detouring ? layout.closure.end : state.minute,
       recovery: { normalizesAfterClosure: true, resumesAt: layout.closure.end }
@@ -187,7 +222,8 @@ export function createHampyeongMarketDay(options = {}) {
       ...connection,
       selected: !!source && source === state.selectedReplacement,
       requiresSelection: !source,
-      canBoard: !!source && connection.connected
+      walkComplete: walkingProgress().completed,
+      canBoard: !!source && connection.connected && walkingProgress().completed
     };
   }
 
@@ -203,6 +239,7 @@ export function createHampyeongMarketDay(options = {}) {
       version: state.version, routeId: state.routeId, day: state.day, minute: state.minute,
       phase: state.phase, selectedReplacement: state.selectedReplacement,
       connectedToLastBus: state.connectedToLastBus,
+      walking: walkingProgress(),
       replacements: replacements().map(({ id, name, walkM, walkMinutes, available }) => ({ id, name, walkM, walkMinutes, available }))
     };
   }
@@ -224,13 +261,21 @@ export function createHampyeongMarketDay(options = {}) {
     state.phase = phase();
     state.selectedReplacement = replacements().some(s => s.id === data.selectedReplacement) ? data.selectedReplacement : null;
     state.connectedToLastBus = !!data.connectedToLastBus;
+    const savedWalk = data.walking || {};
+    const savedStop = replacements().find(s => s.id === savedWalk.target && s.id === state.selectedReplacement);
+    state.walking = savedStop ? {
+      target: savedStop.id,
+      distanceM: Math.min(savedStop.walkM, Math.max(0, Number(savedWalk.distanceM) || 0)),
+      completed: !!savedWalk.completed,
+      startedAt: Number.isFinite(savedWalk.startedAt) ? savedWalk.startedAt : null
+    } : { target: null, distanceM: 0, completed: false, startedAt: null };
     state.awarded = new Set(Array.isArray(data.awarded) ? data.awarded : []);
     return true;
   }
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
+    walkingTransfer, walkingProgress, beginWalking, advanceWalking, lastBusConnection, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };
