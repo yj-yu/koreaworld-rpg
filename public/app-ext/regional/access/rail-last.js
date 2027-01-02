@@ -32,6 +32,7 @@ export function lateDepartures(page, day, to, after = -1, horizon = 2) {
       !Array.isArray(page.places) || !Number.isInteger(to) ||
       to < 0 || to >= page.places.length) throw Error('잘못된 막차 목적지');
   if (!Number.isInteger(after) || after < -1 || after >= DAY * 2) throw Error('잘못된 현재 시각');
+  if (!Number.isInteger(horizon) || horizon < 0 || horizon > 7) throw Error('잘못된 운행일 범위');
   const result = [];
   for (let offset = 0; offset <= horizon; offset++) {
     const serviceDay = nextDay(day, offset);
@@ -69,20 +70,40 @@ export function recoverMissed(page, day, to, missedAt, buffer = MIN_TRANSFER) {
 }
 
 /**
- * Rank a set of transfer options by safety at an interchange.
- * Items may be existing rail-change choices or the compact shape below.
+ * Compute the actual connection window. Platform movement is part of the
+ * minimum, so a nominal 10-minute wait is unsafe when the game says the
+ * platforms are farther apart. walkMinutes is intentionally bounded to
+ * keep malformed saved rows from creating an unplayable delay.
  */
+export function transferWindow(item, buffer = MIN_TRANSFER) {
+  if (!item || !Number.isFinite(Number(item.arrive)) || !Number.isFinite(Number(item.change)) ||
+      Number(item.change) < Number(item.arrive)) throw Error('잘못된 환승 시간');
+  if (!Number.isInteger(buffer) || buffer < MIN_TRANSFER || buffer > MAX_TRANSFER) throw Error('잘못된 환승 여유');
+  const walkMinutes = Number.isFinite(Number(item.walkMinutes))
+    ? Math.max(0, Math.min(60, Math.trunc(Number(item.walkMinutes)))) : 0;
+  const fromPlatform = typeof item.fromPlatform === 'string' ? item.fromPlatform.slice(0, 24) : '';
+  const toPlatform = typeof item.toPlatform === 'string' ? item.toPlatform.slice(0, 24) : '';
+  const wait = Number(item.change) - Number(item.arrive);
+  const required = Math.max(buffer, walkMinutes + 2);
+  return Object.freeze({
+    wait, required, walkMinutes, fromPlatform, toPlatform,
+    safe: wait >= required,
+    late: wait < required,
+    label: wait >= required
+      ? '환승 여유 확보' + (walkMinutes ? ' · 승강장 이동 ' + walkMinutes + '분' : '')
+      : '환승 여유 부족' + (walkMinutes ? ' · 승강장 이동 ' + walkMinutes + '분' : ''),
+  });
+}
+
+/** Rank a set of transfer options by platform-aware safety and arrival time. */
 export function rankLateTransfers(options, now = -1, buffer = MIN_TRANSFER) {
   if (!Array.isArray(options) || options.length > 256) throw Error('잘못된 환승 선택지');
-  if (!Number.isInteger(buffer) || buffer < MIN_TRANSFER || buffer > MAX_TRANSFER) throw Error('잘못된 환승 여유');
   return options.map((item, index) => {
-    const arrive = Number(item.arrive);
-    const change = Number(item.change);
-    if (!Number.isFinite(arrive) || !Number.isFinite(change) || change < arrive) throw Error('잘못된 환승 시간');
-    const wait = change - arrive;
-    const safe = wait >= buffer && (now < 0 || change > now);
-    return { ...item, index, wait, safe, late: !safe };
-  }).sort((a, b) => Number(b.safe) - Number(a.safe) || a.change - b.change || a.arrive - b.arrive);
+    const window = transferWindow(item, buffer);
+    const safe = window.safe && (now < 0 || Number(item.change) > now);
+    return { ...item, index, ...window, safe, late: !safe };
+  }).sort((a, b) => Number(b.safe) - Number(a.safe) ||
+    Number(a.change) - Number(b.change) || Number(a.arrive) - Number(b.arrive));
 }
 
 /** Stable JSON payload suitable for the existing itinerary/session save boundary. */
@@ -91,18 +112,24 @@ export function encodeLatePlan(plan) {
     throw Error('잘못된 막차 일정');
   }
   return JSON.stringify({
-    v: 1, status: plan.status, missedAt: plan.missedAt, buffer: plan.buffer,
+    v: 2, status: plan.status, missedAt: plan.missedAt, buffer: plan.buffer,
     next: plan.next.slice(0, 4).map(row => ({
       serviceDay: row.serviceDay, dayOffset: row.dayOffset, type: row.type,
       number: row.number, departure: row.departure, arrival: row.arrival, to: row.to,
+      fromPlatform: typeof row.fromPlatform === 'string' ? row.fromPlatform.slice(0, 24) : undefined,
+      toPlatform: typeof row.toPlatform === 'string' ? row.toPlatform.slice(0, 24) : undefined,
+      walkMinutes: Number.isFinite(Number(row.walkMinutes)) ? Math.max(0, Math.min(60, Math.trunc(Number(row.walkMinutes)))) : undefined,
     })),
   });
 }
 export function decodeLatePlan(value) {
   if (typeof value !== 'string' || value.length > 4096) throw Error('잘못된 저장 막차 일정');
   const plan = JSON.parse(value);
-  if (plan?.v !== 1 || !['recovered', 'unserved'].includes(plan.status) ||
+  if ((plan?.v !== 1 && plan?.v !== 2) || !['recovered', 'unserved'].includes(plan.status) ||
       !Number.isFinite(plan.missedAt) || !Number.isInteger(plan.buffer) ||
       !Array.isArray(plan.next) || plan.next.length > 4) throw Error('잘못된 저장 막차 일정');
-  return Object.freeze(plan);
+  return Object.freeze({
+    ...plan,
+    next: plan.next.map(row => Object.freeze({ ...row })),
+  });
 }
