@@ -132,3 +132,27 @@ console.log('[PASS] county life schedule handoff, restore, branches and reward g
   console.log('PASS multi-day NPC schedule history');
 }
 
+{
+  const saved = storage();
+  const history = Array.from({ length: 20 }, (_, index) => ({
+    day: index, county: '이전시군-' + index, outcome: 'family-branch',
+    branchPath: 'family-table', branches: [], handoffs: [],
+  }));
+  saved.setItem('koreaworld.county-life-schedule.v1', JSON.stringify({
+    version: 1, stage: 'complete', day: 20, step: 3, county: '현재시군',
+    completed: [{ day: 20, step: 0, role: 'family', delegated: false }],
+    rewarded: ['20:현재시군'], history,
+  }));
+  const schedule = createCountyLifeSchedule({
+    life: fakeLife(), data: [], storage: saved, now: () => 21 * 86400000,
+  });
+  schedule.start({ county: { name: '다음시군' }, startDay: 21, role: 'meal' });
+  const current = schedule.current();
+  assert.equal(current.history.length, 16, 'history is bounded for long-running play');
+  assert.equal(current.history[0].county, '이전시군-5', 'oldest history is trimmed first');
+  assert.equal(current.history.at(-1).county, '현재시군', 'latest completed cycle is retained');
+  assert.equal(current.rewarded.includes('20:현재시군'), true, 'reward ledger survives history trimming');
+  console.log('PASS bounded NPC schedule history');
+}
+
+
