@@ -140,7 +140,10 @@ export function createBoundaryTourCore(routes,saved={}) {
   function step(x,z,now=Date.now()) {
     const target=next(); if(!target||target.type!=='stop'||!finite(x)||!finite(z)) return target?.type==='closure'?target:null;
     if(Math.hypot(target.stop.x-x,target.stop.z-z)>=BOUNDARY_REACH_M) return null;
-    progress.visited=uniq([...progress.visited,target.stop.name]); cursor++;
+    progress.visited=uniq([...progress.visited,target.stop.name]);
+    // The last reached hub is the resume anchor. Persist it before any pause or reload.
+    progress.active.hub=target.stop.name;
+    cursor++;
     if(names(route).every(n=>progress.visited.includes(n))) {
       S.done[route.id]=finite(now)?now:Date.now(); delete S.routes[route.id];
       const result={type:'complete',route:target,done:true}; route=progress=null; order=[]; cursor=0; pending=null; return result;
@@ -155,6 +158,17 @@ export function createBoundaryTourCore(routes,saved={}) {
     return {route,missing:missing(id),next:next()};
   }
   function resumeAt(hub,direction=1) { return route&&open(route.id,{hub,direction,revisit:true}); }
+  // Reverse from the most recently reached hub and keep only the unvisited leg.
+  // This is the in-game equivalent of leaving a boundary route at a midpoint.
+  function reverseAtHub(hub=progress?.active?.hub) {
+    if (!route||!progress?.active) return null;
+    const h=hub&&names(route).includes(hub)?hub:progress.active.hub||route.stops[0].name;
+    progress.active.direction=progress.active.direction===-1?1:-1;
+    progress.active.hub=h;
+    order=build(progress.active.direction,h,true);
+    cursor=0; pending=null; persist();
+    return next();
+  }
   function cancelChoice() { if (!pending) return false; pending=null; return true; }
   // Re-enter an unfinished route after the caller recreated the tour controller.
   function resumeSaved(id,opts={}) { return open(id,{...opts,revisit:true}); }
@@ -195,7 +209,7 @@ export function createBoundaryTourCore(routes,saved={}) {
     const visited=stateOf(S,r).visited;
     return {id:r.id,done:!!S.done[id],visited,missing:S.done[id]?[]:names(r).filter(n=>!visited.includes(n)),active:S.routes[id]?.active?structuredClone(S.routes[id].active):null};
   }
-  return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
+  return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,reverseAtHub,missing,stop,
     merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }

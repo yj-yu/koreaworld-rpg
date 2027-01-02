@@ -4111,7 +4111,15 @@ body.photo-mode #view-hint{display:none}`;
       return {
         got: false, title: `🧭 ${route.name || route.id} (${visited.size}/${route.stops.length})`,
         desc: route.stops.map(s => `${visited.has(s.name) ? '✅' : boundaryState.next?.stop?.name === s.name ? '➡️' : '⬜'} ${s.icon} <span>${s.name}</span>`).join(SEP),
-        btns: [['🧭 다음 거점 표시', () => tourDest()], [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary]],
+        btns: [
+          ['🧭 다음 거점 표시', () => tourDest()],
+          ...(visited.size ? [[englishPass() ? '↔ Reverse from this hub' : '↔ 이 거점에서 역방향 재개', () => {
+            const next = boundary.reverseAtHub();
+            tourDest(); save();
+            toast?.(englishPass() ? `Boundary route reversed at ${boundaryState.active?.hub || 'hub'}` : `${boundaryState.active?.hub || '거점'}에서 역방향으로 재개합니다${next?.stop ? ` · 다음 ${next.stop.name}` : ''}`);
+          }]] : []),
+          [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary],
+        ],
       };
     }
     if (tourSelection?.boundary) return boundaryPicker(x, z);
