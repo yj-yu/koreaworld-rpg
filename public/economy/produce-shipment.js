@@ -31,10 +31,10 @@ function makeState({ plan, inventory = [], cash: balance = 0, actorId = 'player'
   }
   return { version: 1, actorId: String(actorId), cash: cash(Number(balance) || 0), markets: normalizeFieldPlan(plan), lots, shipments: {}, ledger: [], sequence: 0 };
 }
-const findMarket = (s, id) => {
+const findMarket = (s, id, requireOpen = true) => {
   const m = s.markets.find(x => x.id === id);
   if (!m) throw new Error('Unknown market day: ' + id);
-  if (!m.open) throw new Error('Market day is closed: ' + id);
+  if (requireOpen && !m.open) throw new Error('Market day is closed: ' + id);
   return m;
 };
 const findShipment = (s, id) => {
@@ -42,8 +42,8 @@ const findShipment = (s, id) => {
   return s.shipments[id];
 };
 function openStatus(x) { return x.status !== STATUS.CANCELLED && x.status !== STATUS.SETTLED; }
-function capacity(s, marketId, ignore = '') {
-  const m = findMarket(s, marketId);
+function capacity(s, marketId, ignore = '', allowClosed = false) {
+  const m = findMarket(s, marketId, !allowClosed);
   if (m.capacity === Infinity) return Infinity;
   return m.capacity - Object.values(s.shipments).filter(x => x.id !== ignore && x.marketId === marketId && openStatus(x)).reduce((n, x) => n + x.remaining, 0);
 }
@@ -89,7 +89,7 @@ function apiFor(s) {
       };
     },
     listMarketDays() {
-      return s.markets.map(m => ({ ...m, reserved: Object.values(s.shipments).filter(x => x.marketId === m.id && openStatus(x)).reduce((n, x) => n + x.remaining, 0), remainingCapacity: capacity(s, m.id) }));
+      return s.markets.map(m => ({ ...m, reserved: Object.values(s.shipments).filter(x => x.marketId === m.id && openStatus(x)).reduce((n, x) => n + x.remaining, 0), remainingCapacity: m.open ? capacity(s, m.id) : 0 }));
     },
     reserve({ marketId, cropId, quantity, unitPrice, sellerId = s.actorId, note = '' }) {
       const m = findMarket(s, marketId), lot = s.lots[String(cropId)];
@@ -140,8 +140,8 @@ function apiFor(s) {
       event(s, 'settled', x.id, { paid: outstanding, total, cash: s.cash }); return pub(x);
     },
     getMarketDayCard(marketId) {
-      const m = findMarket(s, marketId);
-      return { id: m.id, label: m.label, day: m.day, countyId: m.countyId, capacity: m.capacity, remainingCapacity: capacity(s, m.id), shipments: Object.values(s.shipments).filter(x => x.marketId === m.id && x.status !== STATUS.CANCELLED).map(pub), actions: actions() };
+      const m = findMarket(s, marketId, false);
+      return { id: m.id, label: m.label, day: m.day, countyId: m.countyId, capacity: m.capacity, open: m.open, remainingCapacity: m.open ? capacity(s, m.id) : 0, shipments: Object.values(s.shipments).filter(x => x.marketId === m.id && x.status !== STATUS.CANCELLED).map(pub), actions: actions() };
     },
     getInventoryReport() {
       return Object.values(s.lots).map(lot => {
