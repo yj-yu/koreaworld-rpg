@@ -28,7 +28,7 @@ function makeRoutes(data, stations) {
 }
 
 function defaultSaved() {
-  return { version: OBSERVATION_VERSION, visits: {}, clues: {}, choices: {}, badges: {}, current: null };
+  return { version: OBSERVATION_VERSION, visits: {}, clues: {}, attempts: {}, choices: {}, badges: {}, current: null };
 }
 
 function copySaved(input) {
@@ -37,6 +37,7 @@ function copySaved(input) {
     version: OBSERVATION_VERSION,
     visits: { ...(s.visits || {}) },
     clues: { ...(s.clues || {}) },
+    attempts: { ...(s.attempts || {}) },
     choices: { ...(s.choices || {}) },
     badges: { ...(s.badges || {}) },
     current: s.current || null,
@@ -66,6 +67,13 @@ export function createRailObservations(data, saved = {}) {
   const clueById = new Map(allClues.map(c => [c.id, c]));
   const stationRoutes = name => routeFor.get(name) || [];
   const pendingFor = name => allClues.filter(c => c.station.name === name && !state.clues[c.id]);
+  const routeOptions = name => stationRoutes(name).map(route => ({
+    id: route.id, name: route.name, selected: state.choices[name]?.routeId === route.id,
+  }));
+  const chosenRoute = name => {
+    const wanted = state.choices[name]?.routeId;
+    return stationRoutes(name).find(route => route.id === wanted) || stationRoutes(name)[0] || null;
+  };
   const destinationOptions = name => {
     const out = [], seen = new Set();
     for (const route of stationRoutes(name)) {
@@ -82,6 +90,7 @@ export function createRailObservations(data, saved = {}) {
     stations: Object.keys(state.visits).length,
     clues: Object.keys(state.clues).length,
     totalClues: allClues.length,
+    wrongAttempts: Object.values(state.attempts).reduce((n, row) => n + (row.count || 0), 0),
     badges: Object.keys(state.badges).length,
     totalBadges: BADGE_NAMES.length,
   });
@@ -99,27 +108,41 @@ export function createRailObservations(data, saved = {}) {
     state.visits[station.name] = state.visits[station.name] || now || 1;
     state.current = station.name;
     award();
-    return { first, station, revisit: !first, pending: pendingFor(station.name), destinations: destinationOptions(station.name), progress: progress() };
+    return { first, station, revisit: !first, pending: pendingFor(station.name), destinations: destinationOptions(station.name), routes: routeOptions(station.name), selectedRoute: chosenRoute(station.name)?.id || null, progress: progress() };
   };
-  const observe = (clueId, now = Date.now()) => {
+  const selectRoute = (name, routeId) => {
+    const station = byName.get(clean(name));
+    const route = stationRoutes(station?.name).find(row => row.id === clean(routeId));
+    if (!station || !route) throw Error('선택할 수 없는 관찰 코스입니다');
+    if (!state.visits[station.name]) throw Error('먼저 역에 방문해야 합니다');
+    state.choices[station.name] = { ...(state.choices[station.name] || {}), routeId: route.id, routeName: route.name, at: Date.now() };
+    return { station: station.name, routeId: route.id, route: route.name, pending: pendingFor(station.name).filter(c => c.routeId === route.id), progress: progress() };
+  };
+  const observe = (clueId, now = Date.now(), routeId = null) => {
     const clue = clueById.get(clueId);
     if (!clue) throw Error('알 수 없는 관찰 단서입니다');
     if (!state.visits[clue.station.name]) throw Error('먼저 역에 방문해야 합니다');
+    const selected = routeId || chosenRoute(clue.station.name)?.id || clue.routeId;
+    if (selected !== clue.routeId) {
+      const row = state.attempts[clue.id] || { count: 0 };
+      state.attempts[clue.id] = { count: row.count + 1, last: now || Date.now(), selectedRoute: selected };
+      return { clue, duplicate: false, newlyCollected: false, wrong: true, selectedRoute: selected, expectedRoute: clue.routeId, progress: progress(), badges: Object.values(state.badges) };
+    }
     const duplicate = !!state.clues[clue.id];
     state.clues[clue.id] = state.clues[clue.id] || now || 1;
     award();
-    return { clue, duplicate, newlyCollected: !duplicate, progress: progress(), badges: Object.values(state.badges) };
+    return { clue, duplicate, newlyCollected: !duplicate, wrong: false, progress: progress(), badges: Object.values(state.badges) };
   };
   const chooseDestination = (from, destinationId) => {
     const options = destinationOptions(from);
     const option = options.find(o => o.id === destinationId);
     if (!option) throw Error('선택할 수 없는 다음 목적지입니다');
-    state.choices[clean(from)] = { ...option, at: Date.now() };
+    state.choices[clean(from)] = { ...(state.choices[clean(from)] || {}), ...option, at: Date.now() };
     return { from: clean(from), ...option, pending: pendingFor(option.station), progress: progress() };
   };
-  const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
+  const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), routes: routeOptions(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  return Object.freeze({ routes, stations, allClues, visit, selectRoute, routeOptions, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
 }
 
 export { BADGE_NAMES, CLUE_KINDS };
