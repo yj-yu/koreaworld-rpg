@@ -132,7 +132,7 @@ test('failed deviation reroute does not retry and keeps a legal local exit', asy
   g.publish({ id: 'local-work', active: true, turns: [[11, 12]] });
   await g.chooseRoute({ routeId: 'main', arriving: incoming }, [turn]);
   const local = edge(13, 2, 4);
-  const result = await g.recover({ routeId: 'off-route' }, [local]);
+  const result = await g.recover({ routeId: 'off-route', arriving: incoming }, [local]);
   assert.equal(result.status, 'ok');
   assert.equal(result.rerouteFailed, true);
   assert.equal(calls, 2);
