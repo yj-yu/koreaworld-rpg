@@ -174,11 +174,15 @@ export function follow(G) {
         off = 0; lost = !data.way;
         if (data.way) {
           const routeId = `${goal.x}:${goal.z}:${guidance.state.revision}`;
+          const beforePhase = guidance.state.phase;
           guidance.acceptRoute(routeId);
           api.way = { ...data.way, routeId, i: 1, left: data.way.len, rev: ++rev,
-            guidanceRevision: guidance.state.revision, guidancePhase: guidance.state.phase };
-          api.notice = guidance.state.phase === 'rerouted' ? '합법 우회 경로로 재탐색됨' :
-            guidance.state.phase === 'restored' ? '통제 해제: 기존 안내 복구됨' : null;
+            guidanceRevision: guidance.state.revision, guidancePhase: beforePhase };
+          api.notice = beforePhase === 'rerouted' || beforePhase === 'deviated'
+            ? '합법 우회 경로로 재탐색됨'
+            : beforePhase === 'restored' ? '통제 해제: 기존 안내 복구됨' : null;
+          // Complete only after the worker delivered a drawable route.
+          guidance.completeRoute(routeId, { from: beforePhase });
           guidance.persist();
           step(true);
         } else {

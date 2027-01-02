@@ -326,6 +326,28 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     return snapshot();
   }
 
+  // Called after a worker returns a drawable route, so a transient
+  // rerouted/deviated state does not remain stuck on the phone surface.
+  function completeRoute(routeId, meta = {}) {
+    if (routeId != null) state.routeId = routeId;
+    const transient = state.phase === 'rerouted' || state.phase === 'deviated';
+    if (transient || state.phase === 'restored') {
+      state.phase = 'guiding';
+      state.reason = null;
+      state.recovered = true;
+      state.lastDecision = {
+        kind: 'route-complete',
+        routeId: state.routeId,
+        from: meta.from || (transient ? 'rerouted' : 'restored'),
+        revision: state.revision,
+      };
+      const result = snapshot();
+      try { onStatus?.(result); } catch { /* UI observers must not break routing. */ }
+      return result;
+    }
+    return snapshot();
+  }
+
   function restore() {
     if (!storage?.getItem) return false;
     let saved;
@@ -371,6 +393,11 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     return {
       state: clone(state),
       activeControls: active,
+      scheduledControls: [...works.values()]
+        .filter(control => !activeWindow(control, time) &&
+          control?.start != null && timeOf(control.start) > timeOf(time))
+        .map(clone),
+      controlTimeline: [...works.values()].map(control => describeControl(control, time)),
       controls: active,
       controlIds: active.map(control => control.id),
       nextTransition: nextTransition(time),
@@ -386,7 +413,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   return {
-    publish, remove, clear, sync, isBlocked, legalExits, chooseRoute, decisionFor, applyControlFeed, replaceControlFeed, describeControl, recover, acceptRoute, restore, restoreNormal, persist, snapshot,
+    publish, remove, clear, sync, isBlocked, legalExits, chooseRoute, decisionFor, applyControlFeed, replaceControlFeed, describeControl, recover, acceptRoute, completeRoute, restore, restoreNormal, persist, snapshot,
     get state() { return clone(state); },
   };
 }
