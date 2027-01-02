@@ -28,3 +28,10 @@ The test covers reservation, inventory deduction, partial delivery, reassignment
 ## Settlement panel follow-up
 
 The panel keeps a fully delivered lot visible as **인도 완료·정산 대기 / Delivered·due** until the player presses **대금 정산 / Settle**. The summary card shows reserved remainder, unsettled delivered quantity and amount, cumulative settlement, and cash. This prevents an automatic settlement from hiding the payment step after a return visit; settlement remains idempotent and the ledger is available through `listLedger()`.
+
+
+## Game-state bridge
+
+The lazy phone adapter now mirrors each saved action to `window.__game.fieldInventory`, `fieldCash`, `fieldShipmentSummary`, `fieldShipmentLedger`, and `fieldShipmentSnapshot`. Existing county-radio consumers can observe `koop:field-shipment-updated` without owning or mutating the shipment book. A market selector change re-renders the selected-day report immediately, including after a close/reopen cycle.
+
+The browser flow additionally covers partial delivery followed by reassignment and cancellation, verifies returned stock and conservation, checks the game bridge, settles a separate lot exactly once, closes and reopens the panel, and verifies the saved ledger is unchanged.
