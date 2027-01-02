@@ -12,8 +12,15 @@ const earlier=(time,key,other,who)=>time<other || time===other && String(key)<St
 export function seatPlan(st,room,run,time,toast){
   const net={room,x:0,y:0,z:0,yaw:0};
   let occupied;
-  let mine=null,ground,lastSeat;
+  let mine=null,ground,lastSeat,companion=null,companionPolicy=null;
   function take(seat){
+    if(!seat)return null;
+    if(mine && mine!==seat && companion){
+      companion=null;companionPolicy=null;
+      if(st.airTrip?.flightKey===flightKey){
+        st.airTrip.companion=null;st.airTrip.companionPolicy=null;
+      }
+    }
     mine=seat;lastSeat=seat;net.x=id(seat);
     net.z=Math.round(Math.min(5000,Math.max(-120,time.now()/1000-run.at))*100)/100;
     // Keep the passenger's own seat choice in the local trip snapshot. The
@@ -25,7 +32,10 @@ export function seatPlan(st,room,run,time,toast){
   }
   function release(){
     if(mine)ground?.place(null,mine);
-    mine=null;net.x=net.z=0;
+    mine=null;companion=null;companionPolicy=null;net.x=net.z=0;
+    if(st.airTrip?.flightKey===flightKey){
+      st.airTrip.seat=null;st.airTrip.companion=null;st.airTrip.companionPolicy=null;
+    }
   }
   function nearest(x,z){
     return take(seatNear(x,z,60,s=>!occupied?.has(s)));
@@ -87,7 +97,12 @@ export function seatPlan(st,room,run,time,toast){
       if(best)return take(best);
     },
     snapshot(){
-      return { flightKey, seat: mine?.label ?? null };
+      return {
+        flightKey,
+        seat: mine?.label ?? null,
+        companion: companion?.label ?? null,
+        companionPolicy: companionPolicy ?? null
+      };
     },
     restore(saved){
       const label=typeof saved==='string'?saved:saved?.seat;
@@ -96,7 +111,10 @@ export function seatPlan(st,room,run,time,toast){
       refresh();
       const requested=seatByLabel(label);
       if(!requested || occupied?.has(requested))return null;
-      return take(requested);
+      const result=take(requested);
+      const savedCompanion=typeof saved==='string'?null:saved?.companion;
+      if(savedCompanion)chooseCompanion(savedCompanion,saved?.companionPolicy??'together');
+      return result;
     },
     reassign(label){
       refresh();
@@ -104,6 +122,39 @@ export function seatPlan(st,room,run,time,toast){
       if(!requested || occupied?.has(requested))return null;
       return take(requested);
     },
+    chooseCompanion(label,policy='together'){
+      if(!mine)return null;
+      refresh();
+      if(label==='cancel'){
+        companion=null;companionPolicy=null;
+        if(st.airTrip?.flightKey===flightKey){
+          st.airTrip.companion=null;st.airTrip.companionPolicy=null;
+        }
+        return {cancelled:true};
+      }
+      const wanted=label&&seatByLabel(label);
+      if(wanted && (wanted===mine || occupied?.has(wanted)))return null;
+      let candidate=wanted;
+      if(!candidate){
+        let distance=Infinity;
+        for(const seat of seats){
+          if(seat===mine || occupied?.has(seat))continue;
+          const score=Math.abs(seat.row-mine.row)*10+Math.abs(seat.x-mine.x);
+          if(score<distance){distance=score;candidate=seat;}
+        }
+      }
+      if(!candidate)return null;
+      if(policy==='together' && candidate.row!==mine.row)return null;
+      companion=candidate;companionPolicy=policy==='separate'?'separate':'together';
+      if(st.airTrip?.flightKey===flightKey){
+        st.airTrip.companion=companion.label;
+        st.airTrip.companionPolicy=companionPolicy;
+      }
+      return companion;
+    },
+    cancelCompanion(){return this.chooseCompanion('cancel');},
+    get companion(){return companion;},
+    get companionPolicy(){return companionPolicy;},
     depart(spot,label){
       // Place a standing passenger while the stand still owns the cabin.
       // A seated passenger must resolve a late rival in flight, not stand up.
@@ -167,7 +218,7 @@ export function targetSeat(x,z,yaw,plan){
   return best||near;
 }
 
-export function cabinPrompt(act,plan,printed){
+export function cabinPrompt(act,plan,printed,companionAct){
   if(typeof document==='undefined'||!document.body?.append)return;
   const box=document.createElement('div');
   box.id='air-prompt';
@@ -189,7 +240,7 @@ export function cabinPrompt(act,plan,printed){
   const choices=[];
   let row,lastNear,lastText,lastKey,lastUp,lastBusy,lastDirection,lastLang,lastLocked;
   let pending=false;
-  function button(label,seat,disabled=false){
+  function button(label,seat,disabled=false,handler=()=>act(seat)){
     const b=document.createElement('button');
     b.type='button';b.className='glass';b.textContent=label;b.disabled=disabled;
     b.style.cssText='min-height:44px;min-width:44px;padding:7px 10px;border-radius:22px;color:#fff;font:600 14px system-ui,sans-serif;margin:0 2px;cursor:pointer';
@@ -200,7 +251,7 @@ export function cabinPrompt(act,plan,printed){
       // can hit another button from the same row before the next draw.
       if(pending || disabled || b.isConnected===false)return;
       pending=true;
-      b.blur();act(seat);
+      b.blur();handler();
       // A second thumb can tap while the first is still steering down
       // the aisle. End that gesture only once the seat was accepted.
       if(seat && plan?.mine===seat){
@@ -253,11 +304,28 @@ export function cabinPrompt(act,plan,printed){
       actions.replaceChildren();
       box.style.bottom='calc('+(up?160:84)+'px + env(safe-area-inset-bottom,0px))';
       if(!text)return;
-      if(!near||locked){button(key+tr(text),undefined,locked);return;}
+      if(!near||locked){
+        button(key+tr(text),undefined,locked);
+        if(plan?.mine && companionAct && !locked){
+          const current=plan.companion;
+          button(current?tr('동행석 취소'):tr('동행석 선택'),undefined,false,
+            ()=>companionAct(current?'cancel':'together'));
+          if(!current)button(tr('분리석으로 배정'),undefined,false,
+            ()=>companionAct('separate'));
+        }
+        return;
+      }
       for(const seat of choices){
         const busy=plan?.busy(seat);
         const label=busy?seat.label+' ×':seat===near?key+seat.label+' '+tr(text):seat.label;
         button(label,seat,busy);
+      }
+      if(plan?.mine && companionAct && !locked){
+        const current=plan.companion;
+        button(current?tr('동행석 취소'):tr('동행석 선택'),undefined,false,
+          ()=>companionAct(current?'cancel':'together'));
+        if(!current)button(tr('분리석으로 배정'),undefined,false,
+          ()=>companionAct('separate'));
       }
     },
     dispose(){

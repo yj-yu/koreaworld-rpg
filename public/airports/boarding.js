@@ -103,7 +103,16 @@ export function boarding(field,stands,ready,detach,time=clock) {
       return true;
     };
     const printed=seatLabel(t,st);
-    const prompt=cabinPrompt(plan.act,plan,printed);
+    const prompt=cabinPrompt(plan.act,plan,printed,policy=>{
+      if(policy==='cancel'){
+        plan.cancelCompanion();
+        toast(sign('동행석 선택을 취소했습니다.'));
+        return;
+      }
+      const picked=plan.chooseCompanion(undefined,policy);
+      if(picked)toast(sign(policy==='together'?'동행석 {0}을 선택했습니다.':'분리석 {0}을 배정했습니다.').replace('{0}',picked.label));
+      else toast(sign(policy==='together'?'인접한 동행석이 없어 분리석을 선택하세요.':'선택 가능한 좌석이 없습니다.'));
+    });
     plan.offer=(x,z)=>{
       near=pilot||plan.mine?null:targetSeat(x,z,st.camYaw-t.ry-Math.PI,plan);
       prompt?.offer(pilot?undefined:plan.mine?'일어나기':near?.cls.sit,!plan.mine,near,pilot?undefined:z);
