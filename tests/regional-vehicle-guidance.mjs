@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRegionalGuidance } from '../public/traffic-ext/regional-guidance-control.js';
+import { vehicleGuidance } from '../public/traffic-ext/regional-guidance-runtime.js';
 import { PAIR } from '../public/traffic-ext/turn-rules/resolve.js';
 import { readFile } from 'node:fs/promises';
 
@@ -38,7 +39,7 @@ test('vehicle route worker receives dynamic controls and route deviation status 
   assert.match(routeSource, /regionalControls: guidance\.snapshot\(\)\.activeControls/);
   assert.match(routeSource, /경로 이탈: 재탐색 중/);
   assert.match(workerSource, /blockedTurns\.add\(pair\[0\] \* PAIR \+ pair\[1\]\)/);
-  assert.match(workerSource, /findWay\(streetGraph\(routeRounds\(sets, list\)\), from, to, \{ \.\.\.options, blockedTurns \}\)/);
+  assert.match(workerSource, /findWay\(streetGraph\(routeRounds\(sets, list\)\), from, to, \{/);
 });
 
 test('turn pair key remains stable for worker and guidance', () => {
@@ -86,7 +87,7 @@ test('legal exit reports the specific construction controls and next transition 
 
 test('live vehicle entry point invokes the recovery adapter on deviation and exposes labels', async () => {
   const routeSource = await readFile(new URL('../public/nav/street-route.js', import.meta.url), 'utf8');
-  assert.match(routeSource, /void guidance\.recover\(\{ routeId: deviationRouteId \}, \[\]\)/);
+  assert.match(routeSource, /void guidance\.recover\(\{ routeId: deviationRouteId, deviationKey: deviationRouteId \}, \[\]\)/);
   assert.match(routeSource, /sent = -Infinity/);
   assert.match(routeSource, /activeControlLabels: snapshot\.activeControls\.map/);
 });

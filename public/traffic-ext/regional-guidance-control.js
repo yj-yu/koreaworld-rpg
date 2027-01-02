@@ -334,6 +334,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     if (route) {
       state.routeId = route.routeId ?? context.routeId;
       state.lastDecision = { kind: 'reroute', routeId: state.routeId, revision: state.revision };
+      state.rerouteCount++;
       state.recovered = true;
       state.phase = 'rerouted';
       state.reason = 'route-deviation';
