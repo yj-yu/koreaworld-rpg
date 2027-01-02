@@ -15,8 +15,8 @@ const accepted = recovery.accepted({
   handoffAt: [12, 18],
   rewardAmount: 30,
 });
-assert.equal(accepted.ok, true);
-assert.equal(accepted.record.handoffAt[0], 12);
+assert.equal(accepted.state, 'accepted');
+assert.equal(accepted.handoffAt[0], 12);
 assert.equal(recovery.accepted({ tag: 'KW12-SEOUL-01', ownerId: 'player' }).state, 'accepted', 'duplicate intake is idempotent');
 
 const first = flow.revisit('KW12-SEOUL-01');
