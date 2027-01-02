@@ -113,6 +113,9 @@ assert.equal(later.choice.bus, 'CJU-9');
 assert.equal(resumed.status().transfer.status, 'rebooked');
 resumed.cancel('사용자 취소');
 assert.equal(resumed.status().transfer, null);
+assert.equal(resumed.selection.target, '김해공항');
+assert.equal(resumed.selection.status, 'restored');
+resumed.complete('김해공항');
 assert.equal(resumed.selection, null);
 assert.equal(lateStore.has('kw.coach.recovery.v1'), false);
 

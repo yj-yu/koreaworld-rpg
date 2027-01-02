@@ -44,4 +44,34 @@ assert.equal(noBus.status, 'waiting', 'no available replacement keeps the recove
 assert.equal(waiting.status().transfer.status, 'missed', 'the missed event remains visible while waiting');
 assert.equal(waiting.rebook([{ bus: 'gim-2', target: '청주공항', min: 7 }], { stop: '김해공항' }).status, 'rebooked');
 assert.equal(waiting.status().transfer.rebookedAs, 'gim-2');
+// Cancelling a missed replacement restores the original destination reservation
+// instead of silently discarding the journey. The failed vehicle remains
+// quarantined, so a later timetable refresh can offer a different departure.
+clock = 500;
+const cancelledStore = new Map();
+const cancelled = () => createCoachRecovery({
+  now: () => clock,
+  read: key => cancelledStore.get(key),
+  write: (key, value) => cancelledStore.set(key, value),
+  remove: key => cancelledStore.delete(key),
+});
+const original = cancelled();
+original.select({ origin: '청주공항', target: '김해공항', point: { x: 9, z: 8 }, serviceKey: 'cj-gim' });
+const noReplacement = original.failAndRebook({
+  bus: 'cj-20', stop: '청주공항', until: 620, reason: '결행', alternatives: [],
+});
+assert.equal(noReplacement.status, 'waiting');
+assert.equal(original.status().state, 'missed');
+assert.equal(original.cancel('사용자 취소'), true);
+assert.equal(original.selection.target, '김해공항');
+assert.equal(original.selection.point.x, 9);
+assert.equal(original.status().transfer, null);
+assert.equal(original.status().state, 'restored');
+const afterCancelReload = cancelled();
+assert.equal(afterCancelReload.selection.target, '김해공항');
+assert.equal(afterCancelReload.selection.status, 'restored');
+assert.equal(afterCancelReload.blocked('cj-20', '청주공항'), true);
+afterCancelReload.cancel('completed');
+assert.equal(cancelledStore.size, 0);
+
 console.log('coach recovery flow ok');

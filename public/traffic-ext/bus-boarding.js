@@ -397,12 +397,18 @@ export function createBusBoarding(c) {
   const recoveryPicker = createRecoveryPicker({ tr, refresh() { return recoveryDue(stop); }, cancel() {
     recovery.cancel('사용자 취소');
     const S = c.service?.();
+    const restored = recovery.selection;
     if (S) {
-      S.wish = '';
-      S.target = '';
+      if (restored?.target) {
+        S.select?.(restored.target, restored.point);
+        if (!S.select) { S.wish = restored.target; S.target = restored.point; }
+      } else {
+        S.wish = '';
+        S.target = '';
+      }
     }
     armed = false; gap = 1;
-    c.toast?.(tr('환승 복구를 취소했어요'));
+    c.toast?.(tr(restored?.target ? '원래 버스 예약을 복구했어요' : '환승 복구를 취소했어요'));
     view();
   }, choose(candidate) {
     const rs = recovery.status();

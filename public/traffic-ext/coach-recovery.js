@@ -103,6 +103,19 @@ export function createCoachRecovery({
 
   function cancel(reason = 'cancelled') {
     if (!selection) return false;
+    // A failed replacement is a temporary detour, not a new reservation.
+    // Cancelling the recovery picker must return the player to the original
+    // destination/boarding point so the next timetable refresh can retry it.
+    const restore = transfer && ['missed', 'rebooked'].includes(transfer.status)
+      && reason !== 'completed';
+    if (restore) {
+      selection = { ...selection, status: 'restored' };
+      delete selection.replacement;
+      transfer = null;
+      revision++;
+      persist();
+      return true;
+    }
     selection = null;
     transfer = null;
     failed.clear();
@@ -299,7 +312,7 @@ export function createCoachRecovery({
           point: cleanPoint(data.selection.point),
           serviceKey: cleanName(data.selection.serviceKey),
           at: data.selection.at,
-          status: ['waiting', 'missed', 'rebooked'].includes(data.selection.status)
+          status: ['waiting', 'missed', 'rebooked', 'restored'].includes(data.selection.status)
             ? data.selection.status
             : 'selected',
           replacement: cleanName(data.selection.replacement),
