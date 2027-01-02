@@ -35,6 +35,13 @@ assert.equal(first.routeRecord(routes[0].id).visited.includes('강변 우회 거
 
 const handoff = first.checkpoint();
 assert.equal(handoff.schema, 1);
+// Recreating the journey module must automatically restore the paused route
+// before the user opens the journal card again.
+const autoResumed = createBoundaryTourSession({ routes, storage, key: 'game' });
+assert.equal(autoResumed.snapshot().active.id, routes[0].id);
+assert.equal(autoResumed.snapshot().active.direction, 1);
+assert.equal(autoResumed.snapshot().next.stop.name, '경계 마을');
+
 const restored = createBoundaryTourSession({ routes, storage, key: 'game' });
 assert.ok(restored.restore(handoff));
 assert.deepEqual(restored.routeRecord(routes[0].id).visited, first.routeRecord(routes[0].id).visited);

@@ -157,7 +157,19 @@ export function createBoundaryTourCore(routes,saved={}) {
   function resumeAt(hub,direction=1) { return route&&open(route.id,{hub,direction,revisit:true}); }
   function cancelChoice() { if (!pending) return false; pending=null; return true; }
   // Re-enter an unfinished route after the caller recreated the tour controller.
-  function resumeSaved(id,opts={}) { return open(id,{...opts,revisit:true}); }
+  // Re-enter the one paused boundary circuit after a page reload. The saved
+  // active hub/direction is authoritative, while the ordinary stop ledger remains
+  // additive. This keeps a paused route playable without minting a second reward.
+  function resumeSaved(id) {
+    const candidates = id ? [[id, S.routes[id]]] : Object.entries(S.routes);
+    const found = candidates.find(([key, record]) => !S.done[key] && record?.active && typeof record.active === 'object');
+    if (!found) return null;
+    const [routeId, record] = found;
+    return open(routeId, {
+      direction: record.active.direction === -1 ? -1 : 1,
+      hub: record.active.hub,
+    });
+  }
   function snapshot() {
     if (!route||!progress) return {active:null,missing:[],next:null,pending:null};
     const upcoming=next();

@@ -11,6 +11,9 @@ const defaultStorage = () => {
 export function createBoundaryTourSession({routes, storage=defaultStorage(), key='koreaworld.boundary-tour.v1', saved}={}) {
   let state=saved || read();
   const core=createBoundaryTourCore(routes,state);
+  // Recreate the active route immediately after a reload so the map pin and
+  // journal card expose the same next stop without a second manual start.
+  core.resumeSaved?.();
   function write() { storage.setItem(key, JSON.stringify(state)); return state; }
   function read() {
     try { const parsed=JSON.parse(storage.getItem(key)||'{}'); return parsed && typeof parsed==='object' ? parsed : {}; }
@@ -26,6 +29,7 @@ export function createBoundaryTourSession({routes, storage=defaultStorage(), key
     step:(x,z,now)=>mutate(()=>core.step(x,z,now)),
     resumeSaved:(id,opts)=>mutate(()=>core.resumeSaved(id,opts)),
     restore:record=>mutate(()=>core.restore(record)),
+    resumeSaved:(id)=>mutate(()=>core.resumeSaved(id)),
     revisit:id=>mutate(()=>core.revisit(id)),
     checkpoint:()=>core.checkpoint(),
     routeRecord:id=>core.routeRecord(id),
