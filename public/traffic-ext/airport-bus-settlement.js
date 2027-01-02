@@ -19,6 +19,20 @@ const safeMoney = n => Number.isSafeInteger(n) && n >= 0;
 const text = (v, max = 160) => typeof v === 'string' && v.length <= max ? v : '';
 const validRow = r => r && text(r.id, 100) && text(r.route, 120) && text(r.from) && text(r.to) &&
   safeMoney(r.charged) && safeMoney(r.refunded ?? 0) && Number.isSafeInteger(r.at) && r.at >= 0;
+const copyRow = row => row ? { ...row } : null;
+const refundLimit = row => row?.status === 'completed' && Number.isSafeInteger(row.at)
+  ? row.at + 10 * 60000 : null;
+function ledgerSummary(ledger) {
+  return ledger.reduce((out, row) => {
+    out.rides++;
+    if (row.status === 'completed' || row.status === 'refunded') out.completed++;
+    if (row.status === 'canceled') out.canceled++;
+    if (row.transfer) out.transfers++;
+    out.charged += row.charged;
+    out.refunded += row.refunded ?? 0;
+    return out;
+  }, { rides: 0, completed: 0, canceled: 0, transfers: 0, charged: 0, refunded: 0 });
+}
 const empty = () => ({ version: VERSION, balance: INITIAL_BALANCE, ledger: [], transfer: null, active: null });
 function read(value) {
   if (!value || value.version !== VERSION || !safeMoney(value.balance) || !Array.isArray(value.ledger)) return empty();
@@ -56,9 +70,11 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
       transferExpiresAt: transferValid ? state.transfer.at + transferMin * 60000 : null,
       transferWindowMin: transferValid ? transferMin : 0,
       transferRemainingMin: transferValid ? Math.max(0, Math.ceil((state.transfer.at + transferMin * 60000 - at) / 60000)) : 0,
-      active: state.active ? { id: state.active.id, route: state.active.route, from: state.active.from,
-        to: state.active.to, charged: state.active.charged, transfer: !!state.active.transfer, at: state.active.at } : null,
-      ledger: state.ledger.slice(0, 8).map(r => ({ ...r })),
+      active: copyRow(state.active),
+      ledger: state.ledger.slice(0, 8).map(copyRow),
+      summary: ledgerSummary(state.ledger),
+      canRefund: !!state.ledger[0] && state.ledger[0].status === 'completed' && at <= refundLimit(state.ledger[0]),
+      refundUntil: refundLimit(state.ledger[0]),
     };
   };
   const quote = ({ route, air }) => {
@@ -79,7 +95,8 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     if (state.balance < charged) return { ok: false, reason: 'insufficient', fare, balance: state.balance };
     state.balance -= charged;
     state.active = { id: 'ab-' + at + '-' + state.ledger.length, route: String(route.name || route.no || ''),
-      from: String(from || ''), to: String(to || ''), charged, refunded: 0, at, transfer };
+      from: String(from || ''), to: String(to || ''), charged, refunded: 0, at, transfer,
+      windowMin: transfer ? storedTransferWindow(state.transfer) : 0 };
     publish();
     return { ok: true, airport: true, charged, transfer, balance: state.balance, fare };
   };
@@ -100,7 +117,8 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     if (!state.active) return { ok: true, refunded: 0, balance: state.balance };
     const active = state.active;
     state.balance += active.charged;
-    state.ledger.unshift({ ...active, status: 'canceled', refunded: active.charged, at });
+    state.ledger.unshift({ ...active, status: 'canceled', refunded: active.charged, at,
+      refundReason: 'ride-canceled' });
     state.ledger = state.ledger.slice(0, MAX_LEDGER);
     state.active = null;
     publish();
@@ -108,9 +126,10 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
   };
   const refundLast = ({ at = now() } = {}) => {
     const last = state.ledger[0];
-    if (!last || last.status !== 'completed' || at - last.at > 10 * 60000) return { ok: false, reason: 'not-refundable' };
+    if (!last || last.status !== 'completed' || at > refundLimit(last) return { ok: false, reason: 'not-refundable' };
     state.balance += last.charged;
     last.status = 'refunded'; last.refunded = last.charged; last.refundAt = at;
+    last.refundReason = 'fare-refund';
     state.transfer = null;
     publish();
     return { ok: true, refunded: last.charged, balance: state.balance };
