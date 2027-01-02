@@ -21,7 +21,7 @@ const route = {
   i: 4,
   e: { sn: '부산진구청', stopS: 140 },
 };
-const trip1 = { stops: 5 };
+const trip1 = { stops: 5, lastArrivalKey: '0:4:부산진구청:140' };
 const reservation = alight.reserve(trip1, stop);
 
 assert.equal(persistBusTripCheckpoint(store, trip1, route, reservation), true);
@@ -33,6 +33,7 @@ assert.equal(alight.cancel(trip1), true);
 assert.equal(persistBusTripCheckpoint(store, trip1, route, null), true);
 const checkpoint = store.read();
 assert.equal(checkpoint.alight, null);
+assert.equal(checkpoint.arrivalKey, trip1.lastArrivalKey);
 assert.equal(checkpoint.reboardable, true);
 assert.equal(persistBusTripCheckpoint(store, null, null, null), false);
 assert.deepEqual(store.read(), checkpoint);
@@ -43,6 +44,7 @@ const trip2 = {};
 const resumed = store.restore(checkpoint, trip2, { ...route }, [], alight);
 assert.ok(resumed?.resumed);
 assert.equal(resumed.reservation, null);
+assert.equal(resumed.arrivalKey, trip1.lastArrivalKey);
 // A loop transition must not discard a same-route reboard checkpoint.
 assert.ok(store.restore(checkpoint, {}, { ...route, loop: 1 }, [], alight)?.resumed);
 assert.equal(store.restore(checkpoint, {}, { ...route, showNo: '순환99' }, [], alight), null);

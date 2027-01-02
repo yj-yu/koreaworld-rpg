@@ -47,6 +47,7 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
       v: 1, route, stops: int(trip.stops) ?? 0,
       alight: reservation ? stopKey(reservation) : null,
       arrival: trip.lastArrival ? stopKey(trip.lastArrival) : null,
+      arrivalKey: trip.lastArrivalKey ?? null,
       loop: int(riding.loop),
       reboardable: true,
     };
@@ -67,7 +68,7 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
   };
   const restore = (state, trip, riding, stops, alight) => {
     if (!matches(state, riding) || !trip || !Array.isArray(stops)) return null;
-    const restored = { stops: state.stops | 0, resumed: true, reservation: null, arrival: state.arrival || null };
+    const restored = { stops: state.stops | 0, resumed: true, reservation: null, arrival: state.arrival || null, arrivalKey: state.arrivalKey || null };
     if (state.alight) {
       restored.reservation = alight.restore(trip, stops, state.alight);
       if (!restored.reservation) return null;
