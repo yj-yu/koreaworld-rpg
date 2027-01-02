@@ -17,6 +17,12 @@ function koreaDate(ms) {
   return new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
 }
 
+function gameTime(ms) {
+  const total = Math.floor(Number(ms) / 60000);
+  const minute = ((total % 1440) + 1440) % 1440;
+  return String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+}
+
 export function history(ui, pack, settlement) {
   const { sv, card, arr, note, m, esc, nm } = ui;
   const { trips, areas, crossed } = readChallenges(sv.regional);
@@ -47,9 +53,9 @@ export function history(ui, pack, settlement) {
     arr('<span style="overflow-wrap:anywhere">' + esc(row.route) + '</span>',
       won(row.charged) + (row.refunded ? ' · ' + t('fareReturned') + ' ' + won(row.refunded) : '')) +
     m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row) +
-      (row.alightAt ? ' · ' + t('fareAlighted') + ' ' + new Date(row.alightAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') +
-      (row.transferExpiresAt ? ' · ' + t('fareExpires') + ' ' + new Date(row.transferExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') +
-      (row.canceledAt ? ' · ' + t('fareCanceledAt') + ' ' + new Date(row.canceledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''))
+      (row.alightAt ? ' · ' + t('fareAlighted') + ' ' + gameTime(row.alightAt) : '') +
+      (row.transferExpiresAt ? ' · ' + t('fareExpires') + ' ' + gameTime(row.transferExpiresAt) : '') +
+      (row.canceledAt ? ' · ' + t('fareCanceledAt') + ' ' + gameTime(row.canceledAt) : ''))
   ).join('<hr>') : note(t('fareHistoryEmpty'));
   const fareWallet = money ? card(t('fareLedger'),
     arr(t('balance'), won(money.balance)) +
@@ -57,7 +63,7 @@ export function history(ui, pack, settlement) {
       new Date(money.transferExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '') +
     (money.active ? arr(t('fareActive'), esc(money.active.route) + ' · ' + won(money.active.charged) +
       ' · ' + t('fareBoarded') + ' ' + new Date(money.active.boardedAt || money.active.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '') +
-    (money.transfer ? note(t('fareRemaining') + ': ' + money.transferRemainingMin + '분') : '') +
+    (money.transfer ? note(t('fareRemaining') + ': ' + money.transferRemainingMin + ' ' + t('mins')) : '') +
     fareRows
   ) : '';
   const recent = trips.map(r => arr('<span style="overflow-wrap:anywhere">' + place(r.region) + ' ' +

@@ -29,7 +29,7 @@ export function screens(ui, state, actions) {
   const settlementCard = () => {
     const s = state.settlement?.snapshot?.();
     if (!s) return '';
-    const transfer = s.transfer ? note(t('transferValid') + (s.transferTo ? ' · ' + esc(s.transferTo) : '')) : '';
+    const transfer = s.transfer ? note(t('transferValid') + (s.transferTo ? ' · ' + esc(s.transferTo) : '') + ' · ' + t('fareRemaining') + ': ' + s.transferRemainingMin + ' ' + t('mins')) : '';
     const refund = s.ledger?.[0]?.status === 'completed' ? btn(t('refund'), actions.refundLast, 'k') : '';
     return card(t('wallet'), arr(t('balance'), Number(s.balance).toLocaleString() + '원') +
       (s.active ? arr(t('charged'), Number(s.active.charged).toLocaleString() + '원') : '') + transfer + refund);
