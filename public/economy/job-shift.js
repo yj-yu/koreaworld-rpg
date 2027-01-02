@@ -8,6 +8,22 @@ const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Ma
 // 멀티플레이는 근무가 실제 시간으로 흐른다 (economy.js): 그때는 한 시간에 LIVE_PER_HOUR 명까지 (가장 붐빌 때 5분에 한 명, 추정)
 export const LIVE_PER_HOUR = 12;
 export const WAIT_S = 8, PER_HOUR = 3, MIN_N = 2, GOOD = .8, BAD = .5, BAD_DAYS = 7, GOOD_DAYS = 30;
+// 15차: 같은 업종에서 일해 본 횟수(경험)가 근무에 남는다 (economy.js 저장 work.exp = { 업종: 마친 근무 수 }, 옛 저장에는 없고 그때는 0번).
+//   주문 받을 여유: 처음 8초에서 10번 일하면 12초까지 (손에 익으면 바쁜 시간에도 손님을 덜 놓친다, 놀이 규칙, 추정).
+//   시급: 알바는 거의 최저임금에서 시작하고 경력 웃돈은 작다. 3번 일할 때마다 2%, 10%까지 (추정). 최저임금 아래로는 내려가지 않는다.
+//   업종은 음식점, 소매 같은 큰 갈래다 (칼국수집 경험이 다른 밥집에도 통한다고 본 단순화).
+export const WAIT_MAX_S = 12, EXP_FULL = 10, EXP_STEP = 3, EXP_PCT = .02, EXP_CAP = .1;
+const shifts = n => Math.max(0, Math.floor(+n || 0));
+/** 그 업종에서 n번 일한 사람이 주문 하나를 받을 수 있는 시간(초) */
+export const waitS = n => WAIT_S + (WAIT_MAX_S - WAIT_S) * Math.min(1, shifts(n) / EXP_FULL);
+/** 경력 웃돈 비율 (0 ~ EXP_CAP) */
+export const expPremium = n => Math.min(EXP_CAP, Math.floor(shifts(n) / EXP_STEP) * EXP_PCT);
+/** 경력을 넣은 시급 (10원 단위, 최저임금 아래로는 안 내려간다) */
+export const expWage = (hourly, n, minWage = 0) => Math.max(minWage, Math.round(hourly * (1 + expPremium(n)) / 10) * 10);
+/** 근무를 마친 뒤 경험: 끝까지 하면 1번, 실제 시간 근무를 중간에 나오면 일한 만큼 (0.01 단위) */
+export const addExp = (n, paidH, hours) => Math.round(((+n > 0 ? +n : 0) + Math.max(0, Math.min(1, hours > 0 ? paidH / hours : 0))) * 100) / 100;
+/** 근무 한 번이 길러 주는 생활 능력 (life.json skills) 과 경험치: 음식점은 요리, 학원은 지식, 나머지 손님 맞는 일은 매력. 놓친 손님이 많으면 없음 (추정) */
+export const shiftSkill = (id, g) => [id === 'FOOD' ? 'cook' : id === 'EDU' ? 'know' : 'charm', g === 'good' ? 10 : g === 'bad' ? 0 : 5];
 /** 근무 계획: [{ t: 근무 시작 뒤 초(0 ~ secs), h: 그때 시각, item, price }]. busyAt(h) 는 그 시각의 붐빔(0 ~ 1 남짓), menu 는 [[이름, 값], ...] */
 export function planShift({ seed = '', h0, hours, breakMin = 0, secs = 60, busyAt, menu, perHour = PER_HOUR }) {
   const span = hours + breakMin / 60, b0 = hours / 2, b1 = b0 + breakMin / 60, out = [];

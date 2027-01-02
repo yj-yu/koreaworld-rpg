@@ -550,6 +550,32 @@ try {
             return [stale, current() === id, drawer.life?.n.uuid === id && drawer.life !== old,
               walletHolder() === id, pay === localStorage.getItem(wage), load(file).msgs.map(m => m.t)];
           },
+          // Tab A plays as "me". Tab B possesses someone, returns and is
+          // closed. A must recover in place, without a page reload.
+          async closed() {
+            const { swap, current } = await import('./god/body.js');
+            const { walletHolder } = await import('./god/body-selection.js');
+            const file = 'seoulworld-rpg.phone.v1', now = Date.now();
+            const texts = () => JSON.parse(localStorage.getItem(file)).msgs.map(m => m.t);
+            const away = () => { swap(localStorage, 'other', () => ({}), now); swap(localStorage, 'me', null, now); };
+            const said = [];
+            const toast = G.toast;
+            G.toast = text => said.push(text);
+            try {
+              await drawer.liveAs(null, true);
+              away();
+              phone.inbox('Cafe', 'Lost', 'test');
+              const blocked = walletHolder() === null && !texts().includes('Lost');
+              document.dispatchEvent(new Event('visibilitychange'));
+              await new Promise(done => setTimeout(done, 50));
+              phone.inbox('Cafe', 'Kept', 'test');
+              const seen = walletHolder() === 'me' && texts().includes('Kept') && !texts().includes('Lost');
+              away();
+              await drawer.liveAs(friend, true, 13.5);
+              return [blocked, seen, current() === friend.uuid, walletHolder() === friend.uuid,
+                drawer.life?.n.uuid === friend.uuid, said.filter(t => /저장|다른 탭/.test(t))];
+            } finally { G.toast = toast; }
+          },
           async failedSave() {
             const owner = drawer.life, original = Storage.prototype.setItem;
             let failed = false;
@@ -1654,6 +1680,8 @@ try {
       [true, true, true, true, true, ['Ready', 'Station']],
       'reselecting the citizen after another tab returned reloads messages without paying an old shift');
   }
+  assert.deepEqual(await page.evaluate(() => window.phoneRace.closed()), [true, true, true, true, true, []],
+    'a tab left behind by a closed tab saves again when shown and can possess another citizen');
   assert.deepEqual(errors,[]);
 
   await page.goto(base);
