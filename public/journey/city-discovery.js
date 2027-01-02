@@ -4016,6 +4016,31 @@ body.photo-mode #view-hint{display:none}`;
     if (n) toast?.(`⏸ 도 경계 탐방 저장, ${n}곳 방문`);
     else toast?.('🧭 도 경계 탐방을 그만뒀어요');
   }
+  function boundaryDetourChoices(route, edge) {
+    const from = route.stops[edge], to = route.stops[(edge + 1) % route.stops.length];
+    const dx = to.x - from.x, dz = to.z - from.z, len = Math.hypot(dx, dz) || 1;
+    const ox = -dz / len * 90, oz = dx / len * 90;
+    const mid = { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 };
+    const make = (side, sign, label) => ({
+      id: 'boundary-detour-' + edge + '-' + side,
+      label,
+      stops: [{ name: to.name + ' ' + side + ' 우회 거점', kind: 'l', icon: '↪️',
+        x: mid.x + ox * sign, z: mid.z + oz * sign }],
+    });
+    return [make('북쪽', 1, '북쪽 우회'), make('남쪽', -1, '남쪽 우회')];
+  }
+  function closeNextBoundary() {
+    const route = boundary.core.active, snap = boundary.snapshot(), next = snap.next;
+    if (!route || !next?.stop || next.type !== 'stop') return false;
+    const index = route.stops.findIndex(s => s.name === next.stop.name);
+    if (index < 0) return false;
+    const direction = snap.active?.direction === -1 ? -1 : 1;
+    const edge = direction === -1 ? (index - 1 + route.stops.length) % route.stops.length : index;
+    const ok = boundary.close(edge, '도 경계 구간 임시 폐쇄', boundaryDetourChoices(route, edge));
+    if (ok) { tourDest(); save(); }
+    return ok;
+  }
+
   function boundaryPicker(x, z) {
     const routes = boundaryRoutes.slice().sort((a, b) => {
       const da = Math.hypot(a.stops[0].x - x, a.stops[0].z - z);
@@ -4110,8 +4135,25 @@ body.photo-mode #view-hint{display:none}`;
       const visited = new Set(boundaryState.visited), route = boundary.core.active;
       return {
         got: false, title: `🧭 ${route.name || route.id} (${visited.size}/${route.stops.length})`,
-        desc: route.stops.map(s => `${visited.has(s.name) ? '✅' : boundaryState.next?.stop?.name === s.name ? '➡️' : '⬜'} ${s.icon} <span>${s.name}</span>`).join(SEP),
-        btns: [['🧭 다음 거점 표시', () => tourDest()], [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary]],
+        desc: route.stops.map(s => `${visited.has(s.name) ? '✅' : boundaryState.next?.stop?.name === s.name ? '➡️' : '⬜'} ${s.icon} <span>${s.name}</span>`).join(SEP)
+          + `<br>누락 구간 ${boundaryState.missing?.length || 0}곳 · 현재 거점 ${boundaryState.active?.hub || route.stops[0].name}`,
+        btns: [
+          ['🧭 다음 거점 표시', () => tourDest()],
+          ['🚧 다음 구간 폐쇄·우회', () => {
+            if (!closeNextBoundary()) toast?.('먼저 다음 거점을 정한 뒤 구간을 선택하세요.');
+          }],
+          ...(visited.size ? [['↩️ 현재 거점에서 역방향 재개', () => {
+            const direction = boundaryState.active?.direction === -1 ? 1 : -1;
+            boundary.resumeAt(boundaryState.active?.hub || route.stops[0].name, direction);
+            tourDest(); save();
+            toast?.(direction === -1 ? '↩️ 현재 거점에서 역방향으로 재개합니다.' : '↪️ 현재 거점에서 정방향으로 재개합니다.');
+          }]] : []),
+          ...((boundaryState.missing?.length || 0) ? [['🔁 누락 구간 재탐방', () => {
+            const replay = boundary.revisit(route.id);
+            if (replay) { tourDest(); save(); toast?.(`🔁 누락 구간 ${replay.missing.length}곳을 재탐방합니다.`); }
+          }]] : []),
+          [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary],
+        ],
       };
     }
     if (tourSelection?.boundary) return boundaryPicker(x, z);

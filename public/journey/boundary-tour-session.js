@@ -25,8 +25,11 @@ export function createBoundaryTourSession({routes, storage=defaultStorage(), key
     cancelChoice:()=>mutate(()=>core.cancelChoice()),
     step:(x,z,now)=>mutate(()=>core.step(x,z,now)),
     resumeSaved:(id,opts)=>mutate(()=>core.resumeSaved(id,opts)),
+    // Map actions use the same checkpoint boundary as location polling.
+    resumeAt:(hub,direction)=>mutate(()=>core.resumeAt(hub,direction)),
     restore:record=>mutate(()=>core.restore(record)),
     revisit:id=>mutate(()=>core.revisit(id)),
+    stop:()=>mutate(()=>core.stop()),
     checkpoint:()=>core.checkpoint(),
     routeRecord:id=>core.routeRecord(id),
     snapshot:()=>core.snapshot(),
