@@ -22,7 +22,7 @@ assert.equal(chosen.reason, 'connected');
 assert.equal(chosen.bus.at, 11 * 60 + 30);
 assert.equal(chosen.sameDay, true);
 
-const delayed = createIslandReturn({ routes, ports, buses });
+const delayed = createIslandReturn({ routes, ports, buses: { 'port-a-stop': [], 'port-b-stop': buses['port-b-stop'] } });
 delayed.select({ routeId: 'island-main', now: 7 * 60, day: 10, finalStop: 'home' });
 delayed.depart(8 * 60);
 delayed.arrive(12 * 60, 180);
