@@ -123,9 +123,24 @@ export function createIslandReturn(config = {}) {
   const snapshot = () => copy(state);
   const fail = message => { state.rewardGranted = false; config.onToast?.(message, true); return snapshot(); };
   const routePlan = input => planReturn({ routes, ports, buses, ...input });
+  const selectWithFallback = input => {
+    const primary = routePlan(input);
+    const unusable = !primary.candidates?.length || ['next-day-ferry', 'port-arrival-no-connection'].includes(primary.reason);
+    if (!unusable || !input.routeId) return primary;
+    const requested = routes.map(normalizeRoute).find(route => route.id === input.routeId);
+    const ids = [...(requested?.alternatives || []), ...routes.map(route => route.id)]
+      .filter((id, index, all) => id && id !== input.routeId && all.indexOf(id) === index);
+    for (const routeId of ids) {
+      const candidate = routePlan({ ...input, routeId });
+      if (candidate.candidates?.length && !['next-day-ferry', 'port-arrival-no-connection'].includes(candidate.reason)) {
+        return { ...candidate, reason: 'alternative-route', requestedRouteId: input.routeId };
+      }
+    }
+    return primary;
+  };
 
   function select(input) {
-    const plan = routePlan(input);
+    const plan = selectWithFallback(input);
     if (plan.reason === 'next-day-ferry' && !plan.candidates?.length) return fail('오늘 귀환선이 없습니다. 다음 날 첫 배를 안내합니다.');
     return emit('selected', { status: RETURN_STATUS.BOARDING, now: input.now, day: plan.departureDay ?? (input.day || 0), plan, interruptedFrom: null });
   }
