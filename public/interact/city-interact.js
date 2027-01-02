@@ -478,6 +478,7 @@ export async function createCityInteract(g) {
         const doors = !drive && s[7] >= 1 ? g.scene?.userData?.shopEntrances?.get(s) : undefined;
         const entrance = !probe && s[7] === 1 && doors ? atShopDoor(doors, st.pos) : undefined;
         const shop = { kind: 'shop', sk: k, clockId, x: s[0], z: s[1], d, r: drive ? 14 : 5, name: s[3], word, cat: s[4], signY, nx: s[5], nz: s[6], entrance, icon: k === 'info' ? '🏬' : icon, label: s[3] + ' ' + (k === 'info' ? T.info : verb) };
+        if (s[7] === 1) shop.groundFloor = true;
         if (Number.isFinite(s.floorY)) shop.floorY = s.floorY;
         // The handle controls selection. A press farther back still uses this tenant's glass.
         if (doors) shop.doors = doors;
@@ -686,20 +687,24 @@ export async function createCityInteract(g) {
         cur.d + Math.min(.55, .2*hypot(cur.x-keep.x,cur.z-keep.z)) < keep.d);
     if (gs) {} else if (keep && !nearer && (keep.low || 0) <= (cur?.low || 0)) cur = keep;
     else if (held && !keep && outside && (cur?.low > 0 || !cur) && held.c.kind === 'shop' && now - held.t < 1500 && hypot(p.x - held.x, p.y - held.y, p.z - held.z) < 1.5) cur = held.c;
-    // Some upper floors have the very same point on the map. At the wall
-    // take the lower door. Stepping back reaches the higher signs in order.
+    // Signs at one entrance can be staggered by less than a walker's width.
+    // At the wall take the lowest board. Step back to reach the upper ones.
     // Keep the original anchors for goals, companions and receipts.
     if (outside && !gs && st.mode === 'walk' && cur?.kind === 'shop' && cur.signY != null && out.length > 1) {
       let stack;
       for (const c of out) {
-        if (c.kind === 'shop' && c.x === cur.x && c.z === cur.z && c.signY != null && c.signY !== cur.signY)
-          (stack ??= [cur]).push(c);
+        if (c.kind !== 'shop' || c.signY == null || c.signY === cur.signY) continue;
+        // Keep exact stacks even on old signs without normals. For offset
+        // boards require the same facade and a separate row of lettering.
+        if (c.x === cur.x && c.z === cur.z ||
+            c.nx * cur.nx + c.nz * cur.nz > .98 && Math.abs(c.signY - cur.signY) >= .5 &&
+            hypot(c.x - cur.x, c.z - cur.z) <= .25) (stack ??= [cur]).push(c);
       }
       if (stack) {
         stack.sort((a, b) => a.signY - b.signY);
         // Leave the first metre at the doorway. Split the remaining
         // reach evenly, with 15 cm of hysteresis at each boundary.
-        const step = (cur.r - 1) / stack.length, d = cur.d - 1, i = stack.indexOf(keep);
+        const step = (cur.r - 1) / stack.length, d = stack[0].d - 1, i = stack.indexOf(keep);
         if (i >= 0 && d >= i * step - .15 && d <= (i + 1) * step + .15) cur = keep;
         else cur = stack[Math.max(0, Math.min(stack.length - 1, Math.floor(d / step)))];
       }
@@ -1824,8 +1829,8 @@ export async function createCityInteract(g) {
   let indP = null, retry = '';
   const indoor = () => (indP ||= import(new URL('interact/indoor-ui.js', D.baseURI).href + retry).then(m => m.indoorUi({ D, cls: 'ci-inside', id: 'ci-ui', active: () => !!inside, isBusy: () => open, toast: m2 => g.toast(m2), noOut: T.noOut })));
   // 가게 안: 실내 방을 문 앞에 만들고 카메라를 실내 레이어만 보게 합니다
-  const diners = new Map(); // Nearby tables between visits in this world.
-  let inside = null, roomMod = null, peopleMod = null, peopleIn = false;
+  const diners = new Map(), teams = new Map(); // Nearby tables and staff between visits in this world.
+  let inside = null, roomMod = null, peopleMod = null, peopleIn = false, shopStaff;
   // A missing optional module should only affect this visit. Browsers
   // remember a failed import by URL even after the connection recovers.
   const loadPeople = () => peopleMod ||= import(new URL('interact/shop-people.js', D.baseURI).href + retry).catch(() => {
@@ -1948,7 +1953,8 @@ export async function createCityInteract(g) {
     const online = { id: roomId('shop' + (c.sk || kind), c.name || '', c.x, c.z), scene: rs, layer: mod.LAYER, o: { x: ox, y, z: oz }, at: { x: c.x, z: c.z } };
     function attachPeople(N) {
       if (!spm || !N?.ready || !N.pool || people) return;
-      people = spm.shopPeople({ occupied: seatAt, diners, arrivalTime, online, G: window.__game || g, N, room, O: room.group.position, shop: c, admission, name: c.name, kind, sk: c.sk, J, hourNow, T, fmt, THREE, LAYER: mod.LAYER, low: lowDev, dayMul: crowdDayMul(J.crowd?.[c.sk] ? c.sk : kind, J.crowd) * eventMul(J.crowd?.event?.[c.sk] ? c.sk : kind, J.crowd, (window.__game || g).news?.crowd?.(at.x, at.z, 1)) });
+      shopStaff = spm.shopStaff;
+      people = spm.shopPeople({ occupied: seatAt, diners, teams, arrivalTime, online, G: window.__game || g, N, room, O: room.group.position, shop: c, admission, name: c.name, kind, sk: c.sk, J, hourNow, T, fmt, THREE, LAYER: mod.LAYER, low: lowDev, dayMul: crowdDayMul(J.crowd?.[c.sk] ? c.sk : kind, J.crowd) * eventMul(J.crowd?.event?.[c.sk] ? c.sk : kind, J.crowd, (window.__game || g).news?.crowd?.(at.x, at.z, 1)) });
       const guests = N.guests;
       if (people && guests?.length && !inside) N.nearAv?.arriving?.(guests, () => !closed && !inside && N.guests === guests && !gone());
     }
@@ -2283,6 +2289,12 @@ export async function createCityInteract(g) {
     shopSchedule,
     // Recheck a previously offered branch without re-scanning signs or storing a callback on it.
     isShopOpen: shop => isOpen(shop.sk, shop),
+    shopWorkers() {
+      if (!shopStaff || !teams.size && !inside?.people) return;
+      const ids = shopStaff(teams, (window.__game || g).manifest?.worldId, hourNow());
+      inside?.people?.reserveStaff(ids);
+      return ids;
+    },
     get open() { return open || infoWin.classList.contains('on'); }, get current() { return scannedHome === activeHome() ? cur : null; },
     get checkingOffer() { return scannedHome !== activeHome() || !!checking?.(); },
     use, close, beforeBody, run: c => (c.run || act[c.kind])?.(c), exitRoom: () => { stand(); exit(); }, get inside() { return !!inside; }, get floor() { return inside?.room; }, room: () => inside && { name: inside.c.name, sk: inside.c.sk, counter: inside.cw }, people: () => inside?.people?.info(), peopleNear: (x, z) => { const o = []; inside?.people?.near(x, z, o); return o; },

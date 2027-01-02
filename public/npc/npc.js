@@ -1315,6 +1315,12 @@ export function createNpcManager(
       ride = null; cls(tickerEl,'show',0);
     }
     if (trk && unavailable?.has(trk.n.uuid)) trk = null;
+    // Talking to a cashier also tracks them. Keep tracking the plan, but
+    // don't cast them on the street during their shift. A ride takes priority.
+    const working = globalThis.__game?.interact?.shopWorkers?.();
+    if (working) for (const u of working) {
+      if (u !== ride?.n.uuid) (unavailable ||= new Set()).add(u);
+    }
     // A census quarter-hour lasts only 22.5 seconds in solo play. Reuse
     // the same actor and slot until the exchange ends, even in a new roster.
     const speaker = active.find(talkingHere) || crowd.find(talkingHere);

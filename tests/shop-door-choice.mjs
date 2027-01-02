@@ -58,6 +58,45 @@ const scan = (x = 1350.24, y = 58.04, z = 3507.34) => {
   ci.update(.2);
   return ci.current?.name;
 };
+// Three boards on one Yeoksam wall, projected centres 5 to 15 cm apart.
+// Before any glass has streamed in it must still be possible to choose
+// the shop below both of its neighbours, from either side of the door.
+{
+  const x = 4667.312, z = 7709.874, y = 28.77, nx = -.36767, nz = -.92996;
+  const row = (t, h, name, fl) => [x + nz * t, z - nx * t, y + h, name, 0, nx, nz, fl];
+  const store = row(0, 2.39, '세븐일레븐', 1), sign = row(.1, 3.69, '진남관', 1), grill = row(-.05, 5.79, '화로구이', 2);
+  const point = (d, t = 0) => scan(x + nx*d + nz*t, y, z + nz*d - nx*t);
+  const at = mesh.userData.signInfo;
+  mesh.userData.signInfo = [grill, store, sign];
+  assert.equal(point(.72, -.08), store[3]);
+  assert.equal(point(.72, .69), store[3]);
+  assert.deepEqual([ci.current.x, ci.current.z], [x, z]);
+  assert.equal(ci.current.groundFloor, true);
+  assert.equal(point(3), sign[3]);
+  assert.equal(point(4.3), grill[3]);
+  assert.ok(!ci.current.groundFloor);
+  assert.equal(point(3.6), grill[3], 'keep the floor at the boundary');
+  assert.equal(point(3), sign[3]);
+  assert.equal(point(1.9), store[3]);
+  assert.equal(point(2.41), store[3]);
+  mesh.userData.signInfo.reverse();
+  assert.equal(point(3), sign[3]);
+  assert.equal(point(.8), store[3]);
+  const stop = { name: grill[3], shop: 'food', x: grill[0], z: grill[1] };
+  npc = { life: { goal: stop } };
+  assert.equal(point(.8), grill[3], 'saved destination');
+  npc = null;
+  assert.equal(point(6), undefined);
+  const side = row(.6, 3.69, '안경원', 1);
+  mesh.userData.signInfo = [store, side];
+  assert.equal(point(.8, .6), side[3], 'a separate sign down the wall');
+  const corner = row(.1, 3.69, '꽃집', 1);
+  corner[5] = nz; corner[6] = -nx;
+  mesh.userData.signInfo = [store, corner];
+  assert.equal(point(.05, .8), corner[3], 'the other wall of a corner');
+  mesh.userData.signInfo = at;
+  scan();
+}
 await settle(15);
 const first = scene.userData.shopEntrances, landings = scene.userData.shopLandings;
 const entrance = first.get(ground)[0];

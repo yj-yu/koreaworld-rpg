@@ -1,5 +1,5 @@
 // 가게 안 사람들: 손님과 직원을 거리 시민과 같은 모델(public/npc/npc.js guests 인스턴스)로 그린다.
-//   손님과 직원은 이 동네 시민 명단(npc.pool)에서 온 실제 시민이다. 직원은 가게 이름으로 정해져 다시 와도 같은 사람이고,
+//   손님과 직원은 이 동네 시민 명단(npc.pool)에서 온 실제 시민이다. 가까운 가게에서 일하던 직원은 잠깐 자리를 비워도 같은 지점을 맡고,
 //   손님은 지금 시각의 일과(routines plan)가 밥, 카페, 여가인 사람을 더 자주 고른다. 말을 걸면 거리에서처럼 시민 대화 창이 열린다.
 //   붐비는 정도는 업종별 시간대 곡선(city-interact.json crowd, 추정)을 따르고, 손님은 문으로 들어와 자리에 앉고, 음식을 받고, 계산하고 나간다.
 //   머무는 시간은 실제(식사 30~60분)보다 짧게 줄였다(단순화: 가게 안에 몇 분 있는 동안 드나듦이 보이도록).
@@ -141,7 +141,24 @@ function spoonShape(T,chop) {
   return g;
 }
 
-export function shopPeople({ online, diners, arrivalTime, now = Date.now, occupied, G, N, room, O, name, kind, sk, J, hourNow, T, fmt, THREE, LAYER, low, dayMul = 1, shop, admission }) {
+function elapsedAway(r, world, day, at, h) {
+  const days = day === r.day ? 0 : (Date.parse(day) - Date.parse(r.day)) / 864e5;
+  const hours = days * 24 + h - r.h;
+  return r.world !== world || at < r.at || hours < 0 ? Infinity : max((at - r.at) / 1000, hours * 120);
+}
+
+// The next street roster must not turn a cashier into a passer-by on exit.
+// This is queried on a roster change, even when no further shop is opened.
+export function shopStaff(teams, world, h, at = Date.now()) {
+  const day = gameDay(at), ids = new Set();
+  for (const [id, r] of teams) {
+    if (elapsedAway(r, world, day, at, h) >= r.until) teams.delete(id);
+    else for (const [u] of r.staff) ids.add(u);
+  }
+  return ids;
+}
+
+export function shopPeople({ online, diners, teams, arrivalTime, now = Date.now, occupied, G, N, room, O, name, kind, sk, J, hourNow, T, fmt, THREE, LAYER, low, dayMul = 1, shop, admission }) {
   const C = J.crowd || {}, curve = C[sk] || C[kind] || C.def || [[0, 24, 0.3]], stayR = (C.stay || {})[sk] || (C.stay || {})[kind] || [120, 300];
   const ageW = (C.age || {})[sk] || (C.age || {})[kind];
   const party = (C.party || {})[sk] || (C.party || {})[kind] || [1];
@@ -260,15 +277,20 @@ export function shopPeople({ online, diners, arrivalTime, now = Date.now, occupi
   // accelerated walk the street clock runs one hour per 120 seconds.
   const venue = diners && world && (kind === 'cafe' || kind === 'rest') && Number.isFinite(shop?.x) && Number.isFinite(shop?.z)
     ? JSON.stringify([world, sk, round(shop.x * 10), round(shop.z * 10), round(shop.signY ?? shop.floorY ?? 0), name]) : null;
-  let lastRoom, away = 0;
+  // A corner shop can have two ground-floor signs at different heights.
+  const branch = diners && teams && world && Number.isFinite(shop?.x) && Number.isFinite(shop?.z)
+    ? JSON.stringify([world, sk, shop.clockId ?? [name, round(shop.x * 10), round(shop.z * 10)], shop.groundFloor ? 'ground' : round(shop.floorY ?? shop.signY ?? 0)]) : null;
+  let lastRoom, lastTeam, away = 0;
   if (diners && world) {
     const { at, h } = arrivalTime || {at: now(), h: hourAt()};
     const day = gameDay(at);
+    for (const [id, r] of teams || []) {
+      if (elapsedAway(r, world, day, at, h) >= r.until) teams.delete(id);
+      else if (id === branch) lastTeam = r.staff;
+    }
     for (const [id, r] of diners) {
-      const days = day === r.day ? 0 : (Date.parse(day) - Date.parse(r.day)) / 864e5;
-      const hours = days * 24 + h - r.h;
-      const age = max((at - r.at) / 1000, hours * 120);
-      if (r.world !== world || at < r.at || hours < 0 || age >= r.until) {
+      const age = elapsedAway(r, world, day, at, h);
+      if (age >= r.until) {
         diners.delete(id);
       } else if (id === venue) {
         lastRoom = r; away = age;
@@ -307,7 +329,7 @@ export function shopPeople({ online, diners, arrivalTime, now = Date.now, occupi
   }
   const returning = lastRoom && new Map();
   for (const v of N.scenes?.buying || []) if (v.who && v.a.ab && v.who === v.a.npc) used.add(v.who.uuid);
-  if (venue || CREW.has(kind) && !rider) {
+  if (branch || venue || CREW.has(kind) && !rider) {
     // The companion crossed the door. Other people still on the street
     // cannot also fill a shift or a chair inside.
     for (const a of N.active || []) if (a.npc) used.add(a.npc.uuid);
@@ -480,17 +502,40 @@ export function shopPeople({ online, diners, arrivalTime, now = Date.now, occupi
 
   // 직원과 고정 손님(약국, 은행 ATM, 편의점 둘러보기, 헬스 러닝머신 등): buildInterior의 cast
   const JOB = { pharm: 'pharm', hosp: 'nurse', gym: 'trainer', bank: 'clerk', cloth: 'clerk', book: 'clerk', photo: 'clerk' }[kind] || 'staff'; // what they wear: people/street.js
+  // Reserve returning workers before filling vacancies or casting customers.
+  // A person actually on the street, at a table or invited in has priority.
+  if (teams && diners && world) for (const { staff } of teams.values()) if (staff !== lastTeam) {
+    for (const [id] of staff) used.add(id);
+  }
+  const working = p => p.staffPost && p.c && !p.q.held && !p.q.scared && !p.gone;
+  const onDuty = new Map();
+  const eligible = (slot, c) => {
+    const a = +c.age || 40;
+    return slot === 'server' ? a >= 19 && a <= 66 : a >= 20 && a <= 64;
+  };
+  if (lastTeam) {
+    const posts = new Map(lastTeam);
+    for (const c of pool) {
+      const slot = posts.get(c.uuid);
+      if (slot && !used.has(c.uuid) && eligible(slot, c)) {
+        used.add(c.uuid); onDuty.set(slot, c);
+        if (onDuty.size === posts.size) break;
+      }
+    }
+  }
+  const worker = slot => onDuty.get(slot) || pickCit(c => eligible(slot, c), (branch || name) + ':' + slot);
   const staffCol = parseInt(String(room.c1 || '#555555').slice(1), 16);
   room.cast.forEach((cs, i) => {
     const staff = cs.role !== 'cust'; if (!staff && cs.m !== 'sit' && CREW.has(kind)) return; // shop-crew.js sends its own customers
-    const c = staff ? pickCit(c => { const a = +c.age || 40; return a >= 20 && a <= 64 ? 1 : 0; }, name + ':staff:' + i) : pickCit(c => fitW(c, hourAt()));
+    const slot = staff ? cs.role + ':' + i : null;
+    const c = staff ? worker(slot) : pickCit(c => fitW(c, hourAt()));
     const run = cs.m === 'run', sit = cs.m === 'sit' || cs.m === 'eat' || cs.m === 'type';
     add(c, { x: cs.x, z: cs.z, yaw: cs.yaw, y0: cs.y0, role: cs.role, mode: run ? 'walk' : sit ? 'sit' : 'stand', an: run ? 2 : cs.m === 'stand' && random() < 0.4 ? -1 : undefined, st: staff ? (cs.role === 'cook' ? 'cook' : 'work') : run ? 'run' : cs.path ? 'browse' : 'wait',
-      q: staff ? { duty: cs.role === 'staff' ? JOB : cs.role, col: cs.role === 'cook' ? 0x34404a : staffCol } : {}, p: { base: cs.yaw, path: cs.path, ph: random() * 6.28 } });
+      q: staff ? { duty: cs.role === 'staff' ? JOB : cs.role, col: cs.role === 'cook' ? 0x34404a : staffCol } : {}, p: { staffPost: slot, base: cs.yaw, path: cs.path, ph: random() * 6.28 } });
   });
   // 식당 홀 직원: 주문 받고 음식 나르기 (배식 창구 앞에서 기다린다)
   const pass = kind === 'rest' ? [-1.4, -room.D / 2 + 2.15] : null;
-  const server = pass && add(pickCit(c => { const a = +c.age || 40; return a >= 19 && a <= 66 ? 1 : 0; }, name + ':server'), { x: pass[0], z: pass[1], yaw: 0, role: 'server', st: 'work', q: { duty: 'server', col: staffCol }, p: { base: 0 } });
+  const server = pass && add(worker('server'), { x: pass[0], z: pass[1], yaw: 0, role: 'server', st: 'work', q: { duty: 'server', col: staffCol }, p: { staffPost: 'server', base: 0 } });
 
   // 손님 무리: 같은 탁자의 빈자리에 1~4명
   const occ = h => { for (const [a, b, v] of curve) if (h >= a && h < b) return min(0.95, v * dayMul); return 0; }; // dayMul: 요일 배율 (lib/shop-hours.js crowdDayMul)
@@ -612,6 +657,18 @@ export function shopPeople({ online, diners, arrivalTime, now = Date.now, occupi
     N.scenes?.passShopTime?.(clock);
     crew.depart();
     for (const v of dinersAtDoor) v.leave(clock,{ready:0},0);
+    // Keep only IDs for a short return, using this room's existing stay window.
+    // Remembering a counter must never evict a table with an order in progress.
+    if (branch && pool.length) {
+      const staff = [];
+      for (const p of P) if (working(p)) staff.push([p.c.uuid, p.staffPost]);
+      teams.delete(branch);
+      if (staff.length) {
+        const at = now();
+        teams.set(branch, { world, at, h: hourAt(), day: gameDay(at), until: stayR[1], staff });
+        if (teams.size > 16) teams.delete(teams.keys().next().value);
+      }
+    }
     if (!venue || !pool.length && !dinersAtDoor.length) return;
     const rows = new Map();
     for (const p of P) {
@@ -1048,6 +1105,9 @@ export function shopPeople({ online, diners, arrivalTime, now = Date.now, occupi
   N.guests = out; N.guestOnly = true;
   return {
     update, near, label, orderFor, sit, stand, taken, attend, ticket, welcome, tableTalk, depart,
+    reserveStaff(ids) {
+      for (const p of P) if (working(p)) ids.add(p.c.uuid);
+    },
     occupiedChair: i => seats[i].who?.mode === 'sit' || mate(seats[i]),
     usual: () => mine && same() ? last?.[4] : null,
     seatLabel: (x, z) => familiar && !familiar.who && x === familiar.x && z === familiar.z && same() ? tr(guest ? T.sitWith : T.sitAgain) : T.sitIn,
