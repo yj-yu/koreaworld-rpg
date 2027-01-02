@@ -170,7 +170,7 @@ function apiFor(s) {
       });
     },
     getMarketDayReport(marketId) {
-      const market = findMarket(s, marketId);
+      const market = findMarket(s, marketId, false);
       const rows = Object.values(s.shipments).filter(x => x.marketId === market.id);
       return {
         ...clone(market),
