@@ -12,7 +12,7 @@
 import { hash, tint, mix } from './kit.js';
 import { courseFile } from './mountain-courses.js';
 const RAILS = globalThis.__koopRails ||= []; // the top rails, for the hands (lib/handrails.js): two ends in the world, and the way from the rail to the walk
-const rail = (s, by, q, r, nx, nz) => { if (RAILS.length > 6000) RAILS.splice(0, 3000); RAILS.push([s.x + q[0], by + q[1], s.z + q[2], s.x + r[0], by + r[1], s.z + r[2], nx, nz]); };
+const handrail = (s, by, q, r, nx, nz) => { if (RAILS.length > 6000) RAILS.splice(0, 3000); RAILS.push([s.x + q[0], by + q[1], s.z + q[2], s.x + r[0], by + r[1], s.z + r[2], nx, nz]); };
 const TREADS = globalThis.__koopTreads ||= []; // each step built, for the feet of the player (people/treads.js takes them when it is there)
 export const id = 'hill-walks', R = 42, FINE = 3;
 const { hypot, abs, max, min, floor, ceil, sin, cos, PI, atan2, round, sign } = Math, T2 = PI * 2, G = () => globalThis.__game;
@@ -143,7 +143,7 @@ function* deck(s, env, out) {
       } else F.face(A[0], A[1], B[1], B[0], col, [0, 1, 0]);
       for (const e of [0, 1]) {
         const sg = e ? 1 : -1, a = A[e], b = B[e], to = [S[i].nx * sg, 0, S[i].nz * sg], d = n ? .34 : .24; F.face(up(a, .01), up(b, .01), up(b, -d), up(a, -d), tint(LEG, .95 + .1 * h(i, 3 + e)), to);
-        if (shut[e][i]) { const q = E(i, sg, .05, 1.06), r = E(i + 1, sg, .05, 1.06); rail(s, by, q, r, -S[i].nx * sg, -S[i].nz * sg); }
+        if (shut[e][i]) { const q = E(i, sg, .05, 1.06), r = E(i + 1, sg, .05, 1.06); handrail(s, by, q, r, -S[i].nx * sg, -S[i].nz * sg); }
         if (shut[e][i]) F.beam(E(i, sg, .05, 1.06), E(i + 1, sg, .05, 1.06), .1, .05, tint(rail, .96 + .12 * h(i, 5 + e)));
       }
     }
@@ -196,7 +196,7 @@ function* boards(s, env, out) {
   const nor = i => { const a = P[max(0, i - 1)], b = P[min(N, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }, E = (i, d, y) => { const n = nor(i); return [P[i][0] + n[0] * d - s.x, Y[i] - by + y, P[i][1] + n[1] * d - s.z]; };
   const steps = i => abs(Y[i + 1] - Y[i]) > .19 * hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) ? ceil(abs(Y[i + 1] - Y[i]) / STEP) : 0;
   if (s.t === 'k') { // two middle rails from post to post; treads and risers where the walk is a stair
-    for (let i = s.i; i < s.j; i++) for (const e of [-1, 1]) { const q = E(i, e * (hw - .05), 1.08), r = E(i + 1, e * (hw - .05), 1.08), n = nor(i); rail(s, by, q, r, -n[0] * e, -n[1] * e); }
+    for (let i = s.i; i < s.j; i++) for (const e of [-1, 1]) { const q = E(i, e * (hw - .05), 1.08), r = E(i + 1, e * (hw - .05), 1.08), n = nor(i); handrail(s, by, q, r, -n[0] * e, -n[1] * e); }
     for (let i = s.i; i < s.j; i += 2) for (const e of [-1, 1]) { yield; const j = min(N, i + 2); for (const y of [.36, .7]) F.beam(E(i, e * (hw - .05), y), E(j, e * (hw - .05), y), .035, .09, tint(POST, .84 + .16 * h(i, 3 + e + y * 10))); }
     for (let i = s.i; i < s.j; i++) {
       const n = steps(i); yield; if (!n) continue; const A = [E(i, -hw, 0), E(i, hw, 0)], B = [E(i + 1, -hw, 0), E(i + 1, hw, 0)], rise = B[0][1] > A[0][1], up1 = rise ? -1 : 1, dx = (B[0][0] - A[0][0]) * up1, dz = (B[0][2] - A[0][2]) * up1, r = abs(B[0][1] - A[0][1]) / n;

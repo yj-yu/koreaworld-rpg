@@ -5,7 +5,7 @@
 import { createGrip, nearest, pending } from '../lib/handrails.js';
 const { hypot, sin, cos, abs } = Math, RUN = 3, WAIT = .9, APART = .21;          // m/s, seconds of standing, half the way between two resting hands
 
-export function createRail({ st, velVec, G = () => globalThis.__game }) {
+export function createRail({ st, velVec = { x: 0, z: 0 }, G = () => globalThis.__game }) {
   const P = st.pos, grip = createGrip(), hit = {}, L = { x: 0, y: 0, z: 0 }, R = { x: 0, y: 0, z: 0 }, held = { two: false, side: 'R', L, R, rise: 0, k: 1 }; let still = 0, rest = false, empty = 0;
   const taken = side => { const list = st.rainHands || st.hands; return !!list?.some(h => h.side === side || h.grip === 'both'); };
   const put = (p, x, y, z) => { p.x = x; p.y = y; p.z = z; };
