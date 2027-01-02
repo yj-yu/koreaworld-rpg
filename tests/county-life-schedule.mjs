@@ -150,6 +150,7 @@ console.log('[PASS] county life schedule handoff, restore, branches and reward g
   assert.equal(schedule.restore(), true, 'oversized history save restores');
   assert.equal(schedule.current().history.length, 16, 'restore trims oversized history immediately');
   assert.equal(schedule.current().history[0].county, '이전시군-4', 'restore keeps the newest history window');
+  assert.equal(JSON.parse(saved.getItem('koreaworld.county-life-schedule.v1')).history.length, 16, 'restore persists the normalized history window');
   schedule.start({ county: { name: '다음시군' }, startDay: 21, role: 'meal' });
   const current = schedule.current();
   assert.equal(current.history.length, 16, 'history is bounded for long-running play');
