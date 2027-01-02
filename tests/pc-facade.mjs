@@ -67,6 +67,21 @@ for(const group of ['wall','glass','det']) {
   }
 }
 for(const kind of [0,1,2,3,4,5,CURTAIN]) assert.ok(kinds.has(kind),'Gangnam has wall class '+kind);
+// On Busan slopes a regional repaint threshold can pass through a wall.
+// A varying class would interpolate through unrelated window layouts.
+for (const x of [367,368]) {
+  const {wall}=await send({type:'build',id:x,key:'slope'+x,lod:'near',...await map.cell(x,535,'near')},'built');
+  const {tag}=windowCoordinates('wall',wall.uv),rgba=facadeColours(wall,tag,'wall');
+  let checked=0;
+  for (let i=0;i<wall.idx.length;i+=3) {
+    const a=wall.idx[i],b=wall.idx[i+1],c=wall.idx[i+2];
+    if (tag[a*2+1]!==1) continue;
+    const alpha=rgba[a*4+3];
+    assert.ok(alpha===rgba[b*4+3] && alpha===rgba[c*4+3],'one window class per wall triangle');
+    checked++;
+  }
+  assert.ok(checked>0);
+}
 map.restore?.();
 
 // Compile the expressions with whichever compiler is installed, or at least read them all.

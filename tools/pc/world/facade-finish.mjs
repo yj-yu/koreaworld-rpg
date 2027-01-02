@@ -28,6 +28,30 @@ function skinned(kind,r,g,b) {
   return [pick(FINISH,(r-b)/sum),finish(r,g,b)];
 }
 
+// On a slope the two ends can straddle a regional repaint threshold.
+// Interpolating their classes would invent several window patterns on
+// one wall. Follow wallFaces and faceWindows: the end with smaller
+// x*nz - z*nx sets the finish. Keep the darker foot of that same end.
+function matchWallEnds({idx,pos,norm},tags,out) {
+  for(let i=0;i+5<idx.length;i+=3) {
+    const a=idx[i];
+    if (tags[a*2+1]!==1 || a!==idx[i+3]) continue;
+    // chunk-worker's q(a,b,e,f) reverses each triangle for a back face.
+    const reversed=idx[i+1]===idx[i+5];
+    if (!reversed && idx[i+2]!==idx[i+4]) continue;
+    const b=idx[i+(reversed?2:1)],e=idx[i+(reversed?1:2)],f=idx[i+(reversed?4:5)];
+    i+=3;
+    const alpha=out[a*4+3];
+    if (alpha===out[b*4+3] && alpha===out[e*4+3] && alpha===out[f*4+3]) continue;
+    if ([b,e,f].some(v=>tags[v*2]!==tags[a*2] || tags[v*2+1]!==1)) continue;
+    const left=(pos[b*3]-pos[a*3])*norm[a*3+2]-(pos[b*3+2]-pos[a*3+2])*norm[a*3];
+    const [A,B,E,F]=left<0?[b,a,e,f]:[a,b,f,e];
+    out.copyWithin(B*4,A*4,A*4+4);
+    out.copyWithin(F*4,E*4,E*4+4);
+    out[A*4+3]=out[B*4+3]=out[E*4+3];
+  }
+}
+
 // part: a wall or detail mesh of the chunk worker, tags: from windowCoordinates. Returns RGBA per vertex.
 export function facadeColours(part,tags,group) {
   const {pos,norm,col,detail}=part,count=pos.length/3,out=new Float32Array(count*4);
@@ -62,5 +86,6 @@ export function facadeColours(part,tags,group) {
     for(let k=0;k<3;k++) out[i*4+k]=Math.min(1,Math.max(0,rgb[k]));
     out[i*4+3]=alpha;
   }
+  if (group==='wall' && tags && part.idx && norm && detail) matchWallEnds(part,tags,out);
   return out;
 }
