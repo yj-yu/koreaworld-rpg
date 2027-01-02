@@ -53,7 +53,7 @@ export function createRegional(ui) {
     state.search = null;
     request = null;
     Object.assign(state, { pack: null, planner: null, ride: null, journey: null,
-      selected: null, boardLine: null, extended: false, transfer: false, origin: null, dest: null, leg: null,
+      selected: null, boardLine: null, extended: false, transfer: false, fare: null, origin: null, dest: null, leg: null,
       originArea: null, targetArea: null, links: null, neighbors: null, footpath: null });
   }
   function home() {
@@ -342,7 +342,10 @@ export function createRegional(ui) {
   }
   function cancel() {
     if (state.ride?.busy) return;
-    if (state.ride) settlement.cancel({ at: gameMillis() });
+    if (state.ride) {
+      const result = settlement.cancel({ at: gameMillis() });
+      state.fare = result.refunded ? { ...result, airport: true, canceled: true } : null;
+    }
     if (state.transfer) forgetTransfer();
     state.ride = null;
     state.transfer = false;
@@ -413,7 +416,12 @@ export function createRegional(ui) {
   }
   const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, search, back, redraw, start, move, ring, exit, cancel,
     boarding, minute, extend, replan, direct, reload, home, load,
-    refundLast: () => { const result = settlement.refundLast({ at: gameMillis() }); toast(t(result.ok ? 'refundDone' : 'refundExpired')); redraw(); } };
+    refundLast: () => {
+      const result = settlement.refundLast({ at: gameMillis() });
+      state.fare = result.ok ? { ...result, airport: true, refunded: true } : null;
+      toast(t(result.ok ? 'refundDone' : 'refundExpired'));
+      redraw();
+    } };
   return {
     reload, back,
     dispose() {

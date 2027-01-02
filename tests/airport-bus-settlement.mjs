@@ -8,7 +8,9 @@ const fare = n => ({ fare: () => n });
 test('charges once, shows balance, and records the real alighting transfer', () => {
   const sv = {}; let now = Date.parse('2027-01-02T05:00:00+09:00');
   const s = createAirportBusSettlement(sv, null, () => now);
-  assert.equal(s.board({ route, from: '김해국제공항', to: '동대구', air: fare(11600), at: now }).charged, 11600);
+  const boarded = s.board({ route, from: '김해국제공항', to: '동대구', air: fare(11600), at: now });
+  assert.equal(boarded.charged, 11600);
+  assert.equal(boarded.balance, 38400);
   assert.equal(s.snapshot().balance, 38400);
   assert.equal(s.board({ route, from: '김해국제공항', to: '동대구', at: now }).reason, 'duplicate');
   const exit = s.alight({ to: '동대구', at: now });

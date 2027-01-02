@@ -98,7 +98,7 @@ const labels = {
   stops: '남은 정류장',
   historyEmpty: '버스에서 내리면 여행 기록이 남습니다.',
   retryMove: '하차하지 못했습니다. 다시 시도하세요.',
-  wallet: '공항버스 운임 지갑', balance: '현재 잔액', charged: '이번 승차 차감', transferValid: '환승 유효', refund: '최근 운임 반환', refundDone: '최근 공항버스 운임을 반환했습니다.', refundExpired: '반환 가능 시간이 지났습니다.', insufficientBalance: '잔액이 부족해 승차할 수 없습니다.', duplicateFare: '이미 처리 중인 승차입니다.', fareLedger: '공항버스 운임·환승 내역', fareHistoryEmpty: '아직 공항버스 운임 기록이 없습니다.', fareCompleted: '완료', fareCanceled: '취소', fareRefunded: '반환', fareReturned: '반환액', fareExpires: '만료', fareActive: '처리 중인 승차',
+  wallet: '공항버스 운임 지갑', balance: '현재 잔액', charged: '이번 승차 차감', fareReceipt: '공항버스 운임 처리', fareCharged: '승차 운임 차감', fareTransferFree: '환승 적용', transferValid: '환승 유효', refund: '최근 운임 반환', refundDone: '최근 공항버스 운임을 반환했습니다.', refundExpired: '반환 가능 시간이 지났습니다.', insufficientBalance: '잔액이 부족해 승차할 수 없습니다.', duplicateFare: '이미 처리 중인 승차입니다.', fareLedger: '공항버스 운임·환승 내역', fareHistoryEmpty: '아직 공항버스 운임 기록이 없습니다.', fareCompleted: '완료', fareCanceled: '취소', fareRefunded: '반환', fareReturned: '반환액', fareExpires: '만료', fareActive: '처리 중인 승차',
 };
 
 export function t(key) {

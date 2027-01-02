@@ -32,7 +32,16 @@ export function screens(ui, state, actions) {
     const transfer = s.transfer ? note(t('transferValid') + (s.transferTo ? ' · ' + esc(s.transferTo) : '') +
       ' · ' + s.transferRemainingMin + '분') : '';
     const refund = s.ledger?.[0]?.status === 'completed' ? btn(t('refund'), actions.refundLast, 'k') : '';
-    return card(t('wallet'), arr(t('balance'), Number(s.balance).toLocaleString() + '원') +
+    const result = state.fare?.airport ? state.fare : null;
+    const resultText = result ? (result.refunded ? t('fareRefunded') : result.canceled ? t('fareCanceled') :
+      result.transfer && !result.charged ? t('fareTransferFree') : t('fareCharged')) : '';
+    const receipt = result ? card(t('fareReceipt'),
+      arr(resultText, Number(result.charged || 0).toLocaleString() + '원') +
+      (result.refunded ? arr(t('fareReturned'), Number(result.refunded).toLocaleString() + '원') : '') +
+      arr(t('balance'), Number(result.balance ?? s.balance).toLocaleString() + '원') +
+      (result.transferExpiresAt ? note(t('transferValid') + ' · ' +
+        new Date(result.transferExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '')) : '';
+    return receipt + card(t('wallet'), arr(t('balance'), Number(s.balance).toLocaleString() + '원') +
       (s.active ? arr(t('charged'), Number(s.active.charged).toLocaleString() + '원') : '') + transfer + refund);
   };
 
