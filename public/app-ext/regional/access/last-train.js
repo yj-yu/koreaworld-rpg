@@ -10,8 +10,8 @@ const MAX_OPTIONS = 12;
 const validDay = day => Number.isInteger(day) && day >= 0 && day < 7;
 const validMinute = value => Number.isInteger(value) && value >= 0 && value <= MAX_MINUTE;
 const keyOf = ([name, x, z]) => name + '\\u0000' + x + ',' + z;
-const samePlace = (a, b) => Array.isArray(a) && Array.isArray(b) &&
-  a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+const samePlace = (a, b) => Array.isArray(b) && a &&
+  (a.name ?? a[0]) === b[0] && (a.x ?? a[1]) === b[1] && (a.z ?? a[2]) === b[2];
 
 function checkPage(page) {
   if (!page || page.v !== 1 || !Array.isArray(page.from) ||
