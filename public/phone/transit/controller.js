@@ -428,6 +428,14 @@ export function createRegional(ui) {
     show('history');
   }
   const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, search, back, redraw, start, move, ring, exit, cancel, refundLast: async () => { const r = await settlement.refundLastWallet(); toast(t(r.ok ? 'refundDone' : 'refundExpired')); redraw(); },
+    disputeLast: async () => {
+      const raw = globalThis.prompt?.(t('fareExpectedPrompt'), '');
+      const expectedFare = Number(raw);
+      if (!Number.isSafeInteger(expectedFare)) return toast(t('fareDisputeInvalid'));
+      const r = await settlement.disputeLastWallet({ expectedFare, reason: 'player-report' });
+      toast(t(r.ok ? 'fareDisputeDone' : r.reason === 'refund-failed' ? 'fareDisputeRetry' : 'fareDisputeExpired'));
+      redraw();
+    },
     boarding, minute, extend, replan, direct, reload, home, load };
   return {
     reload, back,

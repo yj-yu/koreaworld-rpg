@@ -31,8 +31,9 @@ export function screens(ui, state, actions) {
     if (!s) return '';
     const transfer = s.transfer ? note(t('transferValid') + (s.transferTo ? ' · ' + esc(s.transferTo) : '') + ' · ' + t('fareRemaining') + ': ' + s.transferRemainingMin + ' ' + t('mins')) : '';
     const refund = s.ledger?.[0]?.status === 'completed' ? btn(t('refund'), actions.refundLast, 'k') : '';
+    const dispute = s.ledger?.[0]?.status === 'completed' ? btn(t('fareDispute'), actions.disputeLast, 'k') : '';
     return card(t('wallet'), arr(t('balance'), Number(s.balance).toLocaleString() + '원') +
-      (s.active ? arr(t('charged'), Number(s.active.charged).toLocaleString() + '원') : '') + transfer + refund);
+      (s.active ? arr(t('charged'), Number(s.active.charged).toLocaleString() + '원') : '') + transfer + refund + dispute);
   };
 
   function home() {

@@ -48,10 +48,11 @@ export function history(ui, pack, settlement) {
   const won = value => Number(value || 0).toLocaleString() + '원';
   const fareStatus = row => row.status === 'completed' ? t('fareCompleted')
     : row.status === 'canceled' ? t('fareCanceled')
-    : row.status === 'refunded' ? t('fareRefunded') : String(row.status || '');
+    : row.status === 'refunded' ? t('fareRefunded') : row.status === 'adjusted' ? t('fareAdjusted') : String(row.status || '');
   const fareRows = money?.ledger?.length ? money.ledger.map(row =>
     arr('<span style="overflow-wrap:anywhere">' + esc(row.route) + '</span>',
-      won(row.charged) + (row.refunded ? ' · ' + t('fareReturned') + ' ' + won(row.refunded) : '')) +
+      won(row.charged) + (row.refunded ? ' · ' + t('fareReturned') + ' ' + won(row.refunded) : '') +
+      (row.disputeExpectedFare != null ? ' · ' + t('fareExpected') + ' ' + won(row.disputeExpectedFare) : '') ) +
     m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row) +
       (row.alightAt ? ' · ' + t('fareAlighted') + ' ' + gameTime(row.alightAt) : '') +
       (row.transferExpiresAt ? ' · ' + t('fareExpires') + ' ' + gameTime(row.transferExpiresAt) : '') +

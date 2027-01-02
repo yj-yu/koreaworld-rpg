@@ -5,6 +5,7 @@ export const NIGHT_TRANSFER_WINDOW_MIN = 60;
 export const NIGHT_TRANSFER_START = 21;
 export const NIGHT_TRANSFER_END = 7;
 const MAX_LEDGER = 24;
+const DISPUTE_WINDOW_MIN = 30;
 const INITIAL_BALANCE = 50000;
 const safeMoney = n => Number.isSafeInteger(n) && n >= 0;
 const transferMinutesFor = (at, hour = null) => {
@@ -12,6 +13,11 @@ const transferMinutesFor = (at, hour = null) => {
   return h >= NIGHT_TRANSFER_START || h < NIGHT_TRANSFER_END ? NIGHT_TRANSFER_WINDOW_MIN : TRANSFER_WINDOW_MIN;
 };
 const transferExpiry = transfer => transfer ? transfer.at + transfer.minutes * 60000 : null;
+const disputeDifference = (row, expectedFare) => {
+  if (!row || row.status !== 'completed' || !safeMoney(expectedFare) || expectedFare >= row.charged)
+    return 0;
+  return row.charged - expectedFare;
+};
 const text = (v, max = 140) => typeof v === 'string' && v.length <= max ? v : '';
 const validRow = r => r && text(r.id, 80) && text(r.route, 100) && text(r.from, 160) && text(r.to, 160) &&
   safeMoney(r.charged) && safeMoney(r.refunded) && Number.isSafeInteger(r.at) && r.at > 0;
@@ -169,6 +175,40 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     persist();
     return { ok: true, refunded: last.charged, balance: state.balance };
   };
+  const disputeLast = ({ expectedFare, reason = '', at = now() } = {}) => {
+    const last = state.ledger[0];
+    const base = last?.alightAt || last?.at;
+    const difference = disputeDifference(last, expectedFare);
+    if (!difference || !base || at - base > DISPUTE_WINDOW_MIN * 60000)
+      return { ok: false, reason: !last || last.status !== 'completed' ? 'not-disputable' : at - base > DISPUTE_WINDOW_MIN * 60000 ? 'dispute-expired' : 'invalid-difference' };
+    last.status = 'adjusted';
+    last.refunded = (last.refunded || 0) + difference;
+    last.disputeAmount = difference;
+    last.disputeExpectedFare = expectedFare;
+    last.disputeReason = text(reason, 160);
+    last.disputeAt = at;
+    state.balance += difference;
+    persist();
+    return { ok: true, refunded: difference, expectedFare, balance: state.balance };
+  };
+  const disputeLastWallet = async ({ expectedFare, reason = '', at = now() } = {}) => {
+    const last = state.ledger[0];
+    const base = last?.alightAt || last?.at;
+    const difference = disputeDifference(last, expectedFare);
+    if (!difference || !base || at - base > DISPUTE_WINDOW_MIN * 60000)
+      return { ok: false, reason: !last || last.status !== 'completed' ? 'not-disputable' : at - base > DISPUTE_WINDOW_MIN * 60000 ? 'dispute-expired' : 'invalid-difference' };
+    if (wallet?.refund && (await wallet.refund(difference)) === false)
+      return { ok: false, reason: 'refund-failed', balance: await walletBalance() };
+    state.balance = await walletBalance();
+    last.status = 'adjusted';
+    last.refunded = (last.refunded || 0) + difference;
+    last.disputeAmount = difference;
+    last.disputeExpectedFare = expectedFare;
+    last.disputeReason = text(reason, 160);
+    last.disputeAt = at;
+    persist();
+    return { ok: true, refunded: difference, expectedFare, balance: state.balance };
+  };
   const refundLast = ({ at = now() } = {}) => {
     const last = state.ledger[0];
     if (!last || last.status !== 'completed' || at - last.at > 10 * 60000) return { ok: false, reason: 'not-refundable' };
@@ -178,6 +218,6 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     persist();
     return { ok: true, refunded: last.charged, balance: state.balance };
   };
-  const api = { snapshot, quote, board, boardWallet, alight, cancel, cancelWallet, refundLast, refundLastWallet, bindWallet, refreshWallet, transferWindow: TRANSFER_WINDOW_MIN };
+  const api = { snapshot, quote, board, boardWallet, alight, cancel, cancelWallet, refundLast, refundLastWallet, disputeLast, disputeLastWallet, bindWallet, refreshWallet, transferWindow: TRANSFER_WINDOW_MIN };
   return api;
 }

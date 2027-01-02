@@ -231,3 +231,63 @@ test('wallet refund failure keeps the active ride retryable and prevents a phant
   assert.equal(s.snapshot().active, null);
   assert.equal(s.snapshot().ledger[0].status, 'canceled');
 });
+
+test('receipt dispute refunds only the charged-minus-expected difference and is idempotent', () => {
+  const sv = {}, at = 12000000;
+  const s = createAirportBusSettlement(sv, null, () => at);
+  s.board({ route, from: route.from, to: route.to, air: { fare: () => 11600 }, at });
+  s.alight({ to: route.to, at, hour: 12 });
+  const first = s.disputeLast({ expectedFare: 10000, reason: 'wrong segment' });
+  assert.equal(first.refunded, 1600);
+  assert.equal(s.snapshot().balance, 50000 - 11600 + 1600);
+  assert.equal(s.snapshot().ledger[0].status, 'adjusted');
+  assert.equal(s.snapshot().ledger[0].disputeExpectedFare, 10000);
+  assert.equal(s.disputeLast({ expectedFare: 10000, at }).ok, false);
+});
+
+test('receipt dispute keeps the transfer window while settling the wallet difference', async () => {
+  const sv = {}, at = 13000000;
+  let won = 20000;
+  const s = createAirportBusSettlement(sv, null, () => at).bindWallet({
+    async balance() { return won; },
+    async charge(n) { won -= n; },
+    async refund(n) { won += n; },
+  });
+  await s.boardWallet({ route, from: route.from, to: route.to, air: { fare: () => 9000 }, at });
+  s.alight({ to: route.to, at, hour: 12 });
+  const r = await s.disputeLastWallet({ expectedFare: 7000, at: at + 1000 });
+  assert.equal(r.refunded, 2000);
+  assert.equal(won, 13000);
+  assert.equal(s.snapshot().transfer, true);
+  assert.equal(s.snapshot().ledger[0].status, 'adjusted');
+});
+
+test('failed receipt dispute is retryable without changing the receipt', async () => {
+  const sv = {}, at = 14000000;
+  let won = 20000, fail = true;
+  const s = createAirportBusSettlement(sv, null, () => at).bindWallet({
+    async balance() { return won; },
+    async charge(n) { won -= n; },
+    async refund() { return !fail; },
+  });
+  await s.boardWallet({ route, from: route.from, to: route.to, air: { fare: () => 9000 }, at });
+  s.alight({ to: route.to, at });
+  const bad = await s.disputeLastWallet({ expectedFare: 7000, at: at + 1000 });
+  assert.equal(bad.reason, 'refund-failed');
+  assert.equal(s.snapshot().ledger[0].status, 'completed');
+  fail = false;
+  const good = await s.disputeLastWallet({ expectedFare: 7000, at: at + 2000 });
+  assert.equal(good.refunded, 2000);
+  assert.equal(s.snapshot().ledger[0].status, 'adjusted');
+});
+
+test('receipt dispute expires and does not mutate the balance', () => {
+  const sv = {}, at = 15000000;
+  const s = createAirportBusSettlement(sv, null, () => at);
+  s.board({ route, from: route.from, to: route.to, air: { fare: () => 9000 }, at });
+  s.alight({ to: route.to, at });
+  const before = s.snapshot().balance;
+  const r = s.disputeLast({ expectedFare: 7000, at: at + 31 * 60000 });
+  assert.equal(r.reason, 'dispute-expired');
+  assert.equal(s.snapshot().balance, before);
+});
