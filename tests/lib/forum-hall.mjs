@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from '../../src/three-ns.js';
 import { SITES } from '../../public/places/sites.js';
+import { requestActivity } from '../../public/ui/activity-arrival.js';
+import { arrivals } from '../../public/places/forum-entry.js';
 import { goThing, THINGS } from '../../public/ui/things-to-do.js';
 
 const noop = () => ({ addColorStop() {} });
@@ -65,6 +67,7 @@ export async function inspect(id, create, venue, build, counts, seats, dimension
       Math.abs((px - x - d.x) * d.nz - (pz - z - d.z) * d.nx) < d.half);
     assert.ok(door);
     g.teleport = (tx, tz, _, opts) => {
+      if (opts.beforeMove() === false) return false;
       jumps++;
       g.st.tpFrom = [];
       opts.onMove();
@@ -101,6 +104,74 @@ export async function inspect(id, create, venue, build, counts, seats, dimension
       await step.run();
       assert.equal(jumps, pass, 'a stale shortcut cannot teleport again');
     }
+    // From a bike the final press is explicit. Losing the save must
+    // leave us on the plaza with a retry, never in a hidden entrance.
+    const { st } = g;
+    let ok = false, writes = 0;
+    st.bike = true;
+    st.parkBike = () => {
+      writes++;
+      if (!ok) return false;
+      st.bike = false;
+      st.parkBike = null;
+      return true;
+    };
+    assert.ok(await goThing(g, what, pin));
+    const atPin = p.clone(), ride = st.activityTrip;
+    const park = ride.select([other]);
+    assert.match(park.label, /자전거.*정문/);
+    assert.equal(writes, 0, 'looking at the entrance cannot pause a rental');
+    await park.run();
+    assert.ok(st.bike && st.activityTrip === ride && p.equals(atPin));
+    assert.equal(jumps, 2);
+    ok = true;
+    const retry = ride.select([other]);
+    await Promise.all([retry.run(), retry.run()]);
+    assert.equal(writes, 2, 'one rejected write, then one successful pause');
+    assert.equal(jumps, 3);
+    assert.ok(!st.bike);
+    const onFoot = [];
+    visit.near(p.x, p.z, onFoot);
+    assert.equal(onFoot[0]?.label, venue.label);
+    await park.run();
+    assert.equal(jumps, 3);
+    st.bike = true;
+    st.parkBike = () => { writes++; return false; };
+    const onBike = [];
+    visit.near(p.x, p.z, onBike);
+    assert.match(onBike[0]?.label, /자전거.*입장/);
+    assert.ok(!onFoot[0].ok(), 'a walking prompt cannot park a different rental');
+    st.parkBike = () => { writes++; return false; };
+    await onBike[0].run();
+    assert.equal(writes, 2, 'an old invitation must not pause the next rental');
+    const fresh = [];
+    visit.near(p.x, p.z, fresh);
+    await fresh[0].run();
+    assert.equal(writes, 3, 'the new invitation works');
+    st.bike = false;
+    assert.ok(!onBike[0].ok() && !onFoot[0].ok(), 'a fall is not a dismount');
+    st.parkBike = null;
+  }
+  // The player walks up without using search and starts to enter. A
+  // second destination can be selected before its first terrain arrives.
+  {
+    const { st } = K.g, d = venue.doors[0], ready = Promise.withResolvers();
+    st.activityTrip = null;
+    p.set(x + d.x + d.nx, d.y, z + d.z + d.nz);
+    const waiting = arrivals(K, venue, () => ready.promise), out = [];
+    let touched = 0;
+    K.g.hands = { react() { touched++; } };
+    K.toast = () => {};
+    waiting.near(p.x, p.z, out);
+    const entering = out[0].run();
+    requestActivity(K.g);
+    ready.resolve({ build });
+    await entering;
+    assert.equal(touched, 0, 'a pending hall must not take over the next trip');
+    assert.ok(out[0].ok(), 'the doorway remains usable after cancellation');
+    delete K.g.hands;
+    delete K.toast;
+    waiting.dispose();
   }
   let landing = false;
   for (const d of venue.doors) {

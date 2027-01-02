@@ -634,7 +634,7 @@ export function snowFleet(T, scene) {
       const m=batch(d2>=far?'far':d2>=mid?'standard':'detail');
       const j=m.count++, state=m.geometry.attributes.plowState;
       m.setMatrixAt(j,matrix.fromArray(M,16*i));
-      if(d2<far && globalThis.__game?.ensureAvatar){
+      if(!a.player && d2<far && globalThis.__game?.ensureAvatar){
         const n=driver(i), root=n.root;
         root.matrix.copy(matrix);
         root.visible=root.matrixWorldNeedsUpdate=true;

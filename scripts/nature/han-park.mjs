@@ -19,6 +19,7 @@
 // Also takes car park models off these grounds (public/chunks/bake.json and its tiles) and keeps trees off them (landmark-tree-clear.json).
 // Usage: node scripts/nature/han-park.mjs
 import { OUTLINES } from '../../public/sights/seoulham-ships.js';
+import { PARK_HOUSES } from '../lib/park-houses.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodeChunk } from '../../src/chunk-format.js';
@@ -103,7 +104,7 @@ function loadAt(x, z) {
     const k = i + '_' + j; if (chunks.has(k)) continue; chunks.add(k); const f = path.join(CH, `c_${k}.bin`); if (!fs.existsSync(f)) continue;
     const d = decodeChunk(buf(f));
     for (const r of d.roads) { if (r.c < 8) for (let q = 2; q < r.pts.length; q += 2) put([r.pts[q - 2], r.pts[q - 1], r.pts[q], r.pts[q + 1], r.w / 2, 0], 16); if ((r.c === 6 || r.c === 7) && r.w < 4 && !(r.flags & 2)) ways.set(r.pts.slice(0, 4).join(), r.pts); }
-    for (const p of [...d.buildings.map(b => b.pts), ...OUTLINES]) for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) put([p[b], p[b + 1], p[a], p[a + 1], 0, 1], 16);
+    for (const p of [...d.buildings.map(b => b.pts), ...OUTLINES, ...PARK_HOUSES]) for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) put([p[b], p[b + 1], p[a], p[a + 1], 0, 1], 16);
   }
 }
 const clear = (x, z, kind) => { let best = 14; for (const [ax, az, bx, bz, hw, k] of G.get(floor(x / 25) + ',' + floor(z / 25)) || []) { if (k !== kind) continue; const dx = bx - ax, dz = bz - az, t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); best = min(best, hypot(x - ax - dx * t, z - az - dz * t) - hw); } return best; };

@@ -117,6 +117,15 @@ function spot(w, n, npc) {
     const id = rel(w.to === 'nb' ? 'n' : w.to)?.uuid;
     return id && npc.canContact?.(id) ? {id} : null;
   }
+  if (w.home) {
+    const myLife = npc.life?.n === n && G()?.life;
+    if (w.home === 'family' && (myLife?.hasFamily ? !myLife.hasFamily() :
+        !n.family_type || /혼자|1인/.test(n.family_type))) return null;
+    if (myLife?.home) {
+      const h = myLife.home();
+      return h && Number.isFinite(h.x) && Number.isFinite(h.z) ? {x:h.x, z:h.z, label:h.name || ''} : null;
+    }
+  }
   const a = n.anchors || {};
   const at = w.to === 'f' ? rel('f')?.anchors?.leisure
     : w.to === 'c' ? rel('c')?.anchors?.work
@@ -253,6 +262,12 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
   el.addEventListener('click', e => { if (e.target.closest('.duo')) return; if (e.target.closest('.hd')) { e.stopPropagation(); setMin(1); } else if (el.classList.contains('min')) { e.stopPropagation(); setMin(0); } }, true);
   SM = small?.mount(el.querySelector('.ws'),J,n,upChip);
   box.SM = SM; box.upChip = upChip;
+  let completeHomeWish;
+  if (G()) G().wishHome = activity => {
+    if (request !== token || npc.life !== life || life?.n !== n) return;
+    SM?.home?.(activity);
+    completeHomeWish?.(activity);
+  };
   if (s.w[n.uuid] === day()) return smallOnly(box, npc, n); // 오늘 이 사람의 큰 소원은 이미 들어줌: 작은 소원만
   const { w, at } = selectWish(n, npc, sit, hr);
   if (!w) return smallOnly(box, npc, n);
@@ -305,7 +320,7 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
       const ag = me.target;
       return ag && {ag,get x() {return ag.x;},get z() {return ag.z;},r:2.5};
     }
-    if (w.k === 'meet' || w.k === 'stay') return { x: at.x, z: at.z, r: w.k === 'meet' ? 20 : 8 };
+    if (w.k === 'meet' || w.k === 'stay') return { x: at.x, z: at.z, r: w.home ? 29 : w.k === 'meet' ? 20 : 8 };
     if (w.k === 'earn') { const q = xz(a.work || a.home); return q && { ...q, r: 15, job: 1 }; }
     if (w.fx.includes('talk')) { // 가까운 시민 (지금 깃든 사람 말고)
       let best = null, bd = 400; for (const ag of npc.active || []) { if (!ag?.npc || ag.npc.uuid === n.uuid) continue; const d = Math.hypot(ag.x - p.x, ag.z - p.z); if (d < bd) { bd = d; best = ag; } }
@@ -331,8 +346,27 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
     removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true);
     msg ? note(msg) : show(sub0);
   };
+  // Auto can walk to the bed, stove or table. Leave the decision and any
+  // payment in the ordinary furniture menu, even when already at home.
+  const guideHome = async g => {
+    if (!current() || me.entering || g.home?.room?.visit) return;
+    const door = spot(w, n, npc);
+    if (!door || !g.home?.active && Math.hypot(door.x-g.st.pos.x, door.z-g.st.pos.z) >= 30) return;
+    me.entering = true;
+    try {
+      if (!g.home?.active && (!onFoot(g) || !await g.enterHome?.())) return;
+      const home = g.home;
+      if (!current() || !home?.active || home.room?.visit) return;
+      const dinner = w.home === 'family';
+      if (dinner && !home.fam().length) return note('지금은 집에 식구가 없어요. 다들 돌아오면 같이 먹어요.');
+      const key = dinner ? home.room.meal ? 'eatHome' : 'cook' : 'nap';
+      if (await home.approach(key, current, dinner) && current()) setMin(1);
+    } catch { if (current()) note(J.ui.autoNone); }
+    finally { me.entering = false; }
+  };
   const auStart = async () => {
     const g = G(); if (!g?.st) return;
+    if (w.home && g.home?.active) return guideHome(g);
     if (w.ask) {
       if (!g.wishTalk?.(at.id)) return note('지금은 조금 시간을 두고 연락해요.');
       if (!me.target) {
@@ -375,6 +409,7 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
       if (T.shop) { const ci = await g.ensureInteract?.(); for (let i = 0; i < 8 && ci?.current?.kind !== 'shop'; i++) await new Promise(r => setTimeout(r, 200)); ci?.current?.kind === 'shop' ? ci.use?.() : ci?.run?.(T.c); return auStop(); } // 문 앞에서 그 가게 메뉴를 연다 (E 키와 같은 창)
       if (T.again) { me.au = null; me.again = 1; cancelAnimationFrame(A.raf); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); return auStart(); }
             if (T.job) { (await g.phone?.())?.go?.('job'); return auStop(); }
+      if (w.home) { auStop(); return guideHome(g); }
       if (w.k === 'stay') { A.m = L(J.ui.autoStay); show(sub0); return; } // 머무르는 동안은 그대로 둔다 (1초 점검이 시간을 센다)
     };
     // 걸을 길: 가까운 청크의 실제 길(보도, 골목, 찻길 가장자리)을 이은 그래프에서 A*로 찾는다. 찻길은 오른쪽 보도 쪽으로 비켜 걷는다.
@@ -517,6 +552,9 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
     })).catch(() => {});
     setTimeout(() => { if (cur !== me) return; wm.innerHTML = ''; el.classList.remove('ok'); box.result = ''; upChip(); }, 24000); // 큰 소원이 끝나도 작은 소원은 남는다 (다음 사람 찾기, 공유 단추를 누를 시간)
   };
+  if (w.home) completeHomeWish = activity => {
+    if (activity === w.home || w.home === 'nap' && activity === 'sleep') finish();
+  };
   // 가게와 시민 대화가 보내는 활동. 깃든 사람 자신의 장면 선택(u가 그 사람)은 세지 않는다
   const onAct = e => {
     const d = e.detail || {};
@@ -536,6 +574,12 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
       return;
     }
     if (w.k === 'act') return;
+    if (w.home) {
+      const d = Math.hypot(at.x - p.x, at.z - p.z);
+      return show(d > 30 ? `${Math.round(d)}m ${dirOf(at.x, at.z, p)}` :
+        esc(L(!G()?.home?.active ? '우리 집에 들어가 보기' : w.home === 'nap' ? '침대에서 눈 붙이기' :
+          G().home.room?.meal ? '가족과 한 끼' : '부엌에서 요리하기')));
+    }
     const d = Math.hypot(at.x - p.x, at.z - p.z);
     if (w.k === 'meet') {
       // A neighbourhood visit needs a few steps in the area. Neither
@@ -553,7 +597,13 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
     if (d <= 40) { me.t++; if (me.t >= w.s) return finish(); show(esc(fill(L(J.ui.stay), { s: w.s - me.t }))); }
     else show(`${Math.round(d)}m ${dirOf(at.x, at.z, p)}`);
   }, 1000);
-  me.stop = () => { auStop(); clearInterval(tm); removeEventListener('koop:act', onAct); SM?.stop(); el.remove(); };
+  const moved = ({ detail }) => {
+    if (!current() || !Number.isFinite(detail?.x) || !Number.isFinite(detail?.z)) return;
+    auStop();
+    Object.assign(at, {x:detail.x, z:detail.z, label:detail.name || ''});
+  };
+  if (w.home) addEventListener('koop:own-home', moved);
+  me.stop = () => { removeEventListener('koop:own-home', moved); auStop(); clearInterval(tm); removeEventListener('koop:act', onAct); SM?.stop(); el.remove(); };
   upChip();
   return text;
 }
@@ -570,6 +620,6 @@ function smallOnly(box, npc, n) {
 
 export function stop() {
   request++;
-  if (G()) G().wishAt = G().wishTalk = null;
+  if (G()) G().wishAt = G().wishTalk = G().wishHome = null;
   if (cur) { const c = cur; cur = null; c.stop?.(); }
 }

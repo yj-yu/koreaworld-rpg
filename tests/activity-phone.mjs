@@ -366,7 +366,7 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
       toast(${JSON.stringify(cue)});
     })();` });
     const message = lang === 'en' ? await page.evaluate(s => __i18n.tr(s), cue) : cue;
-    if (lang === 'en') assert.match(message, /turn toward the beach/i);
+    if (lang === 'en') assert.match(message, touch ? /Push sideways to face shore/ : /Hold A or D to face shore/);
     await page.waitForFunction(text => document.getElementById('ride-cue').textContent === text, message);
     await page.evaluate(() => { __game.keys.clear(); __game.st.seat = null; });
     await coach.waitFor({ state: 'visible' });

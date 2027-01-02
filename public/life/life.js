@@ -299,6 +299,9 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     if (activity) remember(activity);
     const saved = save();
     pill(); checkGoal(); refresh();
+    // A home action has already applied its needs and skills. Replaying it
+    // as a shop transaction would apply those effects a second time.
+    if (saved && activity && G.home?.room && !G.home.room.visit) G.wishHome?.(activity);
     return saved;
   }
   // 우리 집 3D 실내: 계약한 집 건물 가까이(30m)에서 E로 들어간다. 모듈은 처음 들어갈 때 받는다
@@ -366,5 +369,5 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
         if (current?.x === h.x && current.z === h.z && hypot(h.x - st.pos.x, h.z - st.pos.z) < 30) return G.enterHome();
       } });
   }
-  return (G.life = { nearHomes, needStep, hush: (k, ms = 6e5) => { lastWarn[k] = performance.now() + ms; }, /* 29차: 시간 넘기기 요약에 이미 알린 욕구 */ open: show, close, toggle, act, apply, sang, enterHome: () => G.enterHome(), state: sv, save, hasFamily, mood: () => ({ score: moodScore(), label: (t => window.__i18n?.on ? window.__i18n.tr(t) : t)(moodOf(moodScore())[2]) }), get isOpen() { return !!ui?.isOpen; } });
+  return (G.life = { nearHomes, needStep, hush: (k, ms = 6e5) => { lastWarn[k] = performance.now() + ms; }, /* 29차: 시간 넘기기 요약에 이미 알린 욕구 */ open: show, close, toggle, act, apply, sang, enterHome: () => G.enterHome(), state: sv, save, home, hasFamily, mood: () => ({ score: moodScore(), label: (t => window.__i18n?.on ? window.__i18n.tr(t) : t)(moodOf(moodScore())[2]) }), get isOpen() { return !!ui?.isOpen; } });
 }

@@ -216,6 +216,14 @@ export function createNightServices({ THREE, scene, paths }) {
   }
   const workSpeed = kind => kind === 'sweeper' ? (plow ? PLOW_V : heat ? SPRAY_V : SV) : GV;
   return {
+    // The player's blade and salt disc use the same strips and refill clock.
+    clearLane(driver, car, fx, fz, bladeY) {
+      if (!paths || !plow) return false;
+      const { x, y, z } = car.pos;
+      sweep(driver, x + fx * winterSize.blade, bladeY, z + fz * winterSize.blade);
+      salt(x + fx * winterSize.disc, y, z + fz * winterSize.disc);
+      return true;
+    },
     stats, get plowing() { return plow; },
     // A respawn skips the speed controller for one frame.
     entrySpeed(kind, c, v) { return works(kind, c) ? Math.min(v, workSpeed(kind)) : v; },

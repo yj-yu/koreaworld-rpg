@@ -19,6 +19,7 @@ export const MONTH_H = 18; // 30일 x 36분 (life/own-rules.js MONTH, DAY_S)
 //   doctor 2095: 종합병원 의사 평균 한 해 2억 5,145만 원(보건의료인력 실태조사, 2023년)
 //   baseball 1461: KBO 2026년 평균 연봉 1억 7,536만 원 / 12 (신인, 외국인, 아시아쿼터 제외, docs/KBO.md)
 export const WAGE = {
+  snow: [420, 363], // 게임 추정치, 환경미화원과 같은 시간당 보수
   baseball: [1461, 1043],
   sanitation: [420, 363], // 게임 추정치, 같은 1톤 차량을 운전하는 견인 근무 기준
   fish: [416, 359], aquaculture: [416, 359], tow: [420, 363], bus: [525, 444], police: [595, 492], amb: [595, 492], fire: [595, 492],
@@ -38,6 +39,7 @@ export const go = (m, v = 9) => m * 1.3 / v, SIREN = 12;
 // 나머지는 규칙에 적힌 작업 시간에 걷고 세우는 시간을 어림해 더했다(추정)
 const WAIT = 58;
 export const SEC = {
+  snow: () => 18, // 제설차 60 m 또는 눈삽 12 m에 걸리는 시간 추정
   // 경기 시간 추정. 타순이 한 바퀴 도는 대기와 수비 시간을 포함하고, 투수는 한 타자씩 센다.
   baseball: kind => kind === 'bat' ? 130 : kind === 'pitch' ? 30 : 12,
   sanitation: () => 48, // 다음 배출지까지 운전, 하차, 봉투를 들어 뒤에 싣는 시간(추정)

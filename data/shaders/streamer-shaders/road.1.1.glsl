@@ -621,8 +621,9 @@ if(uSnowAge<0.){
   depth+=grit*.34;
   rdSn=S(.22+.05*near,.46-.05*near,depth)*S(0.,.06,uSnow*rdSn);
   // Each shovel leaves a damp strip and a broken ridge of loose snow on its sides.
-  if(isWalk>.5 && uSweep[1].z+uSweep[3].z+uSweep[5].z>0.){
-    for(int i=0;i<3;i++){
+  if(isWalk>.5 && uSweep[1].z+uSweep[3].z+uSweep[5].z+uSweep[7].z>0.){
+    for(int i=0;i<6;i++){
+      if(i==3 && uSweep[7].z==0.)break;
       vec4 path=uSweep[2*i], passData=uSweep[2*i+1];
       vec2 delta=vR01L.xz-(path.xy-uR01O.xz);
       float along=dot(delta,path.zw), across=abs(dot(delta,vec2(path.w,-path.z)));

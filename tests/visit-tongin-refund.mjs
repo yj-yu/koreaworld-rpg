@@ -18,8 +18,12 @@ try {
     createElement:el,getElementById:()=>null};
   globalThis.addEventListener = globalThis.dispatchEvent = () => {};
   let blocked = false;
+  // A refund reads back the last successful debit, even before a storage event.
+  const [key] = JSON.parse(readFileSync(new URL('../public/data/quests-catalog.json', import.meta.url))).keys;
+  const book = new Map([[key, { won: 20000 }]]);
   globalThis.__koopLib = {THREE, mkEl:el, mergeGeometries:()=>new THREE.BufferGeometry(),colGeo:g=>g,
-    getSh:()=>({ui:{q:[]}}), ldJ:()=>({won:20000}), svJ:()=>!blocked,
+    getSh:()=>({ui:{q:[]}}), ldJ:k=>structuredClone(book.get(k)),
+    svJ(k, value) { if (blocked) return false; book.set(k, structuredClone(value)); return true; },
     Dist:{detectSeoulDistrictStrict:()=>null,SEOUL_DISTRICTS:[],SEOUL_HERO_LANDMARKS:[],TIME_MACHINE_RECONSTRUCTIONS:[]}};
   globalThis.fetch = async path => {
     assert.equal(path,'data/quests-catalog.json');
@@ -31,7 +35,7 @@ try {
   // A receipt that depends on a durable debit can be retried on full storage.
   blocked = true;
   assert.equal(wallet.addWon(-5000,{requireSave:true}),false);
-  assert.equal(wallet.stats().won,20000);
+  assert.equal(wallet.stats().won,20000); assert.equal(book.get(key).won,20000);
   blocked = false;
   const g = globalThis.__game = { scene,st,camera:new THREE.PerspectiveCamera(),clockH:()=>12,heightAt:()=>0,surfaceAt:()=>0,ensureQuests:async()=>wallet };
   const acts = [];
@@ -56,7 +60,7 @@ try {
   await m.change(); assert.equal(K.kept.box,undefined);
   g.ensureQuests = async () => wallet;
   await m.change(); const b = K.kept.box;
-  assert.equal(wallet.stats().won,10000); assert.equal(b.coins,20);
+  assert.equal(wallet.stats().won,10000); assert.equal(b.coins,20); assert.equal(book.get(key).won,10000);
   follow(12,/냥 담기/);
   for (const id of ['mandu','tteok','chicken']) assert.equal(R.putIn(b,id),'');
   assert.equal(R.refund(b),2000); follow(12,/앉아서 도시락 먹기/);
@@ -75,7 +79,7 @@ try {
   await Promise.all([next.back(),next.back()]);
   assert.equal(wallet.stats().won,12000); assert.equal(b.coins,0);
   assert.equal(wallet.stats().xp,0); assert.equal(b.food.length,3);
-  await next.back(); assert.equal(wallet.stats().won,12000);
+  await next.back(); assert.equal(wallet.stats().won,12000); assert.equal(book.get(key).won,12000);
   assert.deepEqual(acts, [], 'changing and refunding coins are not the meal');
   for (let i = 0; i < 24 && !next.mesh; i++) await new Promise(resolve => setTimeout(resolve,8));
   assert.ok(next.mesh);

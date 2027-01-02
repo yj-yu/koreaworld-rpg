@@ -33,17 +33,29 @@ export function openGround(G, gap = .35) {
 /** T: shapes of the mesh, first: bone of the first figure. Places are world metres, the origin of the mesh is [ox, oy, oz] */
 export function createCrowd(T, first, places, [ox, oy, oz], options = {}) {
   T.lit = options.lit || 0;          // the light of an event on them at night
-  const F = places.map((p, i) => { const b = first + i * VISITOR, kind = visitor(T, b, i + (options.seed || 0), { ...options, sit: p.sit ?? options.sit }); return { ...p, x: p.x - ox, y: p.y - oy, z: p.z - oz, b, shoulder: kind.shoulder, sit: p.sit ?? options.sit, on: false }; });
+  // A seated visitor can carry working equipment in the same draw.
+  const figure = options.figure || visitor;
+  let bones = 0;
+  const F = places.map((p, i) => {
+    const b = first + bones, sit = p.sit ?? options.sit;
+    const parts = figure(T, b, i + (options.seed || 0), { ...options, sit });
+    bones += parts.bones ?? VISITOR;
+    return { ...p, ...parts, x: p.x - ox, y: p.y - oy, z: p.z - oz, b, sit, on: false };
+  });
   T.lit = 0; let t = 0, turn = 0;
   return {
-    F, bones: F.length * VISITOR,
+    F, bones,
     /** share: how many of them are here now, 0 to 1. A third is moved in each frame, all of them while they cheer */
     step(R, dt, share, mood) {
       t += dt; turn = (turn + 1) % 3; const n = Math.round(F.length * share), all = mood.cheer > 0 || mood.clap > 0;
       for (let i = 0; i < F.length; i++) {
         const f = F[i];
-        if (i >= n) { if (f.on) { f.on = false; R.hide(f.b, VISITOR); } continue; }
-        if (all || !f.on || i % 3 === turn) poseVisitor(R, f.b, f, t, mood);
+        if (i >= n) {
+          if (f.on) { f.on = false; R.hide(f.b, f.bones ?? VISITOR); }
+          continue;
+        }
+        if (!f.on && options.canReturn && !options.canReturn(f)) continue;
+        if (all || !f.on || i % 3 === turn) (f.pose || poseVisitor)(R, f.b, f, t, mood);
         f.on = true;
       }
     },

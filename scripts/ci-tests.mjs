@@ -286,12 +286,12 @@ const shared = new Map(Object.entries({
   'src/landmarks/palace-detail.js': ['survey-models'],
   'data/palaces/hall-floors.json': ['palace-earth', 'palace-woods', 'palace-ponds'],
   'public/chunks/manifest.json': ['data-contracts', 'terrain-overview-mask', 'regress-playgrounds', 'twin', 'han-reflections', 'tower-driveways'],
-  'public/i18n/en.json': ['i18n-names-en', 'i18n-no-romanised-ui', 'project-atlas', 'who-deck'],
+  'public/i18n/en.json': ['i18n-names-en', 'i18n-joined-sentences', 'i18n-no-romanised-ui', 'project-atlas', 'who-deck'],
   'public/i18n/keep-ko.json': ['who-deck'], // place names in public/who come from the romaniser (build-who-deck.mjs)
   'public/i18n/i18n.js': ['i18n-names-en', 'i18n-place-names', 'who-deck'],
   'public/journey/city-discovery.js': ['city-discovery', 'journey-visit', 'city-tour', 'regional-pass', 'metro-collector', 'metro-services-ui'],
-  'public/journey/regional-pass/relay/rounds.js': ['relay-rounds', 'relay-transfer'],
-  'public/journey/regional-pass/relay/round-pairs.js': ['relay-rounds', 'relay-transfer'],
+  'public/journey/regional-pass/relay/rounds.js': ['relay-rounds', 'relay-transfer', 'relay-province-order'],
+  'public/journey/regional-pass/relay/round-pairs.js': ['relay-rounds', 'relay-transfer', 'relay-province-order'],
   'scripts/regional-relay/rounds.mjs': ['relay-rounds'],
   'public/journey/regional-pass/relay/sheet.js': ['relay-runtime', 'relay-areas', 'relay-transfer'],
   'public/journey/regional-pass/relay/packs.js': ['relay-runtime', 'relay-data', 'relay-transfer'],
@@ -824,6 +824,7 @@ const owners = [
   [/^public\/(?:interact\/(?:hands|contact|city-interact)|people\/contact-moves)\.js$|^public\/data\/city-interact\.json$/, ['hands-contact', 'indoor-seats']],
   [/^public\/(?:npc\/(?:bridge-walks|crosswalk|regional-crowd|npc-sim)|carjack\/street-traffic|lib\/road-structures)\.js$|^public\/data\/road-structures\.bin$/, ['bridge-walks']],          // citizens over footbridges
   [/^(?:public\/traffic-ext\/(?:signal-plan|signal-split|regional)|src\/traffic\/(?:signals|index|road-graph))\.js$/, ['signal-plan', 'signal-split', 'signal-plan-regional', 'signal-countdown', 'traffic-signals']],
+  [/^(?:public\/(?:jobs\/snow|traffic-ext\/night-services)|src\/snow-crew)\.js$/, ['snow-job']],
   [/^public\/(?:jobs\/(?:sanitation|sanitation-crew|sanitation-rider|refuse-depot)|home\/home|interact\/(?:player-trash|loose)|props-ext\/night-trash|traffic-ext\/collection)\.js$/, ['player-trash']],
   [/^public\/(?:traffic-ext\/(?:collection|refuse-trip|night-services)|jobs\/refuse-depot|carjack\/street-traffic|props-ext\/night-trash)\.js$/, ['curbside-collection', 'night-trash']],
   [/^public\/carjack\/street-traffic\.js$/, ['traffic-uturn-standoff', 'turn-round']],
@@ -872,6 +873,7 @@ const owners = [
   [/^public\/sights\/seoulham(?:-ships)?\.js$/, ['sights-seoulham']],
   // 한강에 뜬 건물: 모양, 자리, 부잔교, 지도에서 뺀 블록
   [/^(?:public\/(?:hanriver\/(?:float-(?:houses|shapes)|river-pack|fleet-mesh|pier-houses|han-water)|nature\/river-floats|traffic-ext\/(?:boat-geometry|moving-solids))\.js|public\/data\/nature\/river-floats\.json|data\/hangang\/float-houses\.json|scripts\/(?:hide-float-buildings|nature\/river-floats|lib\/han-ground)\.mjs)$/, ['float-houses']],
+  [/^(?:public\/(?:hanriver\/(?:park-(?:houses|shapes)|float-shapes|river-pack|pier-houses)|traffic-ext\/(?:boat-geometry|moving-solids))\.js|public\/data\/hangang-park-houses\.json|data\/hangang\/park-houses\.json|scripts\/(?:hide-float-buildings|nature\/park-houses|lib\/(?:han-ground|park-houses))\.mjs)$/, ['park-houses']],
   [/^public\/(?:(?:sights|nature)\/seonyudo(?:-\w+)?\.js|data\/(?:sights|nature)\/seonyudo\.json)$/, ['sights-seonyudo']],
   [/^public\/(?:(?:sights|nature)\/seouldal(?:-\w+)?\.js|data\/(?:sights|nature)\/seouldal\.json)$/, ['sights-seouldal']],
   [/^public\/(?:(?:sights|nature)\/seoulsup(?:-\w+)?\.js|data\/(?:sights|nature)\/seoulsup\.json)$/, ['sights-seoulsup']],
@@ -1051,7 +1053,7 @@ const owners = [
   [/^public\/lib\/(?:canvas-(?:rest|encode)|strip-upload)\.js$/, ['canvas-rest', 'metro-sign-rest', 'strip-upload']],
   [/^public\/lib\/(?:fresh-sheet|strip-upload)\.js$|^public\/app-ext\/subway\.js$/, ['fresh-sheet']],
   // Front doors set the on-foot journey targets. The travel bake keeps track distances separate.
-  [/^public\/journey\/rail-data\.js$/, ['city-discovery']],
+  [/^public\/journey\/rail-data\.js$/, ['city-discovery', 'journey-coverage']],
   [/^(?:public\/journey\/rail-(?:ledger|data\.|core\.|transfer-picker\.)|scripts\/journey\/rail(?:-ledger|_(?:history|ledger|sources)\.py))/, ['rail-ledger']],
   [/^public\/journey\/rail-(?:expedition|ledger|data\.|core\.|transfer-core\.)/, ['rail-expedition-play', 'rail-expedition-quiz', 'rail-expedition-routes', 'rail-expedition-state']],
   [/^(?:public\/journey\/(?:metro-services\/|metro-(?:core|data)\.js)|scripts\/metro-services\/|data\/amenities\/metro-services\.json)/, ['metro-services', 'metro-services-ui', 'metro-collector']],

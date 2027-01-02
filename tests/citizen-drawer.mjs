@@ -72,6 +72,90 @@ try {
   assert.deepEqual(company.counts,[1,1,2,2],'two worlds with resident 41, one regular neighbour');
   assert.deepEqual(company.wishes,[[0,false],[0,false],[1,true],[1,true]],'only a conversation with somebody else fulfils either wish');
   await page.goto(base);
+  const dinner = await page.evaluate(async () => {
+    const W = await import('./god/wish.js');
+    const n = { uuid:'', displayName:'하윤', age:35, family_type:'3인 가구', anchors:{home:{lat:0,lon:0}} };
+    const npc = { life:{ n } }, s = {}, pos = {x:0,z:0};
+    const G = window.__game = { npc, clockH:()=>14, st:{pos, mode:'walk', onGround:true},
+      manifest:{origin:{lat:0,lon:0,kx:1,kz:1}} };
+    window.__god = {s, sv(){}};
+    const phone = 'seoulworld-rpg.phone.v1';
+    const move = (x, fam = ['sp']) => localStorage.setItem(phone, JSON.stringify({home:{x,z:0},fam}));
+    move(0);
+    const life = await (await import('./life/life.js')).createLife({G});
+    Object.assign(life.state.n, {hun:10, soc:90, hyg:90, fun:90});
+    const args = { n, npc, hr:14, sit:'st_family', v:{}, fill:x=>x };
+    // Choose the same wish on every calendar date without a test override in the picker.
+    for (const key of ['a','b']) {
+      n.uuid = 'hm' + key;
+      if ((await W.preview(args))?.includes('가족이랑')) break;
+    }
+    const real = window.setInterval, realSet = Storage.prototype.setItem;
+    let tick;
+    try {
+      window.setInterval = (fn,ms) => ms === 1000 ? (tick = fn, 0) : real(fn,ms);
+      const title = await W.start(args);
+      if (!title?.includes('가족이랑')) throw Error('missing family meal');
+      const wantsFood = () => [...document.querySelectorAll('#god-wish .sw')].find(x => x.textContent.includes('뭐라도'))?.classList.contains('ok');
+      const states = [], record = () => states.push([s.wn || 0, wantsFood()]);
+      for (let i=0; i<30; i++) tick();
+      record();
+      const use = k => life.apply([k, {}, null, null, 0], k, k);
+      const room = {visit:true};
+      G.home = {active:true,room,fam:()=>[{}]};
+      use('family'); record();
+      room.visit = false;
+      const guide = [];
+      document.querySelector('#god-wish.min .chip')?.click();
+      G.home.approach = async (k, valid, together) => { guide.push([k,valid(),together]); return false; };
+      const ask = async () => { tick(); document.querySelector('#god-wish .au').click(); await Promise.resolve(); };
+      await ask();
+      room.meal = true;
+      await ask();
+      Storage.prototype.setItem = () => { throw Error('storage full'); };
+      use('family'); record();
+      Storage.prototype.setItem = realSet;
+      use('cook'); record();
+      use('eat'); record();
+      const owner = npc.life;
+      npc.life = {n};
+      use('family'); record();
+      npc.life = owner;
+      use('family'); use('family'); record();
+      W.stop();
+      G.clockH = () => 23;
+      pos.x = 90;
+      await W.start(args); // the big wish is done, the small ones remain
+      const rest = () => [...document.querySelectorAll('#god-wish .sw')].find(x => x.textContent.includes('눕고'))?.classList.contains('ok');
+      pos.x = 0;
+      for (let i=0; i<25; i++) tick();
+      const sleep = [rest()];
+      use('nap'); sleep.push(rest());
+      W.stop();
+      move(88, []);
+      delete s.w[n.uuid];
+      const alone = await W.preview(args);
+      move(88);
+      await W.start(args);
+      const door = G.wishAt?.x;
+      move(99);
+      dispatchEvent(new CustomEvent('koop:own-home',{detail:life.home()}));
+      return {states, alone, door, moved:G.wishAt?.x, guide, sleep};
+    } finally {
+      W.stop();
+      window.setInterval = real;
+      Storage.prototype.setItem = realSet;
+      localStorage.removeItem(phone);
+    }
+  });
+  assert.deepEqual(dinner.states,[[0,false],[0,false],[0,false],[0,false],[0,true],[0,true],[1,true]],
+    'standing outside, visiting, failed save, cooking, eating alone, another life, then one shared table');
+  assert.ok(!dinner.alone?.includes('가족이랑'));
+  assert.deepEqual(dinner.sleep,[false,true],'a nap, even when only small wishes remain');
+  assert.deepEqual(dinner.guide,[['cook',true,true],['eatHome',true,true]],'offer the stove or the set table');
+  assert.equal(dinner.moved,99,'the active wish follows a move');
+  assert.equal(dinner.door,88,'guide to the current home after moving');
+  await page.goto(base);
   for (const file of ['src/ui/ui.css', 'src/npc/npc.css', 'src/mobile-touch.css', 'src/ui/panels.css']) await page.addStyleTag({ path: file });
   await page.evaluate(()=>localStorage.removeItem('seoulworld-rpg.life.v1'));
   const setupDrawer = async ({id,at,bonds,conversation,wishes,regional,neighbours,reunions} = {}) => {

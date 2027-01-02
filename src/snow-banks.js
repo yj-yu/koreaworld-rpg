@@ -31,7 +31,7 @@ export function snowBanks(scene) {
     const r = .9 + .21 * noise(x + y * 3 + z * 7);
     p.setXYZ(i, x * r, y * r, z * r);
   }
-  const snow = new T.InstancedMesh(geo, new T.MeshStandardMaterial({ roughness: 1 }), 3 * 2 * (2 * samples + flow));
+  const snow = new T.InstancedMesh(geo, new T.MeshStandardMaterial({ roughness: 1 }), 6 * 2 * (2 * samples + flow));
   snow.name = 'Shovelled snow';
   snow.frustumCulled = false;
   snow.receiveShadow = true;

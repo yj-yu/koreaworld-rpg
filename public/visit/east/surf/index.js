@@ -2,8 +2,8 @@
 // All of it in the world, on the sea in front of the real beach. The waves are pieces of one mesh that this module moves; the sea itself
 // stays as the ground draws it.
 //   Wakes within reach of the beach. Nothing here runs or is fetched anywhere else in the country. Real and estimated: plan.js.
-import { visitor } from '../../../lib/visitor.js';
-import { hasDay, rememberDay } from '../../day-sale.js';
+import { playerId, visitor } from '../../../lib/visitor.js';
+import { hasPass, issuePass, admit } from '../../day-sale.js';
 import * as R from './plan.js';
 import { rack, board, sitter, crest, foam, wake, bindWaves } from './build.js';
 import { boardAhead, bodyHeight, fitBoard } from './pose.js';
@@ -70,10 +70,10 @@ export async function create(K) {
         // A tap can span two scans while the surfer is still walking. Keep
         // the same board only until a ride, a new day, a teleport or a change of renter.
         if (!carried || carried.day !== S.day.n || !carried.current()) carried = { day: S.day.n, current: visitor(K) };
-        const pass = carried;
-        const action = offer(S.P.x, S.P.z, 3, '🌊', launch, () => {
+        const pass = carried, far = best();
+        const action = offer(S.P.x, S.P.z, 3, '🌊', far ? replay : launch, () => {
           if (pass === carried && pass.day === S.day.n && pass.current()) return enter();
-        });
+        }, far ? { far } : undefined);
         if (action) action.s = pass;
       } else if (!open()) offer(spot.x, spot.z, rackRadius, '🏄', info, about);
       else if (!rented()) offer(spot.x, spot.z, rackRadius, '🎫', borrow, rent, price);
@@ -101,7 +101,23 @@ export async function create(K) {
     const state = how();
     return (state === 'on' || state === 'flat') && (!quoted || state === quoted);
   };
-  const rented = () => hasDay(K.kept, 'rent', S.day.n);
+  const rented = () => hasPass(K, 'rent', S.day.n);
+  // The board starts fresh on every trip. Keep only today's longest wave
+  // per renter, outside the per-frame water and pose calculations.
+  const rider = () => '@' + (playerId(G()) ?? 'me');
+  function best() {
+    const log = K.kept.surfBest;
+    return log?.day === S.day.n && log[rider()] || 0;
+  }
+  function record(wave) {
+    const far = round(wave.far);
+    if (!(far > best())) return;
+    const book = K.kept;
+    if (book.surfBest?.day !== S.day.n) book.surfBest = { day: S.day.n };
+    book.surfBest[rider()] = far;
+    K.save();
+  }
+  const replay = '다시 타기 (오늘 최고 {far}m)';
   const atRack = () => hypot(S.P.x - spot.x, S.P.z - spot.z) < rackRadius;
   function atShore() {
     const { x, z } = S.P;
@@ -121,13 +137,18 @@ export async function create(K) {
     else if (how() === 'flat') {
       if (rented()) offer('🏄', '잔잔한 바다에서 패들 연습', enter);
       else offer('🏄', '장비 빌리고 패들 연습 ({won}원)', () => rent('flat'), price);
-    } else if (rented()) offer('🏄', '서핑 시작', enter);
-    else offer('🏄', '장비 빌리고 서핑 시작 ({won}원)', () => rent('on'), price);
+    } else if (rented()) {
+      const far = best();
+      offer('🏄', far ? replay : '서핑 시작', enter, { far });
+    } else offer('🏄', '장비 빌리고 서핑 시작 ({won}원)', () => rent('on'), price);
   });
   S.guide(() => {
     if (!ready()) return null;
     const can = open();
-    if (rented() && atShore()) return { x: S.P.x, z: S.P.z, r: 3, label: K.L(can ? launch : info) };
+    if (rented() && atShore()) {
+      const far = best();
+      return { x: S.P.x, z: S.P.z, r: 3, label: K.L(!can ? info : far ? replay : launch, { far }) };
+    }
     if (!rented() || !can) return { x: spot.x, z: spot.z, r: rackRadius, label: can ? K.L(borrow, price) : K.L(info) };
     const [x, z] = world(-4, 0);
     return { x, z, r: 3, label: K.L(launch) };
@@ -144,17 +165,18 @@ export async function create(K) {
     if (!ready() || !direct && !atRack() || rented()) return;
     // A new swell report can turn the advertised ride into paddle practice during checkout.
     if (!open(quoted)) return about();
-    return S.buy(spot, rackRadius, R.RENT, () => !me && open(quoted) && !rented(), () => {
-      rememberDay(K.kept, 'rent', S.day.n); K.save(); sound('chae', .3);
+    const issue = issuePass(K, 'rent', S.day.n);
+    return S.buy(spot, rackRadius, R.RENT, () => !me && open(quoted) && (!rented() || issue.paid), () => {
+      issue(); if (!issue.paid) sound('chae', .3);
       if (direct && S.quick()) return enter();
       K.say('🏄 보드와 슈트를 빌렸습니다. 물가로 가서 바다로 들어가세요');
-    }, direct);
+    }, direct, issue);
   }
 
-  const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60; }, say = (text, slots, gap = 0) => { if (S.t - told < gap) return; told = S.t; K.say(text, slots); };
+  const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60; }, say = (text, slots, gap = 0) => { if (S.t - told < gap) return; told = S.t; K.say(text, slots, gap === 0); };
   function enter() {
     if (!ready()) return;
-    if (!rented()) return K.say('🎫 먼저 보드를 빌리세요');
+    if (!admit(K, 'rent', S.day.n)) return;
     if (!atShore() && !S.quick()) return;
     if (!open()) return about();
     refresh();
@@ -166,8 +188,8 @@ export async function create(K) {
       if (!paddle && cos(m.a) < -.8) {
         paddle = true;
         if (sea.H < R.FLAT) return say(S.touch ? '🌊 스틱을 앞으로 밀어 해변까지 저으세요' : '🌊 W를 눌러 해변까지 저으세요');
-        say(S.touch ? '🌊 해변을 향했어요. 스틱을 앞으로 밀고 있으면 파도를 잡고 일어서요'
-          : '🌊 해변을 향했어요. W를 누르고 있으면 파도를 잡고 일어서요');
+        say(S.touch ? '🌊 해변을 향했어요. 스틱을 위로 쭉 미세요'
+          : '🌊 해변을 향했어요. W를 계속 누르세요');
       } else if (!limit && m.u >= R.FAR - 12 && cos(m.a) > 0) {
         limit = true;
         say(S.touch ? '🌊 여기까지예요. 스틱을 옆으로 밀어 해변 쪽으로 돌아서세요'
@@ -182,7 +204,17 @@ export async function create(K) {
       sit: .3, doing: 'hands_lap', gear, free: Infinity,
       place(dt, o) {
         if (me !== m || !sea) return false;
-        const st = G().st, steer = (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), go = down(GO);
+        const st = G().st;
+        let steer = (down(LEFT) ? 1 : 0) - (down(RIGHT) ? 1 : 0), go = down(GO);
+        // A thumb near either axis can press two digital keys. Keep the
+        // paddle straight through takeoff and a sideways pivot stationary.
+        // An intentional diagonal or a keyboard chord still does both.
+        const stick = steer && go && G().mobile?.moveVector;
+        if (stick?.fwd > 0 && stick.side * steer < 0) {
+          const across = abs(stick.side);
+          if (across * 2 <= stick.fwd) steer = 0;
+          else if (m.mode === 'paddle' && stick.fwd * 2 <= across) go = false;
+        }
         // One continuous sideways hold turns the stationary board back
         // from open water. Stop within one step of shoreward even on slow
         // touch frames. Release, countersteer or paddle to aim freely.
@@ -190,7 +222,11 @@ export async function create(K) {
         if (pivot !== side) { pivot = side; aligning = false; }
         if (side && cos(m.a) > 0) aligning = true;
         const turnInput = aligning && cos(m.a) < -.995 ? 0 : steer;
-        m.step(min(dt, .1), turnInput, go ? 1 : 0, go || !!G().keys?.has('Space')); if (m.note) note(m); else coach();
+        m.step(min(dt, .1), turnInput, go ? 1 : 0, go || !!G().keys?.has('Space'));
+        // A fall returns the board facing out to sea. Coach the next
+        // approach on the same rental, only once the rider can steer.
+        if (m.note === 'foam') turn = paddle = limit = false;
+        if (m.note) note(m); else coach();
         if (m.mode === 'out') return false;
         const [x, z] = world(m.u, m.v), want = m.mode === 'swim' ? 'tread' : m.mode === 'ride' ? (m.stand > 0 ? 'snowboard' : 'fly') : m.sp > .25 ? 'crawl' : 'hands_lap';
         if (want !== pose) {
@@ -229,23 +265,35 @@ export async function create(K) {
           if (m.mode === 'out') landing = { x, z, day: S.day.n, current: visitor(K) };
           o.x = x; o.z = z; S.P.set(x, S.ground(x, z), z); break;
         }
-        if (m.mode === 'out') K.say(m.best ? '🏄 물가로 나왔습니다. 오늘 가장 긴 파도타기 {far}m. 보드는 오늘 하루 다시 쓸 수 있습니다' : '🏄 물가로 나왔습니다. 보드는 오늘 하루 다시 쓸 수 있습니다', { far: round(m.best?.far || 0) });
+        if (m.mode === 'out' && m.note !== 'beach')
+          K.say('🏄 물가로 나왔습니다. 보드는 오늘 하루 다시 쓸 수 있습니다', null, true);
       },
     });
     if (!r) return; landing = carried = null; me = m; pose = ''; r.act.off = true; G().st.costume ||= suit; sound('slosh', .4);
     K.say(S.touch ? '🌊 스틱을 위로 미세요. 서퍼들까지 저어 가세요. 해변에 닿으면 내려요.'
-      : '🌊 W를 길게 누르세요. 서퍼들까지 저어 가세요. 해변에 닿으면 내려요.');
+      : '🌊 W를 길게 누르세요. 서퍼들까지 저어 가세요. 해변에 닿으면 내려요.', null, true);
   }
   function note(m) {
     const n = m.note, r = m.last;
-    if (n === 'caught') { sound('slosh', .5); say(S.touch ? '🌊 파도를 잡았습니다! 스틱을 앞으로 밀어 일어서고, 좌우로 파도를 따라 미끄러지세요' : '🌊 파도를 잡았습니다! W로 일어서고, A와 D로 파도를 따라 미끄러지세요'); }
+    if (r && (n === 'beach' || n === 'shoulder' || n === 'foam')) record(r);
+    if (n === 'caught') { sound('slosh', .5); say(S.touch ? '🌊 위로 밀어 일어서고 좌우로 방향을 잡으세요' : '🌊 파도를 잡았습니다! W로 일어서고 A나 D로 방향을 잡으세요'); }
     else if (n === 'washed') say('🌊 부서진 파도에 밀렸습니다. 거품이 이는 곳보다 더 바깥으로 나가세요', null, 25);
     else if (n === 'slow') say('🌊 파도가 지나갔습니다. 파도가 닿기 전에 물가 쪽으로 세게 저으세요', null, 20);
     else if (n === 'early') say('🌊 아직 완만한 파도라 지나갔습니다. 조금 더 물가 쪽에서 기다리세요', null, 20);
     else if (n === 'foam') { sound('slosh', .6); say('💦 거품에 걸려 넘어졌습니다. {far}m를 탔습니다. 거품이 덮치기 전에 물가 쪽으로 보드를 돌리세요', { far: round(r.far) }); }
     else if (n === 'beach' || n === 'shoulder') {
-      const slots = { far: round(r.far), s: round(r.t) }; if (r.stood > 2 && S.once('stood', 60)) return say('🏄 처음으로 일어서서 파도를 탔습니다! {s}초 동안 {far}m', slots);
-      say(r.stood > 2 ? '🏄 {s}초 동안 {far}m를 서서 탔습니다' : '🏄 엎드린 채 {s}초 동안 {far}m를 탔습니다. 파도를 잡으면 바로 일어서 보세요', slots);
+      // Distance and time include the prone start. Only count time fully upright.
+      const slots = { far: round(r.far), s: round(r.t), up: round(r.stood * 10) / 10 };
+      if (r.stood > 0 && r.stood <= 2) return say('🏄 {far}m, 잠깐 일어섰어요! 다음엔 2초 넘게 서 보세요', slots);
+      const first = r.stood > 2 && S.once('stood', 60);
+      if (n === 'beach') {
+        // One result on landing. The next action already shows the best.
+        if (first) return say('🏄 첫 성공, {far}m! {up}초 서서 탔습니다. {s}초 만에 물가로 나왔습니다', slots);
+        return say(r.stood > 2 ? '🏄 {far}m, {up}초 서서 탔습니다. {s}초 만에 물가로 나왔습니다' :
+          '🏄 엎드린 채 {far}m를 타고 {s}초 만에 물가로 나왔습니다', slots);
+      }
+      if (first) return say('🏄 첫 성공, {far}m! 전체 {s}초 중 {up}초 서서 탔습니다', slots);
+      say(r.stood > 2 ? '🏄 {far}m, 전체 {s}초 중 {up}초 서서 탔습니다' : '🏄 엎드린 채 {s}초 동안 {far}m를 탔습니다. 파도를 잡으면 바로 일어서 보세요', slots);
     }
   }
   /** the waves, the board under the player, and those who wait outside the break */

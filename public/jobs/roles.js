@@ -15,6 +15,7 @@ export const ROLES = {
   ktx: { icon: '🚄', name: 'KTX 기관사', job: /(고속철|고속열차|KTX).*(기관사|기장|운전)/i, module: () => import('./metro.js') },
   pilot: { icon: '✈️', name: '여객기 기장', job: /기장|조종사|파일럿/, module: () => import('./pilot.js') },
   air: { icon: '🚁', name: '응급헬기 기장', car: 'heli', livery: 'medic', post: ['hospital'], calls: true, job: /(헬기|헬리콥터|회전익).*(기장|조종)/, module: () => import('./air.js') },
+  snow: { icon: '❄️', name: '제설 작업자', car: 'snowplow', job: /제설/, module: () => import('./snow.js') },
   sanitation: { icon: '♻️', name: '환경미화원', car: 'truck_1t', livery: 'sanitation', job: /환경\s*미화|쓰레기\s*수거|청소차\s*기사/, module: () => import('./sanitation.js') },
   tow: { icon: '🛻', name: '견인차 기사', car: 'truck_1t', calls: true, job: /견인|레커|긴급\s*출동/, module: () => import('./tow.js') },
   fish: { icon: '🎣', name: '어부', job: /어부|어업|어선|선원/, module: () => import('./fish.js') },
@@ -43,7 +44,7 @@ export function callAt(role, x, z, ms) {
 export function choose(list, u) { let s = u * list.reduce((n, x) => n + x[1], 0); for (const [v, w] of list) if ((s -= w) < 0) return v; return list.at(-1)[0]; }
 
 // 함께하기: 걷는 동안 내 근무를 친구에게 알리는 짧은 표시(online/univ-online.js의 mw 뒤 글자). 근무 한 글자, 상태 한 글자, 신고 id
-const LETTER = { police: 'p', amb: 'a', fire: 'f', doctor: 'd', bus: 'b', metro: 'm', pilot: 'j', ktx: 'k', air: 'h', sanitation: 'g', aquaculture: 'q', tow: 't', fish: 's', baseball: 'y' };
+const LETTER = { police: 'p', amb: 'a', fire: 'f', doctor: 'd', bus: 'b', metro: 'm', pilot: 'j', ktx: 'k', air: 'h', snow: 'w', sanitation: 'g', aquaculture: 'q', tow: 't', fish: 's', baseball: 'y' };
 export const packDuty = (role, state, id = '') => LETTER[role] ? 'dt' + LETTER[role] + state + id : '';
 export function readDuty(text) {
   const m = /^dt([a-z])([012])([0-9a-z]{6})?$/.exec(text || ''), role = m && Object.keys(LETTER).find(k => LETTER[k] === m[1]);
