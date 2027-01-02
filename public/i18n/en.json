@@ -57155,5 +57155,6 @@
   "아직 공항버스 운임 기록이 없습니다.": "No airport-bus fare records yet.",
   "반환액": "Refunded amount",
   "만료": "Expires",
-  "처리 중인 승차": "Ride in progress"
+  "처리 중인 승차": "Ride in progress",
+  "누적 운임": "Fare total"
 }
