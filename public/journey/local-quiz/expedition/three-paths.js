@@ -2,7 +2,7 @@ import {provinces} from '../load.js';
 
 export const THREE_PATHS_KEY = 'seoulworld.journey.threePaths.v1';
 export const STAGE_COUNT = 9;
-const storageKey = region => THREE_PATHS_KEY + '.' + region;
+export const regionStorageKey = region => THREE_PATHS_KEY + '.' + region;
 
 const PATHS = {
   water: ['물길', 'Waterway'],
@@ -90,7 +90,7 @@ export function decodeThreePaths(raw, region) {
 }
 
 function persist(storage, state) {
-  try { storage?.setItem(storageKey(state.region), JSON.stringify(state)); } catch { /* play remains in memory */ }
+  try { storage?.setItem(regionStorageKey(state.region), JSON.stringify(state)); } catch { /* play remains in memory */ }
 }
 
 export function choiceSet(path, stage, observations = []) {
@@ -136,7 +136,7 @@ function label(pair, en) { return pair[en ? 1 : 0]; }
 export function openThreePaths({ui, region, regionTitle, back, storage = null}) {
   const store = storage ?? (() => { try { return globalThis.localStorage; } catch { return null; } })();
   const {button, note, body, el, en, reset, valid, signal} = ui;
-  let state = decodeThreePaths(store?.getItem(storageKey(region)), region);
+  let state = decodeThreePaths(store?.getItem(regionStorageKey(region)), region);
   let token = 0;
   const t = (ko, english) => en ? english : ko;
   const title = t('세 길 답사기', 'Three-path field route');
