@@ -81,9 +81,12 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
   const status = document.createElement('p'); status.style.margin = '0 0 10px'; status.setAttribute('role', 'status');
   const detail = document.createElement('p'); detail.style.cssText = 'margin:0 0 10px;color:#bae6fd';
   const actions = document.createElement('div'); actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:7px;margin:8px 0';
+  const progress = document.createElement('ol');
+  progress.style.cssText = 'margin:8px 0;padding-left:22px;color:#94a3b8';
+  progress.setAttribute('aria-label', '귀환 여정 진행 단계');
   const routes = document.createElement('div'); routes.style.cssText = 'display:grid;gap:7px';
   const close = document.createElement('button'); close.type = 'button'; close.textContent = '닫기'; close.style.cssText = 'float:right;padding:4px 8px';
-  panel.append(close, title, status, detail, actions, routes);
+  panel.append(close, title, status, detail, progress, actions, routes);
   const controller = createIslandReturn({
     routes: ROUTES, ports: PORTS, buses, onToast: toast,
     onChange: render,
@@ -104,7 +107,16 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     const p = s.plan;
     const routeNote = p?.reason === 'alternative-route' ? ' · 결항 대체항로' : '';
     const delayNote = p?.delayMinutes ? ' · 지연 ' + p.delayMinutes + '분' : '';
-    text(detail, p ? (p.from + ' → ' + p.to + routeNote + delayNote + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
+    text(detail, p ? controller.summary(document.documentElement.lang === 'en') : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
+    progress.replaceChildren();
+    const journey = controller.progress();
+    for (const step of journey.steps) {
+      const item = document.createElement('li');
+      item.textContent = (step.active ? '▶ ' : step.complete ? '✓ ' : '○ ') + (document.documentElement.lang === 'en' ? step.en : step.ko);
+      item.style.color = step.active ? '#bae6fd' : step.complete ? '#86efac' : '#94a3b8';
+      if (step.active) item.setAttribute('aria-current', 'step');
+      progress.append(item);
+    }
     if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {
       for (const route of ROUTES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name; b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#f8fafc';

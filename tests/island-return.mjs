@@ -112,4 +112,29 @@ assert.equal(midnightState.plan.arrivalDay, 4);
 assert.equal(midnightState.plan.bus.day, 4);
 assert.equal(midnightState.plan.bus.at, 24 * 60 + 60);
 
-console.log('island-return: 10 scenarios passed');
+// Progress and summaries expose the same state transitions the panel renders.
+const progress = restored.progress();
+assert.equal(progress.total, 6);
+assert.equal(progress.current, 6);
+assert.equal(progress.steps.at(-1).active, true);
+assert.match(restored.summary(false), /→/);
+
+// Manual interruption keeps the resumable phase and a malformed restore is
+// rejected without mutating the active journey.
+const interrupted = createIslandReturn({ routes, ports, buses });
+interrupted.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
+interrupted.depart(8 * 60);
+interrupted.interrupt(8 * 60 + 5, 'closed-tab');
+assert.equal(interrupted.snapshot().interruptedStatus, RETURN_STATUS.SAILING);
+assert.equal(interrupted.resume().status, RETURN_STATUS.SAILING);
+const beforeBadRestore = interrupted.snapshot();
+interrupted.restore({ version: 999 });
+assert.deepEqual(interrupted.snapshot(), { ...beforeBadRestore, rewardGranted: false });
+
+// Cancelling a completed journey is rejected and never changes the completion key.
+const completedBeforeCancel = restored.snapshot();
+const rejectedCancel = restored.cancel(20 * 60, 'late-weather');
+assert.equal(rejectedCancel.status, RETURN_STATUS.COMPLETE);
+assert.equal(rejectedCancel.completionKey, completedBeforeCancel.completionKey);
+
+console.log('island-return: 13 scenarios passed');

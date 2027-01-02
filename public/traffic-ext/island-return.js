@@ -104,6 +104,43 @@ export function planReturn({ routes = [], ports = {}, buses = {}, routeId, now =
   return { reason: 'next-day-ferry', candidates: [] };
 }
 
+
+
+const RETURN_STEPS = Object.freeze([
+  { status: RETURN_STATUS.BOARDING, ko: '여객선 승선', en: 'Board ferry' },
+  { status: RETURN_STATUS.SAILING, ko: '항해', en: 'Sail to mainland' },
+  { status: RETURN_STATUS.PORT_WALK, ko: '항구 정류장 보행', en: 'Walk to port stop' },
+  { status: RETURN_STATUS.BUS_WAIT, ko: '연계버스 대기', en: 'Wait for connecting bus' },
+  { status: RETURN_STATUS.BUS_RIDE, ko: '연계버스 탑승', en: 'Ride connecting bus' },
+  { status: RETURN_STATUS.COMPLETE, ko: '귀환 완료', en: 'Return complete' },
+]);
+
+export function journeyProgress(status) {
+  const current = RETURN_STEPS.findIndex(step => step.status === status);
+  return {
+    current: current < 0 ? 0 : current + 1,
+    total: RETURN_STEPS.length,
+    steps: RETURN_STEPS.map((step, index) => ({
+      ...step,
+      index: index + 1,
+      active: index === current,
+      complete: current >= 0 && index < current,
+    })),
+  };
+}
+
+export function describeReturn(plan, en = false) {
+  if (!plan) return '';
+  const from = plan.from || '?';
+  const to = plan.to || '?';
+  const ferry = en ? `${from} → ${to}` : `${from} → ${to}`;
+  const delay = plan.delayMinutes ? (en ? ` · delayed ${plan.delayMinutes} min` : ` · ${plan.delayMinutes}분 지연`) : '';
+  const bus = plan.bus
+    ? (en ? ` · bus at ${plan.bus.departure} min` : ` · ${plan.bus.departure}분 버스`)
+    : (en ? ' · connection needs recalculation' : ' · 연결편 재계산 필요');
+  return ferry + delay + bus;
+}
+
 function labels(status, en) {
   const ko = { selecting: '귀환 항로 선택', boarding: '여객선 승선', sailing: '항해 중', 'port-walk': '항구 정류장으로 이동', 'bus-wait': '연계버스 대기', 'bus-ride': '연계버스 탑승', complete: '귀환 완료', interrupted: '여정 중단' };
   const english = { selecting: 'Choose return route', boarding: 'Boarding ferry', sailing: 'At sea', 'port-walk': 'Walking to port stop', 'bus-wait': 'Waiting for connecting bus', 'bus-ride': 'Riding connecting bus', complete: 'Return complete', interrupted: 'Journey interrupted' };
@@ -210,6 +247,9 @@ export function createIslandReturn(config = {}) {
     const next = state.interruptedStatus || (state.reason === 'next-day-connection' ? RETURN_STATUS.PORT_WALK : (state.plan.bus ? RETURN_STATUS.BUS_WAIT : RETURN_STATUS.BOARDING));
     return emit('resume', { status: next, interruptedFrom: null });
   }
-  return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
+  return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot,
+    progress: () => journeyProgress(state.status),
+    summary: (en = false) => describeReturn(state.plan, en),
+    label: en => labels(state.status, en), save: snapshot,
     restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
 }
