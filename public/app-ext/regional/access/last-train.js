@@ -10,8 +10,8 @@ const MAX_OPTIONS = 12;
 const validDay = day => Number.isInteger(day) && day >= 0 && day < 7;
 const validMinute = value => Number.isInteger(value) && value >= 0 && value <= MAX_MINUTE;
 const keyOf = ([name, x, z]) => name + '\\u0000' + x + ',' + z;
-const samePlace = (a, b) => Array.isArray(b) && a &&
-  (a.name ?? a[0]) === b[0] && (a.x ?? a[1]) === b[1] && (a.z ?? a[2]) === b[2];
+const samePlace = (a, b) => Array.isArray(a) && Array.isArray(b) &&
+  a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
 function checkPage(page) {
   if (!page || page.v !== 1 || !Array.isArray(page.from) ||
@@ -47,6 +47,7 @@ function readTrip(page, trip, day, destination, via) {
 
 const copyOption = (row, offset) => Object.freeze({
   ...row,
+  serviceDay: row.serviceDay,
   departure: row.departure + offset,
   arrival: row.arrival + offset,
   nextDay: offset > 0,
@@ -78,12 +79,7 @@ export function lastTrainOptions(page, day, {
   }
   const threshold = now + transferMinutes;
   const today = page.trips.map(trip => readTrip(page, trip, day, destination, via)).filter(Boolean);
-  // After the evening cutoff, a small clock value is the following
-  // service-day's after-midnight train. Keep it out of "missed" rows.
-  const wrapsMidnight = now >= DAY / 2;
-  const wrapped = wrapsMidnight ? today.filter(row => row.departure < DAY / 2) : [];
-  const missed = today.filter(row => row.departure < threshold &&
-      !(wrapsMidnight && row.departure < DAY / 2))
+  const missed = today.filter(row => row.departure < threshold)
     .sort((a, b) => b.departure - a.departure || a.number - b.number)
     .map(row => copyOption(row, 0));
   const todayOptions = today.filter(row => row.departure >= threshold)
@@ -95,14 +91,14 @@ export function lastTrainOptions(page, day, {
   for (let step = 1; step <= 7 && !nextDay; step++) {
     const candidateDay = (day + step) % 7;
     const rows = page.trips.map(trip => readTrip(page, trip, candidateDay, destination, via))
-      .filter(Boolean);
-    const combined = [...wrapped, ...rows].filter((row, index, all) =>
-      all.findIndex(item => item.number === row.number && item.departure === row.departure) === index)
+      .filter(Boolean)
       .sort((a, b) => a.departure - b.departure || a.arrival - b.arrival || a.number - b.number);
-    if (combined.length) {
+    if (rows.length) {
+      nextDay = candidateDay;
+      offset = step * DAY;
       nextDay = {
         day: candidateDay,
-        options: combined.map(row => copyOption(row, offset)),
+        options: rows.map(row => copyOption(row, offset)),
       };
     }
   }
