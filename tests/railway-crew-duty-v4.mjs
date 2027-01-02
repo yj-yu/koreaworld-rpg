@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {ACTIONS,STATIONS,freshState,encode,decode,reduce,canReward,evaluation,stationAt,shiftFor} from '../public/railway/crew-duty-core-v4.js';
+
+const run=(stationId='daejeon',shiftId)=>{let s=freshState(stationId);s=reduce(s,ACTIONS.SIGN_ON,{shiftId:shiftId||shiftFor(STATIONS.find(x=>x.id===stationId)).id});return reduce(s,ACTIONS.ACCEPT);};
+let s=run();
+assert.equal(s.phase,'on-board');
+const types=['general','transfer','child','general','child','general','transfer','child','general','child','general','transfer','child','general','transfer','child'];
+for(const t of types)s=reduce(s,ACTIONS.CHECK_TICKET,{ticket:t});
+assert.equal(s.checked,16);assert.equal(s.segmentIndex,4);assert.equal(s.phase,'service-check');assert.equal(s.sectionSummaries.length,4);assert.equal(s.sectionSummaries[0].checks,4);
+assert.equal(s.correctChecks,11);
+s=reduce(s,ACTIONS.GUIDE,{destination:'transfer'});
+assert.equal(s.guided,1);
+s=reduce(s,ACTIONS.REPORT_DELAY,{minutes:20,reason:'승객 승하차'});
+assert.equal(s.phase,'delay-report');assert.equal(s.delayReason,'승객 승하차');
+s=reduce(s,ACTIONS.HANDOVER,{note:'지연 사유와 승객 상황을 다음 승무원에게 인계'});
+assert.equal(s.handedOver,true);assert.equal(s.phase,'complete');
+s=reduce(s,ACTIONS.FINISH);assert.equal(s.phase,'off-duty');assert.equal(s.completed,1);
+assert.equal(s.history.length,1);assert.equal(s.history[0].sections,4);assert.equal(canReward(s),false);
+assert.equal(decode(encode(s)).history.length,1);assert.equal(decode(encode(s)).sectionSummaries.length,4);
+
+let bad=run('busan');bad=reduce(bad,ACTIONS.CHECK_TICKET,{ticket:'transfer'});assert.equal(bad.correctChecks,0);
+assert.equal(reduce(bad,ACTIONS.CANCEL).phase,'off-duty');
+let restore=run('suncheon');restore=reduce(restore,ACTIONS.CHECK_TICKET,{ticket:'general'});
+const restored=decode(encode(restore));assert.equal(restored.phase,'on-board');assert.equal(restored.checked,1);
+let noReason=run();for(const t of types)noReason=reduce(noReason,ACTIONS.CHECK_TICKET,{ticket:t});
+noReason=reduce(noReason,ACTIONS.REPORT_DELAY,{minutes:5,reason:''});
+noReason=reduce(noReason,ACTIONS.HANDOVER,{note:'충분한 인계 메모입니다'});
+assert.equal(noReason.handedOver,true);
+let short=run();for(const t of types)short=reduce(short,ACTIONS.CHECK_TICKET,{ticket:t});
+short=reduce(short,ACTIONS.REPORT_DELAY,{minutes:0,reason:'운행 정상'});
+short=reduce(short,ACTIONS.HANDOVER,{note:'짧음'});assert.equal(short.handedOver,false);
+const duplicate={...s,rewardedShifts:[s.shiftId]};assert.equal(canReward(duplicate),false);
+assert.equal(STATIONS.flatMap(x=>x.shifts).length,7);
+assert.equal(stationAt(36.3327,127.4348).id,'daejeon');assert.equal(stationAt(0,0),null);
+assert.equal(evaluation(s).checks,'11/16');assert.equal(decode('{bad'),null);
+console.log('railway crew duty v4: roster choice, boarding, 4 sections, ticket checks, guidance, delay reason, handover, cancel, restore and duplicate reward guards OK');
