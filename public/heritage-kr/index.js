@@ -1,5 +1,6 @@
 // Registered heritage in the open air outside Seoul: stone pagodas, monks' stupas, lanterns, Buddhas, steles, dolmens, beacon mounds, fortress
 // walls, tombs, pavilions and shrine gates at their official positions, each with a notice board that carries its official name and class.
+// A visitor at the board can read what the class and the form mean (read.js, notes.js).
 // One module of public/nature/index.js: everything is part of the one shared mesh there (no draw call of its own, at most 10,000 triangles
 // with all other near things, nearest first), built only near the player and dropped again.
 // Documented: name, class and position (register of the Korea Heritage Service). Read from the name: the form and the number of storeys.
@@ -9,6 +10,7 @@ import { KINDS, REACH } from './kinds.js';
 import { downhill, frame, lowest, stand, toWay } from './place.js';
 import { board } from './board.js';
 import { hash } from '../nature/kit.js';
+import { bindReader } from './read.js';
 
 export const id = 'heritage-kr', R = REACH, FINE = 60;
 
@@ -34,6 +36,7 @@ function maker(D, kind) {
 
 export function sites(D, x, z, r, env) {
   D.list.length = 0;
+  bindReader(env);
   D.reader.near(env, x, z, r, D.list);
   return D.list.filter(s => Math.hypot(s.x - x, s.z - z) < r && maker(D, s.kind) !== undefined).map(s => (s.maker = maker(D, s.kind), s));
 }
@@ -61,4 +64,6 @@ export function* build(s, env, out) {
   const u = side * (offset + .9), v = offset + 1.1, c = Math.cos(yaw), d = Math.sin(yaw);
   const post = yield* stand(env, from[0] + c * u + d * v, from[1] - d * u + c * v, radius, 16, 0, reserved);
   if (post) board(out.near, out, frame(env, ...post, toWay(env, ...post, 25), 0), s.name, s.rank, seed & 1023);
+  // read.js offers the notice to a visitor who stands before the board
+  if (post) out.marker = { heritage: s.name, rank: s.rank, x: post[0], z: post[1], y: env.H(...post) };
 }
