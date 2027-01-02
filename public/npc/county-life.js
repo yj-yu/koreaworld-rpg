@@ -78,12 +78,14 @@ export function countyLifePaths(kind) {
 export function countyList(data) { return listOf(data); }
 export function createCountyLife({ g, data, toast, onLabel }) {
   const counties = listOf(data);
-  let state = safeRead() || { version: 1, day: day(), county: null, kind: null, stage: 'idle', reward: 0, chain: 0, adult: false, jobPath: null, jobOutcome: null, branchPath: null, lastResult: null };
+  let state = safeRead() || { version: 1, day: day(), county: null, kind: null, stage: 'idle', reward: 0, chain: 0, adult: false, jobPath: null, jobOutcome: null, branchPath: null, resident: null, revisit: false, lastResult: null };
   if (state.version !== 1) state = { version: 1, day: day(), county: null, kind: null, stage: 'idle', reward: 0, chain: 0, adult: false, jobPath: null, jobOutcome: null, lastResult: null };
   state.jobPath ||= null;
   state.jobOutcome ||= null;
   state.branchPath ||= null;
   state.lastResult ||= null;
+  state.resident ||= null;
+  state.revisit = Boolean(state.revisit);
   let target = null;
   const title = () => state.stage === 'idle' ? '시군 생활 시작' : `${state.county}에서 ${label(state.kind)} 진행 중${state.jobPath ? ' · ' + (JOB_PATHS.find(x => x.id === state.jobPath)?.label || state.jobPath) : ''}`;
   let shown;
@@ -109,7 +111,9 @@ export function createCountyLife({ g, data, toast, onLabel }) {
   };
   const finish = () => {
     const got = points(state.kind);
-    const result = { kind: state.kind, county: state.county, jobPath: state.jobPath, branchPath: state.branchPath, outcome: state.jobOutcome || state.branchPath || (state.kind === 'job' ? 'work-branch' : label(state.kind)), chain: state.chain + 1 };
+    const baseOutcome = state.jobOutcome || state.branchPath || (state.kind === 'job' ? 'work-branch' : label(state.kind));
+    const outcome = state.revisit && state.resident ? baseOutcome + '-revisit' : baseOutcome;
+    const result = { kind: state.kind, county: state.county, resident: state.resident, revisit: state.revisit, jobPath: state.jobPath, branchPath: state.branchPath, outcome, chain: state.chain + 1 };
     state.lastResult = result;
     state.reward += got; state.chain = result.chain; state.stage = 'idle'; state.adult = state.adult || state.kind === 'romance' || state.kind === 'family';
     save(); say(toast, `${label(state.kind)} 완료, ${target?.name || state.county}, ${result.outcome}, +${got} 지역생활 포인트`);
@@ -121,7 +125,7 @@ export function createCountyLife({ g, data, toast, onLabel }) {
     if (state.stage === 'meet') {
       state.stage = state.kind === 'meal' ? 'meal' : state.kind === 'job' ? 'job' : 'family';
       save();
-      say(toast, state.kind === 'job' ? `${state.county}에서 직업 의뢰 내용을 확인했습니다. 작업 방식을 선택하세요 / Choose a work path.` : `${state.county}에서 함께 식탁을 차렸습니다.`);
+      say(toast, state.resident ? `${state.resident} 주민과 다시 만나 이전 인계의 후속 의뢰를 확인했습니다. / Returning follow-up.` : state.kind === 'job' ? `${state.county}에서 직업 의뢰 내용을 확인했습니다. 작업 방식을 선택하세요 / Choose a work path.` : `${state.county}에서 함께 식탁을 차렸습니다.`);
       return;
     }
     if ((state.stage === 'job' && !state.jobPath) || ((state.stage === 'family' || state.stage === 'meal') && !state.branchPath)) {
@@ -135,10 +139,10 @@ export function createCountyLife({ g, data, toast, onLabel }) {
     }
     finish();
   };
-  const start = (kind = 'meal', county = pick()) => {
+  const start = (kind = 'meal', county = pick(), context = {}) => {
     if (!county) return false;
     const k = ['meal','job','romance','family'].includes(kind) ? kind : 'meal';
-    state = { ...state, day: day(), county: county.name || textOf(county), kind: k, stage: 'travel', adult: state.adult || k !== 'meal', jobPath: null, jobOutcome: null, branchPath: null };
+    state = { ...state, day: day(), county: county.name || textOf(county), kind: k, stage: 'travel', adult: state.adult || k !== 'meal', resident: clean(context.resident) || null, revisit: Boolean(context.revisit), jobPath: null, jobOutcome: null, branchPath: null };
     move(county); save(); say(toast, `${state.county}에서 ${label(k)} 시작. 동행 NPC를 찾아 이동하세요.`); return true;
   };
   const step = dt => {
@@ -150,4 +154,5 @@ export function createCountyLife({ g, data, toast, onLabel }) {
   const restore = () => { const saved = safeRead(); if (saved?.version === 1) { state = saved; refresh(); say(toast, `${state.county || '시군 생활'} 저장본을 복원했습니다.`); return true; } return false; };
   return { start, interact, step, save, restore, jobPaths: countyJobPaths, lastResult: () => state.lastResult && { ...state.lastResult }, stop() { if (state.stage !== 'idle') { state.stage = 'idle'; save(); } target = null; }, current, counties, label: title, end() { save(); } };
 }
+
 
