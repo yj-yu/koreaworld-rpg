@@ -69,6 +69,15 @@ car.setAttribute('aCoat', new BufferAttribute(new Int8Array(K), 1));
 const box = cabinBox(car, 'traffic-sedan');
 near(box[0], .78); near(box[1], .95); near(box[2], 1.38); assert.equal(box[3], 1); near(box[4], -1.4); near(box[5], 1.05);
 assert.equal(cabinBox(new BufferGeometry(), 'traffic-truck'), null, 'no marked glass, no cabin');
+// The shader is built again for night and rain, when the model's corners rest on the card: the second answer reads nothing.
+{
+  let reads = 0;
+  const P = car.attributes.position, K = car.attributes.aCoat, watch = a => new Proxy(a, { get: (t, k) => { if (/^get[XYZ]$/.test(k)) reads++; const v = t[k]; return typeof v === 'function' ? v.bind(t) : v; } });
+  const twin = { attributes: { position: watch(P), aCoat: watch(K) } };
+  const first = cabinBox(twin, 'traffic-sedan'), seen = reads, again = cabinBox(twin, 'traffic-sedan');
+  assert.ok(seen > 0 && reads === seen, 'the cabin of a model is measured once');
+  assert.deepEqual(again, first); assert.deepEqual(first, box); assert.notEqual(again, first, 'each shader gets its own list');
+}
 const bus = cabinBox(null, 'traffic-blueBus');
 assert.equal(bus[3], 2); assert.ok(bus[1] < 1.66 && bus[2] > 2.42, 'the bus cabin spans the window band of the bus shader');
 assert.match(cabinChunks[3], /abs\(p\.y-2\.04\)<\.38/);

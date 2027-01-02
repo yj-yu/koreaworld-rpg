@@ -216,6 +216,8 @@ export function* meterView(pack, sliced, rgb) {
   // the alternatives. No render pass may ever draw both at once.
   pack.idx = data.subarray(0, at);
   spent(idx);
+  // The working lists of this tile (a quarter megabyte each) are copied into `data` and `cut` by now.
+  for (const list of [coarse, sorted, blocks.data, edges]) spent(list);
   // A visible span can start on at most every other cell. A far
   // square replaces all of them with a single span.
   const cap = fullMeter ? start / 8 + meter.length * Math.ceil(cells * cells / 2) : cut.length / 8;

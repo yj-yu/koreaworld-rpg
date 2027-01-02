@@ -8,6 +8,9 @@ const { min, max, abs, round, floor, hypot } = Math;
 // Cars: the box of the glass vertices that src/fleet/exterior.js marked (aCoat 2); the belt line is read from the side windows only,
 // as a windscreen or tailgate glass reaches lower than the doors do.
 // City bus: the window band of the bus shader (veh[3] k 3: y 1.66 to 2.42, |z| under 4.55); seat tops at 1.5 m are an estimate.
+// Measured once a model: the shader is built again for night, rain and each new kind of light, and by then the model's corners
+// rest on the graphics card, where reading them back stalls the frame.
+const boxes = new WeakMap();
 export function cabinBox(g, name = '') {
   if (name === 'traffic-villageBus') return [1.25, 1.5, 2.46, 2, -4.28, 4.28]; // the shader stretches its length to the city bus room
   if (name === 'traffic-doublecoach') return [1.2, 1.55, 2.95, 4, -6.2, 6.4]; // two decks: the shader shifts each to the coach's window band
@@ -15,6 +18,10 @@ export function cabinBox(g, name = '') {
   if (name.endsWith('coach')) return [1.2, 1.55, 2.95, 3, -5.8, 5.6]; // rows of seats over the luggage hold, side windows y 1.55 to 2.95
   const P = g?.attributes?.position, K = g?.attributes?.aCoat;
   if (!P || !K) return null;
+  if (!boxes.has(g)) boxes.set(g, measure(P, K));
+  return boxes.get(g)?.slice() || null;
+}
+function measure(P, K) {
   let hw = 0, top = -9, z0 = 99, z1 = -99, n = 0;
   for (let i = 0; i < P.count; i++) if (K.getX(i) === 2) { hw = max(hw, abs(P.getX(i))); top = max(top, P.getY(i)); z0 = min(z0, P.getZ(i)); z1 = max(z1, P.getZ(i)); n++; }
   if (n < 12 || hw < .4) return null;
