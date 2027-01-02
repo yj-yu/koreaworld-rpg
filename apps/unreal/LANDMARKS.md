@@ -845,9 +845,9 @@ The 9 mm joints and edge wear are estimates. Check for gaps and overlaps from a 
 The [boxwood cook](../../tools/pc/world/palace-boxwood.mjs) reads the transforms and colours of 528 web shrubs.
 Unite the overlapping crowns and grow folded blades only on the exposed skin of the four beds.
 The current result has 106,792 leaves and 738,332 triangles in one opaque Nanite mesh.
-Blade lengths of 4–7.1 cm and the vein pattern are estimates. Keep this geometry out of collision and mobile.
+Blade lengths of 4 to 7.1 cm and the vein pattern are estimates. Keep this geometry out of collision and mobile.
 
-The [material](Source/KOOPWorldEditor/KoopBoxwood.h) reads negative UV0.y as the core and 0–1 as stem to tip.
+The [material](Source/KOOPWorldEditor/KoopBoxwood.h) reads negative UV0.y as the core and 0 to 1 as stem to tip.
 Filter the veins with pixel footprint and shade backlit tips, rain and snow without a coverage mask or
 moving shadow silhouette. `test:unreal` checks closed beds and face orientation on a 1/16 cm grid.
 If the beds cease to be rings, update the topology check in [prepare.py](BuildTools/prepare.py).
