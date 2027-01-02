@@ -2,6 +2,7 @@
 // (app-ext/large-map.js). It is found again when the player leaves it, and forgotten with the place.
 import { along } from './street-graph.js';
 import { createRegionalGuidance } from '../traffic-ext/regional-guidance-control.js';
+import { vehicleGuidance } from '../traffic-ext/regional-guidance-runtime.js';
 
 const TILE = 16000, ON_FOOT = 3000; // farther than this the line shows the way of a car, for the taxi
 const { hypot, floor, min, max } = Math;
@@ -35,6 +36,7 @@ export function follow(G) {
       // The map shell consumes this snapshot to repaint the phone and large-map
       // status surfaces in the same tick as a route transition.
       map.regionalGuidanceStatus = snapshot;
+      map.vehicleGuidance = vehicleGuidance(snapshot, api?.notice);
       map.streetChanged?.();
     },
     reroute: async context => {
@@ -123,7 +125,8 @@ export function follow(G) {
         nextTransition: snapshot.nextTransition,
         messageKo: snapshot.messageKo,
         messageEn: snapshot.messageEn,
-        notice: api.notice };
+        notice: api.notice,
+        vehicleGuidance: vehicleGuidance(snapshot, api.notice) };
     },
     stop() {
     clearInterval(timer);
@@ -241,6 +244,7 @@ export function follow(G) {
     if (document.hidden || st.mode === 'fly' || st.metro) return;
     const before = guidance.state;
     const controlSnapshot = guidance.sync();
+    map.vehicleGuidance = vehicleGuidance(controlSnapshot, api.notice);
     if (!quiet && before.phase !== controlSnapshot.state.phase && controlSnapshot.state.phase === 'restored') {
       api.notice = '통제 해제: 기존 안내 복구됨';
       discard();
