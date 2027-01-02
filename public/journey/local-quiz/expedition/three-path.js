@@ -70,6 +70,8 @@ const CHOICES = [
 const safeText = (v, n) => typeof v === 'string' && v.length > 0 && v.length <= n &&
   !/[\u0000-\u001f<>]/.test(v);
 const validKey = v => safeText(v, 600);
+const validSite = row => row && validKey(row.key) &&
+  safeText(row.ko ?? row.key, 120) && safeText(row.en ?? row.key, 120);
 const clone = value => JSON.parse(JSON.stringify(value));
 
 // The route records the section graph explicitly so a reload follows the same branch.
@@ -102,6 +104,7 @@ export function choicesFor(state, en = false) {
   const random = sequence(state.seed + '/section/' + state.section + '/' + sourceIndex);
   const sites = state.siteKeys.length ? state.siteKeys : [null];
   const usedSites = new Set(state.observations.map(row => row.siteKey).filter(Boolean));
+  const siteRecord = key => state.sites?.find(row => row.key === key) ?? null;
   const unusedSites = sites.filter(site => site && !usedSites.has(site));
   const sitePool = unusedSites.length ? unusedSites : sites;
   const options = source.map(([id, ko, english, tags], order) => ({
@@ -116,6 +119,7 @@ export function choicesFor(state, en = false) {
     // Each visible choice points at a different local record when the
     // region has enough records; a one-record region remains valid.
     siteKey: sitePool[(state.section * 3 + order) % sitePool.length],
+    siteName: siteRecord(sitePool[(state.section * 3 + order) % sitePool.length])?.[en ? 'en' : 'ko'] ?? '',
   }));
 }
 
@@ -144,28 +148,31 @@ function normalize(value) {
       !value.siteKeys.every(validKey) || !Array.isArray(value.observations) ||
       value.observations.length !== value.section) return null;
   const path = Array.isArray(value.path) ? value.path : defaultPath(value.section + 1);
+  const sites = Array.isArray(value.sites) ? value.sites.filter(validSite).slice(0, 9) : [];
   if (path.length !== value.section + 1 || !path.every(i => Number.isInteger(i) && i >= 0 && i < SECTION_COUNT)) return null;
   const observations = [];
   for (const row of value.observations) {
     if (!Number.isInteger(row.section) || row.section !== observations.length ||
         (row.sectionId !== undefined && (!Number.isInteger(row.sectionId) || row.sectionId < 0 || row.sectionId >= SECTION_COUNT)) ||
         !safeText(row.choice, 30) || (row.siteKey !== '' && !validKey(row.siteKey)) ||
-        !Array.isArray(row.tags) || row.tags.length < 1 || row.tags.length > 3 ||
+        (row.siteName !== undefined && !safeText(row.siteName, 120)) || !Array.isArray(row.tags) || row.tags.length < 1 || row.tags.length > 3 ||
         !row.tags.every(tag => safeText(tag, 20))) return null;
     observations.push({section: row.section, sectionId: row.sectionId ?? path[row.section], choice: row.choice,
-      siteKey: row.siteKey, tags: row.tags.slice()});
+      siteKey: row.siteKey, ...(row.siteName ? {siteName: row.siteName} : {}), tags: row.tags.slice()});
   }
   const result = {version: THREE_PATH_VERSION, region: value.region, seed: value.seed, en: value.en,
-    section: value.section, path: path.slice(), siteKeys: value.siteKeys.slice(), observations};
+    section: value.section, path: path.slice(), siteKeys: value.siteKeys.slice(), sites, observations};
   if (value.ending !== undefined && (value.section !== SECTION_COUNT || !Object.hasOwn(endings, value.ending))) return null;
   if (value.ending) result.ending = value.ending;
   return result;
 }
 
-export function createThreePath({region, seed, en = false, siteKeys = []}, saved = null) {
+export function createThreePath(meta, saved = null) {
+  const {region, seed, en = false, siteKeys = [], sites = []} = meta;
   const initial = saved ? normalize(saved) : normalize({
     version: THREE_PATH_VERSION, region, seed, en, section: 0,
-    path: [0], siteKeys: siteKeys.filter(validKey).slice(0, 9), observations: [],
+    path: [0], siteKeys: siteKeys.filter(validKey).slice(0, 9),
+    sites: sites.filter(validSite).slice(0, 9), observations: [],
   });
   if (!initial || initial.region !== region || initial.en !== en) throw Error('Invalid three-path state');
   const state = clone(initial);
@@ -179,7 +186,7 @@ export function createThreePath({region, seed, en = false, siteKeys = []}, saved
       const option = api.choices().find(item => item.id === id);
       if (!option || (siteKey !== null && siteKey !== option.siteKey)) return false;
       state.observations.push({section: state.section, sectionId: currentSection(state), choice: option.id,
-        siteKey: option.siteKey ?? '', tags: option.tags.slice()});
+        siteKey: option.siteKey ?? '', siteName: option.siteName ?? '', tags: option.tags.slice()});
       state.path.push(option.next);
       state.section++;
       if (state.section === SECTION_COUNT) state.ending = makeEnding(state.observations);
@@ -195,11 +202,13 @@ function validCompleted(row) {
   return row && safeText(row.region, 40) && Object.hasOwn(endings, row.ending) &&
     Number.isInteger(row.sections) && row.sections === SECTION_COUNT && safeText(row.signature, 300) &&
     (!row.siteKeys || (Array.isArray(row.siteKeys) && row.siteKeys.length <= SECTION_COUNT && row.siteKeys.every(validKey))) &&
+    (!row.sites || (Array.isArray(row.sites) && row.sites.length <= SECTION_COUNT && row.sites.every(validSite))) &&
     (!row.observations || (Array.isArray(row.observations) && row.observations.length === SECTION_COUNT &&
       row.observations.every((item, i) => item && item.section === i &&
         (item.sectionId === undefined || (Number.isInteger(item.sectionId) && item.sectionId >= 0 && item.sectionId < SECTION_COUNT)) &&
         safeText(item.choice, 30) &&
-        (item.siteKey === '' || validKey(item.siteKey)) && Array.isArray(item.tags) && item.tags.length >= 1 &&
+        (item.siteKey === '' || validKey(item.siteKey)) &&
+         (item.siteName === undefined || safeText(item.siteName, 120)) && Array.isArray(item.tags) && item.tags.length >= 1 &&
         item.tags.length <= 3 && item.tags.every(tag => safeText(tag, 20)))));
 }
 
@@ -211,7 +220,8 @@ export function reviewEntry(entry, en = false) {
     description: endings[entry.ending][2], signature: entry.signature,
     rows: observations.map(row => ({section: row.section, sectionId: row.sectionId ?? row.section,
       title: sectionTitle(row.sectionId ?? row.section, en),
-      choiceId: row.choice, choice: choiceTitle(row.sectionId ?? row.section, row.choice, en), siteKey: row.siteKey, tags: row.tags.slice()})),
+      choiceId: row.choice, choice: choiceTitle(row.sectionId ?? row.section, row.choice, en),
+       siteKey: row.siteKey, siteName: row.siteName ?? row.siteKey, tags: row.tags.slice()})),
   };
 }
 
@@ -242,6 +252,7 @@ export function readThreePath(storage) {
     const completed = value.completed.filter(validCompleted).map(row => ({
       region: row.region, ending: row.ending, sections: SECTION_COUNT, signature: row.signature,
       ...(row.siteKeys ? {siteKeys: row.siteKeys.slice()} : {}),
+      ...(row.sites ? {sites: row.sites.map(item => ({...item}))} : {}),
       ...(row.observations ? {observations: row.observations.map(item => ({...item, tags:item.tags.slice()}))} : {}),
     })).slice(-MAX_COMPLETED_ROUTES);
     return {version: THREE_PATH_VERSION, active, completed, rewards: [...new Set(value.rewards.filter(v => safeText(v, 120)))].slice(0, Object.keys(endings).length)};
@@ -277,6 +288,7 @@ export function threePathJournal(storage) {
       if (!checked || checked.section !== SECTION_COUNT) return {ok: false, rewards: []};
       const entry = {region: checked.region, ending: checked.ending, sections: SECTION_COUNT,
         signature: routeSignature(checked.observations), siteKeys: checked.siteKeys.slice(),
+        ...(checked.sites?.length ? {sites: checked.sites.map(item => ({...item}))} : {}),
         observations: checked.observations.map(row => ({...row, tags: row.tags.slice()}))};
       const identity = entry.region + '/' + entry.signature;
       const duplicate = data.completed.some(row => row.region + '/' + row.signature === identity);
