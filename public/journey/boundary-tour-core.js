@@ -225,7 +225,7 @@ export function createBoundaryTourCore(routes,saved={}) {
   }
   restoreSaved();
   return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
-    merge(other){const combined=mergeBoundarySaves(saved,other,catalog); Object.assign(saved,combined); if (!route) restoreSaved(); return combined;},
+    merge(other){const combined=mergeBoundarySaves(saved,other,catalog); Object.assign(S,combined.boundary); saved.boundary=S; if (!route) restoreSaved(); return saved;},
     routeRecords, resumeOptions,
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }
