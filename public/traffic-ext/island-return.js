@@ -76,11 +76,12 @@ function makePlan({ route, service, departure, day, port, walkMinutes, buses, fi
  * Selects a ferry plus the first usable connection from its arrival port.
  * The returned plan is pure data and is safe to put in a save file.
  */
-export function planReturn({ routes = [], ports = {}, buses = {}, routeId, now = 0, day = 0, finalStop }) {
+export function planReturn({ routes = [], ports = {}, buses = {}, routeId, from, blockedServiceKeys = [], now = 0, day = 0, finalStop }) {
   const all = routes.map(normalizeRoute);
-  const wanted = routeId ? all.filter(r => r.id === routeId) : all;
+  const wanted = all.filter(r => (!routeId || r.id === routeId) && (!from || r.from === from));
   const candidates = [];
   for (const route of wanted) for (const service of route.services) {
+    const serviceKey = route.id + '/' + service.id;
     if (service.cancelled) continue;
     const port = ports[service.to] || ports[route.to];
     if (!port?.busStop) continue;
@@ -89,6 +90,8 @@ export function planReturn({ routes = [], ports = {}, buses = {}, routeId, now =
       const departure = nextMinute(now, d.time);
       if (departure === Infinity || departure < now + service.boardingMinutes) continue;
       const departureDay = day + Math.floor(departure / DAY);
+      const instanceKey = serviceKey + '/' + departureDay + '/' + departure;
+      if (blockedServiceKeys.includes(serviceKey) || blockedServiceKeys.includes(instanceKey)) continue;
       const plan = makePlan({ route, service, departure, day, port, walkMinutes, buses: buses, finalStop });
       plan.departureDay = departureDay;
       plan.arrivalDay = departureDay + Math.floor(plan.arrival / DAY);
@@ -113,7 +116,7 @@ function labels(status, en) {
 /** Stateful adapter used by the game UI and save/restore hooks. */
 export function createIslandReturn(config = {}) {
   const routes = config.routes || [], ports = config.ports || {}, buses = config.buses || {};
-  let state = { version: 1, status: RETURN_STATUS.IDLE, history: [], completed: [] };
+  let state = { version: 1, status: RETURN_STATUS.IDLE, history: [], completed: [], cancelledServices: [], sourceIsland: null, finalStop: null };
   const emit = (event, extra = {}) => {
     state.history = [...state.history.slice(-31), { event, at: state.now ?? null }];
     state = { ...state, rewardGranted: false, ...extra };
@@ -122,13 +125,36 @@ export function createIslandReturn(config = {}) {
   };
   const snapshot = () => copy(state);
   const fail = message => { state.rewardGranted = false; config.onToast?.(message, true); return snapshot(); };
-  const routePlan = input => planReturn({ routes, ports, buses, ...input });
+  const routePlan = input => {
+    const { blockedServiceKeys, ...rest } = input;
+    return planReturn({ routes, ports, buses, ...rest, blockedServiceKeys: blockedServiceKeys || state.cancelledServices });
+  };
 
   function select(input) {
     const plan = routePlan(input);
     if (plan.reason === 'next-day-ferry' && !plan.candidates?.length) return fail('오늘 귀환선이 없습니다. 다음 날 첫 배를 안내합니다.');
-    return emit('selected', { status: RETURN_STATUS.BOARDING, now: input.now, day: plan.departureDay ?? (input.day || 0), plan, interruptedFrom: null });
+    return emit('selected', { status: RETURN_STATUS.BOARDING, now: input.now, day: plan.departureDay ?? (input.day || 0), plan, sourceIsland: plan.from, finalStop: input.finalStop || plan.finalStop, interruptedFrom: null, reason: plan.reason });
   }
+  function cancelFerry(at = state.now, reason = 'service-cancelled') {
+    if (![RETURN_STATUS.BOARDING, RETURN_STATUS.SAILING].includes(state.status) || !state.plan) return fail('결항 처리할 귀환선이 없습니다.');
+    const cancelledKey = state.plan.routeId + '/' + state.plan.serviceId + '/' + (state.plan.departureDay ?? state.day ?? 0) + '/' + state.plan.departure;
+    const sourceIsland = state.plan.from || state.sourceIsland;
+    const alternative = routePlan({ from: sourceIsland, now: Number(at) || 0, day: state.day || 0, finalStop: state.finalStop || state.plan.finalStop, blockedServiceKeys: [...(state.cancelledServices || []), state.plan.routeId + '/' + state.plan.serviceId] });
+    const cancelledServices = [...new Set([...(state.cancelledServices || []), cancelledKey])];
+    if (!alternative.candidates?.length) {
+      return emit('ferry-cancelled', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-ferry', plan: null, sourceIsland, finalStop: state.finalStop || state.plan.finalStop, cancelledServices, interruptedStatus: RETURN_STATUS.BOARDING });
+    }
+    return emit('ferry-cancelled', { status: RETURN_STATUS.BOARDING, now: at, reason, plan: alternative, sourceIsland, finalStop: state.finalStop || state.plan.finalStop, cancelledServices, interruptedFrom: cancelledKey });
+  }
+
+  function planNextDay(at = state.now) {
+    if (state.status !== RETURN_STATUS.INTERRUPTED || !state.sourceIsland) return fail('다음 날 귀환선을 찾을 출발 섬이 없습니다.');
+    const nextDay = (state.day || 0) + 1;
+    const plan = routePlan({ from: state.sourceIsland, now: 0, day: nextDay, finalStop: state.finalStop });
+    if (!plan.candidates?.length) return fail('다음 날 귀환선도 없습니다. 다른 출발 항로를 선택하세요.');
+    return emit('next-day-ferry', { status: RETURN_STATUS.BOARDING, now: nextDay * DAY, day: plan.departureDay ?? nextDay, plan, reason: plan.reason, interruptedStatus: null });
+  }
+
   function depart(at = state.plan?.departure) {
     if (state.status !== RETURN_STATUS.BOARDING || !state.plan) return fail('승선할 귀환 여정이 없습니다.');
     if (Number(at) < state.plan.departure) return fail('아직 승선 시간이 아닙니다.');
@@ -195,6 +221,6 @@ export function createIslandReturn(config = {}) {
     const next = state.interruptedStatus || (state.reason === 'next-day-connection' ? RETURN_STATUS.PORT_WALK : (state.plan.bus ? RETURN_STATUS.BUS_WAIT : RETURN_STATUS.BOARDING));
     return emit('resume', { status: next, interruptedFrom: null });
   }
-  return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
-    restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
+  return { select, depart, arrive, cancelFerry, planNextDay, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
+    restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [], cancelledServices: Array.isArray(saved.cancelledServices) ? [...new Set(saved.cancelledServices)] : [], sourceIsland: saved.sourceIsland || saved.plan?.from || null, finalStop: saved.finalStop || saved.plan?.finalStop || null }; config.onChange?.(snapshot()); return snapshot(); } };
 }
