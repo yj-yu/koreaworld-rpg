@@ -100,6 +100,7 @@ export function choicesFor(state, en = false) {
   const source = CHOICES[sourceIndex];
   const seen = new Set(state.observations.flatMap(row => row.tags));
   const random = sequence(state.seed + '/section/' + state.section + '/' + sourceIndex);
+  const sites = state.siteKeys.length ? state.siteKeys : [null];
   const usedSites = new Set(state.observations.map(row => row.siteKey).filter(Boolean));
   const unusedSites = sites.filter(site => site && !usedSites.has(site));
   const sitePool = unusedSites.length ? unusedSites : sites;
@@ -111,7 +112,6 @@ export function choicesFor(state, en = false) {
   // A prior observation changes ordering and therefore the next field decision.
   options.sort((a, b) => (Number(seen.has(b.tags[0])) - Number(seen.has(a.tags[0])) ||
     random() - .5 || a.order - b.order));
-  const sites = state.siteKeys.length ? state.siteKeys : [null];
   return options.map((option, order) => ({...option,
     // Each visible choice points at a different local record when the
     // region has enough records; a one-record region remains valid.
