@@ -75,12 +75,12 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     const open = shipments.filter(x => x.status !== STATUS.CANCELLED && x.status !== STATUS.SETTLED);
     panel.innerHTML = '<button class="close" data-action="close" aria-label="닫기">×</button>' +
       '<h2>오일장 농산물 출하</h2><div class="sub">장날별 예약·부분 인도·재배정·정산을 한 번에 관리합니다. 잔액 ' + won(summary.cash) + '</div>' +
-      '<div class="card"><strong>재고·정산 요약 / Stock & settlement</strong><br><span class="muted">예약 잔여 ' + summary.reservedQuantity + ' · 정산 대기 ' + summary.deliveredUnsettledQuantity + '개 (' + won(summary.deliveredUnsettledAmount) + ') · 누적 정산 ' + won(summary.settledAmount) + '</span>' + (summary.deliveredUnsettledQuantity ? '<br><button class="secondary" data-action="settle-all">정산 대기 일괄 정산 / Settle all due</button>' : '') + (marketReport ? '<br><span class="muted">선택 장날 ' + esc(marketReport.label) + ' · 예약 ' + marketReport.reservedQuantity + ' · 인도 ' + marketReport.deliveredQuantity + ' · 미정산 ' + won(marketReport.dueAmount) + '</span><br><button class="secondary" data-action="settle-market">선택 장날 정산 / Settle market day</button>' : '') + (conservation.length ? '<br><span class="muted">재고 보존 / Conserved: ' + conservation.map(x => esc(x.cropId) + ' ' + x.conserved + x.unit).join(' · ') + '</span>' : '') + '</div>' +
+      '<div class="card"><strong>재고·정산 요약 / Stock & settlement</strong><br><span class="muted">예약 잔여 ' + summary.reservedQuantity + '개 (' + won(summary.reservedAmount) + ') · 정산 대기 ' + summary.deliveredUnsettledQuantity + '개 (' + won(summary.deliveredUnsettledAmount) + ') · 누적 정산 ' + won(summary.settledAmount) + '</span>' + (summary.deliveredUnsettledQuantity ? '<br><button class="secondary" data-action="settle-all">정산 대기 일괄 정산 / Settle all due</button>' : '') + (marketReport ? '<br><span class="muted">선택 장날 ' + esc(marketReport.label) + ' · 예약 ' + marketReport.reservedQuantity + ' · 인도 ' + marketReport.deliveredQuantity + ' · 미정산 ' + won(marketReport.dueAmount) + '</span><br><button class="secondary" data-action="settle-market">선택 장날 정산 / Settle market day</button>' : '') + (conservation.length ? '<br><span class="muted">재고 보존 / Conserved: ' + conservation.map(x => esc(x.cropId) + ' ' + x.conserved + x.unit).join(' · ') + '</span>' : '') + '</div>' +
       '<div class="row"><select data-field="market" aria-label="장날 선택">' + marketOptions() + '</select></div>' +
       '<div class="row"><select data-field="crop" aria-label="품목">' + inv.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + ' · 잔여 ' + x.available + x.unit + '</option>').join('') + '</select>' +
       '<input data-field="qty" inputmode="numeric" type="number" min="1" value="1" aria-label="수량"><button data-action="reserve">예약</button></div>' +
       '<div class="muted">장날별 잔여 용량: ' + days.map(x => esc(x.label) + ' ' + (x.remainingCapacity === Infinity ? '무제한' : x.remainingCapacity)).join(' · ') + '</div>' +
-      '<div class="card" data-role="inventory-report"><strong>재고 상세 / Inventory detail</strong>' + (conservation.length ? conservation.map(x => '<br><span class="muted">' + esc(x.cropId) + ' · 가용 ' + x.available + x.unit + ' · 예약 ' + x.reserved + x.unit + ' · 인도 ' + x.delivered + x.unit + '</span>').join('') : '<br><span class="muted">재고 정보가 없습니다.</span>') + '</div>' +
+      '<div class="card" data-role="inventory-report"><strong>재고 상세 / Inventory detail</strong>' + (conservation.length ? conservation.map(x => '<br><span class="muted">' + esc(x.cropId) + ' · 가용 ' + x.available + x.unit + ' · 예약 ' + x.reserved + x.unit + ' · 인도 ' + x.delivered + x.unit + ' · 예약금액 ' + won(x.reservedValue) + ' · 정산 ' + won(x.settledValue) + '</span>').join('') : '<br><span class="muted">재고 정보가 없습니다.</span>') + '</div>' +
       '<div>' + (open.length ? open.map(x => '<div class="card"><strong>' + esc(x.cropName) + '</strong><span class="pill">' + esc(x.status) + '</span><br><span class="muted">' + esc(x.marketId) + ' · 예약 ' + x.reserved + ' · 인도 ' + x.delivered + ' · 잔여 ' + x.remaining + ' · 단가 ' + won(x.unitPrice) + '</span><div class="actions">' +
         (x.remaining ? '<input data-field="deliver-' + esc(x.id) + '" inputmode="numeric" type="number" min="1" max="' + x.remaining + '" value="' + x.remaining + '" aria-label="인도 수량"><button data-action="deliver" data-id="' + esc(x.id) + '">부분 인도 / Deliver</button>' : '') +
         (x.status === STATUS.DELIVERED ? '<button data-action="settle" data-id="' + esc(x.id) + '">대금 정산 / Settle ' + won(x.delivered * x.unitPrice) + '</button>' : '') +
@@ -109,10 +109,15 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
   }
   const api = {
     open, close: () => { if (panel) panel.hidden = true; }, reload: () => { book = null; ensure(); render(); emitUpdate(book, selectedMarket); return api; }, get book() { return ensure(); },
-    setPlan: next => rebuildForPlan(planFrom(next)), setInventory: next => { write('seoulworld-rpg.field-inventory.v1', next); book = createProduceShipmentBook({ plan, inventory: next, cash: book?.state.cash || 0 }); save(); render(); },
+    setPlan: next => rebuildForPlan(planFrom(next)), setInventory: next => { ensure(); book.syncInventory(next); write('seoulworld-rpg.field-inventory.v1', next); save(); render(); emitUpdate(book, selectedMarket); },
     snapshot: () => ensure().state,
   };
   addEventListener('koop:field-plan', event => rebuildForPlan(planFrom(event.detail)));
+  addEventListener('koop:field-inventory', event => {
+    const items = event.detail?.items || event.detail?.inventory || event.detail;
+    if (!Array.isArray(items)) return;
+    act(() => { ensure().syncInventory(items); write('seoulworld-rpg.field-inventory.v1', items); }, '농장 재고를 장부에 반영했어요.');
+  });
   addEventListener('koop:field-shipment-open', open);
   return api;
 }
