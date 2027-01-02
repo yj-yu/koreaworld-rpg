@@ -283,7 +283,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
     syncPaused();
     // A shortened route must not pay completion credit on load.
     act = S.active = {
-      id, order, got: got.length === order.length ? [] : arrivalOrder(id, got),
+      id, order, got: got.length === order.length ? [] : (isLink(id) ? got : arrivalOrder(id, got)),
       direction: savedDirection,
       hub: S.pausedHub?.[id] || null,
     };

@@ -4,7 +4,7 @@ import { createTourCore } from '../public/journey/tour-core.js';
 const stop = (name, x) => ({ name, x, z: 0 });
 const id = 'district:link:강원 A군 ↔ 충북 B군';
 const route = { id, stops: ['서쪽', '중간', '동쪽', '북쪽'].map((name, i) => stop(name, i * 300)) };
-const saved = {};
+const saved = { tour: { done: { 'district:link:강원 A군 ↔ 강원 C군': 1 } } };
 const tour = createTourCore([], saved);
 
 assert.ok(tour.start(id, route));
