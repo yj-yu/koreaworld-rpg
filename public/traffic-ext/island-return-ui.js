@@ -1,8 +1,10 @@
 // Player-facing island return flow. It mounts only after the real game has exposed window.__game.
 // The coordinator remains pure; this adapter supplies routes, buttons, storage and world teleports.
 import { createIslandReturn, RETURN_STATUS } from './island-return.js';
+import { planMultiLegReturn } from './island-return-network.js';
 
 const SAVE_KEY = 'koop.island-return.v2';
+const NETWORK_SAVE_KEY = 'koop.island-return.network.v1';
 const DAY = 24 * 60;
 const ROUTES = [
   { id: 'jeju-mokpo', from: 'jeju', to: 'mokpo', name: '제주 → 목포 / Jeju → Mokpo',
@@ -11,6 +13,9 @@ const ROUTES = [
   { id: 'jeju-wando', from: 'jeju', to: 'wando', name: '제주 → 완도 / Jeju → Wando',
     sailMinutes: 110, boardingMinutes: 15, alternatives: ['jeju-mokpo'],
     services: [{ id: 'morning', departures: [7 * 60] }, { id: 'afternoon', departures: [14 * 60 + 20] }] },
+  { id: 'wando-mokpo', from: 'wando', to: 'mokpo', name: '완도 → 목포 / Wando → Mokpo',
+    sailMinutes: 80, boardingMinutes: 10, alternatives: ['jeju-wando'],
+    services: [{ id: 'afternoon', departures: [15 * 60] }] },
   { id: 'ulleung-pohang', from: 'ulleung', to: 'pohang', name: '울릉 → 포항 / Ulleung → Pohang',
     sailMinutes: 210, boardingMinutes: 20, alternatives: ['ulleung-donghae'],
     services: [{ id: 'morning', departures: [7 * 60 + 20] }, { id: 'late', departures: [15 * 60] }] },
@@ -97,9 +102,14 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     onChange: render,
   });
   const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } })();
+  let networkPlan = (() => { try { return JSON.parse(localStorage.getItem(NETWORK_SAVE_KEY)); } catch { return null; } })();
   if (saved) controller.restore(saved);
 
-  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(controller.save())); } catch {} }
+  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(controller.save())); if (networkPlan) localStorage.setItem(NETWORK_SAVE_KEY, JSON.stringify(networkPlan)); } catch {} }
+  function networkSummary(plan) {
+    if (!plan?.legs?.length) return '';
+    return plan.legs.map(leg => `${leg.index + 1}. ${leg.from} → ${leg.to} · ${leg.delayMinutes ? `지연 ${leg.delayMinutes}분 · ` : ''}${leg.bus ? `연계버스 ${leg.bus.departure}분` : '항구에서 재계산'}`).join(' | ');
+  }
   function button(label, fn, primary = false) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
     b.style.cssText = 'padding:8px 10px;border-radius:9px;border:1px solid ' + (primary ? '#38bdf8' : '#475569') + ';background:' + (primary ? '#0c4a6e' : '#1e293b') + ';color:#f8fafc';
@@ -114,9 +124,14 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {
       for (const route of ROUTES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name; b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#f8fafc';
-        b.onclick = () => { const c = nowClock(); controller.select({ routeId: route.id, now: c.now, day: c.day, finalStop }); save(); render(); };
+        b.onclick = () => { networkPlan = null; const c = nowClock(); controller.select({ routeId: route.id, now: c.now, day: c.day, finalStop }); save(); render(); };
         routes.append(b);
       }
+      const multi = document.createElement('button');
+      multi.type = 'button'; multi.textContent = '다구간 귀환 계산 · 제주 → 완도 → 목포';
+      multi.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #a78bfa;background:#2e1065;color:#f5f3ff';
+      multi.onclick = () => { const c = nowClock(); networkPlan = planMultiLegReturn({ routes: ROUTES, ports: PORTS, buses, routeIds: ['jeju-wando', 'wando-mokpo'], now: c.now, day: c.day, finalStop, transferMinutes: 30 }); save(); render(); };
+      routes.append(multi);
     }
     if (s.status === RETURN_STATUS.BOARDING) button('여객선 승선', () => controller.depart(s.plan.departure), true);
     if (s.status === RETURN_STATUS.SAILING) {
