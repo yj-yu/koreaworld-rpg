@@ -146,6 +146,97 @@ try {
     assert.deepEqual(original,[base]);
   }
   {
+    // A full KHS gate and its small original must use exactly one placement.
+    const T=await import('three');
+    const {placeHeritage,finish}=await import('../src/landmarks/palace-detail.js');
+    const {locations}=await import('../tools/pc/world/landmarks.mjs');
+    for (const [host,name,removed,triangles,count,images] of [
+      ['daehanmun','daehanmun',5649,453968,33,0],
+      ['changdeokgung-donhwamun','donhwamun',10464,1323903,26,33]
+    ]) {
+      const [site,...extra]=locations.filter(({row})=>row.id===host);
+      assert.equal(extra.length,0);
+      const id=site.row.asset,raw=readFileSync(join(root,'public',id+'.glb'));
+      const base={tier:'base',sourceHash:createHash('sha256').update(raw).digest('hex'),credit:'KO-OP',license:'Base'};
+      const variants=[base],model=new T.Group(),pages=new Set();
+      const spec=heritageSites[host].find(([key])=>key===name);
+      placeHeritage(T,model,spec).updateMatrixWorld(true);
+      const pack=(asset,tier,entry,kind,input,doc)=>{
+        assert.deepEqual([asset,tier,kind],[id,'detail','prop']);
+        assert.match(entry.license,/KOGL Type 1/);
+        assert.match(entry.credit,/Korea Heritage Service/);
+        const scene=doc.getRoot().listScenes()[0],parts=[];
+        const frame=scene.listChildren()[0].getWorldMatrix();
+        assert.ok(frame.every((v,i)=>Math.abs(v-model.matrixWorld.elements[i])<1e-7));
+        scene.traverse(n=>{
+          for (const prim of n.getMesh()?.listPrimitives()??[]) {
+            const mat=prim.getMaterial();
+            assert.ok(mat.getDoubleSided() && mat.getAlphaMode()==='OPAQUE');
+            assert.ok(mat.getBaseColorTexture()?.getImage().length>0);
+            parts.push({indices:prim.getIndices().getCount(),paint:mat.getName()});
+          }
+        });
+        return {tier,parts,sourceHash:entry.sha256};
+      };
+      const cold={get(){}};
+      const detail=await addSurvey(id,variants,()=>raw,pack,cold,path=>{
+        if (path.pathname.endsWith('.webp')) pages.add(path.pathname);
+        return readFileSync(path);
+      });
+      assert.deepEqual(variants,[detail,base]);
+      assert.equal(detail.palaceSurvey.removed,removed);
+      assert.equal(detail.parts.length,count);
+      assert.equal(detail.parts.reduce((n,p)=>n+p.indices/3,0),triangles);
+      assert.equal(pages.size,images);
+      for (const part of detail.parts) {
+        const paint=part.surveyPaint;
+        assert.equal(paint.name,part.paint);
+        assert.equal(paint.gate,name);
+        assert.ok(!paint.bridge);
+        if (!/Gidan|Giwa|Stone/.test(paint.name)) continue;
+        const m=new T.MeshStandardMaterial({name:paint.name});
+        finish(name,m);
+        assert.deepEqual(paint.tint,m.color.toArray());
+        m.dispose();
+      }
+      const stale=()=>{throw Error('Unexpected gate conversion');};
+      const warm={get:(key,tier,entry)=>entry.sha256===detail.sourceHash?detail:undefined};
+      assert.equal(await addSurvey(id,[base],stale,stale,warm),detail);
+      const tier={tier:'detail',package:'/Game/KOOP/Art/'+name};
+      const custom=[tier,base];
+      await addSurvey(id,custom,stale,stale,cold,stale);
+      assert.deepEqual(custom,[tier,base]);
+      const original=[base];
+      await assert.rejects(addSurvey(id,original,()=>raw,stale,cold,stale),/Unexpected gate/);
+      if (images) {
+        await assert.rejects(addSurvey(id,original,stale,stale,warm,url=>{
+          if (url.pathname.endsWith('.webp')) throw Error('Missing page');
+          return readFileSync(url);
+        }),/Missing page/);
+        await assert.rejects(addSurvey(id,original,stale,stale,warm,url=>{
+          const glb=readFileSync(url);
+          const offset=glb.indexOf('pbr-7-12.webp');
+          assert.ok(offset>0);
+          glb.write('pbr-7-00.webp',offset);
+          return glb;
+        }),/Unregistered KHS/);
+        let inspected=false;
+        const changed={get(key,tier,entry){
+          assert.notEqual(entry.sha256,detail.sourceHash);
+          inspected=true;
+          throw Error('Gate paint changed');
+        }};
+        await assert.rejects(addSurvey(id,original,stale,stale,changed,url=>{
+          const bytes=readFileSync(url);
+          if (url.pathname.endsWith('pbr-7-12.webp')) bytes[bytes.length-1]^=1;
+          return bytes;
+        }),/Gate paint changed/);
+        assert.ok(inspected);
+      }
+      assert.deepEqual(original,[base]);
+    }
+  }
+  {
     // Match the reference placement, including the tilted Okcheongyo
     // deck, Changdeokgung approach and the live Deoksugung join.
     const T=await import('three');

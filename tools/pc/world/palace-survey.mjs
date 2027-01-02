@@ -6,17 +6,38 @@ import * as T from 'three';
 import { heritageSites,placeHeritage,finish } from '../../../src/landmarks/palace-detail.js';
 import { swap } from '../../../public/palaces/delivery.js';
 import { bind,installHall,releaseHall } from '../../../public/palaces/hall.js';
-import { readModel } from '../gltf.mjs';
+import { bindImages,readModel } from '../gltf.mjs';
 
 // One source slot per host. The web plan supplies the actual placement
 // and cut. The catalogue keys below are the credits in SEOUL-PALACE-WALKS.
 const sources=new Map([
+  ['palace-gate-daehanmun',['daehanmun','Daehanmun, Deoksugung','13999891580557004973','daehanmun']],
+  ['palace-gate-donhwamun',['donhwamun','Donhwamun, Changdeokgung','13999891678090078436','changdeokgung-donhwamun']],
   ['palace-gyeongbokgung',['gyeonghoeru','Gyeonghoeru','13984207324387057553']],
   ['palace-changdeokgung',['changdeok-bridge','Geumcheongyo, Changdeokgung','13999891666075069077']],
   ['changgyeonggung',['okcheongyo','Okcheongyo, Changgyeonggung','13999891610969029048']],
   ['palace-deoksugung',['deoksu-bridge','Geumcheongyo, Deoksugung','13999891581027005252']]
 ]);
 const digest=b=>createHash('sha256').update(b).digest('hex');
+
+// Only the existing KHS material pages may leave their GLB. The image
+// digest belongs to this tier, independently of the lighter gate atlas.
+const pages=new Map([
+  ['donhwamun',[7,[12,13,14,15,19,20,21,22,23,24,25,26,27,28,30,31,32,33,34,35,
+    37,38,39,40,41,42,43,44,45,46,47,48,49]]]
+]);
+function sourceImages(bytes,survey,read) {
+  const registry=pages.get(survey);
+  const images=new Set(registry?registry[1].map(n=>'pbr-'+registry[0]+'-'+n+'.webp'):[]);
+  const hashes=[];
+  const decode=bindImages(bytes,survey,uri=>{
+    if (!images.has(uri)) throw Error('Unregistered KHS texture on '+survey);
+    const data=read(new URL('../../../public/models/khs/'+uri,import.meta.url));
+    hashes.push([uri,digest(data)]);
+    return data;
+  });
+  return {decode,hashes};
+}
 
 function staticScene(doc) {
   const root=doc.getRoot(),scenes=root.listScenes();
@@ -27,7 +48,7 @@ function staticScene(doc) {
 
 // Feed the same quantized coordinates, transforms and indices to the
 // original cut. No clipping boxes or per-building dimensions live here.
-export function cutPalace(doc,slots,host) {
+export function cutPalace(doc,slots,host,whole=false) {
   const nearGroup=new T.Group(),work=[];
   staticScene(doc).traverse(node=>{
     for (const prim of node.getMesh()?.listPrimitives()??[]) {
@@ -58,7 +79,7 @@ export function cutPalace(doc,slots,host) {
   // The Deoksugung bridge is an insertion. The original swap keeps
   // the court beneath it. Other replacements need a real opening.
   const insert=slots.length===1 && slots[0].spec[0]==='deoksu-bridge';
-  if (!kept || (insert ? removed!==0 : !removed)) throw Error('Unmatched palace footprint');
+  if ((whole ? kept!==0 : !kept) || (insert ? removed!==0 : !removed)) throw Error('Unmatched palace footprint');
   return removed/3;
 }
 
@@ -108,7 +129,7 @@ function apply(mat,m) {
   return {name:m.name,tint};
 }
 
-function placeSurvey(doc,{spec,model,obj}) {
+function placeSurvey(doc,{spec,model,obj,gate}) {
   const survey=spec[0],materials=new Map(),order=[];
   frame(doc,model.matrixWorld);
   // The browser hall attaches light maps to the original paint and
@@ -131,7 +152,8 @@ function placeSurvey(doc,{spec,model,obj}) {
     const finishes=new Map();
     for (const [mat,m] of materials) {
       const paint=apply(mat,m);
-      if (survey!=='gyeonghoeru') paint.bridge=survey;
+      if (gate) paint.gate=survey;
+      else if (survey!=='gyeonghoeru') paint.bridge=survey;
       finishes.set(mat,paint);
     }
     return {obj,spec,finishes:order.map(mat=>finishes.get(mat))};
@@ -142,9 +164,9 @@ function placeSurvey(doc,{spec,model,obj}) {
   }
 }
 
-function revision(ground,bytes,spec,approach) {
+function revision(ground,bytes,spec,approach,hashes) {
   const key=createHash('sha256');
-  key.update(JSON.stringify([ground.sourceHash,ground.images,spec]));
+  key.update(JSON.stringify([ground.sourceHash,ground.images,spec,hashes]));
   key.update(bytes);
   if (approach) key.update(approach.key);
   for (const path of ['./palace-survey.mjs','../../../public/palaces/delivery.js',
@@ -158,33 +180,36 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
   if (!source || id!=='models/heroes/'+host) return;
   const base=variants.find(v=>v.tier==='base' && !v.package);
   if (!base || variants.some(v=>v.tier==='detail')) return;
-  const [survey,title,record]=source;
-  const spec=heritageSites[host]?.find(([name])=>name===survey);
+  // The browser addresses stand-alone gates by the visit ID. Their
+  // light copies have different filenames and the same placement.
+  const [survey,title,record,gate]=source;
+  const spec=heritageSites[gate??host]?.find(([name])=>name===survey);
   if (!spec) throw Error('No original survey slot');
   const bytes=readSurvey(new URL('../../../public/models/khs/'+survey+'.glb',import.meta.url));
+  const {decode,hashes}=sourceImages(bytes,survey,readSurvey);
   const model=new T.Group(),obj=placeHeritage(T,model,spec);
   let approach;
-  if (survey!=='gyeonghoeru') {
+  if (!gate && survey!=='gyeonghoeru') {
     const {fitApproach}=await import('./palace-approach.mjs');
     approach=await fitApproach(id,obj,survey);
   }
   obj.updateMatrixWorld(true);
   const entry={
-    sha256:revision(base,bytes,spec,approach),
+    sha256:revision(base,bytes,spec,approach,hashes),
     credit:base.credit+'. Korea Heritage Service, Digital Heritage Service, '+title+'. Adapted for play. '+
       'https://digital.khs.go.kr/heritage/catalogDetail.do?id='+record+'&order=1&type=1',
     license:base.license+' and KOGL Type 1 https://www.kogl.or.kr/info/licenseType1.do'
   };
   let detail=cache.get(id,'detail',entry);
   if (detail?.palaceSurvey?.name!==survey || detail.palaceSurvey.base!==base.sourceHash) {
-    const doc=await readModel(bytes);
-    const slot=placeSurvey(doc,{spec,model,obj});
+    const doc=await (decode?decode():readModel(bytes));
+    const slot=placeSurvey(doc,{spec,model,obj,gate});
     const raw=readBase();
     if (digest(raw)!==base.sourceHash) throw Error('Stale palace host');
     const shell=await readModel(raw,id);
-    const removed=cutPalace(shell,[slot],host);
+    const removed=cutPalace(shell,[slot],gate??host,!!gate);
     const grounds=await approach?.appendTo(shell,doc);
-    const court=await parts(id,'detail',entry,'prop',null,shell);
+    const court=gate?null:await parts(id,'detail',entry,'prop',null,shell);
     if (grounds) {
       for (const field of ['stream','lining']) {
         const part=court.parts.find(p=>p.sourceNode==='palace-'+field+'-'+survey);
@@ -195,7 +220,9 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     const art=await parts(id,'detail',entry,'prop',null,doc);
     if (art.parts.length!==slot.finishes.length) throw Error('Incomplete survey');
     art.parts.forEach((p,i)=>{p.surveyPaint=slot.finishes[i];});
-    detail={...court,parts:[...court.parts,...art.parts],palaceSurvey:{
+    // A stand-alone survey is a complete replacement. Never publish a
+    // blank shell or keep both copies when part conversion fails.
+    detail={...(court??art),parts:court?[...court.parts,...art.parts]:art.parts,palaceSurvey:{
       name:survey,base:base.sourceHash,model:digest(bytes),removed,count:art.parts.length,...(grounds?{grounds}:{})
     }};
   }

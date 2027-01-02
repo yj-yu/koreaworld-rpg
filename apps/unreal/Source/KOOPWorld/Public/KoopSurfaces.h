@@ -146,12 +146,16 @@ struct FSurveyPaint
         const auto& Paint=Part.GetObjectField(TEXT("surveyPaint"));
         FString Name;
         const TArray<TSharedPtr<FJsonValue>>* List=nullptr;
-        FString Bridge;
+        FString Bridge,Gate;
+        const bool bGate=Paint->TryGetStringField(TEXT("gate"),Gate) &&
+            (Gate==TEXT("daehanmun") || Gate==TEXT("donhwamun"));
         const bool bBridge=Paint->TryGetStringField(TEXT("bridge"),Bridge) &&
             (Bridge==TEXT("changdeok-bridge") || Bridge==TEXT("deoksu-bridge") || Bridge==TEXT("okcheongyo"));
         if (!Paint->TryGetStringField(TEXT("name"),Name) || (Paint->HasField(TEXT("bridge")) && !bBridge) ||
-            !(bBridge ? Name.StartsWith(TEXT("MI_")) : Name.StartsWith(TEXT("MI_KHL_"))) ||
-            Name.Len()<=(bBridge ? 3 : 7) || Name.Len()>96 || !Paint->TryGetArrayField(TEXT("tint"),List) ||
+            (Paint->HasField(TEXT("gate")) && (!bGate || bBridge)) ||
+            !(bBridge || bGate ? Name.StartsWith(TEXT("MI_")) && !Name.StartsWith(TEXT("MI_KHL_")) :
+                                 Name.StartsWith(TEXT("MI_KHL_"))) ||
+            Name.Len()<=(bBridge || bGate ? 3 : 7) || Name.Len()>96 || !Paint->TryGetArrayField(TEXT("tint"),List) ||
             !List || List->Num()!=3) return false;
         for (int32 I=0;I<3;++I)
         {
@@ -163,6 +167,17 @@ struct FSurveyPaint
         }
         // Keep the packed earth on both sides of the Deoksugung path.
         if (bBridge) Kind=Name.Contains(TEXT("Sand_")) ? EKind::Stone : EKind::Granite;
+        else if (bGate)
+        {
+            if (Name.Contains(TEXT("Gidan")) || Name.Contains(TEXT("Stone")) || Name.Contains(TEXT("Seocksu")))
+                Kind=Part.GetObjectField(TEXT("maps"))->HasField(TEXT("normal")) ? EKind::Granite : EKind::Stone;
+            else if (Name.Contains(TEXT("Roof")) || Name.Contains(TEXT("Giwa")) || Name.Contains(TEXT("Japsang")) ||
+                     Name.Contains(TEXT("Yongdu")) || Name.Contains(TEXT("Chwidu")) || Name.Contains(TEXT("Tosu")))
+                Kind=EKind::Giwa;
+            else if (Name.Contains(TEXT("Sand_"))) Kind=EKind::Stone;
+            else if (!Name.Contains(TEXT("Wall")) && !Name.Contains(TEXT("metal")) &&
+                     !Name.Contains(TEXT("Stela")) && !Name.Contains(TEXT("Hyeonpan"))) Kind=EKind::Timber;
+        }
         else if (Name.Contains(TEXT("Giwa")) || Name.Contains(TEXT("Roof0"))) Kind=EKind::Giwa;
         // The pale supports below the hall are stone. The red columns
         // start a storey higher and retain their painted timber finish.

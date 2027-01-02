@@ -224,6 +224,24 @@
 
 [국가유산청 디지털 국가유산 경복궁 경회루](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) 자료를 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do)에 따라 게임에 맞게 변환했습니다. 배치와 날씨에 따른 표면 변화는 추정입니다. [출처 목록](../../docs/SEOUL-PALACE-WALKS.md)과 내보낸 모델의 `credit`, `license`를 함께 유지합니다.
 
+### 대한문과 돈화문
+
+| 브라우저 방문 ID | 같은 자리의 기본 모델 | 기본 삼각형 | 근접 실측 삼각형 | 근접 부품 |
+| --- | --- | ---: | ---: | ---: |
+| `daehanmun` | `palace-gate-daehanmun` | 5,649 | 453,968 | 33 |
+| `changdeokgung-donhwamun` | `palace-gate-donhwamun` | 10,464 | 1,323,903 | 26 |
+
+[국가유산청 출처와 공공누리 제1유형 표기](../../docs/SEOUL-PALACE-WALKS.md)를 유지합니다.
+두 문은 [웹 전환 규칙](../../public/palaces/delivery.js)이 가벼운 모델 전체를 교체합니다.
+[근접 모델](../../tools/pc/world/palace-survey.mjs)도 같은 `placeHeritage` 변환을 한 번 적용합니다.
+돈화문의 방문 회전은 배치가 담당합니다. 실측 피벗에 더하지 마세요. 문과 계단의 충돌은 원래 방문에 남깁니다.
+
+Cinematic에서 Nanite가 허용된 가까운 셀에 들어오면 두 모델 중 하나만 보입니다.
+PC 전용 `ultra`, 팀이 등록한 `detail`, 자동 실측 `detail`, 원본 `base` 순으로 확인합니다.
+돈화문의 외부 WebP 33개는 등록된 원본만 읽습니다. 그림을 바꾸면 이 단계의 입력 해시도 바뀝니다.
+공유 지도가 없거나 변환이 실패하면 기존 문이 통째로 남습니다. 나갔다 돌아와 처마와 출입구가 한 벌인지 확인하세요.
+지도별 원본 색과 법선, 거칠기, 차폐를 유지하고 젖은 기와와 돌계단, 처마 아래의 채색을 따로 비교하세요.
+
 ### 궁궐 실측 다리
 
 [경회루와 같은 변환기](../../tools/pc/world/palace-survey.mjs)가 시네마틱 근거리에서만 기존 궁궐의 한 자리를 교체합니다. 상위 제작본이 있으면 그 모델을 먼저 씁니다. 원본과 교체본을 따로 배치하지 마세요. 국가유산청 디지털 국가유산 모델을 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do)에 따라 게임에 맞게 변환했습니다. [출처와 가공 이력](../../docs/SEOUL-PALACE-WALKS.md)을 유지합니다. 배치, 지면 맞춤과 색 보정은 게임용 추정입니다.
@@ -634,6 +652,25 @@ The [survey converter](../../tools/pc/world/palace-survey.mjs) uses the browser'
 An authored `detail` occupies the slot, and an authored `ultra` still comes first. The generated pavilion requires Cinematic with Nanite in a `Streets` cell. Both asynchronous requests and placement select the original palace (three meshes and four maps) in `Vista` and `District`, reserving the survey tier (36 meshes and 64 maps) for the close ring. The old cell remains visible while the replacement loads. Only the close ring requests the gate timber, stone and tile relief, Jongmyo terraces and pond finishes. Keep distant Namsan and Jamsil lights. Base-only runs and failed conversions retain the whole original palace. The [finish](Source/KOOPWorldEditor/KoopSurveyFinish.h) keeps linear colour gains separate from vertex shading so bright paint survives quantization. Compare the wet roof, snow on stone and shaded brackets from the north and from the tablet to the south. Check light through the door paper at dusk and after returning.
 
 Adapted from the [Korea Heritage Service, Digital Heritage Service, Gyeonghoeru](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) under [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do). Placement and weathering are estimates. Retain the [source list](../../docs/SEOUL-PALACE-WALKS.md) and the exported `credit` and `license`.
+
+### Daehanmun and Donhwamun
+
+| Web visit ID | Existing base mesh | Base triangles | Survey triangles | Survey parts |
+| --- | --- | ---: | ---: | ---: |
+| `daehanmun` | `palace-gate-daehanmun` | 5,649 | 453,968 | 33 |
+| `changdeokgung-donhwamun` | `palace-gate-donhwamun` | 10,464 | 1,323,903 | 26 |
+
+Keep the [Korea Heritage Service attribution and KOGL Type 1 terms](../../docs/SEOUL-PALACE-WALKS.md).
+The [browser swap](../../public/palaces/delivery.js) replaces the entire light copy of each gate.
+The [close model](../../tools/pc/world/palace-survey.mjs) uses the same `placeHeritage` transform once.
+Placement owns the Donhwamun visit rotation. Leave gate and stair contact with the original visit.
+
+In a Cinematic near cell with Nanite, check that exactly one gate appears. An authored `ultra` takes priority,
+then an authored `detail`, a generated survey when that slot is free, and the original `base`.
+Donhwamun uses 33 registered external WebP images. Their bytes participate in its survey revision.
+A missing page or failed conversion keeps the complete light gate. Leave during loading and return to the same gate.
+Check the eaves and entrance for duplicates. Compare rain on roof tiles, stone steps and sheltered paint
+using the original colour, normal, roughness and occlusion maps where supplied.
 
 ### Surveyed palace bridges
 

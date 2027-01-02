@@ -302,7 +302,9 @@ def check_palace_survey(group, variant):
         return
     survey = variant.get("palaceSurvey")
     base = group["variants"][-1]
-    slots = {"models/heroes/palace-gyeongbokgung": "gyeonghoeru",
+    slots = {"models/heroes/palace-gate-daehanmun": "daehanmun",
+             "models/heroes/palace-gate-donhwamun": "donhwamun",
+             "models/heroes/palace-gyeongbokgung": "gyeonghoeru",
              "models/heroes/palace-changdeokgung": "changdeok-bridge",
              "models/heroes/changgyeonggung": "okcheongyo",
              "models/heroes/palace-deoksugung": "deoksu-bridge"}
@@ -313,8 +315,12 @@ def check_palace_survey(group, variant):
            and isinstance(survey.get("model"), str) and re.fullmatch("[a-f0-9]{64}", survey["model"])
            and survey.get("base") == base["sourceHash"] and "KOGL Type 1" in variant.get("license", "")
            and "Korea Heritage Service" in variant.get("credit", ""), "Invalid palace survey")
+    gate = slot in ("daehanmun", "donhwamun")
+    if gate:
+        ensure("grounds" not in survey, "Unexpected gate approach")
     count, removed = survey.get("count"), survey.get("removed")
-    ensure(type(count) is int and 0 < count < len(parts) and marked == list(range(len(parts)-count, len(parts)))
+    ensure(type(count) is int and count > 0 and (count == len(parts) if gate else count < len(parts))
+           and marked == list(range(len(parts)-count, len(parts)))
            and type(removed) is int, "Invalid survey ranges")
     shell, art = parts[:-count], parts[-count:]
     if "grounds" in survey:
@@ -332,17 +338,24 @@ def check_palace_survey(group, variant):
     ensure(channel == (["stream", "lining"] if "cut" in survey.get("grounds", {}) else []),
            "Unexpected bridge channel")
     ensure(len({p["hash"] for p in art}) == count, "Duplicated survey geometry")
-    bridge = slot != "gyeonghoeru"
+    bridge = not gate and slot != "gyeonghoeru"
     for part in art:
         paint, maps = part["surveyPaint"], part.get("maps")
         ensure(isinstance(paint, dict) and isinstance(paint.get("name"), str)
                and isinstance(maps, dict) and "albedo" in maps, "Missing survey paint")
-        if bridge:
-            ensure(paint.get("bridge") == slot and re.fullmatch(r"MI_(?!KHL_)[A-Za-z0-9_]{1,93}", paint["name"])
+        if gate:
+            ensure(set(paint) == {"gate", "name", "tint"} and paint["gate"] == slot
+                   and re.fullmatch(r"MI_(?!KHL_)[A-Za-z0-9_]{1,93}", paint["name"])
+                   and (set(maps) == {"albedo"} or
+                        {"albedo", "normal", "orm"} <= maps.keys() <= {"albedo", "normal", "orm", "ao"})
+                   and "alpha" not in part and part.get("nanite") is (part["indices"] >= 1536),
+                   "Invalid measured palace gate")
+        elif bridge:
+            ensure("gate" not in paint and paint.get("bridge") == slot and re.fullmatch(r"MI_(?!KHL_)[A-Za-z0-9_]{1,93}", paint["name"])
                    and {"normal", "orm"} <= maps.keys() <= {"albedo", "normal", "orm", "ao"}
                    and "alpha" not in part, "Invalid palace bridge surface")
         else:
-            ensure("bridge" not in paint and re.fullmatch(r"MI_KHL_[A-Za-z0-9_]{1,89}", paint["name"])
+            ensure(not ({"bridge", "gate"} & paint.keys()) and re.fullmatch(r"MI_KHL_[A-Za-z0-9_]{1,89}", paint["name"])
                    and set(maps) <= {"albedo", "normal", "glow"}
                    and maps.get("glow", maps["albedo"]) == maps["albedo"]
                    and part.get("alpha") == ("Blend" if "Doorpaper" in paint["name"] else None),

@@ -697,6 +697,29 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_palace_survey(group, {k: v for k, v in detail.items() if k != "palaceSurvey"})
 
+    def test_surveyed_gates(self):
+        for name in ("daehanmun", "donhwamun"):
+            base = dict(tier="base", sourceHash="c"*64, parts=[dict(hash="a"*64, indices=30)])
+            survey = dict(name=name, base=base["sourceHash"], model="f"*64, removed=10, count=2)
+            paint = dict(name="MI_Gongpo01d", gate=name, tint=[1.27, 1.24, 1.1])
+            part = dict(hash="b"*64, material="prop", twoSided=True, surveyPaint=paint,
+                        maps=dict(albedo={}, normal={}, orm={}, ao={}), indices=3000, nanite=True)
+            small = dict(part, hash="a"*64, maps={"albedo": {}}, indices=96, nanite=False)
+            detail = dict(tier="detail", license="KOGL Type 1", credit="Korea Heritage Service",
+                          palaceSurvey=survey, parts=[part, small])
+            group = dict(id="models/heroes/palace-gate-" + name, category="prop", variants=[detail, base])
+            prepare.check_palace_survey(group, detail)
+            for fields in (dict(parts=[part]), dict(parts=base["parts"] + [part, small]),
+                           dict(palaceSurvey=dict(survey, grounds={})), dict(palaceSurvey=dict(survey, removed=9)),
+                           dict(palaceSurvey=dict(survey, name="okcheongyo"))):
+                with self.assertRaises(ValueError):
+                    prepare.check_palace_survey(group, dict(detail, **fields))
+            for fields in (dict(surveyPaint=dict(paint, gate="other")), dict(surveyPaint=dict(paint, bridge="okcheongyo")),
+                           dict(maps={"normal": {}}), dict(maps={"albedo": {}, "orm": {}}), dict(nanite=False),
+                           dict(alpha="Blend"), dict(surveyPaint=dict(paint, name="MI_KHL_Roof01"))):
+                with self.assertRaises(ValueError):
+                    prepare.check_palace_survey(group, dict(detail, parts=[dict(part, **fields), small]))
+
     def test_palace_bridges(self):
         for palace, name in (("changgyeonggung", "okcheongyo"), ("palace-changdeokgung", "changdeok-bridge"),
                              ("palace-deoksugung", "deoksu-bridge")):
