@@ -199,6 +199,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.lastDecision = { kind: 'restore', revision: state.revision };
     }
     if (changed) {
+      persist();
       const result = snapshot();
       try { onStatus?.(result); } catch { /* UI observers must not break routing. */ }
     }
@@ -220,6 +221,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     state.phase = 'restored';
     state.reason = 'control-cleared';
     state.lastDecision = { kind: 'restore', revision: state.revision };
+    persist();
     const result = snapshot();
     try { onStatus?.(result); } catch { /* UI observers must not break routing. */ }
     return true;

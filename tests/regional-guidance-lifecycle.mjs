@@ -52,4 +52,17 @@ test('expiry and explicit removal both restore normal guidance without duplicate
   assert.equal(g.snapshot().activeControls.length, 0);
 });
 
-console.log('[PASS] regional guidance lifecycle: scheduled surface, route completion, expiry and idempotent restore');
+test('removing a control persists the restored route state for a fresh session', () => {
+  const store = new Map();
+  const storage = { getItem: key => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
+  const g = createRegionalGuidance({ storage });
+  g.publish({ id: 'persisted-work', active: true, turns: [[11, 12]] });
+  assert.equal(g.remove('persisted-work'), true);
+  const fresh = createRegionalGuidance({ storage });
+  assert.equal(fresh.restore(), true);
+  assert.deepEqual(fresh.snapshot().activeControls, []);
+  assert.equal(fresh.state.phase, 'restored');
+  assert.equal(fresh.state.reason, 'control-cleared');
+});
+
+console.log('[PASS] regional guidance lifecycle: scheduled surface, route completion, expiry, idempotent restore and persisted clear');
