@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import {advanceThreePaths, choiceSet, decodeThreePaths, endingFor, STAGE_COUNT} from '../public/journey/local-quiz/expedition/three-paths.js';
+import {advanceThreePaths, choiceSet, decodeThreePaths, endingFor, regionStorageKey, STAGE_COUNT} from '../public/journey/local-quiz/expedition/three-paths.js';
 
+assert.notEqual(regionStorageKey('gw'), regionStorageKey('cb'));
 const blank = decodeThreePaths(null, 'gw');
 assert.equal(blank.stage, 0);
 assert.equal(blank.path, null);
