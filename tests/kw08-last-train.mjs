@@ -25,6 +25,7 @@ assert.equal(normal[0][0].crossesMidnight, true);
 
 const missed = connectionChoices(out, incoming, 1, true, 1401);
 assert.deepEqual(missed, [[], [], []], '놓친 첫 열차보다 이른 출발은 대안에서 제외');
+assert.deepEqual(connectionChoices(out, incoming, 6, true, 1401), [[], [], []], '주말도 서비스 요일 경계를 지킨다');
 
 const overnightOut = {
   ...out,
