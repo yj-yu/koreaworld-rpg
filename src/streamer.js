@@ -25,7 +25,7 @@ const sunSetAt = (la, lo) => {
 };
 import * as THREE from './three-ns.js';
 import { facadeGrid } from './facade-grid.js';
-import { TILE, drop, spent, wasRead, treeLists, treesGone } from './spent.js';
+import { TILE, drop, spent, wasRead, treeLists, treesGone, whole } from './spent.js';
 import { trisNear } from './road-near.js';
 // The walkers' own file, not a second copy of it in the bundle: a road waits for it before it is built (runCJ).
 let crossings = null;
@@ -702,8 +702,11 @@ export function lowTiles(bufs, own) {
       // The streamer has usually decoded the same file already: copy that instead of a second 5 to 14 ms.
       const source = tileSources.get(buf), near = source?.spine === HAN_RIVER_SPINE ? source.made.deref() : null;
       const { tx, tz, x0, z0, n, cell, heights: H, cover: CV, wf } = near || decodeTerrainTile(buf, 1, dryHanBank);
-      const heights = near ? H.slice() : H, cover = near ? CV.slice() : CV;
-      lowBanks.set(buf, t = wf?.some(f => f > 0) && (!own || own.has(terrainTileKey(tx, tz))) ? { tx, tz, x0, z0, n, cell, heights, cover } : null);
+      // Most tiles have no bank: copy only for one that has. A flight over tiles without any made 0.8 MB of copies in 20 s
+      // that nobody read, and a decode made here for nothing is emptied at once.
+      const bank = wf?.some(f => f > 0) && (!own || own.has(terrainTileKey(tx, tz)));
+      if (!bank && !near) for (const a of [H, CV, wf]) if (whole(a)) spent(a);
+      lowBanks.set(buf, t = bank ? { tx, tz, x0, z0, n, cell, heights: near ? H.slice() : H, cover: near ? CV.slice() : CV } : null);
     }
     if (t) out.push(t);
   }
