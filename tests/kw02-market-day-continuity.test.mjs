@@ -69,3 +69,30 @@ test('route plan carries the next market day for normal-service recovery messagi
   service.tick({ day: 27, minute: 901 });
   assert.deepEqual(service.nextServiceDay(), { day: 2, daysAhead: 6 });
 });
+
+
+test('walk completion creates a return branch and preserves it across save and re-entry', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 1280, layout: { closure: { start: 300, end: 1290 } } });
+  service.selectReplacement('hampyeong-market-east');
+  assert.equal(service.beginWalk().started, true);
+  const arrived = service.completeWalk({ arrivalMinute: 1283 });
+  assert.equal(arrived.completed, true);
+  assert.equal(arrived.outcome, 'last-bus-available');
+  assert.equal(service.chooseReturn('last-bus').accepted, true);
+  const saved = service.save();
+  const resumed = createHampyeongMarketDay({ day: 12, minute: 1284, layout: { closure: { start: 300, end: 1290 } } });
+  assert.equal(resumed.restore(saved), true);
+  assert.equal(resumed.state.walkingCompleted, true);
+  assert.equal(resumed.state.returnChoice, 'last-bus');
+});
+
+test('late arrival records a recoverable next-service-day choice without boarding mutation', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 1288, layout: { closure: { start: 300, end: 1290 } } });
+  service.selectReplacement('hampyeong-market-east');
+  service.beginWalk();
+  const arrived = service.completeWalk({ arrivalMinute: 1288 });
+  assert.equal(arrived.outcome, 'last-bus-missed');
+  assert.equal(service.chooseReturn('last-bus').accepted, false);
+  assert.equal(service.chooseReturn('next-service-day').accepted, true);
+  assert.equal(service.state.returnChoice, 'next-service-day');
+});

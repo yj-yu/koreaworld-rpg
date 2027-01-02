@@ -111,14 +111,20 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       return '<button type="button" data-testid="kw02-stop-' + esc(stop.id) + '" data-stop="' + esc(stop.id) + '" aria-pressed="' + selected + '" style="display:block;width:100%;margin:7px 0;padding:10px;text-align:left;border:1px solid ' + (selected ? '#ffd166' : '#526070') + ';border-radius:10px;background:' + (selected ? '#513d12' : '#1f2937') + ';color:#fff;' + buttonStyle + '">' + esc(stop.name) + '<br><small>' + stop.walkM + 'm · 약 ' + stop.walkMinutes + '분 보행</small></button>';
     }).join('');
     const connection = summary.connection;
+    const journey = summary.routePlan.journey;
     const next = summary.routePlan.nextMarketDay;
     root.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>함평 오일장 버스</strong><button type="button" data-testid="kw02-close" data-close aria-label="닫기" style="border:0;background:transparent;color:#cbd5e1;font-size:20px">×</button></div>' +
       '<p style="margin:8px 0;color:#ffd166">' + esc(c.date.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })) + ' · ' + esc(summary.label) + ' · ' + fmtTime(c.minute) + '</p>' +
       '<small style="display:block;color:#cbd5e1">다음 장날: ' + esc(String(next.day)) + '일 (' + esc(String(next.daysAhead)) + '일 후)</small>' +
       (c.active ? '<p style="margin:8px 0">함평시장·터미널 승강장이 닫혔습니다. 아래 임시 정류장을 고르고 걸어가세요.</p><div>' + rows + '</div>' :
         '<p style="margin:8px 0">' + (c.market ? '장날이지만 현재 시간에는 정상 노선입니다.' : '오늘은 장날이 아니므로 평소 노선으로 운행합니다.') + '</p>') +
-      (summary.selected ? '<div style="padding:9px;border-radius:10px;background:#172554">선택 완료 · 보행 약 ' + summary.walkMinutes + '분<br><button type="button" data-testid="kw02-walk" data-walk style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#60a5fa;color:#082f49;' + buttonStyle + '">보행 안내 표시</button><button type="button" data-testid="kw02-cancel" data-cancel style="margin:7px 0 0 6px;padding:8px 10px;border:1px solid #64748b;border-radius:8px;background:#0f172a;color:#e2e8f0;' + buttonStyle + '">선택 취소</button>' +
-        (connection ? '<br><small style="display:inline-block;margin-top:7px">' + (connection.connected ? '막차 연결 가능 · ' + fmtTime(connection.lastBusMinute) : '막차를 놓칩니다 · 다음 장날 운행을 이용하세요') + '</small>' : '') + '</div>' : '') +
+      (summary.selected ? '<div style="padding:9px;border-radius:10px;background:#172554">선택 완료 · 보행 약 ' + summary.walkMinutes + '분<br>' +
+        (journey.walkingCompleted ? '<strong>보행 도착 기록됨</strong><br><small>' + (journey.outcome === 'last-bus-available' ? '막차 연결 가능 · ' + fmtTime(connection.lastBusMinute) : journey.outcome === 'last-bus-missed' ? '막차를 놓쳤습니다 · 다음 장날 귀가를 선택하세요' : '귀가 선택: ' + esc(journey.returnChoice || '대기 중')) + '</small><br>' +
+          (journey.outcome === 'last-bus-available' ? '<button type="button" data-return="last-bus" style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#34d399;color:#052e16;' + buttonStyle + '">막차로 귀가</button>' : '') +
+          '<button type="button" data-return="next-service-day" style="margin:7px 0 0 6px;padding:8px 10px;border:1px solid #64748b;border-radius:8px;background:#0f172a;color:#e2e8f0;' + buttonStyle + '">다음 장날 이용</button>' :
+          '<button type="button" data-testid="kw02-walk" data-walk style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#60a5fa;color:#082f49;' + buttonStyle + '">' + (journey.walkingStarted ? '보행 완료 기록' : '보행 안내 시작') + '</button>') +
+        '<button type="button" data-testid="kw02-cancel" data-cancel style="margin:7px 0 0 6px;padding:8px 10px;border:1px solid #64748b;border-radius:8px;background:#0f172a;color:#e2e8f0;' + buttonStyle + '">선택 취소</button>' +
+        (connection ? '<br><small style="display:inline-block;margin-top:7px">' + (connection.connected ? '현재 시각 기준 막차 연결 가능' : '현재 시각 기준 막차 연결 불가') + '</small>' : '') + '</div>' : '') +
       '<small style="display:block;margin-top:10px;color:#94a3b8">장날 종료 후 자동으로 정상 노선으로 복귀합니다. 선택과 보상은 하루 한 번만 저장됩니다.</small>';
     root.querySelector('[data-close]')?.addEventListener('click', close);
     root.querySelectorAll('[data-stop]').forEach(button => button.addEventListener('click', () => {
@@ -134,8 +140,20 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     root.querySelector('[data-walk]')?.addEventListener('click', () => {
       const selected = service.state.selectedReplacement;
       const stop = service.replacements().find(row => row.id === selected);
-      if (stop) game.toast?.('🚶 ' + stop.name + '까지 ' + stop.walkMinutes + '분 보행: 시장 가장자리 보행로를 따라 이동하세요.', 'tip');
+      if (!service.state.walkingStarted) {
+        const started = service.beginWalk();
+        if (started.started) game.toast?.('🚶 ' + stop.name + '까지 ' + stop.walkMinutes + '분 보행을 시작했습니다.', 'tip');
+      } else {
+        const done = service.completeWalk({ arrivalMinute: marketClock().minute });
+        game.toast?.(done.completed ? (done.outcome === 'last-bus-available' ? '🚌 임시 정류장 도착 · 막차 연결 가능' : '⚠️ 임시 정류장 도착 · 막차를 놓쳤습니다') : '보행을 먼저 시작하세요.', done.completed ? 'tip' : 'warn');
+      }
+      persist(); render();
     });
+    root.querySelectorAll('[data-return]').forEach(button => button.addEventListener('click', () => {
+      const result = service.chooseReturn(button.dataset.return);
+      if (result.accepted) game.toast?.(result.choice === 'last-bus' ? '🚌 막차 귀가를 선택했습니다.' : '📅 다음 장날 귀가 계획을 저장했습니다.', 'tip');
+      persist(); render();
+    }));
   };
   let lastMinute = '';
   const close = () => { dismissed = true; persistDismissed(marketClock().date); root.style.display = 'none'; };
