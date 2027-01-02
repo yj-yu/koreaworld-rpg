@@ -39,7 +39,7 @@ const button = rows.children[0].children[0];
 assert.match(button.textContent, /CJU-2/);
 button.onclick();
 assert.deepEqual(picked, ['CJU-2']);
-assert.equal(picker.open, false);
+assert.equal(picker.active, false);
 assert.equal(events.get('keydown').size, 0);
 assert.equal(events.get('pointerdown').size, 0);
 

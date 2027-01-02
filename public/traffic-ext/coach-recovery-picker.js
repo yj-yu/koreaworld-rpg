@@ -48,6 +48,6 @@ function createRecoveryPicker({ tr = s => s, choose } = {}) {
     addEventListener('keydown', key, true); addEventListener('pointerdown', out, true);
     off = () => { removeEventListener('keydown', key, true); removeEventListener('pointerdown', out, true); };
   }
-  return { open, close, toggle(list, target) { box ? close() : open(list, target); }, get open() { return !!box; } };
+  return { open, close, toggle(list, target) { box ? close() : open(list, target); }, get active() { return !!box; } };
 }
 export { createRecoveryPicker };
