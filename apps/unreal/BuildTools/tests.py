@@ -770,6 +770,15 @@ class LocalTools(unittest.TestCase):
         spray = dict(sourceNode=wet["names"][-1], material="prop", vertices=15758, indices=81240,
                      alpha="Blend", twoSided=False, nanite=False)
         verify(wet, parts + [spray])
+        hedge = dict(parts[1], sourceNode="palace-boxwood-seokjojeon", vertices=689542, indices=2214996)
+        live = dict(wet, names=[names[0], hedge["sourceNode"], spray["sourceNode"]])
+        verify(live, [parts[0], hedge, spray])
+        verify(live, [parts[0], dict(hedge, vertices=689547, indices=2215008),
+                      dict(spray, vertices=16146, indices=83232)])
+        for broken in (parts[1], dict(hedge, nanite=False), dict(hedge, vertices=32768),
+                       dict(hedge, indices=2214993), dict(hedge, vertices=689543)):
+            with self.assertRaises(ValueError):
+                verify(live, [parts[0], broken, spray])
         for broken in (dict(spray, vertices=15757), dict(spray, indices=1000), dict(spray, nanite=True),
                        dict(spray, alpha="Mask500000"), dict(spray, twoSided=True), dict(spray, maps={})):
             with self.assertRaises(ValueError):

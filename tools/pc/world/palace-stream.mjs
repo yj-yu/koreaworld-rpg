@@ -107,7 +107,12 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
   else put(plan?'bank':'wall',mergeGeometries(solids),.82);
   for (const g of solids) g.dispose();
   if (layout.indices.length) put('path',dressPath(layout),.94);
-  if (buckets.shrub) put('shrubs',instances('shrub',buckets.shrub),.82);
+  if (buckets.shrub) {
+    if (layout.fountainSource) {
+      const {boxwood}=await import('./palace-boxwood.mjs');
+      put('boxwood',boxwood(buckets.shrub),.69);
+    } else put('shrubs',instances('shrub',buckets.shrub),.82);
+  }
   if (layout.fountainSource) {
     const {sprayGeometry}=await import('./palace-jets.mjs');
     put('spray',sprayGeometry(layout),.14,null,new T.Matrix4());

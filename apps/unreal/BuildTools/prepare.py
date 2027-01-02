@@ -326,14 +326,23 @@ def check_garden_grounds(slot, grounds, shell):
     for key, rows in trees.items():
         check_palace_trees(rows, 800 if key == "pine" else 0)
         ensure(len(rows) == 8, "Incomplete garden planting")
-    names = ["palace-" + key + "-" + slot for key in ("bronze", "shrubs")]
+    ensure(isinstance(grounds["names"], list), "Invalid planting")
+    hedge = "boxwood" if "palace-boxwood-" + slot in grounds["names"] else "shrubs"
+    names = ["palace-" + key + "-" + slot for key in ("bronze", hedge)]
     spray = "palace-spray-" + slot
     if grounds["names"] == names + [spray]:
         ensure(len(shell) > len(names) + 1, "Missing fountain")
         part = shell[-1]
+        # Every nozzle has 33 rings of 11 vertices, with an optional
+        # 24-sided splash disk. Accept changes to the web nozzle layout.
+        verts, count = part.get("vertices"), part.get("indices")
+        ensure(type(verts) is int and type(count) is int, "Missing spray geometry")
+        streams, rem = divmod(25 * count - 72 * verts, 25 * 1920 - 72 * 363)
+        disks, tail = divmod(verts - streams * 363, 25)
+        ensure(not rem and not tail and 0 < streams <= 256 and 0 <= disks <= streams,
+               "Incomplete garden spray")
         ensure(part.get("sourceNode") == spray and part.get("material") == "prop" and part.get("twoSided") is False
                and part.get("nanite") is False and part.get("alpha") == "Blend"
-               and part.get("vertices") == 15758 and part.get("indices") == 81240
                and not ({"maps", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
                          "vertexLight"} & part.keys()), "Unexpected garden spray")
         shell = shell[:-1]
@@ -345,6 +354,13 @@ def check_garden_grounds(slot, grounds, shell):
                and part.get("nanite") is True and part["indices"] >= 1536
                and not ({"maps", "alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
                          "vertexLight"} & part.keys()), "Unexpected garden surface")
+    if hedge == "boxwood":
+        # Each closed ring bed has twice as many triangles as vertices.
+        # A blade adds five vertices and four triangles, at most one per root.
+        verts, count = shell[-1].get("vertices"), shell[-1]["indices"]
+        ensure(type(verts) is int and type(count) is int, "Missing garden geometry")
+        blades, rem = divmod(6 * verts - count, 18)
+        ensure(not rem and 0 < blades <= verts - 5 * blades <= 230000, "Incomplete garden hedge")
     return shell[:-len(names)]
 
 

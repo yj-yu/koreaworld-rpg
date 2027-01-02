@@ -475,7 +475,7 @@ try {
             if (/Wall|Ceiling|Floor/.test(m.getName())) assert.equal(m.getEmissiveTexture(),m.getBaseColorTexture());
           }
           parts.push({name:m.getName(),sourceNode:n.getName(),indices:p.getIndices().getCount(),metal:m.getMetallicFactor(),
-                      mesh:n.getName()==='palace-spray-seokjojeon'?p:null});
+                      mesh:/^palace-(spray|boxwood)-seokjojeon$/.test(n.getName())?p:null});
         }
       });
       if (parts.some(p=>p.name.startsWith('MI_SJJ_')))
@@ -485,7 +485,7 @@ try {
     const variants=[base],always={get(){}};
     const detail=await addSurvey(id,variants,()=>glb,record,always);
     const {grounds}=detail.palaceSurvey;
-    assert.deepEqual(grounds.names,['palace-bronze-seokjojeon','palace-shrubs-seokjojeon','palace-spray-seokjojeon']);
+    assert.deepEqual(grounds.names,['palace-bronze-seokjojeon','palace-boxwood-seokjojeon','palace-spray-seokjojeon']);
     const {pine,zelk}=grounds.trees;
     assert.equal(pine.length,8);
     assert.equal(zelk.length,8);
@@ -494,7 +494,39 @@ try {
     const extra=detail.parts.filter(p=>grounds.names.includes(p.sourceNode));
     assert.deepEqual(extra.map(p=>p.sourceNode),grounds.names);
     assert.equal(extra[0].metal,.68);
-    assert.equal(extra[1].indices,4*2*22*3*80*3);
+    // The web boxes overlap. Only the outer clipped skin and its folded
+    // leaves survive. Verify the skin is closed before and after quantization.
+    const hedge=extra[1].mesh;
+    const leaves=hedge.getAttribute('POSITION'),blades=hedge.getAttribute('TEXCOORD_0');
+    const indices=hedge.getIndices().getArray(),normals=hedge.getAttribute('NORMAL').getArray();
+    const verts=leaves.getArray(),len=leaves.getCount();
+    const skin=blades.getArray().findIndex((v,k)=>k%2 && v>=0)>>1;
+    assert.ok(skin>100000 && skin<230000 && (len-skin)%5===0 && (len-skin)/5>=90000);
+    assert.ok(verts.every(Number.isFinite) && normals.every(Number.isFinite));
+    const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),axis=new T.Vector3(),edges=new Set();
+    const snap=v=>Math.round(v*1600);
+    const pointAt=(v,k)=>v.set(snap(verts[k*3]),snap(verts[k*3+1]),snap(verts[k*3+2]));
+    function pair(i,j) {
+      const key=i*skin+j;
+      assert.ok(i<skin && j<skin && i!==j && !edges.has(key));
+      if (!edges.delete(j*skin+i)) edges.add(key);
+    }
+    let triangles=0;
+    for (let k=0;k<indices.length;k+=3) {
+      const i=indices[k],j=indices[k+1],m=indices[k+2];
+      pointAt(a,i);
+      pointAt(b,j).sub(a).cross(pointAt(c,m).sub(a));
+      axis.fromArray(normals,i*3).add(a.fromArray(normals,j*3)).add(c.fromArray(normals,m*3));
+      assert.ok(b.dot(axis)>0,'finite outward hedge faces at 1/16 cm');
+      if (i<skin) {
+        pair(i,j);pair(j,m);pair(m,i);
+      } else {
+        assert.ok(j>=skin && m>=skin);
+        ++triangles;
+      }
+    }
+    assert.equal(edges.size,0);
+    assert.equal(triangles,4*(len-skin)/5);
     const shell=detail.parts.filter(p=>!p.surveyPaint && !extra.includes(p));
     const art=detail.parts.filter(p=>p.surveyPaint);
     assert.deepEqual(variants,[detail,base]);

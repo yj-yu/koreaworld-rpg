@@ -242,6 +242,19 @@
 이웃 지형의 높이를 쓰되 본관과 함께 꺼집니다. 이 건물의 소나무에만 북쪽으로 8m까지 허용합니다.
 계단 아래 경사와 분수 둘레는 공유 지면 조회와 장애물 목록을 사용합니다. 떠났다가 돌아와도 이전 목록이 남으면 안 됩니다.
 
+#### 석조전 화단과 잎
+
+[회양목 변환기](../../tools/pc/world/palace-boxwood.mjs)는 원래 관목 528개의 위치와 색을 읽습니다.
+겹친 부분을 합치고 네 화단의 겉면에만 접힌 잎 106,792장을 배치합니다. 현재 삼각형 738,332개를
+불투명 Nanite 메시 하나로 묶습니다. 잎 길이 4~7.1cm와 잎맥은 연출용 추정입니다.
+잎까지 충돌을 추가하거나 모바일로 내보내지 마세요.
+
+[재질](Source/KOOPWorldEditor/KoopBoxwood.h)은 UV0의 둘째 값이 음수면 속면, 0~1이면
+잎자루부터 잎끝까지로 해석합니다. 가까이서만 잎맥을 그리고 잎끝의 역광, 비, 눈을 표현합니다.
+그림자가 시점에 따라 들쭉날쭉해지지 않도록 가림 마스크나 정점 흔들림을 쓰지 않습니다.
+`test:unreal`은 각 화단이 닫혔는지, 1/16cm 격자에서도 모든 면이 제 방향을 유지하는지 확인합니다.
+화단을 고리에서 다른 모양으로 바꾸면 [검사](BuildTools/prepare.py)의 면 수 관계도 함께 고치세요.
+
 #### 분수의 물길
 
 [웹 분수](../../public/app-ext/fountains.js)의 수반 33개와 청동상 8개 노즐을 읽습니다.
@@ -254,7 +267,7 @@
 각 물줄기마다 프레임 패킷을 만들지 않습니다. UV0은 원통 둘레와 진행률 또는 착수면 좌표입니다.
 UV1의 첫 값은 가시 거리의 정수부에 `(phase+16)/64`를 더합니다. 둘째 값은 양수면 비행 시간, 음수면
 수직 물살의 최대 높이, 0이면 착수면입니다. 정점 색은 원래 조명색, 알파는 일정한 압력의 비율입니다.
-70m부터 작은 물방울 변화만 부드럽게 없애고 원래 거리 한계 160m와 200m에서 전체를 숨깁니다.
+24~70m 사이에서 작은 물방울 변화만 부드럽게 없애고 원래 거리 한계 160m와 200m에서 전체를 숨깁니다.
 `node tests/pc-unreal.mjs`에서 두 좌표계와 이음매, 면 방향, 물이 닿는 곳을 확인합니다.
 
 ### 대한문과 돈화문
@@ -732,6 +745,18 @@ The [garden](../../public/palaces/grounds.js) supplies 528 shrubs and the bronze
 Reuse the eight zelkovas and eight pines. Sample the adjacent terrain for the two northern pines and retire
 them with the hall. Only this host's pines may extend 8 m beyond the north edge. Check the web landing blend
 and basin obstacles on the first visit, after leaving and on return.
+
+#### Seokjojeon beds and leaves
+
+The [boxwood cook](../../tools/pc/world/palace-boxwood.mjs) reads the transforms and colours of 528 web shrubs.
+Unite the overlapping crowns and grow folded blades only on the exposed skin of the four beds.
+The current result has 106,792 leaves and 738,332 triangles in one opaque Nanite mesh.
+Blade lengths of 4–7.1 cm and the vein pattern are estimates. Keep this geometry out of collision and mobile.
+
+The [material](Source/KOOPWorldEditor/KoopBoxwood.h) reads negative UV0.y as the core and 0–1 as stem to tip.
+Filter the veins with pixel footprint and shade backlit tips, rain and snow without a coverage mask or
+moving shadow silhouette. `test:unreal` checks closed beds and face orientation on a 1/16 cm grid.
+If the beds cease to be rings, update the topology check in [prepare.py](BuildTools/prepare.py).
 
 #### Fountain paths
 

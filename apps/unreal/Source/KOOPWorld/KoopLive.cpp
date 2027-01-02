@@ -1834,7 +1834,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                             Surface.Kind!=KoopSurfaces::FSurveyPaint::EKind::Covered;
                         if (Part->HasField(TEXT("alpha"))) Batch->SetCastShadow(false);
                     }
-                    if (KoopSurfaces::BridgeFace(*Part,TEXT("lining")) || KoopSurfaces::PalacePaving(*Part))
+                    if (KoopSurfaces::BridgeFace(*Part,TEXT("lining")) || KoopSurfaces::PalacePaving(*Part) ||
+                        KoopSurfaces::Boxwood(*Part))
                         Site.bOutdoorFinish=true;
                     Site.bRunoff=Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::JamsilCurtain;
                     if (Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::Namsan && Part->HasField(TEXT("towerLight")))

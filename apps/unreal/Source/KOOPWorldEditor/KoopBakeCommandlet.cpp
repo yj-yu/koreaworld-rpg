@@ -64,6 +64,7 @@
 #include "KoopSurveyTimber.h"
 #include "KoopChannelFinish.h"
 #include "KoopGardenSpray.h"
+#include "KoopBoxwood.h"
 #include "KoopJeongjeon.h"
 #include "KoopJeongjeonRoof.h"
 #include "KoopJeongjeonFinish.h"
@@ -342,6 +343,10 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     if (Kind==TEXT("match") && Suffix==KoopSurfaces::RosterKey())
     {
         if (!KoopRosterSkin::Paint(Material)) return nullptr;
+    }
+    else if (KoopSurfaces::Boxwood(*Part))
+    {
+        KoopBoxwood::Paint(Material);
     }
     else if (KoopSurfaces::GardenSpray(*Part))
     {
@@ -1189,7 +1194,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         KoopSurfaces::FShrineLight Fit;
         if (Group.GetStringField(TEXT("id"))!=TEXT("models/heroes/jongmyo") || !Fit.Read(*Part)) return false;
     }
-    if (KoopSurfaces::GardenSpray(*Part) &&
+    if ((KoopSurfaces::GardenSpray(*Part) || KoopSurfaces::Boxwood(*Part)) &&
         Group.GetStringField(TEXT("id"))!=TEXT("models/procedural/seokjojeon")) return false;
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
@@ -1300,6 +1305,11 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     // All dressed blocks share a 1/16 cm grid. A coarse, automatic
     // precision can collapse the narrow lips between the upper facets.
     if (Nanite.bEnabled && KoopSurfaces::PalacePaving(*Part)) Nanite.PositionPrecision=4;
+    if (Nanite.bEnabled && KoopSurfaces::Boxwood(*Part))
+    {
+        Nanite.PositionPrecision=4;
+        Nanite.bPreserveArea=true;
+    }
     if (bCarved)
     {
         Nanite.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;
