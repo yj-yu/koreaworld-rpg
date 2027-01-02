@@ -1,34 +1,63 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { marketClock, makeMarketSummary } from '../public/app-ext/hampyeong-market-day.js';
-import { createHampyeongMarketDay } from '../public/traffic-ext/hampyeong-market-day.js';
+import { createHampyeongMarketDayController } from '../public/traffic-ext/hampyeong-market-day-ui.js';
 
-test('KW02 calendar date opens only on the real market days and closes after the detour window', () => {
-  assert.equal(marketClock({ date: new Date('2027-01-02T05:00:00+09:00'), day: 2, minute: 300 }).active, true);
-  assert.equal(marketClock({ date: new Date('2027-01-03T05:00:00+09:00'), day: 3, minute: 300 }).active, false);
-  assert.equal(marketClock({ date: new Date('2027-01-02T15:00:00+09:00'), day: 2, minute: 900 }).active, false);
+function storage() {
+  const map = new Map();
+  return { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), map };
+}
+
+test('real calendar day selects the market-day branch and exposes the next market day', () => {
+  const c = createHampyeongMarketDayController({ storage: storage(), clock: () => new Date('2027-01-12T10:00:00+09:00') });
+  assert.equal(c.state.date.day, 12);
+  assert.equal(c.state.market, true);
+  assert.equal(c.state.phase, 'market-detour');
+  assert.equal(c.state.nextMarketDay, 12);
+  assert.equal(c.state.replacements.length, 2);
 });
 
-test('selection produces a walking instruction and last-bus fallback without duplicate rewards', () => {
-  const service = createHampyeongMarketDay({ day: 2, minute: 1280, layout: { closure: { start: 300, end: 1290 } } });
-  service.selectReplacement('hampyeong-market-east');
-  const summary = makeMarketSummary(service, { day: 2, minute: 1280, market: true, active: true });
-  assert.equal(summary.selected, 'hampyeong-market-east');
-  assert.equal(summary.walkMinutes, 3);
-  assert.equal(summary.connection.connected, true); // 21:20 + 3 minutes before the 21:30 departure
-  const late = makeMarketSummary(service, { day: 2, minute: 1288 });
-  assert.equal(late.connection.connected, false);
-  assert.equal(late.connection.fallback, 'next-service-day');
-  assert.equal(service.awardOnce('market-transfer', { coins: 20 }).awarded, true);
-  assert.equal(service.awardOnce('market-transfer', { coins: 20 }).awarded, false);
+test('selection is saved as a browser payload and restored after a new controller is created', () => {
+  const s = storage();
+  const first = createHampyeongMarketDayController({ storage: s, clock: () => new Date('2027-01-12T10:00:00+09:00') });
+  const picked = first.chooseAndSave('hampyeong-market-east');
+  assert.equal(picked.ok, true);
+  assert.equal(first.state.selectedReplacement, 'hampyeong-market-east');
+  const second = createHampyeongMarketDayController({ storage: s, clock: () => new Date('2027-01-12T10:00:00+09:00') });
+  assert.equal(second.restore(), true);
+  assert.equal(second.state.selectedReplacement, 'hampyeong-market-east');
+  assert.equal(second.state.walking.minutes, 3);
 });
 
-test('saved state restores the selected stop and next service day clears detour phase', () => {
-  const first = createHampyeongMarketDay({ day: 2, minute: 360 });
-  first.selectReplacement('hampyeong-market-east');
-  const restored = createHampyeongMarketDay({ day: 3, minute: 10 });
-  assert.equal(restored.restore(first.save()), true);
-  restored.tick({ day: 3, minute: 10 });
-  assert.equal(restored.state.phase, 'normal');
-  assert.equal(restored.state.selectedReplacement, null);
+test('cancel clears the saved selection contract without awarding a second transfer', () => {
+  const s = storage();
+  const c = createHampyeongMarketDayController({ storage: s, clock: () => new Date('2027-01-12T10:00:00+09:00') });
+  c.chooseAndSave('hampyeong-market-east');
+  c.cancel();
+  c.save();
+  const resumed = createHampyeongMarketDayController({ storage: s, clock: () => new Date('2027-01-12T10:00:00+09:00') });
+  assert.equal(resumed.restore(), true);
+  assert.equal(resumed.state.selectedReplacement, null);
+  assert.equal(resumed.service.awardOnce('market-transfer', { coins: 20 }).awarded, true);
+  assert.equal(resumed.service.awardOnce('market-transfer', { coins: 20 }).awarded, false);
+});
+
+test('after closure the UI reports normal service and removes temporary choices', () => {
+  const c = createHampyeongMarketDayController({
+    storage: storage(),
+    clock: () => new Date('2027-01-12T05:00:00+09:00'),
+    layout: { closure: { start: 300, end: 900 } }
+  });
+  assert.equal(c.state.active, true);
+  c.sync(new Date('2027-01-12T15:01:00+09:00'));
+  assert.equal(c.state.active, false);
+  assert.equal(c.state.phase, 'normal');
+  assert.equal(c.state.replacements.length, 0);
+  assert.equal(c.state.selectedReplacement, null);
+});
+
+test('non-market calendar day keeps the panel hidden-ready and points at the next market day', () => {
+  const c = createHampyeongMarketDayController({ storage: storage(), clock: () => new Date('2027-01-13T10:00:00+09:00') });
+  assert.equal(c.state.market, false);
+  assert.equal(c.state.nextMarketDay, 17);
+  assert.equal(c.state.active, false);
 });

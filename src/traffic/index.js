@@ -949,6 +949,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // 실제 노선 버스 (번들 밖 traffic-ext/bus-service.js): 자료가 있는 곳에서는 추정 노선 대신 시간표대로 다닌다. bsV: 마지막으로 놓은 자료의 판
   let BS = null, bsV = 0, BF = null; // BF: 광역, 2층, 마을버스 모델(traffic-ext/bus-forms.js)
   trafficExt('bus-service.js').then(m => { if (!disposed && manifest?.origin) BS = m.createBusService({ origin: manifest.origin, get: (u, init) => fetch(assetUrl(u), init).then(r => r.ok ? r.json() : null) }); }, () => {});
+  // KW02: the market-day date card is mounted only in a Hampyeong context; it shares the same bus service and save boundary.
+  trafficExt('hampyeong-market-day-ui.js').then(m => { if (!disposed) m.installHampyeongMarketDayUI({ getGame: () => globalThis.__game, service: () => BS, toast: onToast }); }, () => {});
   // 버스가 길 e에서 설 자리. 실제 노선이 서지 않는 정류장은 지나간다
   const busStop = (ag, e) => BS?.on && !BS.calls(ag, e) ? 0 : e.stopS;
   const stopOn = (ag, e) => ag.isBus ? busStop(ag, e) : ag.hw && !ag.ic ? e.ts : 0;
