@@ -161,6 +161,23 @@ console.log('[PASS] county life schedule handoff, restore, branches and reward g
   console.log('PASS bounded NPC schedule history');
 }
 
+{
+  const saved = storage();
+  const at = Date.UTC(2027, 0, 4, 12);
+  saved.setItem('koreaworld.county-life-schedule.v1', JSON.stringify({
+    version: 1, stage: 'complete', day: 2, step: 3, county: '남원시',
+    completed: [{ day: 2, step: 1, role: 'job', delegated: false }],
+    rewarded: ['2:남원시'],
+    history: [{ day: 2, county: '남원시', outcome: 'work-branch', branches: [], handoffs: [] }],
+  }));
+  const schedule = createCountyLifeSchedule({ life: fakeLife(), storage: saved, now: () => at });
+  schedule.restore();
+  schedule.start({ county: { name: '남원시' }, startDay: 4, role: 'job' });
+  assert.equal(schedule.current().revisit, true, 'prior county history enables a later-day revisit');
+  assert.equal(schedule.current().rewarded.includes('2:남원시'), true, 'prior-day reward ledger remains intact');
+  console.log('PASS later-day county revisit branch');
+}
+
 
 
 
