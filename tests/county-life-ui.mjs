@@ -9,6 +9,9 @@ test('county life UI exposes role choice, saved-role restore and absence handoff
   assert.match(source, /\['job', '직업 의뢰 · Work errand'\]/);
   assert.match(source, /countyRole\.value = countySchedule\.current\(\)\.window\?\.role/);
   assert.match(source, /npc-county-handoff-btn/);
+  assert.match(source, /npc-county-resident/);
+  assert.match(source, /priorResidents/);
+  assert.match(source, /resident: countyResident.value/);
   assert.match(source, /countySchedule\.handoff\(\{ assignee: 'neighbor' \}\)/);
   assert.match(source, /npc-county-job-path/);
   assert.match(source, /county\.interact\(countyJob\.value\)/);
@@ -21,3 +24,4 @@ test('county life UI exposes role choice, saved-role restore and absence handoff
 });
 
 console.log('[PASS] county life UI role restore and absence handoff wiring');
+
