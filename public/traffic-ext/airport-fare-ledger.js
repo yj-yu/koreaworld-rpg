@@ -82,7 +82,7 @@ export function createAirportFareLedger({
   function begin({ fare = 0, at = now(), serviceKey = '', origin = '', destination = '' } = {}) {
     if (!finiteWon(fare) || !serviceKey || !finiteWon(at)) return { ok: false, reason: 'invalid' };
     if (state.active?.serviceKey === serviceKey && state.active.status === 'pending') {
-      return { ok: true, duplicate: true, token: state.active.id, amount: 0, fare: 0 };
+      return { ok: true, duplicate: true, id: state.active.id, token: state.active.id, amount: 0, fare: state.active.fare };
     }
     const prior = state.legs.find(x => x.id === state.active?.id && x.status === 'committed');
     if (prior) return { ok: false, reason: 'pending-commit' };

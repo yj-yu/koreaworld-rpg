@@ -49,6 +49,7 @@ const board = (serviceKey, fare, destination = '광주') => {
   const l = ledger(), p = l.begin({ serviceKey: 'airport:KPO>TAE', fare: 7_000, destination: '대구', at: clock });
   const d = l.begin({ serviceKey: 'airport:KPO>TAE', fare: 7_000, destination: '대구', at: clock });
   assert.equal(d.duplicate, true); assert.equal(d.amount, 0);
+  assert.equal(d.id, p.id, 'duplicate tap must reuse the pending ledger id');
   l.abort(p.id);
 }
 // A committed ride survives a fresh ledger instance and keeps the refund amount exact.
