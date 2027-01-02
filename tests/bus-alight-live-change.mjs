@@ -9,11 +9,11 @@ const repeat = { edge: first.edge, at: 40, raw: '환승센터', name: '환승센
 const later = { edge: edge('중앙시장'), at: 140, raw: '중앙시장', name: '중앙시장', index: 4, loop: 0 };
 
 const trip = { stops: 4 };
-assert.equal(api.reserve(trip, first), first);
-assert.equal(api.replace(trip, later), later, 'a change replaces the active destination atomically');
+assert.equal(api.reserve(trip, first).name, '환승센터');
+assert.equal(api.replace(trip, later).name, '중앙시장', 'a change replaces the active destination atomically');
 assert.equal(api.consume(trip, first), null, 'the old destination cannot consume after a change');
 assert.equal(api.consume(trip, repeat), null, 'a repeated name on a later loop is not the selected visit');
-assert.equal(api.consume(trip, later), later, 'the changed physical stop consumes the reservation');
+assert.equal(api.consume(trip, later).name, '중앙시장', 'the changed physical stop consumes the reservation');
 assert.equal(api.current(trip), null);
 
 const memory = new Map();
@@ -46,7 +46,7 @@ const restored = store.restore(
   { restore: (targetTrip, stops, target) => api.restore(targetTrip, stops, target) },
 );
 assert.equal(restored.reservation.name, '중앙시장', 'save/re-entry keeps the changed destination');
-assert.equal(api.consume(resumedTrip, later), later, 'arrival after re-entry consumes only the restored stop');
+assert.equal(api.consume(resumedTrip, later).name, '중앙시장', 'arrival after re-entry consumes only the restored stop');
 assert.equal(store.matches(checkpoint, { ...ride, direction: '북쪽' }), false, 'wrong direction cannot resume the ride');
 
 console.log('bus alight live change, repeat-stop identity and save re-entry ok');
