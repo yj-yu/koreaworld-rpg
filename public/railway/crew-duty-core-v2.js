@@ -117,8 +117,10 @@ export function reduce(state, action, payload = {}) {
   }
   if (action === ACTIONS.HANDOVER) {
     if (s.phase !== 'delay-report') return note(s, '지연 보고를 먼저 마쳐야 인계할 수 있습니다.');
-    const hasNote = String(payload.note || '').trim().length >= 4;
-    const timely = Boolean(s.delayReported && hasNote);
+    const handoverNote = String(payload.note || '').trim();
+    const hasDelay = handoverNote.length >= 4;
+    const hasPassengerStatus = /승객|passenger/i.test(handoverNote);
+    const timely = Boolean(s.delayReported && hasDelay && hasPassengerStatus);
     return note({ ...s, phase: 'complete', handedOver: timely, score: s.score + (timely ? 15 : -10) },
       timely ? '지연 시각과 승객 상황을 다음 승무원에게 인계했습니다.' : '인계 메모가 부족해 재교육 대상이 되었습니다.',
       { type: 'handover', timely });
