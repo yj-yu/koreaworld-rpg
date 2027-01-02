@@ -23,7 +23,7 @@ function routeMap(core, routes) {
         missing: !!record && !record.done && record.missing.includes(stop.name),
       })),
       done: !!record?.done,
-      visited: record?.visited?.length || 0,
+      visited: record ? route.stops.reduce((count, stop) => count + (record.visited.includes(stop.name) ? 1 : 0), 0) : 0,
       total: route.stops.length,
       missing: record?.missing || [],
       active: record?.active ? clone(record.active) : null,
@@ -33,7 +33,7 @@ function routeMap(core, routes) {
         options: (section.options || []).map(option => ({
           id: option.id,
           label: option.label,
-          stops: (option.stops || []).map(stop => ({ ...stop })),
+          stops: (option.stops || []).map(stop => ({ ...stop, visited: !!record?.visited?.includes(stop.name) })),
           selected: !!record?.active?.detours?.includes(option.id),
         })),
       })),
