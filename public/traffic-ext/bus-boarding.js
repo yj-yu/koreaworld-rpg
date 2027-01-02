@@ -117,7 +117,8 @@ export function createBusBoarding(c) {
   const money = n => Number.isFinite(n) ? Math.round(n).toLocaleString('ko-KR') + '원' : '-';
   const settlementLine = snap => {
     if (!snap) return '';
-    const transfer = snap.transfer ? '환승 가능 ' + snap.transferRemainingMin + '분' : '환승 없음';
+    const transfer = snap.transfer ? '환승 가능 ' + snap.transferRemainingMin + '분' +
+      (snap.transferTo ? ' → ' + snap.transferTo : '') : '환승 없음';
     return '잔액 ' + money(snap.balance) + ' · ' + transfer + ' · 내역 ' + snap.ledger.length + '건';
   };
 

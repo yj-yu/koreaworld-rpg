@@ -13,6 +13,9 @@ test('charges once, shows balance, and records the real alighting transfer', () 
   assert.equal(s.board({ route, from: '김해국제공항', to: '동대구', at: now }).reason, 'duplicate');
   const exit = s.alight({ to: '동대구', at: now });
   assert.equal(exit.transferExpiresAt, now + TRANSFER_WINDOW_MIN * 60000);
+  assert.equal(s.history()[0].transferTo, '동대구');
+  assert.equal(s.history()[0].transferWindowMin, TRANSFER_WINDOW_MIN);
+  assert.equal(s.history()[0].transferExpiresAt, exit.transferExpiresAt);
   assert.equal(s.snapshot().ledger[0].to, '동대구');
 });
 
@@ -77,6 +80,18 @@ test('full history is a separate immutable view from the wallet preview', () => 
   records[0].to = '변조';
   assert.equal(s.history()[0].to, '동대구');
   assert.equal(s.snapshot().ledger[0].to, '동대구');
+});
+
+test('transfer metadata survives save and remains attached to the original alighting', () => {
+  const now = Date.UTC(2027, 0, 2, 18, 0);
+  const sv = {};
+  const first = createAirportBusSettlement(sv, () => {}, () => now);
+  first.board({ route, from: '김해국제공항', to: '동대구', air: fare(9000), at: now });
+  first.alight({ to: '동대구', at: now });
+  const restored = createAirportBusSettlement(sv, () => {}, () => now + 5 * 60000);
+  assert.equal(restored.history()[0].transferTo, '동대구');
+  assert.equal(restored.history()[0].transferWindowMin, LATE_TRANSFER_WINDOW_MIN);
+  assert.equal(restored.history()[0].transferExpiresAt, now + LATE_TRANSFER_WINDOW_MIN * 60000);
 });
 
 test('expired transfer is removed from storage and snapshots cannot mutate history', () => {

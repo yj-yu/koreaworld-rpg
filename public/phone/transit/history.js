@@ -44,7 +44,9 @@ export function history(ui, pack, settlement) {
   const fareRows = fareHistory.length ? fareHistory.map(row =>
     arr('<span style="overflow-wrap:anywhere">' + esc(row.route) + '</span>', won(row.charged) +
       (row.refunded ? ' · ' + t('fareReturned') + ' ' + won(row.refunded) : '')) +
-    m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row))
+    m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row) +
+      (row.transferWindowMin ? ' · ' + t('fareTransfer') + ' → ' + esc(row.transferTo || row.to) +
+        ' ' + row.transferWindowMin + '분' : ''))
   ).join('<hr>') : note(t('fareHistoryEmpty'));
   const fareWallet = money ? card(t('fareLedger'), arr(t('balance'), won(money.balance)) +
     (money.summary ? arr(t('fareTotal'), won(money.summary.charged) + ' · ' + money.summary.rides + '건') : '') +

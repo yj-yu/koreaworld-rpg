@@ -16,6 +16,11 @@ test('live airport coach journey settles one tap, alights into a receipt, and re
   const exit = first.alight({ to: airport.to, at: now });
   assert.equal(exit.charged, 11_600);
   assert.equal(first.snapshot().ledger[0].to, airport.to);
+  assert.deepEqual({
+    transferTo: first.snapshot().ledger[0].transferTo,
+    transferWindowMin: first.snapshot().ledger[0].transferWindowMin,
+    transferExpiresAt: first.snapshot().ledger[0].transferExpiresAt,
+  }, { transferTo: airport.to, transferWindowMin: 90, transferExpiresAt: now + 90 * 60_000 });
 
   const restored = createAirportBusSettlement(storage, save, () => now);
   const transfer = restored.board({ route: { ...airport, from: airport.to, to: '구미', km: 45 }, from: airport.to, to: '구미', air: fare(7_000), at: now + 1 });

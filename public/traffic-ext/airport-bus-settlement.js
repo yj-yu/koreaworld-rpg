@@ -18,7 +18,9 @@ const VERSION = 1;
 const safeMoney = n => Number.isSafeInteger(n) && n >= 0;
 const text = (v, max = 160) => typeof v === 'string' && v.length <= max ? v : '';
 const validRow = r => r && text(r.id, 100) && text(r.route, 120) && text(r.from) && text(r.to) &&
-  safeMoney(r.charged) && safeMoney(r.refunded ?? 0) && Number.isSafeInteger(r.at) && r.at >= 0;
+  safeMoney(r.charged) && safeMoney(r.refunded ?? 0) && Number.isSafeInteger(r.at) && r.at >= 0 &&
+  (!r.transferTo || text(r.transferTo)) && (!r.transferWindowMin || Number.isSafeInteger(r.transferWindowMin)) &&
+  (!r.transferExpiresAt || (Number.isSafeInteger(r.transferExpiresAt) && r.transferExpiresAt >= r.at));
 const copyRow = row => row ? { ...row } : null;
 const refundLimit = row => row?.status === 'completed' && Number.isSafeInteger(row.at)
   ? row.at + 10 * 60000 : null;
@@ -105,14 +107,16 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     if (!state.active) return { ok: true, airport: false, charged: 0, balance: state.balance };
     const active = state.active;
     active.to = String(to || active.to);
-    state.ledger.unshift({ ...active, status: 'completed' });
+    const windowMin = transferWindowMinutes(at);
+    const transferExpiresAt = at + windowMin * 60000;
+    state.ledger.unshift({ ...active, status: 'completed', transferTo: active.to,
+      transferWindowMin: windowMin, transferExpiresAt });
     state.ledger = state.ledger.slice(0, MAX_LEDGER);
-    state.transfer = { at, to: active.to, windowMin: transferWindowMinutes(at) };
+    state.transfer = { at, to: active.to, windowMin };
     state.active = null;
     publish();
     return { ok: true, airport: true, charged: active.charged, transfer: !!active.transfer,
-      balance: state.balance, transferWindowMin: state.transfer.windowMin,
-      transferExpiresAt: at + state.transfer.windowMin * 60000 };
+      balance: state.balance, transferWindowMin: windowMin, transferExpiresAt };
   };
   const cancel = ({ at = now() } = {}) => {
     if (!state.active) return { ok: true, refunded: 0, balance: state.balance };
