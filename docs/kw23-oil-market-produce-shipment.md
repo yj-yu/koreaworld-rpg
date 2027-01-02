@@ -34,3 +34,11 @@ The panel keeps a fully delivered lot visible as **인도 완료·정산 대기 
 `getMarketDayCard(id)` now returns the selected market's report, current stock report, and settlement summary together. The phone panel renders the same stock breakdown (available, reserved, delivered) above the shipment cards, so a reservation or a returned remainder is visible immediately. `createFieldShipment().reload()` rehydrates the persisted book without changing the weekly plan, and a newly created adapter also restores the same ledger from local storage.
 
 The browser flow covers two independent paths: full delivery followed by idempotent settlement, and partial delivery followed by market-day reassignment and cancellation of the remainder. It then creates a fresh adapter and checks the persisted cash, cancelled shipment, inventory conservation, and audit result. The Node parity test runs the same scenario against both `src` and `public` modules to prevent the game entry point from drifting from the domain tests.
+
+
+## 후속 장부 연결
+
+- `syncInventory(items)`는 농장 재고 갱신을 기존 출하 장부에 반영하면서 예약·인도·정산 이력을 보존한다. 증감은 `inventory-synced` 원장 이벤트로 남고 보존량 감사에 포함된다.
+- `koop:field-inventory` 이벤트의 `detail.items` 또는 `detail.inventory`를 패널이 수신한다. `setInventory`도 장부를 새로 만들지 않고 동일 동기화 경로를 사용한다.
+- 장부 요약은 예약 잔여 금액, 정산 대기 금액, 누적 정산 수량을 함께 제공하며, 품목 보고에는 예약·인도·정산 금액을 표시한다.
+- 검증 명령: `npm run test:produce-shipment`. 실제 브라우저 러너는 로컬 Chromium 바이너리 부재로 실행 환경에서 시작되지 않았고, 배포 게임 페이지는 0% 로딩 상태가 유지되어 패널 클릭까지 진행되지 않았다.
