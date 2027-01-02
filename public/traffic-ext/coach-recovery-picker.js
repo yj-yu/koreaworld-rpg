@@ -25,7 +25,14 @@ function createRecoveryPicker({ tr = s => s, choose, cancel } = {}) {
       ? tr('{to}행 결행 대체편을 고르세요').replace('{to}', target)
       : tr('결행된 편을 제외한 대체편을 고르세요'));
     const ul = make('ul');
-    const seen = new Set();\n    const rows = list.filter(candidate => {\n      const id = String(candidate?.bus ?? '');\n      const matchesTarget = !target || !candidate?.target || candidate.target === target;\n      if (!id || candidate.available === false || !matchesTarget || seen.has(id)) return false;\n      seen.add(id);\n      return true;\n    });
+    const seen = new Set();
+    const rows = list.filter(candidate => {
+      const id = String(candidate?.bus ?? '');
+      const matchesTarget = !target || !candidate?.target || candidate.target === target;
+      if (!id || candidate.available === false || !matchesTarget || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
     if (!rows.length) {
       ul.append(make('small', tr('지금 선택할 수 있는 대체편이 없어요')));
     } else {
@@ -39,7 +46,11 @@ function createRecoveryPicker({ tr = s => s, choose, cancel } = {}) {
         const li = make('li'); li.append(b); ul.append(li);
       }
     }
-    const abort = make('button', tr('여행 취소'));\n    abort.type = 'button'; abort.className = 'cancel';\n    abort.setAttribute('aria-label', tr('여행 취소'));\n    abort.onclick = () => { close(); cancel?.(); };\n    box.append(head, note, ul, abort); D.body.append(box);
+    const abort = make('button', tr('여행 취소'));
+    abort.type = 'button'; abort.className = 'cancel';
+    abort.setAttribute('aria-label', tr('여행 취소'));
+    abort.onclick = () => { close(); cancel?.(); };
+    box.append(head, note, ul, abort); D.body.append(box);
     const key = e => {
       if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); close(); }
       else if (box?.contains(e.target)) e.stopPropagation();
