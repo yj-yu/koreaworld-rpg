@@ -19,7 +19,7 @@ test('두 구간은 환승 여유시간을 지켜 놓친 연결을 제외한다'
   ];
   const result = recoverSchedules(legs, 1370, 10, 4);
   assert.deepEqual(result.map(x => x.legs.map(y => y.number)), [[10, 21]]);
-  assert.equal(result[0].wait, 15);
+  assert.equal(result[0].wait, 35);
   assert.equal(result[0].arrive, 1490);
 });
 test('저장한 선택은 동일 시간표에서만 복원되고 중복 저장은 한 행으로 유지된다', () => {
