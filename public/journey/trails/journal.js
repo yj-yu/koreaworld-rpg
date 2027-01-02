@@ -77,3 +77,31 @@ export function saveSchedule(actor, next, previous, storage) {
     return true;
   } catch { return false; }
 }
+
+
+const validFieldId = value => typeof value === 'string' && /^[a-z]+$/.test(value);
+const validFieldChoices = choices => choices && typeof choices === 'object' && !Array.isArray(choices) &&
+  Object.entries(choices).every(([key, value]) =>
+    /^[a-z]+:\\d$/.test(key) && validFieldId(value));
+const validFieldEndings = endings => Array.isArray(endings) && endings.length <= 9 &&
+  new Set(endings).size === endings.length && endings.every(validFieldId);
+
+// Field observations are intentionally an additive journal record. They never
+// replace a walking certificate and remain safe when an older save is opened.
+export function saveExpedition(actor, expedition, storage) {
+  if (!expedition || expedition.version !== 1 ||
+      !validFieldChoices(expedition.choices) || !validFieldEndings(expedition.endings)) return false;
+  try {
+    const book = readJournal(actor, storage);
+    if (!book) return false;
+    const next = {
+      version: 1,
+      choices: {...expedition.choices},
+      endings: [...expedition.endings],
+    };
+    const data = JSON.stringify({...book, expedition: next});
+    if (data.length > 160000) return false;
+    (storage ?? globalThis.localStorage).setItem(keyFor(actor), data);
+    return true;
+  } catch { return false; }
+}

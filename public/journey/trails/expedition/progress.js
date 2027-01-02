@@ -1,3 +1,4 @@
+import { fieldProgress } from './fieldbook.js';
 import { finished } from '../journal.js';
 
 // A viewpoint may sit on two surveyed paths. It counts on both legs
@@ -32,7 +33,8 @@ export function progress(chapters, rows, book) {
       return { leg, row, done: complete, at: entry.at, seen: discoveries(leg, row, entry, visited) };
     });
     const seen = visited.size;
-    return { chapter, legs, done, seen, earned: done === legs.length && seen > 0 };
+    const field = fieldProgress(chapter, book, done);
+    return { chapter, legs, done, seen, earned: done === legs.length && seen > 0, field };
   });
   const earned = results.filter(result => result.earned).length;
   return { chapters: results, earned, complete: earned > 0 && earned === results.length };
