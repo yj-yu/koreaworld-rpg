@@ -7,6 +7,8 @@ assert.match(live, /resolveDistrict/);
 assert.match(live, /game\.resumeSaved/);
 assert.match(live, /game\.close\(i, '임시 구간 통제'/);
 assert.match(live, /function choose\(id\)/);
+assert.match(live, /game\.cancelChoice\(\)/);
+assert.match(live, /const text = \(ko, en\)/);
 assert.match(discovery, /createBoundaryTourLive/);
 assert.match(discovery, /boundary\.tick\(p\.x, p\.z\)/);
 assert.match(discovery, /checkTour, boundary,/);
