@@ -5,7 +5,7 @@ let s=run();assert.equal(VERSION,4);assert.equal(STATIONS.length,6);assert.equal
 const answers=['general','transfer','child','transfer','general','child','child','general','transfer'];
 for(const ticket of answers)s=reduce(s,ACTIONS.CHECK_TICKET,{ticket});
 assert.equal(s.phase,'service-check');assert.equal(s.checked,9);assert.equal(s.correctChecks,9);
-for(const destination of ['transfer','board','board'])s=reduce(s,ACTIONS.GUIDE,{destination});
+for(const destination of ['board','board','transfer'])s=reduce(s,ACTIONS.GUIDE,{destination});
 assert.equal(s.correctGuidance,3);s=reduce(s,ACTIONS.REPORT_DELAY,{minutes:20});assert.equal(s.phase,'delay-report');
 s=reduce(s,ACTIONS.HANDOVER,{note:'지연 시간과 승객 상황을 다음 승무원에게 인계함'});assert.equal(s.handedOver,true);
 s=reduce(s,ACTIONS.FINISH);assert.equal(s.phase,'off-duty');assert.equal(s.completed,1);assert.equal(s.journal.length,1);assert.equal(canReward(s),false);
