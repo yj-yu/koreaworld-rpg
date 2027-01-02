@@ -16,7 +16,7 @@ export function createRegional(ui) {
   const { G, P, toXZ, toast, sv, save, redraw } = ui;
   const state = { screen: 'loading', page: 0 };
   const gameMillis = () => Math.round((G.clockH?.() ?? (Date.now() / 3600000 + 9)) * 3600000);
-  const settlement = createAirportBusSettlement(sv, save, gameMillis);
+  const settlement = createAirportBusSettlement({ store: sv, save, now: gameMillis });
   state.settlement = settlement;
   let request, release, service, disposed = false;
   const minute = () => clockMinute(G.clockH?.() ?? (Date.now() / 3600000 + 9));
@@ -346,7 +346,7 @@ export function createRegional(ui) {
   }
   function cancel() {
     if (state.ride?.busy) return;
-    if (state.fare?.airport) state.fare = { ...settlement.cancel({ at: gameMillis() }), airport: true, canceled: true };
+    if (state.fare?.airport) state.fare = { ...settlement.cancel(), airport: true, canceled: true };
     if (state.transfer) forgetTransfer();
     state.ride = null;
     state.transfer = false;
@@ -373,7 +373,7 @@ export function createRegional(ui) {
     }
     const time = Date.now();
     sv.regional = record(sv.regional, state.pack, { ...finished, transfer: state.transfer }, time);
-    const fareResult = settlement.alight({ to: state.pack.stops[finished.to]?.name, at: gameMillis() });
+    const fareResult = settlement.alight(null, state.pack.stops[finished.to]?.name, gameMillis());
     state.fare = fareResult.airport ? fareResult : null;
     state.origin = finished.to;
     state.boardLine = null;
