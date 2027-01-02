@@ -3,7 +3,7 @@ import { circuitIndex, resolveDistrict } from './district-tour-core.js';
 import { setPin, releasePin } from './map-pins.js';
 
 const LABEL = '🧭 도 경계 탐방';
-export function createBoundaryTourLive({ G, core, toXZ, map, toast, save, reward }) {
+export function createBoundaryTourLive({ G, core, toXZ, map, toast, save, reward, excludeIds = new Set() }) {
   const saved = core.saved; let catalog = [], route = null, game = null, pin = null, loading = null;
   const boundaryState = () => (saved.boundary ??= { routes: {}, closed: {}, done: {} });
   const position = () => G?.st?.pos || { x: 0, z: 0 };
@@ -12,7 +12,7 @@ export function createBoundaryTourLive({ G, core, toXZ, map, toast, save, reward
     if (catalog.length) return catalog;
     if (!loading) loading = Promise.resolve().then(() => {
       const S = boundaryState();
-      catalog = circuitIndex(core.cities, position(), toXZ, S.done).filter(c => c.city?.id?.startsWith('district:link:')).map(c => ({ ...c, boundary: true }));
+      catalog = circuitIndex(core.cities, position(), toXZ, S.done).filter(c => c.city?.id?.startsWith('district:link:') && !excludeIds.has(c.city.id)).map(c => ({ ...c, boundary: true }));
       return catalog;
     });
     return loading;

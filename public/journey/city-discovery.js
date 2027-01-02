@@ -3901,6 +3901,7 @@ body.photo-mode #view-hint{display:none}`;
   const boundary = createBoundaryTourLive({
     G, core, toXZ, map, toast, save,
     reward: (xp, won) => { try { reward?.(xp, won); } catch {} },
+    excludeIds: new Set(tour.tours.map(t => t.id)),
   });
   let tourSelection = null;
   let tourD = null, tourPrevD = null;
