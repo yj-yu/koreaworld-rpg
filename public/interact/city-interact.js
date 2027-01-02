@@ -28,6 +28,7 @@ import { postWon } from '../lib/post-rates.js';
 import { createPostOffice } from './post-office.js';
 import { createLibraryDesk } from './library-desk.js';
 import { logSpend } from '../lib/spend-log.js';
+import { createAirportBusSettlement } from '../traffic-ext/airport-bus-settlement.js';
 import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from '../lib/lotto.js';
 import { groundEv, restEv, restFront } from '../lib/ev-charge.js';
 import { selfStation } from '../lib/fuel-self.js';
@@ -222,6 +223,7 @@ export async function createCityInteract(g) {
 
   // 돈: 퀘스트 지갑(J 패널의 won) 하나만 씁니다. addWon이 있으면 그걸로 결제합니다.
   const balance = q => q.stats?.().won ?? 0;
+  const airportSettlement = createAirportBusSettlement();
   // 나이별 교통카드 요금 (J.fare.age): 깃든 시민의 나이로 어린이(6~12), 청소년(13~18), 만 65세 이상 도시철도 무임(노인복지법), 만 6세 미만 무료.
   //   깃들지 않은 나의 캐릭터는 어른 요금. 돌려줌 { n, say } 또는 null(어른 요금)
   const ageFare = (kind, { sido, sgg } = fareArea()) => {
@@ -361,8 +363,24 @@ export async function createCityInteract(g) {
     return { nt, af, ez, fw, free, std, xs, fare: xs.n, sido };
   }
   async function busEnter(no, active, coach, stop) {
-    // 고속, 시외, 공항버스: 거리, 나이, 시각으로 셈한 운임 { n, night }(bus-net.js coachQuote). 환승할인과 K-패스가 없다
-    if (coach) { let broke = false; const ok = await pay(coach.n, fmt(coach.night ? T.coachNight : T.busBoard, { n: coach.n.toLocaleString() }), active, null, null, () => (broke = true)); if (!ok && broke) g.toast(T.busPoor); return ok || broke; }
+    // 고속·시외는 기존 거리요금, 지방 공항버스는 원장과 통합환승 규칙을 함께 사용한다.
+    if (coach) {
+      if (coach.kind !== 'airport') {
+        let broke = false; const ok = await pay(coach.n, fmt(coach.night ? T.coachNight : T.busBoard, { n: coach.n.toLocaleString() }), active, null, null, () => (broke = true));
+        if (!ok && broke) g.toast(T.busPoor); return ok || broke;
+      }
+      const xs = xferOf(coach.n, false, no, regionSido(st.pos));
+      const attempt = airportSettlement.begin({ attemptId: `${coach.from || ''}>${coach.to || ''}|${no || ''}|${Date.now()}`, fare: coach.n, routeId: `${coach.from || ''}>${coach.to || ''}`, vehicleNo: no, externalTransfer: xs });
+      if (attempt.status === 'committed') return true;
+      let broke = false;
+      const ok = await pay(attempt.net, fmt(T.busBoard, { n: attempt.net.toLocaleString() }), active, null, null, () => (broke = true));
+      if (!ok) { airportSettlement.cancel(attempt.id, broke ? 'insufficient-funds' : 'cancelled'); if (broke) g.toast(T.busPoor); return broke; }
+      const done = airportSettlement.commit(attempt.id, attempt.net);
+      const q = await g.quests().catch(() => null), left = q ? balance(q) : 0;
+      busLeg = { paid: attempt.gross, k: attempt.transfers, nos: xs.nos, airport: true, settlementId: done.id };
+      g.toast(`🚌 공항버스 운임 ${attempt.net.toLocaleString()}원 · 잔액 ${left.toLocaleString()}원${attempt.transfer ? ' · 환승 적용' : ''}`);
+      return true;
+    }
     const { fare, xs, sido } = busQuote(no, stop); let broke = false;
     // 처음 시작한 사람은 지갑이 비어 있다. 예전처럼 탈 수는 있게 기사님이 태워 준다(게임적 허용, 환승할인과 K-패스 적립은 없음)
     if (!await pay(fare, fmt(T.busBoard, { n: fare.toLocaleString() }), active, null, null, () => (broke = true))) {
