@@ -297,7 +297,7 @@ export function threePathJournal(storage) {
         ...(checked.sites?.length ? {sites: checked.sites.map(item => ({...item}))} : {}),
         observations: checked.observations.map(row => ({...row, tags: row.tags.slice()}))};
       const identity = entry.region + '/' + entry.trailId + '/' + entry.signature;
-      const duplicate = data.completed.some(row => row.region + '/' + row.signature === identity);
+      const duplicate = data.completed.some(row => row.region + '/' + (row.trailId ?? 'generic') + '/' + row.signature === identity);
       if (!duplicate) {
         data.completed.push(entry);
         if (data.completed.length > MAX_COMPLETED_ROUTES) data.completed.splice(0, data.completed.length - MAX_COMPLETED_ROUTES);
