@@ -119,61 +119,22 @@ export function hubUi() {
     )));
     const meta = make('p', '', `${tr('수하물표')}: ${tag} · ${tr('현재 장소')}: ${baggageLocationLabel(record.location, en())}`);
     body.append(meta);
-    if (Array.isArray(record.handoffAt) && record.handoffAt.length >= 2) {
-      body.append(make('p', '', en()
-        ? 'The saved physical handoff point is restored; follow the route to this desk.'
-        : '저장된 실제 인수 지점을 복원했습니다. 이 데스크까지 안내를 따라오세요.'));
-    }
-    const stateLabel = {
-      accepted: en() ? 'Ready for collection' : '인수 가능',
-      delayed: en() ? 'Delayed' : '지연 중',
-      claimed: en() ? 'Collected' : '인수 완료',
-      cancelled: en() ? 'Cancelled' : '인수 취소',
-    }[record.state] || record.state;
-    body.append(make('p', '', `${tr('상태')}: ${stateLabel}`));
-    if (record.ownerId || record.delegateCode) {
-      const identity = [];
-      if (record.ownerId) identity.push(en() ? 'owner ID required' : '소유자 ID 확인 필요');
-      if (record.delegateCode) {
-        const expires = record.delegateExpiresAt == null
-          ? ''
-          : en() ? ` · delegate valid until ${record.delegateExpiresAt}` : ` · 대리 수령 만료 ${record.delegateExpiresAt}`;
-        identity.push((en() ? 'delegate code available' : '대리 수령 코드 사용 가능') + expires);
+    if (screen.notice) {
+      const notice = make('p', '', tr(screen.step === 'waiting'
+        ? `지연 사유: ${screen.notice.reason || '수하물 도착 지연'}`
+        : `인수 안내: ${screen.notice.reason || '인수 장소가 변경되었습니다'}`));
+      notice.setAttribute('role', 'status');
+      notice.setAttribute('aria-live', 'polite');
+      body.append(notice);
+      if (Number.isFinite(screen.notice.until)) {
+        body.append(make('p', '', tr(`예상 재방문 시각: ${new Date(screen.notice.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)));
       }
-      body.append(make('p', '', identity.join(' · ')));
     }
-    if (screen.revision != null) {
-      body.append(make('p', '', en()
-        ? `Recovery record revision ${screen.revision}; reopen this desk after a location change.`
-        : `인수 기록 ${screen.revision}차 상태입니다. 장소 변경 뒤에는 이 데스크를 다시 여세요.`));
-    }
-    if (screen.notice?.reason) {
-      const reason = screen.notice.reason;
-      const noticeText = en()
-        ? `Notice: ${reason}${screen.notice.until != null ? ` · available after ${screen.notice.until}` : ''}`
-        : `지연 사유: ${reason}${screen.notice.until != null ? ` · ${screen.notice.until} 이후 인수 가능` : ''}`;
-      body.append(make('p', '', noticeText));
-    }
-    // The latest notice is useful for the immediate decision, but the
-    // timeline is what makes a later re-entry understandable after a save.
-    // Render only the bounded history supplied by the pure flow view.
-    if (Array.isArray(screen.notifications) && screen.notifications.length) {
-      body.append(make('h3', '', tr('수하물 처리 기록')));
-      const history = make('div', 'rows');
-      const labels = {
-        delay: en() ? 'Delay reported' : '지연 신고',
-        'location-change': en() ? 'Handoff location changed' : '인수 장소 변경',
-        cancelled: en() ? 'Recovery cancelled' : '인수 취소',
-      };
-      for (const item of screen.notifications.slice().reverse()) {
-        const row = make('div', 'row');
-        row.style.cursor = 'default';
-        const when = make('span', '', String(item.at ?? '-'));
-        const kind = make('span', '', labels[item.kind] || item.kind || (en() ? 'Update' : '상태 변경'));
-        const where = make('small', '', baggageLocationLabel(item.location || record.location, en()));
-        row.append(when, kind, where);
-        history.append(row);
-      }
+    const trail = Array.isArray(screen.notifications) ? screen.notifications.slice(-3) : [];
+    if (trail.length > 1) {
+      const history = make('details');
+      history.append(make('summary', '', tr('수하물 처리 기록')));
+      for (const item of trail) history.append(make('p', '', `${item.kind}: ${item.reason || ''}`));
       body.append(history);
     }
     const owner = make('input'); owner.type = 'text'; owner.placeholder = tr('소유자 ID'); owner.autocomplete = 'off'; owner.value = 'player'; owner.setAttribute('aria-label', tr('소유자 ID'));
