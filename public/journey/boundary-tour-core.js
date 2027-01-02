@@ -45,7 +45,7 @@ const save = (S,r,s) => {
 const closure = (S,id,edge) => S.closed[id]?.[String(edge)] || null;
 
 export function mergeBoundarySaves(left,right,routes=[]) {
-  const out={boundary:{routes:{},closed:record.closed && typeof record.closed === 'object' ? structuredClone(record.closed) : {},done:{}}};
+  const out={boundary:{routes:{},closed:{},done:{}}};
   for (const source of [left?.boundary,right?.boundary]) {
     if (!source || typeof source!=='object') continue;
     for (const [id,t] of Object.entries(source.done||{})) if (finite(t)) out.boundary.done[id]=Math.max(out.boundary.done[id]||0,t);
@@ -178,7 +178,7 @@ export function createBoundaryTourCore(routes,saved={}) {
     const active=record.active && typeof record.active==='object' ? record.active : {};
     const direction=active.direction===-1?-1:1, hub=names(r).includes(active.hub)?active.hub:r.stops[0].name;
     const detours=Array.isArray(active.detours)?active.detours.filter(okKey).slice(0,MAX):[];
-    const safe={boundary:{routes:{[r.id]:{visited:uniq(record.visited).filter(n=>names(r).includes(n)).slice(0,MAX),active:{direction,hub,detours}}},closed:{},done:{}}};
+    const safe={boundary:{routes:{[r.id]:{visited:uniq(record.visited).filter(n=>names(r).includes(n)).slice(0,MAX),active:{direction,hub,detours}}},closed:record.closed && typeof record.closed === 'object' ? structuredClone(record.closed) : {},done:{}}};
     const merged=mergeBoundarySaves(saved,safe,[r]);
     Object.assign(S,merged.boundary);
     const opened=open(r.id,{direction,hub,revisit:true});
