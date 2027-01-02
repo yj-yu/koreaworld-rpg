@@ -52,6 +52,23 @@ test('day and late-night transfer windows are time based and survive reload', ()
   assert.equal(restored.board({ route, from: '동대구', to: '구미', air: fare(8000), at: now }).charged, 0);
 });
 
+test('receipt summary exposes totals and refund eligibility without duplicate mutation', () => {
+  const sv = {}; let now = Date.parse('2027-01-02T22:00:00+09:00');
+  const s = createAirportBusSettlement(sv, null, () => now);
+  s.board({ route, from: '김해국제공항', to: '동대구', air: fare(9000), at: now });
+  assert.equal(s.snapshot().active.windowMin, 0);
+  s.alight({ to: '동대구', at: now });
+  let receipt = s.snapshot();
+  assert.deepEqual(receipt.summary, { rides: 1, completed: 1, canceled: 0, transfers: 0, charged: 9000, refunded: 0 });
+  assert.equal(receipt.canRefund, true);
+  assert.equal(receipt.refundUntil, now + 10 * 60000);
+  now += 11 * 60000;
+  receipt = s.snapshot();
+  assert.equal(receipt.canRefund, false);
+  assert.equal(s.refundLast({ at: now }).ok, false);
+  assert.equal(s.snapshot().summary.refunded, 0);
+});
+
 test('expired transfer is removed from storage and snapshots cannot mutate history', () => {
   const sv = {}, saves = []; let now = 4000000;
   const s = createAirportBusSettlement(sv, () => saves.push(JSON.parse(JSON.stringify(sv.airportBusSettlement))), () => now);
