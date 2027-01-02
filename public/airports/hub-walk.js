@@ -3,7 +3,7 @@
 // Arriving passengers walk back up the bridge, collect the suitcase downstairs and leave through the lobby.
 import { GROUND, UPPER, DEPTH, within, level } from './hubs.js';
 import { SHUT, hubOf, upcoming, nextDomestic, flight as flightOf } from './hub-flights.js';
-import { createBaggageRecovery } from './baggage-recovery.js';
+import { baggageTag, createBaggageRecovery } from './baggage-recovery.js';
 import { baggageHandoffTarget, canClaimAtScene, createBaggageRecoveryFlow } from './baggage-recovery-flow.js';
 import { local } from './layout.js';
 const { abs, max, min, hypot, atan2, sin, cos, round, ceil, floor } = Math;
@@ -269,7 +269,7 @@ export function hubs(field, api) {
   }
   function handIn(spot, toast) { // the case rolls away on the belt behind the desk
     const J = trip(), S = api.view(on).S;
-    const tag = 'KO' + String(J.flight.slot * 37 % 1e6).padStart(6, '0');
+    const tag = baggageTag({ airport: field.code, terminal: on.key, slot: J.flight.slot });
     const delegateCode = delegateFor(tag);
     const intake = baggage.accepted({
       tag,

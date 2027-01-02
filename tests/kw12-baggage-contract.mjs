@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
-import { createBaggageRecovery, BAGGAGE_LOCATIONS, BAGGAGE_STATES } from '../public/airports/baggage-recovery.js';
+import { baggageTag, createBaggageRecovery, BAGGAGE_LOCATIONS, BAGGAGE_STATES } from '../public/airports/baggage-recovery.js';
 import { createBaggageRecoveryFlow, baggageHandoffTarget, baggageLocationLabel } from '../public/airports/baggage-recovery-flow.js';
 
+{
+  const intl = baggageTag({ airport: 'GMP', terminal: 'GMPINTL', slot: 7 });
+  const domestic = baggageTag({ airport: 'GMP', terminal: 'GMPDOM', slot: 7 });
+  assert.notEqual(intl, domestic, 'same timetable slot must not collide across terminals');
+  assert.equal(intl, 'KO-GMP-GMPINTL-0007');
+  assert.equal(baggageTag({ airport: 'CJU', terminal: 'T1', slot: 3 }), 'KO-CJU-T1-0003');
+}
 let now = 10_000;
 const clock = () => now;
 const make = (overrides = {}) => createBaggageRecovery({ clock, defaultReward: 50, ...overrides });

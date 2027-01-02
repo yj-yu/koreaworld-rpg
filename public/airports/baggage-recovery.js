@@ -14,6 +14,19 @@ export const BAGGAGE_LOCATIONS = Object.freeze({
   alternateTerminal: 'alternate-terminal',
 });
 
+/**
+ * Build a terminal-scoped baggage tag. A slot number alone is not a safe
+ * identity because regional airports can reuse the same timetable slot in
+ * separate terminals. Keep legacy tags readable; new intake tags are unique
+ * within the airport save bucket and remain stable across reloads.
+ */
+export function baggageTag({ airport, terminal, slot } = {}) {
+  const clean = value => String(value ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const airportPart = clean(airport).slice(0, 4) || 'KOR';
+  const terminalPart = clean(terminal).slice(-8) || 'TERM';
+  const slotNumber = Number.isFinite(Number(slot)) ? Math.max(0, Math.floor(Number(slot))) : 0;
+  return 'KO-' + airportPart + '-' + terminalPart + '-' + String(slotNumber).padStart(4, '0');
+}
 const LOCATIONS = new Set(Object.values(BAGGAGE_LOCATIONS));
 const STATES = new Set(Object.values(BAGGAGE_STATES));
 const MAX_NOTIFICATIONS = 32;
