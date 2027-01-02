@@ -102,7 +102,7 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     actions.replaceChildren(); routes.replaceChildren();
     text(status, '상태: ' + (koStatus[s.status] || s.status));
     const p = s.plan;
-    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
+    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.delayMinutes ? '도착 지연 ' + p.delayMinutes + '분 · ' : '') + (p.bus ? (p.bus.day > (p.arrivalDay ?? p.day) ? '다음 날 버스 ' : '버스 ') + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
     if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {
       for (const route of ROUTES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name; b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#f8fafc';
@@ -119,7 +119,7 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
       button('연결편 다시 계산', () => controller.refreshConnection(s.now), true);
       if (s.plan) button('여정 재개', () => controller.resume());
     }
-    if (![RETURN_STATUS.IDLE, RETURN_STATUS.COMPLETE].includes(s.status) && s.plan) button('귀환 취소 · 대체 항로', () => controller.cancel(s.now, 'player-cancel'));
+    if (![RETURN_STATUS.IDLE, RETURN_STATUS.COMPLETE].includes(s.status) && s.plan) button(s.status === RETURN_STATUS.SAILING ? '결항 처리 · 대체 항로' : '귀환 취소 · 대체 항로', () => controller.cancel(s.now, s.status === RETURN_STATUS.SAILING ? 'cancelled' : 'player-cancel'));
     if (s.status === RETURN_STATUS.COMPLETE) button('새 귀환 여행', () => { controller.restore({ version: 1, status: RETURN_STATUS.IDLE, history: [], completed: s.completed }); save(); render(); });
   }
   launcher.onclick = () => { panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; render(); };
