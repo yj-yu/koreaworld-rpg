@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createAirportBusSettlement, quoteAirport, transferWindow } from '../public/traffic-ext/airport-bus-settlement.js';
+import { createAirportBusSettlement, quoteAirportBus, transferWindow } from '../public/traffic-ext/airport-bus-settlement.js';
 
 const store = new Map();
 const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
