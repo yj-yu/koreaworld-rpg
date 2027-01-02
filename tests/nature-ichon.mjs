@@ -57,6 +57,8 @@ console.log('[PASS] Ichon inline rink, open approaches, supported bends, detache
   const { decodeChunk } = await import('../src/chunk-decode.js');
   const data = file => new Uint8Array(readFileSync(new URL('../public/' + file, import.meta.url))).buffer;
   const { buildings } = decodeChunk(data('chunks/c_-1_11.bin'));
+  // hide-float-buildings.mjs takes the old hall out of the chunk as well (a footprint of one point). The rule is checked with the footprint of the map.
+  buildings[9].pts = Float32Array.of(-395.1, 5552.7, -383, 5557.7, -387.5, 5568.7, -382.1, 5570.9, -374.3, 5552.4, -444.6, 5523.3, -453.3, 5544.1, -394, 5568.6, -391.7, 5563.1, -398.3, 5560.4);
   const save = globalThis.self;
   try {
     globalThis.self = { postMessage() {} };
