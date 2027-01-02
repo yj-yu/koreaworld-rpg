@@ -109,7 +109,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null, wallet
   }
   const api = {
     open, close: () => { if (panel) panel.hidden = true; }, get book() { return ensure(); },
-    setPlan: next => rebuildForPlan(planFrom(next)), setInventory: next => { write('seoulworld-rpg.field-inventory.v1', next); book = createProduceShipmentBook({ plan, inventory: next, cash: book?.state.cash || 0 }); save(); render(); },
+    setPlan: next => rebuildForPlan(planFrom(next)), setInventory: next => { write('seoulworld-rpg.field-inventory.v1', next); const current = ensure(); if (Object.keys(current.state.shipments).length && current.syncInventory) current.syncInventory(next); else book = createProduceShipmentBook({ plan, inventory: next, cash: current.state.cash || 0 }); save(); render(); },
     snapshot: () => ensure().state,
   };
   addEventListener('koop:field-plan', event => rebuildForPlan(planFrom(event.detail)));

@@ -74,6 +74,24 @@ function apiFor(s) {
   return {
     get state() { return clone(s); },
     listInventory() { return Object.values(s.lots).map(pub); },
+    syncInventory(entries = []) {
+      if (!Array.isArray(entries)) throw new TypeError('inventory sync must be an array');
+      const seen = new Set();
+      for (const x of entries) {
+        const id = String(x.id || x.cropId);
+        if (!id || seen.has(id)) throw new Error('Duplicate inventory lot: ' + id);
+        seen.add(id);
+        const available = int(x.available ?? x.quantity ?? 0, id + '.available', 0);
+        const unitPrice = Number(x.unitPrice ?? x.price ?? 0);
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new RangeError(id + '.unitPrice must be non-negative');
+        const lot = s.lots[id] || (s.lots[id] = { id, cropId: String(x.cropId || id), name: String(x.name || id), unit: String(x.unit || 'box'), available: 0, unitPrice: cash(unitPrice) });
+        lot.available = available; lot.unitPrice = cash(unitPrice);
+        if (x.name != null) lot.name = String(x.name);
+        if (x.unit != null) lot.unit = String(x.unit);
+        event(s, 'inventory-synced', '', { lotId: id, available });
+      }
+      return Object.values(s.lots).map(pub);
+    },
     listShipments() { return Object.values(s.shipments).map(pub); },
     getSettlementSummary() {
       const shipments = Object.values(s.shipments);
