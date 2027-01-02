@@ -4,7 +4,7 @@ import { createAirportBusSettlement, quoteAirportBus, transferWindow } from '../
 const storage = new Map();
 const store = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) };
 const route = { kind: 'airport', name: '공항리무진 1', from: '김해국제공항', to: '동대구', km: 120 };
-let clock = Date.UTC(2027, 0, 2, 12, 0);
+let clock = Date.UTC(2027, 0, 2, 3, 0);
 const s = createAirportBusSettlement({ store, now: () => clock });
 const first = s.board({ route, from: '김해국제공항', to: '동대구', air: { fare: () => 11600 }, at: clock });
 assert.equal(first.charged, 11600);
