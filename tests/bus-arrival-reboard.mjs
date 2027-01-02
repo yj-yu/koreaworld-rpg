@@ -28,7 +28,7 @@ assert.deepEqual(arrival, {
 });
 
 // The arrival is a physical visit, not just a display-name match.
-const laterVisit = { ...riding, i: 1, loop: 1 };
+const laterVisit = { ...riding, i: 1, loop: 1, seq: [edge, edge] };
 assert.notEqual(busArrivalEvent(laterVisit, arriving).key, arrival.key);
 
 const memory = new Map();
@@ -51,7 +51,7 @@ assert.deepEqual(resumed, {
   stops: 2,
   resumed: true,
   reservation: null,
-  arrival,
+  arrival: { index: 0, name: '서면역', raw: '서면역', at: 40, loop: 0 },
 });
 assert.equal(resumedTrip.alight, undefined);
 
