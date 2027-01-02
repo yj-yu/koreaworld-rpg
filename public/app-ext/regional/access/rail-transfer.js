@@ -117,7 +117,8 @@ export async function changeGuide(command, value, state, context) {
     }
     order = resultPage = 0;
   } else if (command === 'railxmissed') {
-    const missed = options?.[pick(value, options.length)];
+    const current = choices?.[order] || [];
+    const missed = current[pick(value, current.length)];
     if (!inbound || !missed) throw Error('Missing missed-train context');
     choices = connectionChoices(rail, inbound, day, true, missed.leave + 1);
     originalChoices ??= choices;
