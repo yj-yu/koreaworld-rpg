@@ -191,3 +191,25 @@ test('zero-fare transfer cancellation leaves the real wallet untouched', async (
   assert.equal(won, 13000);
   assert.equal(refunds, 0);
 });
+
+test('wallet refund failure keeps the active ride retryable and prevents a phantom receipt', async () => {
+  const sv = {}, now = 11000000;
+  let won = 20000, failRefund = true;
+  const wallet = {
+    async balance() { return won; },
+    async charge(n) { won -= n; },
+    async refund(n) { if (failRefund) return false; won += n; },
+  };
+  const s = createAirportBusSettlement(sv, null, () => now).bindWallet(wallet);
+  await s.boardWallet({ route, from: route.from, to: route.to, air: { fare: () => 7000 }, at: now });
+  const failed = await s.cancelWallet({ at: now + 1000 });
+  assert.equal(failed.reason, 'refund-failed');
+  assert.equal(s.snapshot().active.charged, 7000);
+  assert.equal(s.snapshot().ledger.length, 0);
+  failRefund = false;
+  const retried = await s.cancelWallet({ at: now + 2000 });
+  assert.equal(retried.refunded, 7000);
+  assert.equal(won, 20000);
+  assert.equal(s.snapshot().active, null);
+  assert.equal(s.snapshot().ledger[0].status, 'canceled');
+});
