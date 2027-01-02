@@ -5,6 +5,17 @@ const key=route=>PREFIX+route.id;
 const safeRead=(storage,route)=>{try{const raw=storage.getItem(key(route));const value=raw&&JSON.parse(raw);if(value?.version===1&&value.route===route.id&&value.found&&value.choices){value.misses ||= {}; value.visits ||= {}; value.attempts ||= {}; return value;}}catch{}return{version:1,route:route.id,found:{},choices:{},misses:{},visits:{},attempts:{}};};
 const save=(storage,route,value)=>storage.setItem(key(route),JSON.stringify(value));
 const stationName=s=>s?.name||'';
+const badgeCopy={
+  inland:{ko:'중부내륙 현장기록자',en:'Inland Field Chronicler'},
+  janghang:{ko:'장항선 항구 관찰자',en:'Janghang Harbor Observer'},
+  honam:{ko:'호남 평야 기록자',en:'Honam Plains Recorder'},
+  jeolla:{ko:'전라선 마을 탐방자',en:'Jeolla Village Walker'},
+  southwest:{ko:'서부 경전선 산길 기록자',en:'Western Gyeongjeon Trailkeeper'},
+  southeast:{ko:'남강·해안 분기 여행자',en:'Namgang Coast Wayfinder'},
+  donghae:{ko:'동해안 지형 관찰자',en:'East Coast Terrain Observer'},
+  mountains:{ko:'태백 환승 기록자',en:'Taebaek Transfer Chronicler'},
+  gyeongbuk:{ko:'경북선 느린 여행자',en:'Gyeongbuk Slow Traveller'}
+};
 const templates=[
 {ko:'승강장 표지판에서 이 역 이름의 첫 글자와 선로 방향을 함께 확인하세요.',en:'Read the first letter of this station name and the track direction on the platform sign.',answerKo:'역명 표지와 선로 방향',answerEn:'station sign and track direction'},
 {ko:'대합실의 오래된 연혁 표지에서 개통 연도와 현재 역명을 대조하세요.',en:'Compare the opening year on the old history panel with the station name used today.',answerKo:'연혁 표지와 현재 역명',answerEn:'history panel and current name'},
@@ -18,5 +29,5 @@ export function recordObservationVisit(storage,route,index){const q=observation(
 export function observationState(storage,route){const value=safeRead(storage,route);const visits=Object.values(value.visits).reduce((sum,n)=>sum+Number(n||0),0);const revisits=Object.values(value.visits).reduce((sum,n)=>sum+Math.max(0,Number(n||0)-1),0);return{found:Object.keys(value.found).length,total:route.stops.length,revisits,visits,value};}
 export function inspectObservation(storage,route,index,choice){const q=observation(route,index,false);if(!q||!Number.isInteger(choice)||choice<0||choice>=q.choices.length)return{ok:false,reason:'invalid'};const value=safeRead(storage,route);value.attempts[q.id]=(value.attempts[q.id]||0)+1;if(choice!==q.answer){value.misses[q.id]=(value.misses[q.id]||0)+1;save(storage,route,value);return{ok:false,retry:true,misses:value.misses[q.id],clue:q.clue};}value.found[q.id]=Date.now();value.choices[q.id]=q.destinations[choice]??q.destinations[0];save(storage,route,value);return{ok:true,destination:q.destinations[choice]??q.destinations[0],found:Object.keys(value.found).length,total:route.stops.length};}
 export function destinationChoice(storage,route,index,destination){const q=observation(route,index,false);if(!q||!q.destinations.includes(destination))return false;const value=safeRead(storage,route);if(!value.found[q.id])return false;value.choices[q.id]=destination;save(storage,route,value);return true;}
-export function observationBadge(storage,route){const{found,total,revisits,value}=observationState(storage,route);if(found<total)return null;if(revisits>=Math.max(2,Math.ceil(total/3)))return{ko:'되돌아온 기록가',en:'Returning Chronicler',icon:'🔁'};const hops=Object.values(value.choices).reduce((sum,n)=>sum+Number(n||0),0);return hops>=total?{ko:'분기 여행자',en:'Branching Traveler',icon:'🧭'}:{ko:'현장 관찰자',en:'Field Observer',icon:'🔎'};}
+export function observationBadge(storage,route){const{found,total,revisits,value}=observationState(storage,route);if(found<total)return null;const base=badgeCopy[route.id]||{ko:route.ko||route.id,en:route.en||route.id};if(revisits>=Math.max(2,Math.ceil(total/3)))return{ko:base.ko+' · 되돌아온 기록가',en:base.en+' · Returning Chronicler',icon:'🔁',route:route.id};const hops=Object.values(value.choices).reduce((sum,n)=>sum+Number(n||0),0);return hops>=total?{ko:base.ko+' · 분기 여행자',en:base.en+' · Branching Traveler',icon:'🧭',route:route.id}:{ko:base.ko+' · 현장 관찰자',en:base.en+' · Field Observer',icon:'🔎',route:route.id};}
 export const OBSERVATION_STORAGE_PREFIX=PREFIX;
