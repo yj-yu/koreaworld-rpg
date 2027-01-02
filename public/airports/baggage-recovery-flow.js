@@ -1,5 +1,7 @@
 import { BAGGAGE_STATES, createBaggageRecovery } from './baggage-recovery.js';
 
+export const BAGGAGE_DELAY_NOTICE_MS = 45_000;
+
 export const BAGGAGE_FLOW_STEPS = Object.freeze({
   choice: 'choice',
   waiting: 'waiting',
@@ -195,7 +197,10 @@ export function createBaggageRecoveryFlow({
 
     if (action === 'delay') {
       const delayed = recovery.delay(tag, {
-        until: now + 45,
+        // The desk action is a user-facing 45-second return window. Keep
+        // the default here so the real game path cannot accidentally turn a
+        // missing UI payload into an immediately-ready claim.
+        until: until ?? now + BAGGAGE_DELAY_NOTICE_MS,
         location: location || 'baggage-desk',
         reason: reason || 'player-reported-delay',
         handoffAt,
