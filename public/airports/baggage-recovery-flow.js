@@ -117,6 +117,7 @@ export function createBaggageRecoveryFlow({
     newLocation,
     until,
     reason,
+    handoffAt,
   } = {}) {
     const before = view(tag, now, sessions.has(tag));
     if (!before.record) return before;
@@ -179,6 +180,7 @@ export function createBaggageRecoveryFlow({
         location: newLocation,
         until,
         reason: reason || 'player-selected-handoff',
+        handoffAt,
       });
       if (!moved) return result(BAGGAGE_FLOW_STEPS.blocked, action, {
         tag, reason: 'move-not-available', record: before.record,

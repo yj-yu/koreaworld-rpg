@@ -174,7 +174,14 @@ export function hubs(field, api) {
     const J = trip();
     if (J._restoredBaggage && !api.view(on).S.bag) {
       const loops = api.view(on).loops;
-      if (loops.length) api.view(on).S.bag = { on: 'loop', f: loops[0], t: 0 };
+      if (loops.length) {
+        const point = Array.isArray(saved?.handoffAt) && saved.handoffAt.length >= 2
+          ? saved.handoffAt
+          : null;
+        api.view(on).S.bag = point
+          ? { on: 'loop', f: loops[0], t: 28, at: [point[0], point[1]] }
+          : { on: 'loop', f: loops[0], t: 0 };
+      }
     }
     const restoredBaggage = J._restoredBaggage === true;
     if (at[2] < 1) { J.stage = 0; if ((J.arrived || J.leaving) && !restoredBaggage) J.bag = ''; J.arrived = J.leaving = false; }
@@ -258,7 +265,18 @@ export function hubs(field, api) {
   function handIn(spot, toast) { // the case rolls away on the belt behind the desk
     const J = trip(), S = api.view(on).S; J.bag = 'sent'; J.tag = 'KO' + String(J.flight.slot * 37 % 1e6).padStart(6, '0');
     J.delegateCode = delegateFor(J.tag);
-    baggage.accepted({ tag: J.tag, flight: { terminal: on.key, slot: J.flight.slot, number: J.flight.number, dest: { code: J.flight.code } }, ownerId: J.ownerId || playerId(), delegateCode: J.delegateCode, acceptedAt: api.time.now(), checkInClosesAt: (J.flight.at - SHUT) * 1000, delegateExpiresAt: (J.flight.at + 3600) * 1000, location: 'arrival-belt', rewardAmount: 30 });
+    baggage.accepted({
+      tag: J.tag,
+      flight: { terminal: on.key, slot: J.flight.slot, number: J.flight.number, dest: { code: J.flight.code } },
+      ownerId: J.ownerId || playerId(),
+      delegateCode: J.delegateCode,
+      acceptedAt: api.time.now(),
+      checkInClosesAt: (J.flight.at - SHUT) * 1000,
+      delegateExpiresAt: (J.flight.at + 3600) * 1000,
+      location: 'arrival-belt',
+      handoffAt: [a[0], a[1]],
+      rewardAmount: 30,
+    });
     persistBaggage(); aimKey = '';
     const near = api.view(on).scales.filter(q => q.letter === spot.letter && abs(q.y - y) < 1).reduce((a, q) => !a || hypot(q.from[0] - d, q.from[1] - k) < hypot(a.from[0] - d, a.from[1] - k) ? q : a, null), [a, b] = [near.from, near.to], yaw = atan2(b[0] - a[0], b[1] - a[1]);
     { const [x, z] = on.world(d, k), [u, v] = on.world(...a); st.camYaw = atan2(x - u, z - v); st.camPitch = .16; }
@@ -299,13 +317,18 @@ export function hubs(field, api) {
         say(toast, '수하물 실물이 있는 인수 지점에서 다시 확인하세요.', 'must');
         return;
       }
-      const result = baggageFlow.choose(originalTag, choice.action, { ...choice, now: api.time.now() });
+      const result = baggageFlow.choose(originalTag, choice.action, {
+        ...choice,
+        now: api.time.now(),
+        // The selected desk is the authoritative physical handoff point.
+        handoffAt: [d, k],
+      });
       persistBaggage();
       if (result.action === 'move' && result.location && result.step !== 'blocked') {
         // Moving the handoff is a real transfer: place the same object at the
         // desk so the next claim still requires physical proximity and identity.
         if (bag && S.bag === bag && result.location !== 'arrival-belt') {
-          bag.at = [d, k];
+          bag.at = result.record?.handoffAt ? [...result.record.handoffAt] : [d, k];
           bag.near = true;
           bag.t = 28;
         }

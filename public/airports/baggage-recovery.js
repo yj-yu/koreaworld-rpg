@@ -92,6 +92,7 @@ export function createBaggageRecovery({
     delegateExpiresAt = null,
     location = BAGGAGE_LOCATIONS.arrivalBelt,
     rewardAmount = defaultReward,
+    handoffAt = null,
   } = {}) {
     if (!tag) return null;
     const acceptedTime = at(acceptedAt);
@@ -130,6 +131,13 @@ export function createBaggageRecovery({
         : BAGGAGE_STATES.accepted,
       reason: old?.reason ?? null,
       location: validLocation(old?.location ?? location),
+      // Keep the physical handoff point with the record so a save/reload
+      // cannot silently move an already-rerouted suitcase back to belt zero.
+      handoffAt: Array.isArray(old?.handoffAt)
+        ? [...old.handoffAt]
+        : (Array.isArray(handoffAt) && handoffAt.length >= 2
+          ? [finite(handoffAt[0]), finite(handoffAt[1])]
+          : null),
       ownerId: old?.ownerId ?? ownerId,
       delegateCode: old?.delegateCode ?? delegateCode,
       delegateExpiresAt: old?.delegateExpiresAt ?? (
@@ -188,6 +196,7 @@ export function createBaggageRecovery({
     until = null,
     reason = 'handoff-location-changed',
     at: noticeAt,
+    handoffAt = null,
   } = {}) {
     const record = records.get(tag);
     if (!record || record.state === BAGGAGE_STATES.claimed ||
@@ -195,6 +204,9 @@ export function createBaggageRecovery({
     const nextLocation = validLocation(location);
     if (record.location === nextLocation && until == null) return copy(record);
     record.location = nextLocation;
+    if (Array.isArray(handoffAt) && handoffAt.length >= 2) {
+      record.handoffAt = [finite(handoffAt[0]), finite(handoffAt[1])];
+    }
     const readyAt = until == null ? null : at(until);
     if (readyAt != null && readyAt > at()) {
       record.state = BAGGAGE_STATES.delayed;
@@ -401,6 +413,9 @@ export function createBaggageRecovery({
         notifications,
         reward: normaliseReward(row.reward, 0),
         flight: row.flight ? { ...row.flight } : null,
+        handoffAt: Array.isArray(row.handoffAt) && row.handoffAt.length >= 2
+          ? [finite(row.handoffAt[0]), finite(row.handoffAt[1])]
+          : null,
       });
       restored++;
     }
