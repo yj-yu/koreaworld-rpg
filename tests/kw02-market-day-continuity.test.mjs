@@ -59,3 +59,13 @@ test('playthrough API keeps selection, boarding reason and recovery contract tog
   assert.equal(resumed.routePlan().active, false);
   assert.equal(resumed.boardingDecision().requiresSelection, true);
 });
+
+
+test('route plan carries the next market day for normal-service recovery messaging', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 901 });
+  const plan = service.routePlan();
+  assert.equal(plan.active, false);
+  assert.deepEqual(plan.nextMarketDay, { day: 17, daysAhead: 5 });
+  service.tick({ day: 27, minute: 901 });
+  assert.deepEqual(service.nextServiceDay(), { day: 2, daysAhead: 6 });
+});
