@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createTrip, decode, routeIndex, SEGMENTS, STORAGE_KEY} from '../three-path.js';
+import {createTrip, decode, routeIndex, SEGMENTS, STORAGE_KEY} from '../public/journey/local-quiz/expedition/three-path.js';
 
 const storage = {value: null, getItem(k) { assert.equal(k, STORAGE_KEY); return this.value; }, setItem(k, v) { assert.equal(k, STORAGE_KEY); this.value = v; }};
 const trip = createTrip(storage);
