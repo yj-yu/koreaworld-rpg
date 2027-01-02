@@ -87,4 +87,17 @@ const ordered = createIslandReturn({ routes: [{ ...routes[0], alternatives: ['mi
 ordered.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
 assert.equal(ordered.cancel(7 * 60 + 30).plan.routeId, 'mokpo-jeju');
 
-console.log('island-return: 8 scenarios passed');
+// Crossing midnight must keep the calendar day stable instead of adding the
+// departure day twice to the already absolute arrival minute.
+const overnightRoutes = [{ id: 'overnight', from: 'island', to: 'port', sailMinutes: 120, boardingMinutes: 10,
+  services: [{ id: 'late', departures: [23 * 60], sailMinutes: 120 }] }];
+const overnightPorts = { port: { id: 'port-terminal', busStop: 'port-gate', walkMinutes: 10 } };
+const overnightBuses = { 'port-gate': [{ id: 'next-morning', to: 'home', departures: [1 * 60 + 30], rideMinutes: 30 }] };
+const overnight = planReturn({ routes: overnightRoutes, ports: overnightPorts, buses: overnightBuses,
+  routeId: 'overnight', now: 22 * 60, day: 8, finalStop: 'home' });
+assert.equal(overnight.departureDay, 8);
+assert.equal(overnight.arrivalDay, 9);
+assert.equal(overnight.bus.day, 9);
+assert.equal(overnight.sameDay, true);
+
+console.log('island-return: 9 scenarios passed');
