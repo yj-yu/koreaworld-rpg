@@ -309,6 +309,17 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
 
   async function recover(context = {}, exits, time = now()) {
     const deviation = observeDeviation(context);
+    if (deviation.suppressed) {
+      return {
+        ...snapshot(time),
+        route: null,
+        rerouted: state.phase === 'rerouted',
+        restored: false,
+        deviation,
+        suppressed: true,
+        status: state.phase === 'rerouted' ? 'rerouted' : 'deviated',
+      };
+    }
     if (!deviation.rerouted) return { ...(await chooseRoute(context, exits, time)), deviation };
 
     const decision = legalExits(context.arriving, exits, time);

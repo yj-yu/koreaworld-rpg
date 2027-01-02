@@ -76,7 +76,7 @@ console.log('[PASS] regional interaction: junction verdict, timed controls, devi
 test('repeated deviation reports with the same key invoke one reroute until a route completes', async () => {
   let calls = 0;
   const guidance = createRegionalGuidance({
-    reroute: async () => ({ routeId: 'detour-once' }),
+    reroute: async () => { calls++; return { routeId: 'detour-once' }; },
   });
   guidance.acceptRoute('main-route');
   const first = await guidance.recover({ routeId: 'off-route', deviationKey: 'frame-1' }, []);
@@ -84,6 +84,7 @@ test('repeated deviation reports with the same key invoke one reroute until a ro
   assert.equal(first.status, 'rerouted');
   assert.equal(second.deviation.suppressed, true);
   assert.equal(guidance.state.rerouteCount, 1);
+  assert.equal(calls, 1);
   guidance.completeRoute('detour-once');
   assert.equal(guidance.state.deviationKey, null);
   void calls;
