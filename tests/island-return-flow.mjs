@@ -58,3 +58,19 @@ assert.equal(duplicate.status, RETURN_STATUS.COMPLETE);
 assert.equal(duplicate.completed.length, 1);
 
 console.log('island-return-flow: ok');
+
+
+const delayed = createIslandReturn({ routes, ports, buses });
+let delayedState = delayed.select({ routeId: 'backup', now: 500, day: 10, finalStop: 'home' });
+delayedState = delayed.depart(delayedState.plan.departure);
+delayedState = delayed.arrive(delayedState.plan.arrival + 100, 100);
+delayedState = delayed.reachStop(delayedState.plan.arrival + delayedState.plan.walkMinutes);
+assert.equal(delayedState.status, RETURN_STATUS.INTERRUPTED);
+assert.equal(delayedState.reason, 'next-day-connection');
+delayedState = delayed.refreshConnection(delayedState.now);
+assert.equal(delayedState.status, RETURN_STATUS.INTERRUPTED);
+delayedState = delayed.resume();
+assert.equal(delayedState.status, RETURN_STATUS.BUS_WAIT);
+delayedState = delayed.boardBus(delayedState.plan.bus.at);
+delayedState = delayed.complete(delayedState.now + delayedState.plan.bus.rideMinutes);
+assert.equal(delayedState.status, RETURN_STATUS.COMPLETE);

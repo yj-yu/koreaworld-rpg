@@ -102,7 +102,7 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     actions.replaceChildren(); routes.replaceChildren();
     text(status, '상태: ' + (koStatus[s.status] || s.status));
     const p = s.plan;
-    const routeNote = p?.reason === 'alternative-route' ? ' · 결항 대체항로' : '';
+    const routeNote = s.reason === 'alternative-route' ? ' · 결항 대체항로' : '';
     const delayNote = p?.delayMinutes ? ' · 지연 ' + p.delayMinutes + '분' : '';
     text(detail, p ? (p.from + ' → ' + p.to + routeNote + delayNote + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
     if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {

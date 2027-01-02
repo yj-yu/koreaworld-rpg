@@ -202,12 +202,13 @@ export function createIslandReturn(config = {}) {
     const arrivalDay = state.plan.arrivalDay ?? state.day ?? 0;
     const bus = chooseBus(buses, state.plan.busStop, Number(at), state.plan.walkMinutes || 0, arrivalDay, state.plan.finalStop);
     if (!bus) return emit('refresh-no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus', plan: { ...state.plan, bus: null } });
-    const plan = { ...state.plan, bus, sameDay: bus.day === arrivalDay };
-    return emit('refresh-connection', { status: RETURN_STATUS.PORT_WALK, now: at, reason: bus.day > arrivalDay ? 'next-day-connection' : 'connected', plan });
+    const nextDay = bus.day > arrivalDay;
+    const plan = { ...state.plan, bus, sameDay: !nextDay };
+    return emit('refresh-connection', { status: nextDay ? RETURN_STATUS.INTERRUPTED : RETURN_STATUS.PORT_WALK, now: at, reason: nextDay ? 'next-day-connection' : 'connected', plan });
   }
   function resume() {
     if (state.status !== RETURN_STATUS.INTERRUPTED || !state.plan) return snapshot();
-    const next = state.interruptedStatus || (state.reason === 'next-day-connection' ? RETURN_STATUS.PORT_WALK : (state.plan.bus ? RETURN_STATUS.BUS_WAIT : RETURN_STATUS.BOARDING));
+    const next = state.interruptedStatus || (state.reason === 'next-day-connection' ? (state.plan.bus ? RETURN_STATUS.BUS_WAIT : RETURN_STATUS.PORT_WALK) : (state.plan.bus ? RETURN_STATUS.BUS_WAIT : RETURN_STATUS.BOARDING));
     return emit('resume', { status: next, interruptedFrom: null });
   }
   return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
