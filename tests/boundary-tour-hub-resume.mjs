@@ -20,6 +20,6 @@ assert.ok(restored.open(id));
 assert.equal(restored.snapshot().active.hub,'경계 마을');
 assert.equal(restored.snapshot().active.direction,-1);
 assert.equal(restored.next().stop.name,'동쪽 거점');
-assert.equal(restored.step(0,0,30).done,false);
+assert.equal(restored.step(1500,0,30).done,false);
 assert.equal(restored.routeRecord(id).missing.includes('중간 거점'),true);
 console.log('boundary hub reverse resume and persisted anchor passed');
