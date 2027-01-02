@@ -147,6 +147,9 @@ console.log('[PASS] county life schedule handoff, restore, branches and reward g
   const schedule = createCountyLifeSchedule({
     life: fakeLife(), data: [], onLabel: value => labels.push(value), storage: saved, now: () => 21 * 86400000,
   });
+  assert.equal(schedule.restore(), true, 'oversized history save restores');
+  assert.equal(schedule.current().history.length, 16, 'restore trims oversized history immediately');
+  assert.equal(schedule.current().history[0].county, '이전시군-4', 'restore keeps the newest history window');
   schedule.start({ county: { name: '다음시군' }, startDay: 21, role: 'meal' });
   const current = schedule.current();
   assert.equal(current.history.length, 16, 'history is bounded for long-running play');
@@ -156,6 +159,7 @@ console.log('[PASS] county life schedule handoff, restore, branches and reward g
   assert.match(labels.at(-1), /이전 일정 16회/, 'history count is visible in the schedule label');
   console.log('PASS bounded NPC schedule history');
 }
+
 
 
 
