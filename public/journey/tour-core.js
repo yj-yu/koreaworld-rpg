@@ -243,6 +243,11 @@ export function createTourCore(tours, saved, resolveDistrict) {
   // Save-code imports replace records in place.
   function active() {
     if (S.active !== act || (S.paused ?? null) !== savedPaused) restore();
+    // Keep route identity for map callers while exposing hand-off metadata.
+    if (route && act) {
+      route.direction = act.direction === -1 ? -1 : 1;
+      route.hub = typeof act.hub === 'string' ? act.hub : null;
+    }
     return route;
   }
   function progress(id) {
@@ -257,6 +262,9 @@ export function createTourCore(tours, saved, resolveDistrict) {
       keep(act.id, progress(act.id), t);
       S.pausedDirection ??= {};
       S.pausedDirection[act.id] = act.direction === -1 ? -1 : 1;
+      S.pausedHub ??= {};
+      if (typeof act.hub === 'string' && act.hub) S.pausedHub[act.id] = act.hub;
+      else delete S.pausedHub[act.id];
       syncPaused();
     }
     ++revision;
@@ -280,12 +288,17 @@ export function createTourCore(tours, saved, resolveDistrict) {
     syncPaused();
     // A shortened route must not pay completion credit on load.
     act = S.active = {
-      id, order, got: got.length === order.length ? [] : arrivalOrder(id, got),
+      id, order, got: got.length === order.length ? [] : (isLink(id) ? got : arrivalOrder(id, got)),
       direction: savedDirection,
+      hub: S.pausedHub?.[id] || null,
     };
     if (S.pausedDirection) {
       delete S.pausedDirection[id];
       if (!Object.keys(S.pausedDirection).length) delete S.pausedDirection;
+    }
+    if (S.pausedHub) {
+      delete S.pausedHub[id];
+      if (!Object.keys(S.pausedHub).length) delete S.pausedHub;
     }
     route = t;
     return t;
