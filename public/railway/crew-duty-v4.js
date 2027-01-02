@@ -74,8 +74,8 @@ export function reduce(state,action,p={}) {
     const score=s.score+s.correctChecks*4+s.correctGuidance*3-(s.checked-s.correctChecks)*2;
     const grade=score>=70?'우수':score>=42?'통과':'재교육';
     const entry={stationId:s.stationId,shiftId:s.shiftId,grade,score,checked:s.checked,correctChecks:s.correctChecks,guided:s.guided,correctGuidance:s.correctGuidance,delayMinutes:s.delayMinutes,handedOver:s.handedOver,at:Date.now()};
-    const journal=[...s.journal,entry].slice(-12);
-    return note({...s,phase:'off-duty',score,completed:s.completed+1,journal},'근무 평가: '+grade+' ('+score+'점)',{type:'finish',grade,score});
+    const journal=[...s.journal,entry].slice(-12), rewardedShifts=s.rewardedShifts.includes(s.shiftId)?[...s.rewardedShifts]:[...s.rewardedShifts,s.shiftId];
+    return note({...s,phase:'off-duty',score,completed:s.completed+1,journal,rewardedShifts},'근무 평가: '+grade+' ('+score+'점)',{type:'finish',grade,score});
   }
   return note(s,'알 수 없는 근무 동작입니다.');
 }
