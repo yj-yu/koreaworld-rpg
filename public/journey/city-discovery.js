@@ -4042,16 +4042,25 @@ body.photo-mode #view-hint{display:none}`;
       return da - db;
     }).slice(0, 6);
     if (!boundarySelection?.route) {
+      const records = new Map(boundary.routeRecords().map(record => [record.id, record]));
       return {
         got: false, title: '🧭 도 경계 탐방',
-        desc: '기존 시군 왕복 코스와 겹치지 않는 도 경계 코스예요. 가까운 6개를 표시합니다.',
-        btns: routes.map(route => [`🗺️ ${route.name}`, () => { boundarySelection = { route }; }])
+        desc: '기존 시군 왕복 코스와 겹치지 않는 도 경계 코스예요. 가까운 6개를 표시합니다.<br>저장된 코스는 방문 수와 누락 거점을 함께 표시합니다.',
+        btns: routes.map(route => {
+          const record = records.get(route.id), done = record?.done, visited = record?.visited?.length || 0;
+          const suffix = done ? ' ✅ 완주' : visited ? ` · ${visited}/${route.stops.length} 저장` : '';
+          return [`🗺️ ${route.name}${suffix}`, () => { boundarySelection = { route }; }];
+        })
       };
     }
     const route = boundarySelection.route;
     return {
       got: false, title: `🧭 ${route.name} 도 경계 탐방`,
-      desc: route.stops.map((s, i) => `${i + 1}. ${s.icon} <span>${s.name}</span>`).join(SEP) + '<br>중간 거점에서 역방향 재개·우회·누락 구간 재탐방을 지원합니다.',
+      desc: (() => {
+        const record = boundary.routeRecord(route.id);
+        const progress = record?.done ? '✅ 완주 기록이 저장되어 있습니다.' : `저장 ${record?.visited?.length || 0}/${route.stops.length} · 누락: ${(record?.missing || []).join(', ') || '없음'}`;
+        return route.stops.map((s, i) => `${i + 1}. ${s.icon} <span>${s.name}</span>`).join(SEP) + `<br>${progress}<br>중간 거점에서 역방향 재개·우회·누락 구간 재탐방을 지원합니다.`;
+      })(),
       btns: [
         ['정방향 출발', () => startBoundary(route.id, 1)],
         ['역방향 출발', () => startBoundary(route.id, -1)],

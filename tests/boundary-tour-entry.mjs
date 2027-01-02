@@ -76,3 +76,12 @@ assert.equal(autoReload.core.active.id, routes[0].id);
 assert.equal(autoReload.snapshot().visited[0], '서쪽 거점');
 assert.equal(autoReload.snapshot().next.stop.name, '경계 마을');
 console.log('boundary-tour-entry: automatic reload resume passed');
+
+// Merge recomputes completion and exposes all route records for the picker.
+const mergeStorage = makeStorage();
+const mergeSession = createBoundaryTourSession({ routes, storage: mergeStorage, key: 'merge' });
+const mergeOther = { boundary: { routes: { [routes[0].id]: { visited: routes[0].stops.map(s => s.name), active: null } }, closed: {}, done: {} } };
+const mergedResult = mergeSession.merge(mergeOther);
+assert.ok(mergedResult.boundary.done[routes[0].id]);
+assert.equal(mergeSession.routeRecords()[0].done, true);
+console.log('boundary-tour-entry: merged completion index passed');

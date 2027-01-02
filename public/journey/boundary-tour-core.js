@@ -211,8 +211,12 @@ export function createBoundaryTourCore(routes,saved={}) {
     const visited=stateOf(S,r).visited;
     return {id:r.id,done:!!S.done[id],visited,missing:S.done[id]?[]:names(r).filter(n=>!visited.includes(n)),active:S.routes[id]?.active?structuredClone(S.routes[id].active):null};
   }
+  function routeRecords() {
+    return catalog.map(r => routeRecord(r.id)).filter(Boolean);
+  }
   restoreSaved();
   return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
-    merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
+    merge(other){const combined=mergeBoundarySaves(saved,other,catalog); Object.assign(saved,combined); if (!route) restoreSaved(); return combined;},
+    routeRecords,
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }
