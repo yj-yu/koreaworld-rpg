@@ -24,7 +24,11 @@ test('job selection reaches the job follow-up and rewards once', () => {
   assert.deepEqual(rewards.map(x => x.points), [30]);
   assert.equal(rewards[0].jobPath, 'market');
   assert.equal(rewards[0].outcome, 'work-market');
-  assert.deepEqual(life.lastResult(), { kind: 'job', county: '남원시', jobPath: 'market', branchPath: null, outcome: 'work-market', chain: 1 });
+  assert.deepEqual(life.lastResult(), { kind: 'job', county: '남원시', resident: null, revisit: false, jobPath: 'market', branchPath: null, outcome: 'work-market', chain: 1 });
+  assert.equal(life.start('job', { name: '남원시' }, { resident: '박정자', revisit: true }), true);
+  life.step(0); life.interact(); life.interact('market'); life.interact();
+  assert.equal(life.lastResult().outcome, 'work-market-revisit');
+  assert.equal(life.lastResult().resident, '박정자');
   delete globalThis.localStorage;
 });
 
@@ -47,3 +51,4 @@ test('family and meal follow-ups preserve their branch endings', () => {
 });
 
 console.log('[PASS] county job, family and meal follow-ups reach their branch endings');
+
