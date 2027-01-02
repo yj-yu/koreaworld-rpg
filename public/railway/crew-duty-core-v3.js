@@ -60,8 +60,10 @@ export function reduce(state,action,payload={}){
     const p=passenger(s), answer=TYPES.includes(payload.ticket)?payload.ticket:'general', correct=answer===p.ticket;
     const nextP=s.passengerIndex+1, done=nextP>=4, nextSeg=done?s.segmentIndex+1:s.segmentIndex;
     const n={...s,passengerIndex:done?0:nextP,segmentIndex:nextSeg,checked:s.checked+1,correctChecks:s.correctChecks+(correct?1:0),score:s.score+(correct?10:-5)};
-    if(nextSeg>=4)n.phase='service-check';
-    else n.phase='segment-review';
+    if(done){
+      if(nextSeg>=4)n.phase='service-check';
+      else n.phase='segment-review';
+    }
     return note(n,correct?'승차권과 승객 정보를 정확히 확인했습니다.':'승차권 유형이 맞지 않습니다. 오판이 기록되었습니다.',{type:'check',passenger:p.id,correct,segment:s.segmentIndex});
   }
   if(action===ACTIONS.CLOSE_SEGMENT){
