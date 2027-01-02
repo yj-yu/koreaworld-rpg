@@ -137,8 +137,16 @@ export function createRailObservations(data, saved = {}) {
   };
   const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
   const catalog = () => courseProgress().map(course => ({ ...course, pendingStations: routes.find(route => route.id === course.id).stops.filter(s => !state.visits[s.name]).map(s => s.name) }));
+  const nextDestinations = name => destinationOptions(clean(name));
+  const journey = () => ({
+    current: state.current,
+    visitedStations: Object.keys(state.visits),
+    choices: Object.values(state.choices).map(choice => ({ from: choice.from, station: choice.station, routeId: choice.routeId, direction: choice.direction })),
+    badges: Object.values(state.badges).map(badge => badge.name),
+    courses: catalog(),
+  });
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, catalog, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, catalog, nextDestinations, journey, progress, get saved() { return serialize(); }, get current() { return state.current; } });
 }
 
 export { BADGE_NAMES, CLUE_KINDS };

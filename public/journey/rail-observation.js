@@ -71,6 +71,8 @@ export function openRailObservation(options = {}, cd = {}) {
     }
     const choices = element('section', root);
     element('b', choices, tr('다음 목적지 선택'));
+    const chosen = obs.saved.choices[selected];
+    if (chosen) element('small', choices, `${tr('현재 선택')} · ${chosen.station} · ${chosen.direction === 'next' ? tr('다음') : tr('이전')}`);
     const choiceGrid = element('div', choices, null, 'ro-grid');
     for (const option of current.destinations) button(choiceGrid, `${option.station} · ${option.direction === 'next' ? tr('다음') : tr('이전')}`, () => { obs.chooseDestination(selected, option.id); save(); render(option.station); });
     const badges = element('section', root);
