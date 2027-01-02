@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MeshStandardMaterial } from 'three';
+import { Matrix4, MeshStandardMaterial, Vector3 } from 'three';
 import { finishHall,shrineBounce } from '../tools/pc/world/hall-light.mjs';
 import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
 import { NodeIO } from '@gltf-transform/core';
@@ -24,6 +24,51 @@ import { surfaceCoordinates,encodeTexture } from '../tools/pc/ue-textures.mjs';
 import { cookSkips } from '../tools/pc/skip-table.mjs';
 import { stageRules } from '../tools/pc/runtime.mjs';
 import { compile, toMsvc } from '../scripts/lib/cxx.mjs';
+
+// Test the actual five stone batches, including Nanite's selected
+// 1/16 cm grid in the baked frame. A collapsed triangle on a shoulder
+// is often only visible as a sparkling edge while moving the camera.
+function checkPaving(node,primitive,terrace,count) {
+  const stride=terrace?77:81,faces=terrace?84:86;
+  const position=primitive.getAttribute('POSITION').getArray();
+  const normals=primitive.getAttribute('NORMAL').getArray();
+  const indices=primitive.getIndices().getArray();
+  const pose=new Matrix4().fromArray(node.getWorldMatrix());
+  const vertices=position.length/3;
+  assert.equal(vertices,count*stride);
+  assert.equal(indices.length,3*faces*count);
+  assert.equal(normals.length,position.length);
+  assert.ok(primitive.getAttribute('TEXCOORD_0').getArray().every(Number.isFinite));
+  const decoded=new Int32Array(position.length);
+  const v=new Vector3(),a=new Vector3(),b=new Vector3(),c=new Vector3();
+  for (let i=0;i<position.length;i+=3) {
+    v.fromArray(position,i).applyMatrix4(pose).multiplyScalar(1600).round().toArray(decoded,i);
+    assert.ok(v.fromArray(normals,i).lengthSq()>.999);
+  }
+  for (let i=0;i<indices.length;i+=3) {
+    const p=3*indices[i],q=3*indices[i+1],r=3*indices[i+2];
+    a.fromArray(decoded,p);
+    b.fromArray(decoded,q).sub(a);
+    c.fromArray(decoded,r).sub(a);
+    b.cross(c);
+    a.fromArray(normals,p).add(v.fromArray(normals,q)).add(v.fromArray(normals,r));
+    assert.ok(b.dot(a.transformDirection(pose))>0,'Inverted or collapsed dressed stone');
+  }
+  if (terrace) return;
+  // Interpolate the same two triangles as the shared walking query.
+  // The mortar is recessed by 24 mm. The top should meet it exactly
+  // after removing this difference in elevation.
+  for (let i=0;i<vertices;i+=stride) {
+    const k=(i+77)*3;
+    for (let j=3*i;j<3*(i+13);j+=3) {
+      const t=(position[j]-position[k])/(position[k+6]-position[k]);
+      const f=(position[j+2]-position[k+2])/(position[k+8]-position[k+2]);
+      const h=position[k+1]*(1-Math.max(t,f))+position[k+7]*Math.min(t,f)+
+        position[k+(t>f?10:4)]*Math.abs(t-f);
+      assert.ok(Math.abs(position[j+1]-h-.024)<.00001);
+    }
+  }
+}
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const tools = join(root, 'apps/unreal/BuildTools');
@@ -171,7 +216,9 @@ try {
           scene.traverse(n=>{
             for (const prim of n.getMesh()?.listPrimitives()??[]) {
               const role=n.getName();
+              if (role==='palace-path-daehanmun') checkPaving(n,prim,false,846);
               if (role==='palace-terrace-donhwamun') {
+                checkPaving(n,prim,true,526);
                 const matrix=new T.Matrix4().fromArray(n.getWorldMatrix());
                 const y=matrix.elements[13]+site.row.y+site.row.yOff;
                 const a=Math.atan2(matrix.elements[8],matrix.elements[10])+site.row.ry;
@@ -211,7 +258,7 @@ try {
       assert.deepEqual(grounds.names,court.map(p=>p.sourceNode));
       assert.deepEqual(grounds.names.slice(0,2),['palace-wall-'+name,don?'palace-terrace-donhwamun':'palace-path-daehanmun']);
       assert.ok(court.length===2 || court.length===3 && court[2].indices===6 && court[2].sourceNode==='palace-label-'+name);
-      assert.ok(court[0].indices>20000 && court[1].indices>=3*(don?5260:1692));
+      assert.ok(court[0].indices>20000 && court[1].indices===3*(don?44184:72756));
       assert.equal(pages.size,images);
       for (const part of art) {
         const paint=part.surveyPaint;
@@ -313,6 +360,7 @@ try {
               ++inserts;
             }
             const node=n.getName();
+            if (node==='palace-path-'+name) checkPaving(n,prim,false,name==='changdeok-bridge'?216:96);
             if (node==='palace-stream-'+name) {
               assert.equal(prim.getIndices().getCount(),72*20*6);
               assert.equal(mat.getDoubleSided(),false);

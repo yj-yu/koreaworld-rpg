@@ -81,7 +81,7 @@ export async function fitApproach(id,obj,name) {
     }
     key.update(JSON.stringify([group.matrixWorld.elements,buckets,pos,colors,labels,trees,grounds,canPaint()]));
     for (const path of ['./palace-approach.mjs','./palace-contact.mjs','./palace-stream.mjs',
-                        './palace-channel.mjs','./landmark-stands.mjs',
+                        './palace-channel.mjs','./palace-paving.mjs','./landmark-stands.mjs',
                         '../../../public/palaces/grounds.js','../../../src/landmarks/platforms.js'])
       key.update(readFileSync(new URL(path,import.meta.url)));
     return {

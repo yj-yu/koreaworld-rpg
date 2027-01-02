@@ -1290,6 +1290,9 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
                   !AddLevel(Mesh,Check.Lod(1),2,false,false,.014f))) return false;
     FMeshNaniteSettings Nanite;
     Nanite.bEnabled = !bLods && Part->GetBoolField(TEXT("nanite"));
+    // All dressed blocks share a 1/16 cm grid. A coarse, automatic
+    // precision can collapse the narrow lips between the upper facets.
+    if (Nanite.bEnabled && KoopSurfaces::PalacePaving(*Part)) Nanite.PositionPrecision=4;
     if (bCarved)
     {
         Nanite.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;

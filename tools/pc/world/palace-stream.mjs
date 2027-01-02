@@ -2,6 +2,7 @@
 // deck remains separate. Each family uses one batch for the whole crossing.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { dressPath,dressTerrace } from './palace-paving.mjs';
 import { FLOOR,TURN,terraceGeometry } from '../../../public/palaces/terrace.js';
 import { fittingGeometry } from '../../../public/palaces/grounds.js';
 import { readFileSync } from './build-inputs.mjs';
@@ -44,16 +45,6 @@ function instances(kind,rows) {
   for (const [key,attr] of [['position',pos],['normal',norm],['color',rgb]])
     g.setAttribute(key,new T.BufferAttribute(attr,3));
   return g.setIndex(new T.BufferAttribute(idx,1));
-}
-
-function paving({pos,colors,uv,indices}) {
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  g.setIndex(indices);
-  g.computeVertexNormals();
-  return g;
 }
 
 // Reuse the source canvas offscreen. Reject missing-glyph boxes, and
@@ -109,7 +100,7 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
   const solids=['block','round','arch'].filter(key=>buckets[key]).map(k=>instances(k,buckets[k]));
   put(plan?'bank':'wall',mergeGeometries(solids),.82);
   for (const g of solids) g.dispose();
-  if (layout.indices.length) put('path',paving(layout),.94);
+  if (layout.indices.length) put('path',dressPath(layout),.94);
   if (buckets.shrub) put('shrubs',instances('shrub',buckets.shrub),.82);
   if (plan) {
     const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));
@@ -121,7 +112,9 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
     // only the host yaw here. The shared placement restores it at load.
     const {base,yaw}=layout.terrace;
     const pose=new T.Matrix4().makeRotationY(TURN-yaw).setPosition(0,FLOOR-base,0);
-    put('terrace',terraceGeometry(T),.93,null,pose);
+    const original=terraceGeometry(T);
+    try { put('terrace',dressTerrace(original),.93,null,pose); }
+    finally { original.dispose(); }
   }
   if (labels.length>1) throw Error('Unexpected palace signage');
   for (const label of labels) {

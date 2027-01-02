@@ -244,6 +244,12 @@
 기존 화강암 요철과 젖은 표면 반사를 적용합니다. 수로의 물자국은 마른 길에 적용하지 않습니다.
 원래 담과 식재, 돌의 크기는 게임용 추정입니다. 안내 글자는 한국어를 제대로 그릴 수 있을 때만 표시합니다.
 
+[근접 석재](../../tools/pc/world/palace-paving.mjs)는 기존 사각형을 재사용합니다. 돈화문 석재 526개와
+대한문 보도 846개, 다리 앞 408개에 닳은 두 단계 모서리와 측면을 더합니다. 보도 줄눈 아래는 24mm 낮춥니다.
+윗면은 기존 두 삼각형을 따라가며, 표면 높이 계산과 시민 보행은 공유 게임에 남습니다. 한 장소의 바닥은
+메시 한 묶음입니다. Nanite 위치 간격은 1/16cm로 맞춥니다.
+`npm run test:unreal`에서 모서리가 뭉개지거나 뒤집히는지, 윗면과 보행 높이가 맞는지 확인합니다.
+
 Cinematic에서 Nanite가 허용된 가까운 셀에 들어오면 두 모델 중 하나만 보입니다.
 PC 전용 `ultra`, 팀이 등록한 `detail`, 자동 실측 `detail`, 원본 `base` 순으로 확인합니다.
 돈화문의 외부 WebP 33개는 등록된 원본만 읽습니다. 그림을 바꾸면 이 단계의 입력 해시도 바뀝니다.
@@ -695,6 +701,12 @@ All 526 [terrace blocks](../../public/palaces/terrace.js) follow the street's he
 Keep one landmark and one set of walking surfaces. Unreal reuses the wet granite relief on the terrace,
 pavement and bridge approaches. Waterline caustics belong only to the channel lining.
 Wall and planting positions and stone sizes are visual estimates. Lettering is optional if Korean glyphs are unavailable.
+
+[Dressed stone](../../tools/pc/world/palace-paving.mjs) follows the original quads on 526 terrace blocks,
+846 Daehanmun paving stones and 408 bridge approach slabs. Add a double bevel and a skirt, with mortar
+24 mm below the paths. The tops follow the two original triangles. Walking and crowd contact stay in the game.
+Keep one floor batch per site, with Nanite positions at 1/16 cm.
+`npm run test:unreal` checks the rounded positions for collapsed and reversed triangles and tests the original slopes.
 
 In a Cinematic near cell with Nanite, check that exactly one gate appears. An authored `ultra` takes priority,
 then an authored `detail`, a generated survey when that slot is free, and the original `base`.
