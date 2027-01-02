@@ -83,4 +83,37 @@ const expired = make();
 assert.equal(expired.selection, null);
 assert.equal(expired.failedCount, 0);
 assert.equal(store.has('kw.coach.recovery.v1'), false);
+
+// A persisted missed transfer can be reopened with no candidates, then rebooked
+// after a later timetable refresh without losing the original destination.
+clock = 2000;
+const lateStore = new Map();
+const late = () => createCoachRecovery({
+  now: () => clock,
+  read: key => lateStore.get(key),
+  write: (key, value) => lateStore.set(key, value),
+  remove: key => lateStore.delete(key),
+  ttl: 300,
+});
+const pending = late();
+pending.select({ origin: '청주공항', target: '김해공항', point: { x: 1, z: 2 } });
+pending.beginTransfer({ connectionId: 'late-1', fromStop: '청주공항', toStop: '환승지', departAt: 2000, target: '김해공항' });
+const noCoach = pending.checkTransfer(2001, []);
+assert.equal(noCoach.transfer.status, 'missed');
+assert.equal(noCoach.choice, null);
+const resumed = late();
+assert.equal(resumed.status().transfer.status, 'missed');
+const later = resumed.rebook([
+  { bus: 'CJU-9', target: '김해공항', min: 4 },
+  { bus: 'CJU-9', target: '김해공항', min: 5 },
+  { bus: 'CJU-10', target: '제주공항', min: 1 },
+], { stop: '환승지', target: '김해공항', clock: 2002 });
+assert.equal(later.status, 'rebooked');
+assert.equal(later.choice.bus, 'CJU-9');
+assert.equal(resumed.status().transfer.status, 'rebooked');
+resumed.cancel('사용자 취소');
+assert.equal(resumed.status().transfer, null);
+assert.equal(resumed.selection, null);
+assert.equal(lateStore.has('kw.coach.recovery.v1'), false);
+
 console.log('coach recovery selection, quarantine, transfer rebooking, cancel and restore ok');
