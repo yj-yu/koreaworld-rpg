@@ -1,4 +1,4 @@
-import { GOAL, PASS, SHOT, CHIP, TACKLE, roles, shirts } from './match.js';
+import { GOAL, PASS, SHOT, CHIP, TACKLE, roles, shirts, teams } from './match.js';
 import { HZ, interval, attack, finished, half as halfIndex, timeOf } from './clock.js';
 
 const style = `
@@ -41,6 +41,11 @@ const style = `
 #jf .jf-row button {display:grid;place-items:center;font-weight:800;font-size:17px;line-height:1.16;padding:5px 0;width:54px;box-shadow:0 2px 4px #092a2880;border:1px solid #ffffff59}
 #jf .jf-row small {font-size:10px;font-weight:600}
 #jf .jf-row button:disabled {background:#142638;opacity:1;color:#c8d5de}
+#jf .jf-row button.jf-contract {outline:3px solid var(--mint);outline-offset:2px}
+#jf .jf-pro {color:var(--mint);font-variant-numeric:tabular-nums;font-size:13px;text-align:center}
+body.explore.mb-port:has(#jf.jf-duty:not([hidden])) {--col-top:calc(var(--mb-t,0px) + 250px)}
+body.explore.mb-land:has(#jf.jf-duty:not([hidden])) #quest-hud {top:calc(var(--mb-t,0px) + 144px);max-height:calc(100dvh - 158px)}
+body:has(#jf.jf-pro-on:not([hidden])) #quest-hud {visibility:hidden}
 #jf .jf-note {font-size:12px;color:#d1e1ed;line-height:1.55}
 #jf .jf-pad {bottom:max(18px,env(safe-area-inset-bottom))}
 #jf kbd {background:#ffffff24;border-radius:4px;display:inline-block;padding:2px 5px;margin-right:6px;font:700 11px system-ui}
@@ -75,7 +80,6 @@ body.mb-touch #jf .jf-strip button span {padding:0 2px}
  #jf .jf-field {padding:5px 0;gap:4px} #jf .jf-box {gap:6px;padding:8px} body.mb-touch #jf canvas {bottom:12px;left:50%;transform:translateX(-50%)}}
 `;
 const events = ['','킥오프','스로인','코너킥','골킥','오프사이드','프리킥','페널티킥','득점!'];
-const teams = ['레드','블루'];
 const clock = ticks => {
   const sec = Math.floor(Math.max(0,ticks)/HZ);
   return [Math.floor(sec/60),sec%60].map(v=>String(v).padStart(2,'0')).join(':');
@@ -134,9 +138,14 @@ export function board({tr,fill},game,actions) {
   const controls = box(top,'actions');
   const watch = button(controls,'1인칭 관람',actions.watch);
   const follow = button(controls,'공 따라보기',actions.follow);
-  const join = button(controls,'선수 참가',()=>{ menu.hidden=false; },'jf-bright');
+  const contract = () => actions.career?.()?.player?.slot ?? -1;
+  const join = button(controls,'선수 참가',()=>{
+    if (contract()>=0) team = +(contract()>=11);
+    menu.hidden=false;
+  },'jf-bright');
   const again = button(controls,'다음 경기',()=>game.start(),'jf-bright');
   const info = box(top,'info');
+  const earnings = box(top,'info');
   const gauge = box(top,'charge'), meter = node(gauge,'div');
   const record = box(root,'box');
   record.hidden = true;
@@ -162,6 +171,7 @@ export function board({tr,fill},game,actions) {
       bar.style.width = share+'%';
     };
   });
+  const personal = box(record,'pro');
   const footnote = box(record,'note');
   let shown = '', refreshed = 0;
   const menu = box(root,'box');
@@ -183,12 +193,20 @@ export function board({tr,fill},game,actions) {
       places[index] = {el,label:node(el,'small')};
     }
   }
+  const signed = box(menu,'pro');
   function lineup() {
+    const slot = contract();
+    signed.hidden = slot<0;
+    if (slot>=0) {
+      const spot = tr(teams[+(slot>=11)])+' #'+shirts[slot%11]+' '+roles[slot%11];
+      text(signed,spot+' / '+tr(game.owners[slot] ? '계약한 자리에 다른 선수가 있어요.' : '이 자리에서만 보수를 받아요.'));
+    }
     tabs.forEach((t,i)=>{ t.className = i===team ? team ? 'jf-blue' : 'jf-red' : ''; t.setAttribute('aria-pressed',String(i===team)); });
     places.forEach(({el,label},i)=>{
       const slot = i+team*11, occupied = !!game.owners[slot];
       el.dataset.slot = slot;
       el.className = team ? 'jf-blue' : 'jf-red';
+      el.classList.toggle('jf-contract',slot===contract());
       el.disabled = occupied || !game.ready;
       text(label,occupied ? tr('참가 중') : roles[i]);
     });
@@ -234,6 +252,11 @@ export function board({tr,fill},game,actions) {
     const s = game.s, live = s.tick>=0, end = finished(s), playing = me>=0;
     const half = interval(s), second = halfIndex(s);
     root.classList.toggle('jf-playing',playing);
+    const pro = actions.career?.(), paid = playing && contract()===me;
+    root.classList.toggle('jf-duty',!!pro);
+    root.classList.toggle('jf-pro-on',!!pro && (playing || !menu.hidden || !record.hidden));
+    earnings.hidden = !playing || !pro?.player || end || half;
+    if (!earnings.hidden) text(earnings,paid ? pro.status(now) : tr('자유 참가 경기는 보수가 없어요.'));
     const period = !live ? '잠실 축구' : end ? '후반 종료' : half ? '하프타임' : second ? '후반' : '전반';
     const stamp = timeOf(s);
     const clockText = tr(period)+(live ? ' '+clock(half ? stamp.remaining : stamp.clock) : '');
@@ -245,6 +268,12 @@ export function board({tr,fill},game,actions) {
       shown = period;
     }
     if (!record.hidden && now>=refreshed) {
+      personal.hidden = !paid;
+      if (paid) {
+        const p = s.players[me].play;
+        text(personal,[['개인 득점',p.goals],['패스 성공',p.passes],['태클 성공',p.tackles],['선방',p.saves]]
+          .map(([k,n])=>tr(k)+' '+n).join(' / '));
+      }
       text(phase,clockText);
       text(total,s.score.join(' : '));
       for (const update of stats) update(s);

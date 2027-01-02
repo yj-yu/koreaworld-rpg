@@ -143,11 +143,17 @@ try {
     const scorer = tab().q, score = { club: 1, order: 0, pitches: 1 };
     scorer.saveBaseball(score);
     assert.deepEqual(read(QUEST).baseball, score);
+    const striker = { slot: 9, ticks: 1420, goals: 1, earned: 0 };
+    scorer.saveFootball(striker);
     const rider = tab();
     score.pitches++;
     scorer.saveBaseball(score);
     assert.deepEqual(await play(rider), [true,amount,true]);
     assert.deepEqual(tab().q.state.baseball, score);
+    assert.deepEqual(tab().q.state.football, striker);
+    striker.ticks = 1500; striker.earned = 7500;
+    scorer.saveFootball(striker);
+    assert.deepEqual(tab().q.state.football, striker);
     score.pitches++;
     scorer.saveBaseball(score);
     assert.deepEqual(read(QUEST).baseball, score);

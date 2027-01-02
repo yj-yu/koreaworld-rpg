@@ -1,36 +1,47 @@
 // Separate world on the game's own relay, scoped to the current Together
 // channel. It elects one simulator, transfers its last complete world to a
 // successor and rejects world frames from other sockets. No chat messages.
-import { GOAL, match, tick, clip } from './match.js';
+import { GOAL, match, tick, clip, stint, activity } from './match.js';
 import { HZ, END, finished, endAt, counts } from './clock.js';
 
 const round = v => Math.round(v*1000)/1000;
 const between = (n,a,b) => Number.isFinite(n) && n>=a && n<=b;
 const int = (n,a,b) => Number.isInteger(n) && between(n,a,b);
-const validId = id => typeof id==='string' && /^[a-zA-Z0-9_-]{1,48}$/.test(id);
+const validId = id => typeof id==='string' && /^[a-zA-Z0-9_-]{1,36}$/.test(id);
+
+// The relay allows 48 characters per actor label. A UUID leaves 12
+// for a separator and the four bounded counters in base 36.
+const fields = ['goals','passes','saves','tackles'];
+function label(id, play) {
+  if (!id) return '';
+  return id+'/'+fields.map((k,i)=>{
+    const width = i ? 3 : 2;
+    return Math.min(play?.[k] || 0,36**width-1).toString(36).padStart(width,'0');
+  }).join('');
+}
 
 // univ-world fixed actor rows. Keep the actor count constant even with no
 // human players. The ball and two team records follow. pond is the six-field global
 // state tuple. Include simulation timers and RNG for a mid-play handover.
 export function frame(s,owners) {
-  const people = s.players.map(p=>[round(p.x),0,round(p.z),round(p.vx),round(Math.hypot(p.vx,p.vz)),
-    round(p.vz),+!!p.role,p.cool,round(p.energy),round(p.dx),p.call/HZ,round(1+p.dz),p.kick,p.volley/HZ,round(p.power),owners[p.i] || '']);
+  const people = s.players.map(p=>[round(p.x),(p.play?.ticks || 0)/(HZ*60),round(p.z),round(p.vx),(p.play?.active || 0)/HZ,
+    round(p.vz),+!!p.role,p.cool,round(p.energy),round(p.dx),p.call/HZ,round(1+p.dz),p.kick,p.volley/HZ,round(p.power),label(owners[p.i],p.play)]);
   const b = s.ball;
   people.push([round(b.x),round(b.y),round(b.z),round(b.vx),Math.abs(round(b.vz)),round(b.vy),+(b.vz<0),
     s.owner+1,0,0,s.last+1,0,s.restart,s.penaltyFlight/HZ,s.delivery,
-    ['ball',s.goalTick,s.scorer,...s.added].join('/')]);
+    ['ball',s.goalTick,s.scorer,...s.added,s.fixture].join('/')]);
   // Fixed, bounded counters. No team names or peer-provided display text.
   for (const stat of s.stats) {
     const tag = counts.map(k=>stat[k].toString(36)).join('/');
     people.push([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,tag]);
   }
-  return {people,birds:[],cars:[],pond:[s.wait/HZ,['jf2',s.tick,s.seed,s.off,s.held].join('/'),...s.score,0,0]};
+  return {people,birds:[],cars:[],pond:[s.wait/HZ,['jf3',s.tick,s.seed,s.off,s.held].join('/'),...s.score,+s.manual,0]};
 }
 export function read(world) {
   const rows = world?.people, h = world?.pond;
   if (!Array.isArray(rows) || rows.length!==25 || !Array.isArray(h) || typeof h[1]!=='string') return;
   const [version,...nums] = h[1].split('/'), [time,seed,off,held] = nums.map(Number);
-  if (version!=='jf2' || !int(time,-1,END*2) || !int(seed,0,4294967295) || !int(off,0,2**22-1) ||
+  if (version!=='jf3' || !int(time,-1,END*2) || !int(seed,0,4294967295) || !int(off,0,2**22-1) ||
       !int(held,0,END*2) || !between(h[0],0,8) || !int(h[2],0,100) || !int(h[3],0,100)) return;
   const b = rows[22];
   if (!rows.every(r=>Array.isArray(r) && r.length===16 && r.slice(0,15).every(Number.isFinite) &&
@@ -39,9 +50,9 @@ export function read(world) {
       (b[12] && (!h[0] || (!b[7] && b[12]!==GOAL)))) return;
   const s = match(seed), owners = [];
   if (typeof b[15]!=='string' || !between(b[13],0,2) || !int(b[14],0,3)) return;
-  const [tag,when,who,first,second] = b[15].split('/');
-  if (tag!=='ball' || !int(+when,-1,time) || !int(+who,-1,21) || !int(+first,0,END) || !int(+second,0,END)) return;
-  Object.assign(s,{goalTick:+when,scorer:+who,added:[+first,+second],delivery:b[14],penaltyFlight:Math.round(b[13]*HZ)});
+  const [tag,when,who,first,second,fixture] = b[15].split('/');
+  if (tag!=='ball' || !int(+fixture,0,4294967295) || !int(h[4],0,1) || !int(+when,-1,time) || !int(+who,-1,21) || !int(+first,0,END) || !int(+second,0,END)) return;
+  Object.assign(s,{fixture:+fixture,manual:!!h[4],goalTick:+when,scorer:+who,added:[+first,+second],delivery:b[14],penaltyFlight:Math.round(b[13]*HZ)});
   if (time>endAt(s)) return;
   for (let side=0;side<2;side++) {
     const tag = rows[23+side][15];
@@ -51,8 +62,16 @@ export function read(world) {
     counts.forEach((k,i)=>{s.stats[side][k] = parseInt(parts[i],36);});
   }
   for (const p of s.players) {
-    const r = rows[p.i], id = r[15];
-    if (id!=='' && (!validId(id) || owners.includes(id))) return;
+    const r = rows[p.i];
+    if (typeof r[15]!=='string') return;
+    const [id,values,extra] = r[15].split('/');
+    if (id) {
+      if (!validId(id) || owners.includes(id) || extra!==undefined || !/^[0-9a-z]{11}$/.test(values)) return;
+      const ticks = Math.round(r[1]*60*HZ), active = Math.round(r[4]*HZ);
+      if (!int(ticks,0,Math.max(0,time)) || !int(active,0,activity)) return;
+      p.play = {ticks,active};
+      fields.forEach((k,i)=>{p.play[k] = parseInt(values.slice(Math.max(0,i*3-1),i*3+2),36);});
+    } else if (r[15] || r[1] || r[4]) return;
     if (!int(r[7],0,HZ) || !between(r[8],0,1) || !between(r[10],0,3) || !int(r[12],0,12) || !between(r[13],0,.44) || !between(r[14],0,1) || !between(r[9],-1,1) || !between(r[11],0,2)) return;
     owners.push(id);
     Object.assign(p,{x:r[0],z:r[2],vx:r[3],vz:r[5],cool:r[7],energy:r[8],dx:r[9],call:Math.round(r[10]*HZ),dz:r[11]-1,kick:r[12],volley:Math.round(r[13]*HZ),power:r[14]});
@@ -104,7 +123,10 @@ export class Session {
   start() {
     if (this.s.tick<0) this.request = true;
     if (finished(this.s) && this.authority) {
+      const fixture = (this.s.fixture+1)>>>0;
       this.s = match(this.s.seed);
+      this.s.fixture = fixture;
+      for (const [i,id] of this.owners.entries()) if (id) this.s.players[i].play = stint();
       this.debt = 0;
       this.request = true;
     }
@@ -127,12 +149,18 @@ export class Session {
     requests.sort((a,b)=>a.id<b.id ? -1 : 1);
     const inputs = [];
     for (const [i,id] of this.owners.entries()) {
-      if (id && !requests.some(r=>r.id===id && r.slot===i)) this.owners[i] = '';
+      if (id && !requests.some(r=>r.id===id && r.slot===i)) {
+        this.owners[i] = '';
+        const p = this.s.players[i];
+        p.play = null; p.volley = p.call = 0;
+        if (i===this.s.last) this.s.manual = false;
+      }
     }
     for (const r of requests) {
       if (r.start && this.s.tick<0) this.s.tick = 0;
       if (r.slot<0 || (this.owners[r.slot] && this.owners[r.slot]!==r.id)) continue;
       const fresh = !this.owners[r.slot];
+      if (fresh) this.s.players[r.slot].play = stint();
       this.owners[r.slot] = r.id;
       inputs[r.slot] = {...r,action:!fresh && this.seen.get(r.id)!==r.serial ? r.action : 0};
     }
@@ -171,7 +199,7 @@ export class Session {
       this.owners.fill('');
       this.rows = [];
       this.id = this.host = room ? '' : 'local';
-      if (this.room || room) this.s = match(this.seed);
+      if (this.room || room) this.s = match(++this.seed>>>0);
       this.room = room;
       this.request = this.want>=0;
       this.retry = this.debt = this.next = 0;
@@ -179,7 +207,7 @@ export class Session {
     if (!room || this.ws || now<this.retry) return;
     this.retry = now+3000;
     const url = new URL(status.endpoint,location.href);
-    url.searchParams.set('room','seoulworld-jf2-'+room);
+    url.searchParams.set('room','seoulworld-jf3-'+room);
     url.searchParams.set('name','jamsil');
     let ws;
     try { ws = this.ws = new WebSocket(url); } catch { return; }

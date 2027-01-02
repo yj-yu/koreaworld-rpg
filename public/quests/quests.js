@@ -76,6 +76,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     if (sv.shift?.n > 0 && Number.isFinite(sv.shift.at)) record.shift = { n: sv.shift.n, at: sv.shift.at };
     record.jumps = obj(sv.jumps);
     record.career = career.read(sv.career, record.jobsDone); // 열린 직업(jobs/career.js)
+    if (sv.football && typeof sv.football === 'object' && !Array.isArray(sv.football)) record.football = sv.football;
     if (sv.baseball && typeof sv.baseball === 'object' && !Array.isArray(sv.baseball)) record.baseball = sv.baseball;
     if (typeof sv.lastMeal === 'string') record.lastMeal = sv.lastMeal;
     const offer = sv.returnTrip;
@@ -118,7 +119,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
           ? (next[key][id] || 0) + value - (previous || 0) : value;
       }
     }
-    for (const key of ['shift', 'lastMeal', 'returnTrip', 'orchard', 'baseball']) {
+    for (const key of ['shift', 'lastMeal', 'returnTrip', 'orchard', 'baseball', 'football']) {
       if (data[key] === saved[key]) continue;
       if (key === 'returnTrip' && !sameOffer(saved.returnTrip, next.returnTrip)) continue;
       if (key in data) next[key] = data[key]; else delete next[key];
@@ -1235,8 +1236,9 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     finishJob: (kind, o) => { const r = finishJob(kind, o); upHud(true); return r; },
     // 근무: 일감 칸을 맡기고(m), 돌려받는다(null)
     duty: m => { if (m) { if (actM !== m) { request++; aft = null; actM = m; setExpanded(!D.body.classList.contains('mb-land')); if (open) toggle(false); } } else if (actM?.duty) { if (dutySheet) toggle(false); actM = null; } upMark(); upHud(true); },
-    // The pitcher updates one scorecard in place. Keep each save distinct
+    // Players update their scorecards in place. Keep each save distinct
     // from the previous snapshot when another tab buys a pass.
+    saveFootball: data => { state.football = { ...data }; save(); },
     showDuty, saveBaseball: data => { state.baseball = { ...data }; save(); },
     get dutyNow() { return actM?.duty ? actM : null; },
     side: o => { if (!o && !side) return; side = o || null; if (side) aft = null; if (!o) upHud(true); },
