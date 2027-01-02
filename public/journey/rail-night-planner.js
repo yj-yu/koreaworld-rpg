@@ -58,7 +58,7 @@ export function departureRows(leg, now, day, schedule = REGIONAL_LATE_SERVICES) 
       line, from, to, departure: picked.minute, arrival: picked.minute + duration / 60,
       duration, rollover: picked.rollover || base >= 1440, serviceDay: day.weekday,
     };
-  });
+  }).sort((a, b) => a.departure - b.departure);
 }
 
 function choose(rows, ready, buffer) {
