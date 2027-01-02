@@ -16,7 +16,7 @@ export function ridePanel(G, toast) {
   if (panels.has(G)) return panels.get(G);
   const D = document;
   const trafficNow = () => { const t = G?.traffic; return typeof t === 'function' ? t() : t; };
-  let journey, timer, muted, pendingSaved = null, restoredAlighted = false;
+  let journey, timer, muted, pendingSaved = null, restoredAlighted = false, restoredAlightedTrip = null;
   function stop() {
     if (timer != null) clearInterval(timer);
     timer = null;
@@ -28,6 +28,7 @@ export function ridePanel(G, toast) {
       const resumed = panel.restore(pendingSaved);
       if (resumed.ok) {
         restoredAlighted = !!resumed.alighted;
+        restoredAlightedTrip = resumed.alighted ? activeTrip : null;
         pendingSaved = null;
       } else if (resumed.action === 'different-trip' || resumed.action === 'ambiguous' || resumed.action === 'no-trip') {
         pendingSaved = null;
@@ -48,6 +49,7 @@ export function ridePanel(G, toast) {
         const resumed = panel.restore(pendingSaved);
         if (resumed.ok) {
           restoredAlighted = !!resumed.alighted;
+          restoredAlightedTrip = resumed.alighted ? activeTrip : null;
           pendingSaved = null;
         } else {
           pendingSaved = null;
