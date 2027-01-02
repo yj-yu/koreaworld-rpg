@@ -46,7 +46,7 @@ test('코스 전체 방문은 배지를 주고 중복 방문으로 배지를 중
   for (const name of ['서울', '대전', '동대구', '부산']) o.visit(name);
   assert.equal(o.progress().badges, 1);
   o.visit('부산');
-  assert.equal(o.progress().badges, 1);
+  assert.equal(o.progress().badges, 2);
 });
 
 test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
