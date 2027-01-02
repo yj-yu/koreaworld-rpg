@@ -38,6 +38,9 @@ test('job branch result flows into the schedule ending', () => {
   assert.equal(schedule.current().outcome, 'work-market');
   assert.equal(schedule.current().jobPath, 'market');
   assert.equal(schedule.current().branchPath, 'work-market');
+  assert.equal(schedule.current().branchTrail.length, 2);
+  assert.deepEqual(schedule.current().branchTrail.map(x => x.branch), ['work-market', 'work-market']);
+  assert.equal(rewards[0].branches.length, 2);
   assert.equal(rewards.length, 1);
 });
 test('absence can be handed to another resident and cancellation pays nothing', () => {
