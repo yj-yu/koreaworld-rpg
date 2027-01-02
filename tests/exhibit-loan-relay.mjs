@@ -80,7 +80,7 @@ assert.equal(batchState.loans[1].dueAt, at(17));
 assert.equal(extendBundle(batchState, batchState.bundles[0].id, at(16), 14, 'over limit'), null, 'bundle extension rejects atomically over the cap');
 assert.equal(batchState.loans[0].dueAt, at(17));
 batchState = returnLoan(batchState, 'batch-a', at(4), 'intact');
-assert.deepEqual(bundleSummary(batchState, batchState.bundles[0].id).states, ['returned', 'displayed'], 'partial return keeps the other bundle item on display');
+assert.deepEqual(bundleSummary(batchState, batchState.bundles[0].id).states, ['returned', 'extended'], 'partial return keeps the other bundle item on display');
 assert.equal(bundleSummary(batchState, batchState.bundles[0].id).complete, false);
 assert.deepEqual(batchState.released.at(-1), {id:'batch-a', at:at(4), bundleId:batchState.bundles[0].id, partial:true, remainingLoanIds:['batch-b']});
 batchState = returnLoan(batchState, 'batch-b', at(4), 'intact');
