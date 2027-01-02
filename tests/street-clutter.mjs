@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { shopSpace, bagsFit, scooterFits, motorbikeFits, clutterParts, clutterOf, designOf, bannerOf, PART, DESIGNS, BANNERS } from '../public/props-ext/street-clutter.js';
+import { shopSpace, nearbyShopSigns, bagsFit, scooterFits, motorbikeFits, clutterParts, clutterOf, designOf, bannerOf, PART, DESIGNS, BANNERS } from '../public/props-ext/street-clutter.js';
 import { cellPlan, CELLS, FACE_L, FACE_H } from '../public/props-ext/cabinet-wear.js';
 
 // At Hajung the retained B3 crossing is walkable. Neither a delivery
@@ -91,6 +91,37 @@ import { cellPlan, CELLS, FACE_L, FACE_H } from '../public/props-ext/cabinet-wea
   }
   assert(entranceSpace(x,z,170)(x,z,y,PART.board));
   console.log('PASS shop and kerb displays clear both ends of the station stairs');
+}
+
+// A customer reaches the sign before any glass is fitted. Reproduce a
+// parked motorbike straight across the approach, including an oblique wall.
+{
+  const x = -8.01, z = 16.01, y = 29, yaw = -2.765;
+  const nx = Math.sin(yaw), nz = Math.cos(yaw);
+  const sign = [x, z, y + 2.19, '가게', 1, nx, nz, 1];
+  const at = (a, b, h = 0) => [x + a * nz + b * nx, z - a * nx + b * nz, y + h, PART.moto];
+  const bike = at(.025, 1.958, .012);
+  const high = [...sign], far = [...sign], back = [...sign], street = sign.slice(0, 7);
+  high[7] = 2; far[0] += 500; back[0] -= 7; street[1] += 8;
+  const data = { signInfo: [high, sign, far] };
+  const streamer = { root: { children: [{ children: [{ userData: data }] }] } };
+  const collect = prev => nearbyShopSigns(streamer, [street, high], x, z, prev);
+  const signs = collect();
+  assert.deepEqual(signs, [sign, street]);
+  data.signInfo[2] = [...far];
+  assert.equal(collect(signs), signs, 'distant changes leave the paving alone');
+  data.signInfo[1] = back;
+  const other = collect(signs);
+  assert.deepEqual(other, [back, street]);
+  assert(shopSpace([], other)(...bike), 'old shop left the street');
+  assert(!shopSpace([], other)(street[0] + nx, street[1] + nz, y, PART.moto), 'street name board');
+  const free = shopSpace([], signs);
+  assert(!free(...bike), 'keep the approach usable even without glass');
+  assert(free(...at(2, 1.958)), 'keep parking along the wall');
+  assert(free(...at(0, 2.8)), 'leave the far kerb alone');
+  assert(free(...at(0, 1, -3)), 'pavement below the shop');
+  assert(free(...at(0, 1, 3)), 'walkway above the shop');
+  assert(!free(...at(.38, 1).slice(0, 3), PART.board), 'the route also clears boards');
 }
 
 // A full opening and the last step back must survive a change of shop,
