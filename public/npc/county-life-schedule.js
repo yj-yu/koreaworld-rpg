@@ -60,7 +60,9 @@ export function createCountyLifeSchedule({
   };
   const complete = () => {
     const roles = state.completed.map(x => x.role);
-    state.outcome = defaultOutcome(roles);
+    const result = typeof life?.lastResult === 'function' ? life.lastResult() : null;
+    state.outcome = result?.outcome || defaultOutcome(roles);
+    state.jobPath = result?.jobPath || state.jobPath || null;
     state.stage = 'complete';
     rewardOnce();
     save();
@@ -103,7 +105,7 @@ export function createCountyLifeSchedule({
     const first = role === 'family' ? 0 : role === 'job' ? 1 : 2;
     const nextCounty = chooseCounty(county)?.name || null;
     const revisit = state.stage === 'complete' && state.day === startDay && state.county === nextCounty;
-    state = { version: 1, stage: 'scheduled', day: startDay, step: first, county: nextCounty, assignee: null, delegated: false, revisit, completed: [], rewarded: state.rewarded || [], outcome: null };
+    state = { version: 1, stage: 'scheduled', day: startDay, step: first, county: nextCounty, assignee: null, delegated: false, revisit, completed: [], rewarded: state.rewarded || [], outcome: null, jobPath: null };
     active = null;
     save();
     refresh();
