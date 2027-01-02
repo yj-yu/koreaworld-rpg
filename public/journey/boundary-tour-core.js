@@ -45,7 +45,7 @@ const save = (S,r,s) => {
 const closure = (S,id,edge) => S.closed[id]?.[String(edge)] || null;
 
 export function mergeBoundarySaves(left,right,routes=[]) {
-  const out={boundary:{routes:{},closed:{},done:{}}};
+  const out={boundary:{routes:{},closed:record.closed && typeof record.closed === 'object' ? structuredClone(record.closed) : {},done:{}}};
   for (const source of [left?.boundary,right?.boundary]) {
     if (!source || typeof source!=='object') continue;
     for (const [id,t] of Object.entries(source.done||{})) if (finite(t)) out.boundary.done[id]=Math.max(out.boundary.done[id]||0,t);
@@ -170,10 +170,10 @@ export function createBoundaryTourCore(routes,saved={}) {
   // progress from another device without exposing mutable internal objects.
   function checkpoint() {
     if (!route || !progress?.active) return null;
-    return {schema:1, routeId:route.id, active:{direction:progress.active.direction,hub:progress.active.hub,detours:[...(progress.active.detours||[])]}, visited:[...progress.visited], pending:pending && {edge:pending.edge,reason:pending.reason,options:pending.options.map(option)}};
+    return {schema:2, routeId:route.id, active:{direction:progress.active.direction,hub:progress.active.hub,detours:[...(progress.active.detours||[])]}, visited:[...progress.visited], closed:structuredClone(S.closed[route.id] || {}), pending:pending && {edge:pending.edge,reason:pending.reason,options:pending.options.map(option)}};
   }
   function restore(record) {
-    if (!record || record.schema !== 1 || !okKey(record.routeId) || !Array.isArray(record.visited)) return null;
+    if (!record || ![1, 2].includes(record.schema) || !okKey(record.routeId) || !Array.isArray(record.visited)) return null;
     const r=byId(record.routeId); if (!r || S.done[r.id]) return null;
     const active=record.active && typeof record.active==='object' ? record.active : {};
     const direction=active.direction===-1?-1:1, hub=names(r).includes(active.hub)?active.hub:r.stops[0].name;
