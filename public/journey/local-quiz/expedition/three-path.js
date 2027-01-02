@@ -217,6 +217,14 @@ export function endingStats(log) {
   return counts;
 }
 
+// A route is the observations at their chosen local records, not only the
+// visible labels. Two visits with the same decisions at different sites are
+// separate field notes and must remain replayable in the collection.
+export function routeSignature(observations) {
+  if (!Array.isArray(observations)) return '';
+  return observations.map(row => [row.choice, row.siteKey ?? ''].join('@')).join('.');
+}
+
 export function readThreePath(storage) {
   if (!storage) return blank();
   try {
@@ -263,7 +271,7 @@ export function threePathJournal(storage) {
       const checked = normalize(state);
       if (!checked || checked.section !== SECTION_COUNT) return {ok: false, rewards: []};
       const entry = {region: checked.region, ending: checked.ending, sections: SECTION_COUNT,
-        signature: checked.observations.map(row => row.choice).join('.'), siteKeys: checked.siteKeys.slice(),
+        signature: routeSignature(checked.observations), siteKeys: checked.siteKeys.slice(),
         observations: checked.observations.map(row => ({...row, tags: row.tags.slice()}))};
       const identity = entry.region + '/' + entry.signature;
       const duplicate = data.completed.some(row => row.region + '/' + row.signature === identity);
