@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { createBusJourneyRecovery } from '../public/journey/bus-journey-recovery.js';
+const t1 = { spawn: 7 }, t2 = { spawn: 8 };
+const target = { name:'서면역', raw:'서면역', at:240, index:6 };
+const actual = { name:'부전시장', raw:'부전시장', at:80, index:3 };
+let clock = 1000;
+const r = createBusJourneyRecovery({ now: () => clock });
+assert.deepEqual(r.reserve(t1, target).action, 'reserve');
+assert.equal(r.phase(), 'reserved');
+assert.deepEqual(r.interrupted(t1, actual, 'terminal').action, 'recover');
+assert.equal(r.current().reason, 'terminal');
+assert.deepEqual(r.choose('walk').action, 'walk');
+assert.deepEqual(r.advanceWalk(.5), { ok:true, action:'walk-progress', progress:.5 });
+assert.equal(r.advanceWalk(1).action, 'arrive-by-walk');
+assert.equal(r.phase(), 'completed');
+
+const rr = createBusJourneyRecovery({ now: () => ++clock });
+rr.reserve(t1, target);
+rr.interrupted(t1, actual, 'shortened-route');
+assert.equal(rr.choose('reboard').action, 'await-reboard');
+assert.equal(rr.reboard(t2, actual).count, 1);
+assert.equal(rr.phase(), 'reserved');
+assert.equal(rr.arrive(t2, target).action, 'arrive-by-bus');
+const saved = rr.snapshot();
+assert.equal(saved.reboardCount, 1);
+const resumed = createBusJourneyRecovery();
+assert.equal(resumed.restore(t2, saved).action, 'restore');
+assert.equal(resumed.phase(), 'completed');
+assert.equal(resumed.restore({ spawn:99 }, saved).action, 'different-trip');
+
+const cancel = createBusJourneyRecovery();
+cancel.reserve(t1, target); cancel.interrupted(t1, actual); cancel.choose('reboard');
+assert.equal(cancel.cancel(t1), true); assert.equal(cancel.phase(), 'idle');
+console.log('bus journey recovery ok');

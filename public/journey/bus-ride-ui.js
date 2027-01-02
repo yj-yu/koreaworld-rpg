@@ -1,6 +1,7 @@
 import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState } from './bus-ride-core.js';
 import { createBusAlightReservation } from './bus-alight.js';
 import { createBusJourneyState } from './bus-journey-state.js';
+import { createBusJourneyRecovery } from './bus-journey-recovery.js';
 import { sayAt, facing } from '../npc/speech-bubble.js';
 import { keyIs } from './guide-core.js';
 import { readLevel } from './toast-level.js';
@@ -47,6 +48,7 @@ export function ridePanel(G, toast) {
       journeyState.board(trip);
       const stops = nextStops(riding, 99, true);
       const result = journeyState.restore(trip, stops, saved);
+      if (result.ok && saved.recovery) recovery.restore(trip, saved.recovery);
       if (result.ok && result.reserved) {
         const key = journeyState.current();
         drop = alight.restore(trip, stops, key);
@@ -95,14 +97,16 @@ export function ridePanel(G, toast) {
   let busView, busSeat, drop, picks = 0, changing = false;
   const alight = createBusAlightReservation();
   const journeyState = createBusJourneyState();
+  const recovery = createBusJourneyRecovery();
   const journeyStorageKey = 'seoulworld-rpg.bus-journey.v2';
-  const persistJourney = () => { try { localStorage.setItem(journeyStorageKey, JSON.stringify(journeyState.snapshot())); } catch {} };
+  const persistJourney = () => { try { localStorage.setItem(journeyStorageKey, JSON.stringify({ ...journeyState.snapshot(), recovery: recovery.snapshot() })); } catch {} };
   const loadJourney = () => { try { return JSON.parse(localStorage.getItem(journeyStorageKey) || 'null'); } catch { return null; } };
   const clearPersistedJourney = () => { try { localStorage.removeItem(journeyStorageKey); } catch {} };
   const clearDrop = trip => { alight.cancel(trip); journeyState.cancel(trip); drop = null; changing = false; };
   const reserveDrop = (trip, stop) => {
     drop = alight.reserve(trip, stop);
     journeyState.reserve(trip, stop);
+    recovery.reserve(trip, stop);
     changing = false;
     persistJourney();
     return drop;
@@ -111,6 +115,7 @@ export function ridePanel(G, toast) {
     const changed = journeyState.change(trip, stop, stops);
     if (!changed.ok) return null;
     alight.cancel(trip);
+    recovery.change(trip, stop);
     drop = alight.reserve(trip, stop);
     changing = false;
     persistJourney();
@@ -149,6 +154,9 @@ export function ridePanel(G, toast) {
     }
     const regional = journey?.step(rd,x,z,now,traffic?.busTrip);
     const passenger = rd && G?.npc?.busSeat;
+    if (recovery.phase() === 'awaiting-reboard' && traffic?.busTrip && traffic?.riding) {
+      recovery.reboard(traffic.busTrip, null); persistJourney();
+    }
     if (drop && traffic?.busTrip) drop = alight.current(traffic.busTrip) || drop;
     // Once the helper has left, only an already chosen stop can survive.
     const seat = passenger?.left && (!drop || passenger !== busSeat) ? null : passenger;
@@ -161,6 +169,18 @@ export function ridePanel(G, toast) {
     // 20차 비평: 서울 버스를 타는 동안 노선, 다음 정류장, 남은 정류장 줄이 없었다. 카드가 없는 탄 동안은 한 줄로
     const hidden = journey ? journey.hidden() : muted;
     if (!ride || hidden) {
+      if (!ride && drop && recovery.phase() === 'reserved') {
+        recovery.interrupted(traffic?.busTrip || null, rd?.e ? { name: rd.e.sn, raw: rd.e.sn, at: rd.e.stopS } : null, 'route-ended');
+        persistJourney(); drop = null;
+      }
+      if (!ride && !hidden && ['recovery','walking','awaiting-reboard'].includes(recovery.phase())) {
+        const statusText = recovery.phase() === 'recovery' ? '노선이 끝나 목적지에 도착하지 못했어요.' : recovery.phase() === 'walking' ? '도보로 목적지에 복귀하는 중이에요.' : '반대편 버스를 기다리는 중이에요.';
+        busBox.innerHTML = '<b>🚌 여행 복구</b><div>' + esc(statusText) + '</div>' + (recovery.phase() === 'recovery' ? '<button class="recover-walk" type="button">도보로 복귀</button><button class="recover-reboard" type="button">반대편 버스 재승차</button>' : '');
+        busBox.classList.add('on');
+        busBox.querySelector('.recover-walk')?.addEventListener('click', () => { recovery.choose('walk'); persistJourney(); checkBus(x,z,now); });
+        busBox.querySelector('.recover-reboard')?.addEventListener('click', () => { recovery.choose('reboard'); persistJourney(); checkBus(x,z,now); });
+        return null;
+      }
       if (busView) {
         journey?.onPanel?.(false);
         globalThis.__keyClaims?.delete(seatClaim);
@@ -199,6 +219,7 @@ export function ridePanel(G, toast) {
       const name = drop.name, away = seat.away;
       const arrived = alight.consume(traffic.busTrip, drop);
       const journeyArrival = journeyState.arrive(traffic.busTrip, drop);
+      recovery.arrive(traffic.busTrip, drop);
       drop = null;
       if (journeyArrival.ok) persistJourney();
       traffic.toggleBusRide();
