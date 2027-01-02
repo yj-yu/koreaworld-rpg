@@ -10,6 +10,8 @@ export function transferWindowMinutes(at) {
   const kstHour = new Date(at + KST_OFFSET_MS).getUTCHours();
   return kstHour >= 21 || kstHour < 4 ? LATE_TRANSFER_WINDOW_MIN : TRANSFER_WINDOW_MIN;
 }
+const storedTransferWindow = transfer => Number.isSafeInteger(transfer?.windowMin) && transfer.windowMin > 0
+  ? transfer.windowMin : TRANSFER_WINDOW_MIN;
 const MAX_LEDGER = 24;
 const INITIAL_BALANCE = 50000;
 const VERSION = 1;
@@ -22,7 +24,7 @@ function read(value) {
   if (!value || value.version !== VERSION || !safeMoney(value.balance) || !Array.isArray(value.ledger)) return empty();
   const ledger = value.ledger.slice(0, MAX_LEDGER).filter(validRow).map(r => ({ ...r }));
   const transfer = value.transfer && Number.isSafeInteger(value.transfer.at) && text(value.transfer.to)
-    ? { at: value.transfer.at, to: value.transfer.to, windowMin: transferWindow(value.transfer) } : null;
+    ? { at: value.transfer.at, to: value.transfer.to, windowMin: storedTransferWindow(value.transfer) } : null;
   const active = value.active && validRow({ ...value.active, refunded: value.active.refunded ?? 0 })
     ? { ...value.active, refunded: value.active.refunded ?? 0 } : null;
   return { version: VERSION, balance: value.balance, ledger, transfer, active };
@@ -33,10 +35,8 @@ function isAirport(route) {
 export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
   let state = read(sv.airportBusSettlement);
   const publish = () => { sv.airportBusSettlement = state; save?.(); };
-  const transferWindow = transfer => Number.isSafeInteger(transfer?.windowMin) && transfer.windowMin > 0
-    ? transfer.windowMin : TRANSFER_WINDOW_MIN;
   const clearExpired = at => {
-    if (state.transfer && at - state.transfer.at > transferWindow(state.transfer) * 60000) {
+    if (state.transfer && at - state.transfer.at > storedTransferWindow(state.transfer) * 60000) {
       state.transfer = null;
       return true;
     }
@@ -93,7 +93,8 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     state.active = null;
     publish();
     return { ok: true, airport: true, charged: active.charged, transfer: !!active.transfer,
-      balance: state.balance, transferExpiresAt: at + TRANSFER_WINDOW_MIN * 60000 };
+      balance: state.balance, transferWindowMin: state.transfer.windowMin,
+      transferExpiresAt: at + state.transfer.windowMin * 60000 };
   };
   const cancel = ({ at = now() } = {}) => {
     if (!state.active) return { ok: true, refunded: 0, balance: state.balance };
