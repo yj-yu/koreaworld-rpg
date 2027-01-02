@@ -148,7 +148,8 @@ export function createHampyeongMarketDay(options = {}) {
       selectedReplacement: selected ? { ...selected } : null,
       walking: transfer,
       lastBus: connection,
-      resumesAt: detouring ? layout.closure.end : state.minute
+      resumesAt: detouring ? layout.closure.end : state.minute,
+      recovery: { normalizesAfterClosure: true, resumesAt: layout.closure.end }
     };
   }
 
@@ -175,6 +176,19 @@ export function createHampyeongMarketDay(options = {}) {
     const connected = transfer.available && slack >= 0;
     state.connectedToLastBus = connected;
     return { connected, lastBusMinute: last, arrivalMinute: arrival, walkMinutes: transfer.minutes, slackMinutes: slack, fallback: connected ? null : 'next-service-day' };
+  }
+
+  // A single boarding decision keeps the UI and the bus service on the same branch.
+  // It records why a rider can or cannot make the last connection without mutating selection.
+  function boardingDecision({ arrivalMinute = state.minute, from = state.selectedReplacement } = {}) {
+    const source = from || null;
+    const connection = lastBusConnection({ now: state.minute, arrivalMinute, from: source || 'hampyeong-market-east' });
+    return {
+      ...connection,
+      selected: !!source && source === state.selectedReplacement,
+      requiresSelection: !source,
+      canBoard: !!source && connection.connected
+    };
   }
 
   function awardOnce(id, reward = {}) {
@@ -216,7 +230,7 @@ export function createHampyeongMarketDay(options = {}) {
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
+    walkingTransfer, lastBusConnection, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };

@@ -41,3 +41,21 @@ test('normal service clears the detour and duplicate reward remains blocked afte
   assert.equal(restored.routePlan(routeStops).active, false);
   assert.equal(restored.routePlan(routeStops).stops.every(stop => stop.service === 'normal'), true);
 });
+
+
+test('playthrough API keeps selection, boarding reason and recovery contract together', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 1280 });
+  const selected = service.selectReplacement('hampyeong-market-east');
+  assert.equal(selected.selected, true);
+  const board = service.boardingDecision({ arrivalMinute: 1280 });
+  assert.equal(board.selected, true);
+  assert.equal(board.canBoard, true);
+  const saved = service.save();
+  const resumed = createHampyeongMarketDay({ day: 12, minute: 1280 });
+  assert.equal(resumed.restore(saved), true);
+  assert.equal(resumed.routePlan().recovery.normalizesAfterClosure, true);
+  resumed.tick({ day: 12, minute: 900 });
+  assert.equal(resumed.state.selectedReplacement, null);
+  assert.equal(resumed.routePlan().active, false);
+  assert.equal(resumed.boardingDecision().requiresSelection, true);
+});
