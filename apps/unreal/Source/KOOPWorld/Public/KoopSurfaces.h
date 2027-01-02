@@ -383,9 +383,18 @@ inline bool PalacePaving(const FJsonObject& Part)
         !Part.HasField(TEXT("bridgeSurface")) && !Part.HasField(TEXT("surveyPaint"));
 }
 
+inline bool GardenBasin(const FJsonObject& Part)
+{
+    FString Name;
+    return Part.TryGetStringField(TEXT("sourceNode"),Name) && Name==TEXT("palace-basin-seokjojeon") &&
+        Part.GetStringField(TEXT("material"))==TEXT("prop") && !Part.GetBoolField(TEXT("twoSided")) &&
+        !Part.GetBoolField(TEXT("nanite")) && !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("alpha")) &&
+        !Part.HasField(TEXT("bridgeSurface")) && !Part.HasField(TEXT("surveyPaint"));
+}
+
 inline bool PondWater(const FJsonObject& Part)
 {
-    if (BridgeFace(Part,TEXT("stream"))) return true;
+    if (BridgeFace(Part,TEXT("stream")) || GardenBasin(Part)) return true;
     FString Name,Role;
     return Part.TryGetStringField(TEXT("pond"),Role) && Role==TEXT("water") &&
         Part.TryGetStringField(TEXT("sourceNode"),Name) && Name==TEXT("KP palace-pond-water") &&

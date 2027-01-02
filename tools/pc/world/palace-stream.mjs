@@ -84,7 +84,7 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
     if (geometry.attributes.uv1) {
       const flow=geometry.attributes.uv1.array;
       prim.setAttribute('TEXCOORD_1',doc.createAccessor().setType('VEC2').setArray(flow));
-      if (kind==='stream') prim.getMaterial().setDoubleSided(false);
+      if (kind==='stream' || kind==='basin') prim.getMaterial().setDoubleSided(false);
     }
     if (kind==='spray') {
       prim.setAttribute('COLOR_0',doc.createAccessor().setType('VEC4').setArray(geometry.attributes.spray.array));
@@ -104,7 +104,7 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
   }
   if (layout.fountainSource) {
     const {gardenBronze}=await import('./palace-bronze.mjs');
-    put('seals',gardenBronze(layout,scene),.38);
+    put('seals',gardenBronze(layout),.38);
   } else {
     const solids=['block','round','arch'].filter(key=>buckets[key]).map(k=>instances(k,buckets[k]));
     put(plan?'bank':'wall',mergeGeometries(solids),.82);
@@ -120,6 +120,8 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
   if (layout.fountainSource) {
     const {sprayGeometry}=await import('./palace-jets.mjs');
     put('spray',sprayGeometry(layout),.14,null,new T.Matrix4());
+    const {basinGeometry}=await import('./palace-basin.mjs');
+    put('basin',basinGeometry(layout),.125);
   }
   if (plan) {
     const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));

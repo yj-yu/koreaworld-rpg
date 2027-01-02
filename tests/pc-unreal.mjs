@@ -475,7 +475,7 @@ try {
             if (/Wall|Ceiling|Floor/.test(m.getName())) assert.equal(m.getEmissiveTexture(),m.getBaseColorTexture());
           }
           parts.push({name:m.getName(),sourceNode:n.getName(),indices:p.getIndices().getCount(),metal:m.getMetallicFactor(),
-                      mesh:/^palace-(spray|boxwood|seals)-seokjojeon$/.test(n.getName())?p:null});
+                      mesh:/^palace-(spray|boxwood|seals|basin)-seokjojeon$/.test(n.getName())?p:null});
         }
       });
       if (parts.some(p=>p.name.startsWith('MI_SJJ_')))
@@ -485,7 +485,8 @@ try {
     const variants=[base],always={get(){}};
     const detail=await addSurvey(id,variants,()=>glb,record,always);
     const {grounds}=detail.palaceSurvey;
-    assert.deepEqual(grounds.names,['palace-seals-seokjojeon','palace-boxwood-seokjojeon','palace-spray-seokjojeon']);
+    assert.deepEqual(grounds.names,['palace-seals-seokjojeon','palace-boxwood-seokjojeon',
+      'palace-spray-seokjojeon','palace-basin-seokjojeon']);
     const {pine,zelk}=grounds.trees;
     assert.equal(pine.length,8);
     assert.equal(zelk.length,8);
@@ -581,6 +582,45 @@ try {
       }
     });
     assert.ok(basinY<palaceGarden.poolTop);
+    const basin=extra[3].mesh;
+    assert.equal(basin.getMaterial().getDoubleSided(),false);
+    assert.equal(basin.getMaterial().getAlphaMode(),'OPAQUE');
+    assert.equal(basin.getMaterial().getBaseColorTexture(),null);
+    const plane=basin.getAttribute('POSITION'),upward=basin.getAttribute('NORMAL');
+    const depths=basin.getAttribute('TEXCOORD_0'),drift=basin.getAttribute('TEXCOORD_1');
+    const poolFaces=basin.getIndices().getArray(),outline=palaceGarden.pool;
+    assert.equal(plane.getCount(),3*outline.length+319);
+    assert.equal(poolFaces.length/3,4*(outline.length-2)+320);
+    const areas=new Map();
+    for (let i=0;i<plane.getCount();++i) {
+      const p=vec(plane,i);
+      assert.ok(vec(upward,i).y>.999);
+      const [depth,wet]=depths.getElement(i,[]);
+      assert.ok(depth>.01 && depth<.3 && wet===0);
+      assert.ok(Math.hypot(...drift.getElement(i,[]))<.22);
+      if (i<outline.length) {
+        const [x,z]=outline[i];
+        assert.ok(p.distanceTo(new T.Vector3(x,basinY,z))<.00001);
+      }
+    }
+    for (let i=0;i<poolFaces.length;i+=3) {
+      const p=vec(plane,poolFaces[i]);
+      a.copy(vec(plane,poolFaces[i+1])).sub(p);
+      b.copy(vec(plane,poolFaces[i+2])).sub(p);
+      assert.ok(a.y===0 && b.y===0 && a.cross(b).y>0);
+      areas.set(p.y,(areas.get(p.y)??0)+a.y*.5);
+    }
+    assert.equal(areas.size,3);
+    const originalArea=Math.abs(outline.reduce((sum,[x,z],i)=>{
+      const [u,v]=outline[(i+1)%outline.length];
+      return sum+x*v-z*u;
+    },0))*.5;
+    assert.ok(Math.abs(areas.get(basinY)-originalArea)<.001);
+    const vessels=palaceGarden.fnt.filter(f=>f[0]==='stone');
+    for (const [,,,size] of [vessels[1],vessels[3]]) {
+      const want=Math.PI*(size-.053)**2;
+      assert.ok([...areas.values()].some(a=>Math.abs(a-want)<.005));
+    }
     const castNorm=cast.getAttribute('NORMAL'),body=cast.getIndices().getArray();
     const rim=figures.map(j=>({tip:new T.Vector3(...j.at),
       way:new T.Vector3(j.to[0],4*j.h,j.to[1]).normalize(),sum:new T.Vector3(),count:0}));
@@ -643,10 +683,15 @@ try {
     const before=sample.getRoot().listMeshes().flatMap(m=>m.listPrimitives()).map(p=>[p,p.getIndices()]);
     const trim=detachBowl(sample);
     assert.equal(trim.removed,3*palaceGarden.fnt.filter(f=>f[0]==='stone').reduce((n,r)=>n+r[5],0));
-    assert.equal(trim.removed+hero,detail.palaceSurvey.removed);
+    assert.equal(trim.removed+hero+palaceGarden.poolTri.length/3,detail.palaceSurvey.removed);
     assert.equal(before.filter(([p,idx])=>p.getIndices()!==idx).length,1);
     assert.ok(before.every(([p,idx])=>p.getIndices()===idx || p.getMaterial().getName()==='stone'));
     assert.throws(()=>detachBowl(sample),/Missing fountain foot|Incomplete garden vessel/);
+    const {detachBasin}=await import('../tools/pc/world/palace-basin.mjs');
+    const sheet=detachBasin(sample);
+    assert.equal(sheet.level,basinY);
+    assert.equal(sheet.faces.length*3,palaceGarden.poolTri.length);
+    assert.throws(()=>detachBasin(sample),/Missing garden plane/);
     let first=0;
     for (const [i,j] of sources.entries()) {
       const arch=j.kind===arc,local=i>=jets.length;

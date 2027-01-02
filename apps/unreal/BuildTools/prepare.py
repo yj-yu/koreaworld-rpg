@@ -331,7 +331,23 @@ def check_garden_grounds(slot, grounds, shell):
     cast = "seals" if "palace-seals-" + slot in grounds["names"] else "bronze"
     names = ["palace-" + key + "-" + slot for key in (cast, hedge)]
     spray = "palace-spray-" + slot
-    if grounds["names"] == names + [spray]:
+    basin = "palace-basin-" + slot
+    fixtures = grounds["names"]
+    if fixtures == names + [spray, basin]:
+        ensure(cast == "seals" and len(shell) > len(names) + 2, "Missing garden basin")
+        part = shell[-1]
+        # A simple N-corner pool with shared midpoints has 3N-3 vertices
+        # and 4(N-2) faces. Two 160-sided dishes complete the same batch.
+        vertices = part.get("vertices")
+        ensure(type(vertices) is int, "Missing basin geometry")
+        corners, tail = divmod(vertices - 319, 3)
+        ensure(not tail and 3 <= corners < 50 and part.get("indices") == (4 * corners + 312) * 3
+               and part.get("sourceNode") == basin and part.get("material") == "prop"
+               and part.get("twoSided") is False and part.get("nanite") is False
+               and not ({"maps", "alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
+                         "vertexLight"} & part.keys()), "Unexpected garden water")
+        shell, fixtures = shell[:-1], fixtures[:-1]
+    if fixtures == names + [spray]:
         ensure(len(shell) > len(names) + 1, "Missing fountain")
         part = shell[-1]
         # Every nozzle has 33 rings of 11 vertices, with an optional
@@ -348,7 +364,7 @@ def check_garden_grounds(slot, grounds, shell):
                          "vertexLight"} & part.keys()), "Unexpected garden spray")
         shell = shell[:-1]
     else:
-        ensure(grounds["names"] == names, "Unknown garden fixtures")
+        ensure(fixtures == names, "Unknown garden fixtures")
     ensure(len(shell) > len(names), "Incomplete garden")
     for name, part in zip(names, shell[-len(names):]):
         ensure(part.get("sourceNode") == name and part.get("material") == "prop" and part.get("twoSided") is True

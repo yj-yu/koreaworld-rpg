@@ -1199,7 +1199,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         KoopSurfaces::FShrineLight Fit;
         if (Group.GetStringField(TEXT("id"))!=TEXT("models/heroes/jongmyo") || !Fit.Read(*Part)) return false;
     }
-    if ((KoopSurfaces::GardenSpray(*Part) || KoopSurfaces::Boxwood(*Part) || KoopSurfaces::GardenBronze(*Part)) &&
+    if ((KoopSurfaces::GardenSpray(*Part) || KoopSurfaces::Boxwood(*Part) ||
+         KoopSurfaces::GardenBronze(*Part) || KoopSurfaces::GardenBasin(*Part)) &&
         Group.GetStringField(TEXT("id"))!=TEXT("models/procedural/seokjojeon")) return false;
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;

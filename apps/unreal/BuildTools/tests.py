@@ -778,6 +778,16 @@ class LocalTools(unittest.TestCase):
         cast = dict(parts[0], sourceNode="palace-seals-seokjojeon", vertices=60440, indices=360768, metal=.68)
         figures = dict(live, names=[cast["sourceNode"], hedge["sourceNode"], spray["sourceNode"]])
         verify(figures, [cast, hedge, spray])
+        water = dict(material="prop", sourceNode="palace-basin-seokjojeon", vertices=397, indices=1248,
+                     nanite=False, twoSided=False)
+        filled = dict(figures, names=figures["names"] + [water["sourceNode"]])
+        verify(filled, [cast, hedge, spray, water])
+        for broken in (dict(water, vertices=396), dict(water, indices=1245), dict(water, alpha="Blend"),
+                       dict(water, twoSided=True), dict(water, nanite=True), dict(water, maps={})):
+            with self.assertRaises(ValueError):
+                verify(filled, [cast, hedge, spray, broken])
+        with self.assertRaises(ValueError):
+            verify(filled, [cast, hedge, spray])
         for broken in (parts[0], dict(cast, vertices=60439), dict(cast, indices=360765),
                        dict(cast, metal=0), dict(cast, twoSided=False)):
             with self.assertRaises(ValueError):

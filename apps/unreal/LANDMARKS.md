@@ -250,7 +250,7 @@
 [자세와 지느러미, 눈꺼풀, 수염 자국, 노즐](../../tools/pc/world/palace-bronze.mjs)을 추정했습니다.
 실측 자료의 범위는 본관입니다. 받침과 물개 네 마리는 Nanite 메시 하나에 삼각형 120,256개입니다.
 같은 메시에 수반과 수직 노즐을 더하면 삼각형 205,536개입니다.
-석조전 상세 모델은 현재 삼각형 1,485,142개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
+석조전 상세 모델은 현재 삼각형 1,485,534개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
 
 [청동 재질](Source/KOOPWorldEditor/KoopGardenBronze.h)의 UV0은 물개 기준 가로 위치와
 수면 위 높이(m), UV1은 깊이(m)와 마찰로 드러난 금속 비율입니다. 수면은 원본 수반의 유리 면에서 읽습니다.
@@ -269,6 +269,19 @@
 아래 접시 16곳과 위 접시 10곳의 출수 방향, 수직 노즐 7개의 중심은 공유 분수에서 정합니다.
 좌표는 `gardenBowl()`의 랜드마크 기준점에서 정원 기준점으로 한 번만 변환합니다.
 수반 때문에 추가되는 메시나 재질은 없습니다.
+
+#### 석조전 분수와 수면
+
+[기존 수반 단면](../../public/landmarks/seokjojeon.js) 네 개에서
+[받침과 두 접시](../../tools/pc/world/palace-bowl.mjs)를 회전시켜 만듭니다.
+접시마다 한 바퀴 320구간에 물넘이 홈과 굴린 가장자리를 두고, 수직 노즐 일곱 개는
+[브라우저 물줄기](../../public/app-ext/fountains.js)에 맞춥니다. 홈의 깊이와 표면 장식은 추정치입니다.
+
+[분수 수면](../../tools/pc/world/palace-basin.mjs)은 원본의 삼각형과 위치가 모두 일치하는
+유리 면 24개만 교체합니다. 정원 가장자리와 두 접시에 붙는 삼각형 416개를 한 부품으로 보냅니다.
+공유한 모서리의 중점은 한 번만 만들고 UV0에 수심(m), UV1에 수평 흐름을 넣습니다.
+시네마틱에서는 [궁궐 연못](Source/KOOPWorldEditor/KoopLakeFinish.h)과 같은 Single Layer Water를 씁니다.
+별도 수면 시계나 조명은 두지 않습니다. 미술관 유리와 기본 모델은 그대로 유지합니다.
 
 #### 석조전 화단과 잎
 
@@ -783,7 +796,7 @@ and eight original [jet starts](../../public/app-ext/fountains.js).
 The [sculpt](../../tools/pc/world/palace-bronze.mjs) estimates pose, fins, eyelids, whisker pores and fittings
 from the [documented subject](https://www.kmib.co.kr/article/20110720500451). The survey covers the hall.
 Plinths and figures contribute 120,256 triangles. With the bowls and vertical nozzles the same Nanite mesh
-has 205,536 triangles. The current detail scene has 1,485,142
+has 205,536 triangles. The current detail scene has 1,485,534
 triangles. Retain the 17,034 triangle base and the existing priority of custom packages.
 
 The [bronze material](Source/KOOPWorldEditor/KoopGardenBronze.h) reads local width and height above water
@@ -801,6 +814,19 @@ incomplete or already trimmed host. Other stone and the surrounding seals stay i
 Turn the connected drum, shaft and dishes in 320 angular steps. Fluting and rolled lips are estimates.
 Use the 16 lower and ten upper outlets and the exact centres of the seven vertical jets in `gardenBowl()`.
 Convert their positions from landmark space to garden space once. Reuse the same mesh and material.
+
+#### Seokjojeon fountain and pool
+
+Turn [the foot, shaft and two dishes](../../tools/pc/world/palace-bowl.mjs) from the four
+[original profiles](../../public/landmarks/seokjojeon.js). Each dish has 320 radial segments,
+a rolled lip and overflow slots. Align all seven vertical nozzles to the [browser jets](../../public/app-ext/fountains.js).
+Slot depth and ornament are estimates.
+
+Replace only the 24 glass triangles matching both the outline and the original triangulation.
+Send [the garden pool and two dish surfaces](../../tools/pc/world/palace-basin.mjs) together as one
+416-triangle part. Use a shared midpoint per edge, depth in metres in UV0 and horizontal flow in UV1.
+Cinematic uses the same [Single Layer Water](Source/KOOPWorldEditor/KoopLakeFinish.h) as the palace ponds.
+Keep their shared clock and lighting. Preserve the museum glass and the original base model.
 
 #### Seokjojeon beds and leaves
 

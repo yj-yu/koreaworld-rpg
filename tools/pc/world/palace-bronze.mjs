@@ -9,38 +9,7 @@ import { palaceGarden } from './landmarks.mjs';
 const tau=2*Math.PI,up=new T.Vector3(0,1,0);
 const brass=new T.Color(0xc58c54),oxide=new T.Color(0x5e9688);
 
-// The rim is above the water. Recover the actual plane from the assembled
-// glass, never from a copied offset or from the approximate particle drop.
-function waterline(scene) {
-  const {pool,ry,poolTri}=palaceGarden;
-  const c=Math.cos(ry),s=Math.sin(ry);
-  const outline=pool.map(([x,z])=>[x*c+z*s,z*c-x*s]);
-  const p=new T.Vector3(),hits=new Set();
-  let level,n=0;
-  scene.traverse(node=>{
-    for (const prim of node.getMesh()?.listPrimitives()??[]) {
-      if (prim.getMaterial()?.getName()!=='glass') continue;
-      const points=prim.getAttribute('POSITION'),index=prim.getIndices();
-      const m=new T.Matrix4().fromArray(node.getWorldMatrix());
-      const v=[];
-      for (let i=0;i<index.getCount();++i) {
-        p.fromArray(points.getElement(index.getScalar(i),v)).applyMatrix4(m);
-        const k=outline.findIndex(([x,z])=>Math.hypot(x-p.x,z-p.z)<.001);
-        if (k<0) continue;
-        level??=p.y;
-        if (Math.abs(level-p.y)>.001) throw Error('Non-planar garden water');
-        hits.add(k);
-        ++n;
-      }
-    }
-  });
-  if (hits.size!==pool.length || n!==poolTri.length || !Number.isFinite(level))
-    throw Error('Missing garden plane');
-  return level;
-}
-
-export function gardenBronze({buckets:{round,arch,block},fountainSource,bowl},scene) {
-  const level=waterline(scene);
+export function gardenBronze({buckets:{round,arch,block},fountainSource,bowl,basin:{level}}) {
   const streams=gardenJets(...fountainSource.centre);
   if (!round?.length || block?.length || arch?.length!==3*round.length || streams.length!==2*round.length)
     throw Error('Unexpected garden casting layout');
