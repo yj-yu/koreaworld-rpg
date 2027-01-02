@@ -1014,13 +1014,16 @@ let pressStart, playBegins;
   const hurry = new Promise(ok => { pressStart = ok; }), done = new Promise(ok => { playBegins = ok; });
   if (renderer.isWebGLRenderer && !/[?&]shelf=0\b/.test(location.search)) modelModule('lib/shader-shelf.js')().then(m => m.openShelf({ gl: renderer.getContext(), hurry, done })).then(s => { globalThis.__koopShelf = s; }).catch(() => {});
 }
-// Until the press: what the chosen citizen's first picture waits for. Data savers keep the old order.
+// Until the press: what the chosen citizen's first picture waits for, then the street itself. Data savers keep the old order.
 setTimeout(() => {
-  const bs = window.__bootSpawn;
-  if (window.__spawnPick || !bs?.u || stBtn.disabled || navigator.connection?.saveData) return;
+  const bs = window.__bootSpawn, pressed = () => stBtn.disabled;
+  if (pressed() || navigator.connection?.saveData) return;
   frameWork.cover(8); // the cards on the start screen keep scrolling
-  import(/* @vite-ignore */ new URL('npc/npc-spawn.js', D.baseURI).href)
-    .then(m => m.ahead(window.__game, bs, { avatar: ensureAvatar, places: [ensureZones, ensureLandmarks] }, () => stBtn.disabled)).catch(() => {});
+  const citizen = window.__spawnPick || !bs?.u ? null : import(/* @vite-ignore */ new URL('npc/npc-spawn.js', D.baseURI).href)
+    .then(m => m.ahead(window.__game, bs, { avatar: ensureAvatar, places: [ensureZones, ensureLandmarks] }, pressed)).catch(() => {});
+  // However long the start screen was read, the tiles stood in line and the cars and roofs were not made until the press
+  // (public/app-ext/street-ahead.js). A place that is loaded after the press keeps the old order.
+  if (!firstPin?.defer) modelModule('app-ext/street-ahead.js')().then(m => m.streetOf(window.__game, { at: P, stop: pressed, after: citizen, files: scansWanted() ? m.SHEETS.map(f => assetUrl(f)) : [] })).catch(e => console.warn('[street ahead]', e));
 }, 200);
 stBtn.onclick = () => {
   // 시민을 고르는 동안 가려진 도시를 매 프레임 그리거나 조작하지 않는다.
@@ -1311,9 +1314,11 @@ function plainPicture() {
   } catch (e) { fault('plain picture', e); }
 }
 const stepExploration = dt => exploration.frame(dt), stepMini = () => map.drawMini(st, camera);
+// The presets whose picture goes through the depth resolve. Its facade sheets (6 MB) are asked for ahead on the start screen.
+const scansWanted = () => !plain && !isCL && !isLow() && aoMode !== '0' && (env.quality === 'ultra' || env.quality === 'high' || env.quality === 'cinematic');
 function drawWorld() {
   lendJetLight(person, hallLight);
-  if (!plain && !isCL && !isLow() && aoMode !== '0' && (env.quality === 'ultra' || env.quality === 'high' || env.quality === 'cinematic')) {
+  if (scansWanted()) {
     loadingAO ||= import(/* @vite-ignore */ new URL('app-ext/street-ao.js', D.baseURI).href)
       .then(m => { createAO = m.createStreetAO; }).catch(e => console.warn('Street AO', e));
     if (createAO) {

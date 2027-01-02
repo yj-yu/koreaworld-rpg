@@ -194,4 +194,88 @@ const city = left => {
   assert.equal(await travel({}, '전주역', async () => false), false);
   assert.equal(open, false);
 }
+{ // Staged tiles go to the graphics card with every look. Behind the screen a picture comes once a second at most: five
+  // tiles took five seconds, with nothing else left to do.
+  const G = city(0), info = { render: { frame: 3 } };
+  let sent = 0, pictures = 0;
+  G.renderer = { info }; G.camera = {};
+  G.streamer.pendingUploads = 5;
+  G.streamer.advanceUploads = (renderer, camera) => { assert.equal(renderer, G.renderer); assert.equal(camera, G.camera); sent++; G.streamer.pendingUploads--; return true; };
+  const t0 = performance.now();
+  assert.equal(await settle(G, { ms: 3000, repaint() { assert.equal(G.streamer.pendingUploads, 0, 'a picture was asked for while uploads still moved'); pictures++; info.render.frame++; } }), true);
+  assert.equal(sent, 5);
+  assert.ok(pictures >= 1 && performance.now() - t0 < 900, 'the uploads waited for pictures');
+  G.end();
+}
+{ // Pages that were never drawn have no buffer yet, so nothing can be sent. Only then a picture is asked for, and the upload goes on after it.
+  const G = city(0), info = { render: { frame: 0 } };
+  let pages = false, asked = 0, sent = 0;
+  G.renderer = { info }; G.camera = {};
+  G.streamer.pendingUploads = 2;
+  G.streamer.advanceUploads = () => { if (!pages) return false; sent++; G.streamer.pendingUploads--; return true; };
+  assert.equal(await settle(G, { ms: 3000, repaint() { asked++; setTimeout(() => { pages = true; info.render.frame++; }, 50); } }), true);
+  assert.ok(asked >= 1 && sent === 2);
+  assert.equal(G.streamer.pendingUploads, 0);
+  G.end();
+}
+{ // A renderer without this way of sending keeps the old one: the upload is left to the pictures.
+  const G = city(0), info = { render: { frame: 0 } };
+  G.renderer = { info };
+  G.streamer.pendingUploads = 1;
+  setTimeout(() => { G.streamer.pendingUploads = 0; info.render.frame++; }, 120);
+  assert.equal(await settle(G, { ms: 3000, repaint() { info.render.frame++; } }), true);
+  G.end();
+}
+{ // The last picture left two objects out while their shaders were built, and nothing else is pending. Before, the screen
+  // waited for the next hidden picture, a second away, each time. Now it asks, a few looks apart, until a picture is whole.
+  const G = city(0), info = { render: { frame: 1 } };
+  let asked = 0, looks = 0; const gaps = [];
+  G.renderer = { info }; G.skips = 2;
+  const t0 = performance.now();
+  assert.equal(await settle(G, { ms: 4000, on() { looks++; }, repaint() {
+    gaps.push(looks); asked++;
+    setTimeout(() => { info.render.frame++; if (asked >= 3) G.skips = 0; }, 10);
+  } }), true);
+  assert.ok(asked >= 3, 'two pictures with something missing, then the whole one: ' + asked);
+  assert.ok(gaps[1] - gaps[0] >= 3 && gaps[2] - gaps[1] >= 3, 'a shader gets a few looks of time before the next picture: ' + gaps);
+  assert.ok(performance.now() - t0 < 1500);
+  G.end();
+}
+{ // While tiles are still coming no picture is asked for on account of a missing shader: the time belongs to the building.
+  const G = city(3), info = { render: { frame: 1 } };
+  G.renderer = { info }; G.skips = 1; G.drain = false;
+  let early = 0, open = false;
+  setTimeout(() => { open = true; G.drain = true; }, 400);
+  assert.equal(await settle(G, { ms: 4000, repaint() { if (!open) early++; info.render.frame++; G.skips = 0; } }), true);
+  assert.equal(early, 0);
+  G.end();
+}
+{ // Only the body is missing, and nothing is on its way for it. A new body stays hidden until every part of it was in a picture
+  // once, and the next hidden picture was a second away each time. Pictures are asked for, but not while tiles still come.
+  const G = city(2), info = { render: { frame: 1 } };
+  let asked = 0, early = 0, body = false;
+  G.renderer = { info }; G.drain = false;
+  setTimeout(() => { G.drain = true; }, 250);
+  const t0 = performance.now();
+  assert.equal(await settle(G, { ms: 4000, need: [() => body], repaint() {
+    if (G.left) early++;
+    asked++;
+    setTimeout(() => { info.render.frame++; if (asked >= 2) body = true; }, 10);
+  } }), true);
+  assert.equal(early, 0, 'a picture was asked for while tiles were coming');
+  assert.ok(body && asked >= 2, 'the body needed two pictures: ' + asked);
+  assert.ok(performance.now() - t0 < 1800);
+  G.end();
+}
+{ // Where the hidden loop draws often enough by itself, nothing is asked for on top of it.
+  const G = city(0), info = { render: { frame: 1 } };
+  let asked = 0;
+  G.renderer = { info }; G.skips = 1;
+  const own = setInterval(() => { info.render.frame++; }, 15);
+  setTimeout(() => { G.skips = 0; }, 500);
+  assert.equal(await settle(G, { ms: 4000, repaint() { if (G.skips) asked++; } }), true);
+  clearInterval(own);
+  assert.equal(asked, 0);
+  G.end();
+}
 console.log('[PASS] loading screens wait for the place, move forward and always let go');

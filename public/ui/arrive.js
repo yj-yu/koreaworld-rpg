@@ -33,16 +33,26 @@ export function remaining(G, props = [], need = []) {
 // plays at 3 frames a second. Safari builds them one after the other, the largest for seconds without any news.
 export async function settle(G, { props = () => [], need = [], ms = 15000, stall = 5000, shaders = 90000, calm = 3, rest = 0, repaint, on, live = () => true } = {}) {
   const t0 = performance.now();
-  let most = 1, last = -1, moved = t0, quiet = 0, still = 0, frame = G.worldFrames;
+  let most = 1, last = -1, moved = t0, quiet = 0, missed = 0, still = 0, frame = G.worldFrames;
   const drawn = () => G.renderer?.info?.render.frame ?? G.worldFrames; // hidden frames are not all drawn: what came last has to be in a picture once
   let before = drawn();
   let built = -Infinity; // when a shader was last being built. What it was needed for still has to be drawn after that
   let tiles = G.streamer.committedCount, files = finished;
+  // Behind the screen the next picture can be a second away. When only a picture is missing, ask for one every few looks.
+  const ask = () => {
+    const at = drawn();
+    missed = at === before ? missed + 1 : 0;
+    before = at;
+    if (missed >= calm) { missed = 0; repaint?.(); }
+  };
   while (live()) {
     const now = performance.now(), busy = (G.renderer?.unfinished || 0) > 0;
     if (busy) built = now;
     if (now - t0 >= (now - built < 2000 ? Math.max(ms, shaders) : ms)) return false;
     G.streamer.flushCommits?.(6); // nobody sees these frames: put finished tiles up in larger slices
+    // Staged tiles reach the graphics card with a picture, and behind the screen there is one a second at most. Send a frame's
+    // share with every look instead. Pages that were never drawn have no buffer yet: those need the picture.
+    if (G.streamer.pendingUploads && G.streamer.advanceUploads?.(G.renderer, G.camera) === false) repaint?.();
     const n = remaining(G, props(), need);
     // A shader can finish while a slow frame delays the timer. Observe
     // that progress before deciding that a job has stopped answering.
@@ -57,8 +67,16 @@ export async function settle(G, { props = () => [], need = [], ms = 15000, stall
     // A whole file or a worker commit can fit between two polls. Wait
     // for a picture of what it brought, even if nothing is pending now.
     if (n || changed || !still) still = now;
-    if (n || changed) { quiet = 0; before = drawn(); }
-    else if (G.worldFrames !== frame) { quiet = G.zeroHitch.info.skips ? 0 : quiet + 1; if (!quiet) before = drawn(); }
+    if (n || changed) {
+      quiet = 0;
+      // Only what was asked for by name is missing, and nothing is on its way for it. A new body stays hidden until each of
+      // its parts was in a picture once (public/people/player.js), so it is a picture that is missing.
+      if (!changed && !remaining(G, props())) ask(); else { missed = 0; before = drawn(); }
+    } else if (G.worldFrames !== frame) {
+      quiet = G.zeroHitch.info.skips ? 0 : quiet + 1;
+      // The last picture left something out while its shader was built. Only the next picture shows whether it is in now.
+      if (!quiet) ask(); else missed = 0;
+    }
     frame = G.worldFrames;
     // The stream went quiet between pictures. Ask for the street now
     // instead of waiting up to four seconds for the next hidden draw.
