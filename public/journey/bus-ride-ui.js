@@ -149,8 +149,10 @@ export function ridePanel(G, toast) {
         if (arrived) {
           const name = arrived.name;
           drop = null;
+          // Preserve the last physical stop so an accidental exit can be
+          // resumed by the next same-direction bus, including after reload.
+          rideState.write(rideState.capture(traffic.busTrip, rd, null));
           traffic.toggleBusRide?.();
-          rideState.clear();
           observedTrip = null;
           toast?.(`${name}에 도착했어요.`);
           return checkBus(x,z,now);
@@ -203,8 +205,9 @@ export function ridePanel(G, toast) {
       const name = drop.name, away = seat.away;
       const arrived = alight.consume(traffic.busTrip, drop);
       drop = null;
+      // Keep a reboard checkpoint before the bus object disappears.
+      rideState.write(rideState.capture(traffic.busTrip, rd, null));
       traffic.toggleBusRide();
-      rideState.clear();
       observedTrip = null;
       if (!traffic.busTrip && away) toast?.(`${name}에 도착했어요.`);
       else if (!traffic.busTrip) {

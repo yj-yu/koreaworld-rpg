@@ -35,6 +35,15 @@ assert.equal(saved.route.loop, 0);
 assert.equal(S.matches(saved, { showNo: '순환12', direction: '북쪽', loop: 0 }), true);
 assert.equal(S.matches(saved, { showNo: '순환12', direction: '남쪽', loop: 0 }), false, 'opposite direction cannot resume');
 assert.equal(S.matches(saved, { showNo: '순환12', direction: '북쪽', loop: 1 }), false, 'different loop checkpoint cannot resume');
+const checkpoint = S.capture(trip, riding, null);
+S.write(checkpoint);
+const resumedTrip = { bus: { active: true, edge, doorAt: 10, motion: [40, 0, 6] }, stops: 0 };
+const resumed = S.restore(S.read(), resumedTrip, riding, [], A);
+assert.equal(resumed.resumed, true, 'an accidental alight checkpoint resumes on the next same-direction bus');
+assert.equal(resumed.reservation, null, 'reboarding does not resurrect the old alight reservation');
+assert.equal(resumed.arrival.name, '환승센터', 'the last physical stop remains available after reload');
+assert.equal(S.matches(S.read(), { showNo: '순환12', direction: '남쪽', loop: 0 }), false, 'wrong-direction reboarding stays blocked');
+
 
 const future = { sn: '다음', stopS: 80, dead: false };
 const ride2 = { ...riding, e: future, seq: [future], s: 70 };
