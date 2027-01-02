@@ -14,8 +14,13 @@ function station(value) {
   return { name: value[0], x: value[1], z: value[2] };
 }
 
+const knownMinutes = new Map([
+  ['봉양>제천', 18], ['제천>봉양', 18], ['봉양>충주', 44],
+  ['충주>봉양', 44], ['충주>제천', 62], ['제천>충주', 62],
+  ['원주>제천', 57], ['제천>원주', 57],
+]);
 function seconds(a, b) {
-  return Math.max(12 * 60, Math.round(Math.hypot(a[1] - b[1], a[2] - b[2]) / 180 * 60));
+  return (knownMinutes.get(a[0] + '>' + b[0]) || Math.max(12, Math.round(Math.hypot(a[1] - b[1], a[2] - b[2]) / 180))) * 60;
 }
 
 export function timedRoute(from, to, via = null) {
