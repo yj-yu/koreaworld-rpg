@@ -130,8 +130,9 @@ for (const pin of pins) {
       const [x, z] = planned.point(u, v); return [x, z + dz];
     } });
     piece.spot = moved(5);
-    let jumps = 0;
+    let jumps = 0, onLoad;
     game.teleport = async (x, z, _, options) => {
+      onLoad?.();
       if (options.beforeMove?.() === false) return false;
       jumps++;
       Object.assign(pos, { x, z });
@@ -146,7 +147,13 @@ for (const pin of pins) {
     piece.spot = moved(-5);
     await old.run();
     assert.equal(jumps, 0, 'do not walk to a stale sign');
+    onLoad = () => { piece.spot = moved(5); };
     await scan().run();
+    onLoad = null;
+    assert.equal(jumps, 0, 'the board moved while loading the ground');
+    const retry = scan();
+    assert.equal(retry?.label, '안내판 앞으로 이동', 'keep the shortcut to the corrected position');
+    await retry.run();
     assert.equal(jumps, 1);
     assert.deepEqual([pos.x, pos.z], piece.spot.point(.78, 1.45));
     assert.equal(scan()?.label, '안내판 읽기', 'a shifted sign is readable at its real position');
