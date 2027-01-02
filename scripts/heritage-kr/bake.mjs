@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Heritage sites and protected old trees outside Seoul, from the public registers in data/heritage to tiles the game reads when near.
+// Heritage sites of the whole country and protected old trees outside Seoul, from the public registers in data/heritage to tiles the game reads when near.
 //   data/heritage/khs-sites.csv        register of the Korea Heritage Service (open API of www.khs.go.kr, December 2026): class, name, place
+//   data/heritage/khs-sites-seoul.csv  the same register for Seoul (January 2027)
 //   data/heritage/protected-trees.csv  protected trees of the Korea Forest Service (end of 2025) with the positions of the national standard data
 // Run: node scripts/heritage-kr/bake.mjs   (writes public/data/heritage-kr/)
 import fs from 'node:fs';
@@ -14,7 +15,7 @@ import { writeTiles, TILE } from './tiles.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../..'), OUT = path.join(ROOT, 'public/data/heritage-kr');
 const source = f => readCsv(path.join(ROOT, 'data/heritage', f));
 
-const models = modelled(), sites = monuments(source('khs-sites.csv'), models);
+const models = modelled(), sites = monuments([...source('khs-sites.csv'), ...source('khs-sites-seoul.csv')], models);
 const natural = sites.rows.filter(r => r.kind === 'tree'), stones = sites.rows.filter(r => r.kind !== 'tree');
 const trees = oldTrees(source('protected-trees.csv'), natural, models);
 

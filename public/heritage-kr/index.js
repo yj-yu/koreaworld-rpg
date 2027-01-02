@@ -1,4 +1,4 @@
-// Registered heritage in the open air outside Seoul: stone pagodas, monks' stupas, lanterns, Buddhas, steles, dolmens, beacon mounds, fortress
+// Registered heritage in the open air, Seoul included: stone pagodas, monks' stupas, lanterns, Buddhas, steles, dolmens, beacon mounds, fortress
 // walls, tombs, pavilions and shrine gates at their official positions, each with a notice board that carries its official name and class.
 // One module of public/nature/index.js: everything is part of the one shared mesh there (no draw call of its own, at most 10,000 triangles
 // with all other near things, nearest first), built only near the player and dropped again.
