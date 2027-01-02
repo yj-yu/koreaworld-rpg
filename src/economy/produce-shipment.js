@@ -177,6 +177,7 @@ function apiFor(s) {
         reservedQuantity: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
         deliveredQuantity: rows.reduce((n, x) => n + x.delivered, 0),
         dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        outstandingAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
         settledAmount: cash(rows.filter(x => x.status === STATUS.SETTLED).reduce((n, x) => n + x.paid, 0)),
         cancelledQuantity: rows.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
       };
