@@ -3,6 +3,7 @@
 import { along } from './street-graph.js';
 import { createRegionalGuidance } from '../traffic-ext/regional-guidance-control.js';
 import { vehicleGuidance } from '../traffic-ext/regional-guidance-runtime.js';
+import { createRegionalControlFeedSync } from '../traffic-ext/regional-guidance-feed.js';
 
 const TILE = 16000, ON_FOOT = 3000; // farther than this the line shows the way of a car, for the taxi
 const { hypot, floor, min, max } = Math;
@@ -50,6 +51,7 @@ export function follow(G) {
     },
   });
   guidance.restore();
+  const syncControlFeed = createRegionalControlFeedSync(guidance);
   function release() {
     worker?.terminate();
     worker = roads = null;
@@ -66,6 +68,7 @@ export function follow(G) {
       return snapshot;
     },
     applyRegionalControlFeed(feed) {
+      syncControlFeed.remember(feed);
       const result = guidance.applyControlFeed(feed);
       guidance.persist();
       discard();
@@ -242,6 +245,12 @@ export function follow(G) {
   function step(quiet) {
     if (map.phoneGoal !== goal) return map.phoneGoal ? follow(G) : stop();
     if (document.hidden || st.mode === 'fly' || st.metro) return;
+    const feedUpdate = syncControlFeed({ map, game: G });
+    if (feedUpdate.changed) {
+      api.notice = feedUpdate.removed.length ? '통제 해제: 기존 안내 복구됨' : '지방 통제 정보 갱신: 합법 우회 재탐색';
+      discard();
+      map.streetChanged?.();
+    }
     const before = guidance.state;
     const controlSnapshot = guidance.sync();
     map.vehicleGuidance = vehicleGuidance(controlSnapshot, api.notice);
