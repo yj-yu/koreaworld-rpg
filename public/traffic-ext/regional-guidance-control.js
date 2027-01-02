@@ -153,7 +153,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   function remove(id) {
     const changed = works.delete(id);
     if (changed) state.revision++;
-    if (changed && activeControls().length === 0 && (state.phase === 'rerouted' || state.reason === 'temporary-control')) {
+    if (changed && activeControls().length === 0 && state.phase !== 'idle') {
       state.recovered = true;
       state.phase = 'restored';
       state.reason = 'control-cleared';
@@ -192,7 +192,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   async function chooseRoute(context = {}, exits, time = now()) {
     const decision = legalExits(context.arriving, exits, time);
     if (decision.legal.length) {
-      const restored = state.phase === 'rerouted' || state.phase === 'closed';
+      const restored = state.phase === 'rerouted' || state.phase === 'closed' || state.phase === 'restored';
       state.routeId = context.routeId ?? state.routeId;
       state.lastDecision = { kind: restored ? 'restore' : 'turn', edge: decision.legal[0].id, revision: state.revision };
       state.recovered = restored;
@@ -287,6 +287,8 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     state.phase = 'restored';
     state.reason = 'control-cleared';
     state.lastDecision = { kind: 'restore', revision: state.revision };
+    // A player-initiated clear must survive a fresh navigation session.
+    persist();
     return snapshot();
   }
 

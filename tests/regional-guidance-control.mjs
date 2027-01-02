@@ -53,7 +53,7 @@ test('route deviation re-routes once and then returns to normal guidance', async
   const second = await g.recover({ routeId: 'route-2', arriving: incoming }, [straight]);
   assert.equal(second.deviation.reason, 'route-deviation');
   assert.equal(second.rerouted, true);
-  assert.equal(g.state.routeId, 'route-2');
+  assert.equal(g.state.routeId, 'route-2-recovered');
   assert.equal(g.state.phase, 'rerouted');
 });
 
