@@ -123,6 +123,59 @@ for (const r of rooms) {
 const r = rooms[0]; Object.assign(st, { camYaw: 0, camPitch: .16, camDist: ZOOM }); st.pos.set(100, 3, -50.3);
 for (let i = 0; i < 60; i++) door.view(r, 1 / 60, 1.6);
 camera.updateMatrixWorld(); const body = new THREE.Vector3(100, 4.2, -50.3).project(camera); assert.ok(Math.abs(body.x) > .25 && Math.abs(body.x) < .75, 'body at ' + body.x);
+// At a shared counter the employee's face needs to clear the player's head.
+// Project the facing edges in both orientations at conversational distance.
+{
+  const room = { ...rooms[0], group: new THREE.Group(), W: 8, D: 8, H: 3.2 };
+  const point = (x, z) => new THREE.Vector3(x, 1.6, z).project(camera).x;
+  const aspect = camera.aspect, { camYaw, camPitch } = st, pos = st.pos.clone();
+  st.pos.set(0, 0, 0);
+  for (const [w,h] of [[390,664],[360,800],[768,1024],[960,540]]) {
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    for (const p of [0,.16]) {
+      st.camPitch = p;
+      door.view(room, .5, 1.6);
+      camera.updateMatrixWorld();
+      const edge = point(.2, 0), left = point(-.16, -1.6);
+      assert.ok(edge < left, `the clerk's face is hidden at ${w}x${h}, pitch ${p}`);
+      assert.ok(Math.abs(point(0, -1.6)) < .2 && Math.abs(point(0, 0)) < .55, 'both heads in frame');
+      assert.equal(st.camYaw,camYaw);
+      assert.equal(st.camPitch,p);
+    }
+  }
+  // Far end of a pinch. Keep the same clearance at the counter.
+  camera.aspect = 390 / 664;
+  camera.updateProjectionMatrix();
+  // One pinch changes the requested distance at once. Both faces
+  // should move with the camera rather than jumping ahead of it.
+  function pinch(k) {
+    st.camDist = ZOOM * k;
+    for (let i = 0; i < 24; i++) {
+      const before = point(0, -1.6);
+      door.view(room, 1 / 60, 1.6);
+      camera.updateMatrixWorld();
+      assert.ok(Math.abs(point(0, -1.6) - before) < .04, 'steady across the counter');
+    }
+  }
+  door.view(room, .5, 1.6);
+  camera.updateMatrixWorld();
+  pinch(1.3); pinch(1.3);
+  assert.ok(point(.2, 0) < point(-.16, -1.6), 'wide view');
+  pinch(.75); pinch(8 / 9);
+  // Right shoulder up against a wall. Look over the left without
+  // pointing the walking controls away from the counter.
+  st.pos.set(3.63, 0, 0);
+  for (let i = 0; i < 40; i++) {
+    door.view(room, 1 / 60, 1.6);
+    assert.ok(camera.position.x <= 3.82);
+  }
+  camera.updateMatrixWorld();
+  assert.ok(point(3.63 - .2, 0) > point(3.63 + .16, -1.6), 'left shoulder');
+  st.pos.copy(pos);
+  Object.assign(st,{camYaw,camPitch});
+  camera.aspect = aspect; camera.updateProjectionMatrix(); door.view(r,.5,1.6);
+}
 const reach = camera.position.distanceTo(st.pos); st.camDist = ZOOM * .89; for (let i = 0; i < 60; i++) door.view(r, 1 / 60, 1.6);
 assert.ok(camera.position.distanceTo(st.pos) < reach - .05); assert.equal(st.camDist, ZOOM);
 G.cj = { fp: true }; camera.position.set(1, 2, 3); door.view(r, 1 / 60, 1.6); assert.deepEqual(camera.position.toArray(), [1, 2, 3]); delete G.cj;

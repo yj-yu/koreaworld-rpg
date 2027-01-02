@@ -294,14 +294,29 @@ export function createDoorway({ D, g, st, leaf = null, getGame = () => globalThi
     if (st.camDist !== ZOOM && Number.isFinite(st.camDist)) { zoom = min(1.5, max(.45, zoom * min(1.3, max(.75, st.camDist / ZOOM)))); st.camDist = ZOOM; }
     const o = room.group.position, x = P.x - o.x, z = P.z - o.z, pitch = st.camPitch, cp = cos(pitch), fov = 70, half = tan(fov * PI / 360) * cam.aspect;
     const bx = sin(st.camYaw) * cp, by = sin(pitch), bz = cos(st.camYaw) * cp, rx = cos(st.camYaw), rz = -sin(st.camYaw), y = focus + .02;
-    const far = 2.05 * zoom, want = min(.72, .42 * half * far);
-    const room4 = s => freeWay(room, tall, x, y, z, rx * s, 0, rz * s, want);
-    let free = room4(side); if (free < want * .55) { const other = room4(-side); if (other > free + .12) { side = -side; free = other; } }
-    const k = 1 - exp(-7 * (dt || 1 / 60)), goal = free * side; shift = abs(shift) > free && shift * side > 0 ? goal : shift + (goal - shift) * (boom ? k : 1);
-    const px = x + rx * shift, pz = z + rz * shift, reach = freeWay(room, tall, px, y, pz, bx, by, bz, far);
-    boom = !boom || reach < boom ? reach : boom + (reach - boom) * k;
+    // Two faces about 1.5 m apart need lateral clearance even in portrait.
+    // At the player's head allow 20 cm plus the two radii projected back
+    // from the counter. The room and its shelves can still shorten the arm.
+    const far = 2.05 * zoom, want = max(min(.72, .42 * half * far), .2 + .24 * far);
+    const room4 = s => freeWay(room, tall, x, y, z, rx * s, 0, rz * s, max(want, abs(shift)));
+    // While changing shoulders the camera is still on the old side for
+    // a few frames. Keep the start and end of that swing inside the aisle.
+    let free = room4(side);
+    const tight = free < want * .55, other = tight || shift * side < 0 ? room4(-side) : 0;
+    shift = side * max(-other, min(free, shift * side));
+    if (tight && other > free + .12) { side = -side; free = other; }
+    const k = 1 - exp(-7 * (dt || 1 / 60));
+    shift += (min(free, want) * side - shift) * (boom ? k : 1);
+    const px = x + rx * shift, pz = z + rz * shift, reach = freeWay(room, tall, px, y, pz, bx, by, bz, max(far, boom));
+    boom = min(reach, boom ? boom + (far - boom) * k : far);
     cam.position.set(o.x + px + bx * boom, o.y + y + by * boom, o.z + pz + bz * boom);
-    cam.up.set(0, 1, 0); cam.lookAt(cam.position.x - bx, cam.position.y - by, cam.position.z - bz);
+    // Aim back by the extra displacement. The walking heading, pitch and
+    // zoom control stay unchanged. Never pan through the centre on a side swap.
+    // Use the distance actually reached during a pinch, down to the
+    // closest zoom. A wall can push the camera even closer.
+    const span = max(2.05 * .45, boom), screen = min(.72, .42 * half * span);
+    const pan = (shift - max(-screen, min(screen, shift))) * cp / span;
+    cam.up.set(0, 1, 0); cam.lookAt(cam.position.x - bx - rx * pan, cam.position.y - by, cam.position.z - bz - rz * pan);
     if (cam.fov !== fov || cam.near !== .1) { cam.fov = fov; cam.near = .1; cam.updateProjectionMatrix(); }
     const body = g.getPerson?.(); if (body) body.visible = hypot(shift, boom) > .42;          // squeezed into a corner: look past the head
   }
