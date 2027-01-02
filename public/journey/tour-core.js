@@ -243,6 +243,12 @@ export function createTourCore(tours, saved, resolveDistrict) {
   // Save-code imports replace records in place.
   function active() {
     if (S.active !== act || (S.paused ?? null) !== savedPaused) restore();
+    // Keep the route object identity used by the map while exposing the
+    // current hand-off metadata to callers that render an active card.
+    if (route && act) {
+      route.direction = act.direction === -1 ? -1 : 1;
+      route.hub = typeof act.hub === 'string' ? act.hub : null;
+    }
     return route;
   }
   function progress(id) {

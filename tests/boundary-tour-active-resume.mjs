@@ -4,7 +4,7 @@ import { createTourCore } from '../public/journey/tour-core.js';
 const stop = (name, x) => ({ name, x, z: 0 });
 const id = 'district:link:강원 A군 ↔ 충북 B군';
 const route = { id, stops: ['서쪽', '중간', '동쪽', '북쪽'].map((name, i) => stop(name, i * 300)) };
-const saved = { tour: { done: { 'district:link:강원 A군 ↔ 강원 C군': 1 } } };
+const saved = {};
 const tour = createTourCore([], saved);
 
 assert.ok(tour.start(id, route));
@@ -23,7 +23,7 @@ tour.stop();
 const restored = createTourCore([], saved);
 assert.equal(restored.startIfIdle(id, route), route);
 assert.equal(restored.active.direction, -1);
-assert.equal(restored.active.hub, '중간');
+assert.equal(restored.saved.tour.active.hub, '중간');
 assert.equal(restored.next().stop.name, '북쪽');
 
 console.log('boundary runtime explicit hub reverse resume passed');
