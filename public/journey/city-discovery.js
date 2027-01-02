@@ -3920,10 +3920,10 @@ body.photo-mode #view-hint{display:none}`;
   const boundaryStorage = {
     getItem: () => localStorage.getItem(STORE_KEY),
     setItem: (_key, value) => {
-      try {
-        const next = JSON.parse(value), raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-        localStorage.setItem(STORE_KEY, JSON.stringify({ ...raw, boundary: next.boundary }));
-      } catch {}
+      const next = JSON.parse(value), raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+      // Let the session retain the exact checkpoint when quota or storage is
+      // temporarily unavailable; the boundary card exposes a retry action.
+      localStorage.setItem(STORE_KEY, JSON.stringify({ ...raw, boundary: next.boundary }));
     },
     removeItem: () => {}
   };
@@ -4096,6 +4096,20 @@ body.photo-mode #view-hint{display:none}`;
   }
   function tourCard(x, z) {
     const boundaryState = boundary.snapshot();
+    const boundarySave = boundary.saveStatus();
+    const retryBoundarySave = () => {
+      if (boundary.retrySave()) {
+        toast?.('💾 도 경계 탐방 저장 완료');
+        save();
+      } else toast?.('⚠️ 저장을 다시 시도하지 못했어요. 잠시 후 재시도하세요.');
+    };
+    if (!boundary.core.active && boundarySave.pending) {
+      return {
+        got: false, title: '⚠️ 도 경계 탐방 저장 대기',
+        desc: `진행 내용은 이 화면에 보존되어 있어요. 저장 재시도 ${boundarySave.attempts}회 · ${boundarySave.lastError || '저장 장치 응답 없음'}`,
+        btns: [['💾 저장 재시도', retryBoundarySave]],
+      };
+    }
     if (boundary.core.active) {
       const next = boundaryState.next;
       if (next?.type === 'closure' || boundaryState.pending) {
@@ -4108,10 +4122,14 @@ body.photo-mode #view-hint{display:none}`;
         };
       }
       const visited = new Set(boundaryState.visited), route = boundary.core.active;
+      const saveLine = boundarySave.pending
+        ? `<br>⚠️ 저장 대기(${boundarySave.attempts}회): 진행은 보존됨`
+        : '<br>💾 저장됨';
+      const saveButtons = boundarySave.pending ? [['💾 저장 재시도', retryBoundarySave]] : [];
       return {
         got: false, title: `🧭 ${route.name || route.id} (${visited.size}/${route.stops.length})`,
-        desc: route.stops.map(s => `${visited.has(s.name) ? '✅' : boundaryState.next?.stop?.name === s.name ? '➡️' : '⬜'} ${s.icon} <span>${s.name}</span>`).join(SEP),
-        btns: [['🧭 다음 거점 표시', () => tourDest()], [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary]],
+        desc: route.stops.map(s => `${visited.has(s.name) ? '✅' : boundaryState.next?.stop?.name === s.name ? '➡️' : '⬜'} ${s.icon} <span>${s.name}</span>`).join(SEP) + saveLine,
+        btns: [['🧭 다음 거점 표시', () => tourDest()], ...saveButtons, [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary]],
       };
     }
     if (tourSelection?.boundary) return boundaryPicker(x, z);
