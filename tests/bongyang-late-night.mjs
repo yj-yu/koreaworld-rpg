@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { alternativesFor, formatClock, options, outcome, start, step, timetable } from '../public/journey/bongyang-late-night/engine.js';
 import { journal, memory } from '../public/journey/bongyang-late-night/journal.js';
+import { openBongyangLateNight } from '../public/journey/bongyang-late-night/index.js';
 
 const choose = (state, prefix) => options(state).find(row => row.key.startsWith(prefix)).key;
 const ride = (state, id) => {
@@ -73,4 +74,22 @@ test('double click cannot duplicate a fare or a move', () => {
   assert.equal(book.state.fare, 8400);
   assert.throws(() => book.act('board/direct-weekday'));
   assert.equal(journal({ store, day: 5, minute: 23 * 60 + 20 }).state.fare, 8400);
+});
+
+test('regional card entry renders choices, persists a click, and resumes after re-entry', () => {
+  const store = memory();
+  let cards = [];
+  const draw = (done, heading, text, buttons) => cards.push({ done, heading, text, buttons });
+  const first = openBongyangLateNight({ storage: store, day: 5, minute: 1400, addCard: draw });
+  assert.match(cards[0].heading, /봉양역/);
+  const select = cards[0].buttons.find(([label]) => label.includes('직통'));
+  assert.ok(select);
+  select[1]();
+  assert.equal(first.state.selected, 'direct-weekday');
+  cards = [];
+  const resumed = openBongyangLateNight({ storage: store, day: 5, minute: 1400, addCard: draw });
+  assert.equal(resumed.state.selected, 'direct-weekday');
+  assert.ok(cards[0].buttons.some(([label]) => label.includes('플랫폼')));
+  cards[0].buttons.find(([label]) => label.includes('취소'))[1]();
+  assert.equal(resumed.state.status, 'cancelled');
 });

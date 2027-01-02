@@ -23,9 +23,10 @@ export function openBongyangLateNight({ storage, english = false, back = () => {
     const rows = options(state);
     const buttons = rows.map(row => [row.label, () => {
       if (closed) return;
+      if (row.key === 'cancel') book.act('cancel');
+      else if (row.key === 'restart') book.reset();
+      else book.act(row.key);
       if (row.key === 'cancel') closed = true;
-      if (row.key === 'restart') book.reset();
-      else if (row.key !== 'cancel') book.act(row.key);
       render();
       if (closed) back();
     }]);
