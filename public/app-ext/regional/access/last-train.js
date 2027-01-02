@@ -47,7 +47,6 @@ function readTrip(page, trip, day, destination, via) {
 
 const copyOption = (row, offset) => Object.freeze({
   ...row,
-  serviceDay: row.serviceDay,
   departure: row.departure + offset,
   arrival: row.arrival + offset,
   nextDay: offset > 0,
@@ -79,7 +78,12 @@ export function lastTrainOptions(page, day, {
   }
   const threshold = now + transferMinutes;
   const today = page.trips.map(trip => readTrip(page, trip, day, destination, via)).filter(Boolean);
-  const missed = today.filter(row => row.departure < threshold)
+  // After the evening cutoff, a small clock value is the following
+  // service-day's after-midnight train. Keep it out of "missed" rows.
+  const wrapsMidnight = now >= DAY / 2;
+  const wrapped = wrapsMidnight ? today.filter(row => row.departure < DAY / 2) : [];
+  const missed = today.filter(row => row.departure < threshold &&
+      !(wrapsMidnight && row.departure < DAY / 2))
     .sort((a, b) => b.departure - a.departure || a.number - b.number)
     .map(row => copyOption(row, 0));
   const todayOptions = today.filter(row => row.departure >= threshold)
@@ -91,14 +95,14 @@ export function lastTrainOptions(page, day, {
   for (let step = 1; step <= 7 && !nextDay; step++) {
     const candidateDay = (day + step) % 7;
     const rows = page.trips.map(trip => readTrip(page, trip, candidateDay, destination, via))
-      .filter(Boolean)
+      .filter(Boolean);
+    const combined = [...wrapped, ...rows].filter((row, index, all) =>
+      all.findIndex(item => item.number === row.number && item.departure === row.departure) === index)
       .sort((a, b) => a.departure - b.departure || a.arrival - b.arrival || a.number - b.number);
-    if (rows.length) {
-      nextDay = candidateDay;
-      offset = step * DAY;
+    if (combined.length) {
       nextDay = {
         day: candidateDay,
-        options: rows.map(row => copyOption(row, offset)),
+        options: combined.map(row => copyOption(row, offset)),
       };
     }
   }
