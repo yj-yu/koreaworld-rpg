@@ -86,7 +86,7 @@ function apiFor(s) {
         cash: s.cash,
         reservedQuantity: shipments.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
         deliveredUnsettledQuantity: deliveredUnsettled.reduce((n, x) => n + x.delivered, 0),
-        deliveredUnsettledAmount: cash(deliveredUnsettled.reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        deliveredUnsettledAmount: cash(deliveredUnsettled.reduce((n, x) => n + (x.inspected ? (x.accepted || 0) : x.delivered) * x.unitPrice, 0)),
         settledAmount: cash(settled.reduce((n, x) => n + x.paid, 0)),
         cancelledQuantity: shipments.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
         rejectedQuantity: shipments.reduce((n, x) => n + (x.rejected || 0), 0),
@@ -234,7 +234,7 @@ function apiFor(s) {
         shipments: rows.map(pub),
         openQuantity: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
         deliveredQuantity: rows.reduce((n, x) => n + x.delivered, 0),
-        dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + (x.inspected ? (x.accepted || 0) : x.delivered) * x.unitPrice, 0)),
         settledAmount: cash(rows.filter(x => x.status === STATUS.SETTLED).reduce((n, x) => n + x.paid, 0)),
         cancelledQuantity: rows.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
       };
