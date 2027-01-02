@@ -8,7 +8,7 @@ import { createPoser, jointsOf } from './poser.js';
 import { at as moment, createActor, inPockets } from './gestures.js';
 import { carriesCane } from './habits.js';
 
-const FADE = .28, SHIFT = .7, SETTLE = 14, SEAT_PAD = .09;          // seconds, the same from one way of standing or sitting to another, seconds, metres from the seat to the pelvis joint
+const FADE = .28, SHIFT = .7, SETTLE = 14, SEAT_PAD = .09, WIDE = .085;          // seconds, the same from one way of standing or sitting to another, seconds, metres from the seat to the pelvis joint
 // 'short' above the knee, true below it: knees stay together
 export const inSkirt = look => { const n = (look.wear || []).map(w => w.name).join(' '); return /skirt-(short|school)/.test(n) ? 'short' : /skirt|dress|chima/.test(n); };
 // skirts, leggings and dresses have none, a coat or jacket over them does
@@ -85,11 +85,17 @@ export function skeletonView(THREE, root, bones, list) {
 // What both kinds of body share: clip, gestures, seat, gaze and face. body: { bones, list, leg, bodyY, look, marks }
 export function createDriver(bank, look, seed) {
   if (typeof seed !== 'number') seed = hash(seed); // names and ids too, or everybody would move in step
-  const mind = createMind(bank, look, seed), acts = createActor(), size = look.scale || 1, gaze = [0, 0]; let poser = null, talk = 0, seat = 0, last = null, k = 1, lastPhase = 0, sitting = null;
+  const mind = createMind(bank, look, seed), acts = createActor(), size = look.scale || 1, gaze = [0, 0]; let poser = null, talk = 0, seat = 0, wide = null, last = null, k = 1, lastPhase = 0, sitting = null;
   // hands in the pockets while such a clip plays, unless that hand has something else to do
   const pockets = (lap, list) => {
     const was = last && k < 1 && inPockets(last.name) ? 1 - k : 0, w = (inPockets(mind.clip?.name) ? k : 0) + was; if (w < .002) return list;
     return [...['L', 'R'].map(s => { const busy = Math.min(1, list.reduce((m, g) => Math.max(m, g.side === s ? g.w : 0), 0) * 1.5); return moment('pocket', 1, { side: s, w: w * w * (3 - 2 * w) * (1 - busy), arg: lap?.[s].pouch }); }), ...list];
+  };
+  // a bag in the hand hangs beside the coat this person wears
+  const beside = (lap, list) => {
+    if (!lap) return list; for (const g of list) if (g.name === 'bag') g.arg ??= lap[g.side];
+    wide ??= ['L', 'R'].filter(s => Math.max(...lap[s].beside.slice(1, 4)) > WIDE); if (!wide.length || mind.clip?.kind === 'sit' || seat > 0 || inPockets(mind.clip?.name)) return list;
+    return [...wide.map(s => moment('beside', 1, { side: s, w: last && k < 1 && (inPockets(last.name) || last.kind === 'sit') ? k * k * (3 - 2 * k) : 1, arg: lap[s].beside })), ...list];
   };
   const driver = {
     mind, acts, get steady() { return k >= 1; }, get marks() { return poser?.marks; },
@@ -112,7 +118,7 @@ export function createDriver(bank, look, seed) {
     pose(body, dt, played = false) {
       poser ||= createPoser(bank, body); const s = { look: Math.abs(gaze[0]) + Math.abs(gaze[1]) > .01 ? gaze : null, seat: seat > .01 && sitting ? { ...sitting, k: seat } : null };
       if (!played) Object.assign(s, { clip: mind.clip, phase: mind.phase, from: last && k < 1 ? { clip: last, phase: lastPhase, k } : null });
-      const r = poser.apply(s, pockets(body.lap, acts.step(dt))), mood = {}; for (const n of ['smile', 'open', 'round', 'frown', 'sad', 'brows', 'blink']) mood[n] = (look.mood?.[n] || 0) + (r.mood[n] || 0); mood.talk = Math.max(talk, r.mood.talk || 0); return mood;
+      const r = poser.apply(s, pockets(body.lap, beside(body.lap, acts.step(dt)))), mood = {}; for (const n of ['smile', 'open', 'round', 'frown', 'sad', 'brows', 'blink']) mood[n] = (look.mood?.[n] || 0) + (r.mood[n] || 0); mood.talk = Math.max(talk, r.mood.talk || 0); return mood;
     },
     eyes: c => [Math.max(-.35, Math.min(.35, c?.eyeYaw || 0)), c?.chatGaze?.eye || 0],
   };
