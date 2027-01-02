@@ -155,7 +155,18 @@ export function ridePanel(G, toast) {
     const regional = journey?.step(rd,x,z,now,traffic?.busTrip);
     const passenger = rd && G?.npc?.busSeat;
     if (recovery.phase() === 'awaiting-reboard' && traffic?.busTrip && traffic?.riding) {
-      recovery.reboard(traffic.busTrip, null); persistJourney();
+      const resumed = recovery.reboard(traffic.busTrip, null);
+      if (resumed.ok) {
+        journeyState.reboard(traffic.busTrip);
+        const resumedStops = nextStops(traffic.riding, 99, true);
+        const resumedTarget = recovery.target();
+        const resumedDrop = resumedTarget && alight.restore(traffic.busTrip, resumedStops, resumedTarget);
+        if (resumedDrop) {
+          drop = resumedDrop;
+          journeyState.reserve(traffic.busTrip, resumedTarget);
+        }
+        persistJourney();
+      }
     }
     if (drop && traffic?.busTrip) drop = alight.current(traffic.busTrip) || drop;
     // Once the helper has left, only an already chosen stop can survive.
