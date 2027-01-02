@@ -108,13 +108,19 @@ export function openExpedition(ui, storage = deviceStorage()) {
     const entries = pathLog.completed.filter(item => item.ending === endingId).slice().reverse();
     const {act} = screen(t('답사 돌아보기', 'Review fieldwork'));
     act(t('‹ 결말 수집', '‹ Ending collection'), () => pathCollection(backPage));
+    const replayRegion = entries[0]?.region;
+    if (replayRegion) act(t('같은 지역에서 다른 선택으로 재답사', 'Revisit this region with new choices'), () =>
+      visit(replayRegion, null, null, null, false), true);
     for (const [index, entry] of entries.entries()) {
       const review = reviewEntry(entry, en);
       const details = el('details', '', 'margin:10px 0;padding:8px;border:1px solid #44716f;border-radius:10px');
-      el('summary', (index + 1) + '. ' + review.title + ' / ' + entry.region, 'cursor:pointer;line-height:40px', details);
-      el('p', review.description, 'white-space:pre-line;margin:8px 0', details);
-      for (const row of review.rows) el('p', (row.section + 1) + '. ' + row.title + ' · ' + row.choice,
-        'margin:4px 0;font-size:14px', details);
+      const region = provinces.find(p => p.id === entry.region);
+      const regionLabel = region ? (en ? region.en : region.ko) : entry.region;
+      el('summary', (index + 1) + '. ' + review.title + ' / ' + regionLabel, 'cursor:pointer;line-height:40px', details);
+      el('p', review.description + '\\n' +
+        t('경로 서명: ', 'Route signature: ') + review.signature, 'white-space:pre-line;margin:8px 0', details);
+      for (const row of review.rows) el('p', (row.section + 1) + '. ' + row.title + ' · ' + row.choice +
+        (row.siteKey ? ' · ' + row.siteKey : ''), 'margin:4px 0;font-size:14px', details);
     }
   }
 
