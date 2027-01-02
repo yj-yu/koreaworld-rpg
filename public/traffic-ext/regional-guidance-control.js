@@ -134,6 +134,29 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     return { accepted, rejected, snapshot: snapshot(time) };
   }
 
+  // Reconcile an authoritative regional feed. This prevents a stale construction
+  // from surviving a refresh after its upstream record has disappeared.
+  function replaceControlFeed(feed, time = now()) {
+    const rows = Array.isArray(feed) ? feed : feed?.controls;
+    if (!Array.isArray(rows)) throw new TypeError('Regional control feed requires an array');
+    const next = new Map(), accepted = [], rejected = [];
+    for (const row of rows) {
+      try {
+        const control = normalizeControl(row);
+        next.set(control.id, control);
+        accepted.push(describeControl(control, time));
+      } catch (error) {
+        rejected.push({ id: row?.id ?? null, reason: error.message });
+      }
+    }
+    const removed = [...works.keys()].filter(id => !next.has(id));
+    works.clear();
+    for (const [id, control] of next) works.set(id, control);
+    state.revision++;
+    const snapshotNow = sync(time);
+    return { accepted, rejected, removed, snapshot: snapshotNow };
+  }
+
   async function decisionFor(context = {}, exits, time = now()) {
     const result = await chooseRoute(context, exits, time);
     const active = activeControls(time);
@@ -342,7 +365,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   return {
-    publish, remove, clear, sync, isBlocked, legalExits, chooseRoute, decisionFor, applyControlFeed, describeControl, recover, restore, restoreNormal, persist, snapshot,
+    publish, remove, clear, sync, isBlocked, legalExits, chooseRoute, decisionFor, applyControlFeed, replaceControlFeed, describeControl, recover, restore, restoreNormal, persist, snapshot,
     get state() { return clone(state); },
   };
 }

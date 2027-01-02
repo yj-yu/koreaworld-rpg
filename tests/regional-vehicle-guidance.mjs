@@ -139,3 +139,18 @@ test('failed deviation reroute does not retry and keeps a legal local exit', asy
   assert.equal(g.state.phase, 'guiding');
   assert.equal(updates.at(-1).state.phase, 'guiding');
 });
+
+
+test('authoritative control refresh removes stale works and keeps the new schedule', () => {
+  let now = Date.parse('2027-01-02T03:00:00Z');
+  const g = createRegionalGuidance({ graph: { tb: new Set() }, now: () => now });
+  g.publish({ id: 'stale-work', active: true, turns: [[11, 12]] });
+  const refreshed = g.replaceControlFeed({ controls: [
+    { id: 'new-work', label: '함평 장날 통제', start: '2027-01-02T04:00:00Z', end: '2027-01-02T06:00:00Z', turns: [[11, 13]] },
+  ] });
+  assert.deepEqual(refreshed.removed, ['stale-work']);
+  assert.deepEqual(refreshed.snapshot.controlIds, []);
+  now = Date.parse('2027-01-02T05:00:00Z');
+  assert.deepEqual(g.snapshot().controlIds, ['new-work']);
+  assert.equal(g.isBlocked(incoming, edge(13, 2, 3)), true);
+});
