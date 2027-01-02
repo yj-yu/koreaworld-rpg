@@ -141,7 +141,7 @@ function apiFor(s) {
     },
     getMarketDayCard(marketId) {
       const m = findMarket(s, marketId);
-      return { id: m.id, label: m.label, day: m.day, countyId: m.countyId, capacity: m.capacity, remainingCapacity: capacity(s, m.id), shipments: Object.values(s.shipments).filter(x => x.marketId === m.id && x.status !== STATUS.CANCELLED).map(pub), actions: actions() };
+      return { id: m.id, label: m.label, day: m.day, countyId: m.countyId, capacity: m.capacity, remainingCapacity: capacity(s, m.id), shipments: Object.values(s.shipments).filter(x => x.marketId === m.id && x.status !== STATUS.CANCELLED).map(pub), report: apiFor(s).getMarketDayReport(m.id), inventory: apiFor(s).getInventoryReport(), summary: apiFor(s).getSettlementSummary(), actions: actions() };
     },
     getInventoryReport() {
       return Object.values(s.lots).map(lot => {

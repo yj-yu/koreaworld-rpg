@@ -60,3 +60,7 @@ assert.equal(report.delivered, 20);
 assert.equal(report.reserved, 0);
 assert.equal(restored.getMarketDayReport('goseong-5-15').settledAmount, 240000);
 assert.equal(restored.getMarketDayReport('goseong-5-15').dueAmount, 0);
+assert.equal(restored.getAuditReport().ok, true);
+assert.equal(restored.getMarketDayCard('goseong-5-15').report.settledAmount, 240000);
+assert.equal(restored.getMarketDayCard('goseong-5-15').summary.cash, 240000);
+assert.equal(restored.getMarketDayCard('goseong-5-15').inventory[0].delivered, 20);

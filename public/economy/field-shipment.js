@@ -80,6 +80,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
       '<div class="row"><select data-field="crop" aria-label="품목">' + inv.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + ' · 잔여 ' + x.available + x.unit + '</option>').join('') + '</select>' +
       '<input data-field="qty" inputmode="numeric" type="number" min="1" value="1" aria-label="수량"><button data-action="reserve">예약</button></div>' +
       '<div class="muted">장날별 잔여 용량: ' + days.map(x => esc(x.label) + ' ' + (x.remainingCapacity === Infinity ? '무제한' : x.remainingCapacity)).join(' · ') + '</div>' +
+      '<div class="card" data-role="inventory-report"><strong>재고 상세 / Inventory detail</strong>' + (conservation.length ? conservation.map(x => '<br><span class="muted">' + esc(x.cropId) + ' · 가용 ' + x.available + x.unit + ' · 예약 ' + x.reserved + x.unit + ' · 인도 ' + x.delivered + x.unit + '</span>').join('') : '<br><span class="muted">재고 정보가 없습니다.</span>') + '</div>' +
       '<div>' + (open.length ? open.map(x => '<div class="card"><strong>' + esc(x.cropName) + '</strong><span class="pill">' + esc(x.status) + '</span><br><span class="muted">' + esc(x.marketId) + ' · 예약 ' + x.reserved + ' · 인도 ' + x.delivered + ' · 잔여 ' + x.remaining + ' · 단가 ' + won(x.unitPrice) + '</span><div class="actions">' +
         (x.remaining ? '<input data-field="deliver-' + esc(x.id) + '" inputmode="numeric" type="number" min="1" max="' + x.remaining + '" value="' + x.remaining + '" aria-label="인도 수량"><button data-action="deliver" data-id="' + esc(x.id) + '">부분 인도 / Deliver</button>' : '') +
         (x.status === STATUS.DELIVERED ? '<button data-action="settle" data-id="' + esc(x.id) + '">대금 정산 / Settle ' + won(x.delivered * x.unitPrice) + '</button>' : '') +
@@ -107,7 +108,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     if (action === 'reassign') { const target = byId(panel, 'reassign-', id).value; return act(() => book.reassign({ shipmentId: id, marketId: target }), '장날을 재배정했어요.'); }
   }
   const api = {
-    open, close: () => { if (panel) panel.hidden = true; }, get book() { return ensure(); },
+    open, close: () => { if (panel) panel.hidden = true; }, reload: () => { book = null; ensure(); render(); emitUpdate(book, selectedMarket); return api; }, get book() { return ensure(); },
     setPlan: next => rebuildForPlan(planFrom(next)), setInventory: next => { write('seoulworld-rpg.field-inventory.v1', next); book = createProduceShipmentBook({ plan, inventory: next, cash: book?.state.cash || 0 }); save(); render(); },
     snapshot: () => ensure().state,
   };

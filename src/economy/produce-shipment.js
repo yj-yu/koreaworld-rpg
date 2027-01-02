@@ -27,7 +27,7 @@ function makeState({ plan, inventory = [], cash: balance = 0, actorId = 'player'
     const available = int(x.available ?? x.quantity ?? 0, id + '.available', 0);
     const unitPrice = Number(x.unitPrice ?? x.price ?? 0);
     if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new RangeError(id + '.unitPrice must be non-negative');
-    lots[id] = { id, cropId: String(x.cropId || id), name: String(x.name || id), unit: String(x.unit || 'box'), available, unitPrice };
+    lots[id] = { id, cropId: String(x.cropId || id), name: String(x.name || id), unit: String(x.unit || 'box'), available, initial: available, unitPrice };
   }
   return { version: 1, actorId: String(actorId), cash: cash(Number(balance) || 0), markets: normalizeFieldPlan(plan), lots, shipments: {}, ledger: [], sequence: 0 };
 }
@@ -100,7 +100,7 @@ function apiFor(s) {
       if (qty > capacity(s, marketId)) throw new Error('Market-day capacity exceeded');
       const id = 'shipment-' + (++s.sequence);
       lot.available -= qty;
-      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, lotId: lot.id, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null };
+      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, lotId: lot.id, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null, reassignments: [] };
       event(s, 'reserved', id, { quantity: qty, marketId: m.id, cropId: lot.cropId });
       return pub(s.shipments[id]);
     },
@@ -128,6 +128,7 @@ function apiFor(s) {
       if (target.id === x.marketId) return pub(x);
       if (x.remaining > capacity(s, target.id, x.id)) throw new Error('Target market-day capacity exceeded');
       const from = x.marketId; x.marketId = target.id; x.countyId = target.countyId; x.reassignedFrom = from;
+      (x.reassignments ||= []).push({ from, to: target.id, reason: String(reason), at: new Date().toISOString() });
       event(s, 'reassigned', x.id, { from, to: target.id, reason: String(reason) }); return pub(x);
     },
     settle({ shipmentId }) {
@@ -140,7 +141,7 @@ function apiFor(s) {
     },
     getMarketDayCard(marketId) {
       const m = findMarket(s, marketId);
-      return { id: m.id, label: m.label, day: m.day, countyId: m.countyId, capacity: m.capacity, remainingCapacity: capacity(s, m.id), shipments: Object.values(s.shipments).filter(x => x.marketId === m.id && x.status !== STATUS.CANCELLED).map(pub), actions: actions() };
+      return { id: m.id, label: m.label, day: m.day, countyId: m.countyId, capacity: m.capacity, remainingCapacity: capacity(s, m.id), shipments: Object.values(s.shipments).filter(x => x.marketId === m.id && x.status !== STATUS.CANCELLED).map(pub), report: apiFor(s).getMarketDayReport(m.id), inventory: apiFor(s).getInventoryReport(), summary: apiFor(s).getSettlementSummary(), actions: actions() };
     },
     getInventoryReport() {
       return Object.values(s.lots).map(lot => {
@@ -156,6 +157,15 @@ function apiFor(s) {
         };
       });
     },
+    getConservationReport() {
+      return Object.values(s.lots).map(lot => {
+        const rows = Object.values(s.shipments).filter(x => x.lotId === lot.id);
+        const available = lot.available;
+        const reserved = rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0);
+        const delivered = rows.reduce((n, x) => n + x.delivered, 0);
+        return { id: lot.id, cropId: lot.cropId, unit: lot.unit, available, reserved, delivered, conserved: available + reserved + delivered };
+      });
+    },
     getMarketDayReport(marketId) {
       const market = findMarket(s, marketId);
       const rows = Object.values(s.shipments).filter(x => x.marketId === market.id);
@@ -169,6 +179,36 @@ function apiFor(s) {
       };
     },
     listLedger() { return s.ledger.map(pub); },
+    getShipmentTimeline(shipmentId) {
+      findShipment(s, shipmentId);
+      return s.ledger.filter(x => x.shipmentId === shipmentId).map(pub);
+    },
+    getSettlementReceipt(shipmentId) {
+      const x = findShipment(s, shipmentId);
+      const settled = s.ledger.slice().reverse().find(row => row.shipmentId === shipmentId && row.type === 'settled');
+      return settled ? { shipmentId: x.id, marketId: x.marketId, cropId: x.cropId, quantity: x.delivered, unit: x.unit, unitPrice: x.unitPrice, amount: x.paid, cashAfter: settled.cash, settledAt: settled.at } : null;
+    },
+    settleAllDelivered() {
+      const ids = Object.values(s.shipments).filter(x => x.status === STATUS.DELIVERED).map(x => x.id);
+      ids.forEach(id => apiFor(s).settle({ shipmentId: id }));
+      return ids.map(id => pub(s.shipments[id]));
+    },
+    settleMarketDay({ marketId }) {
+      findMarket(s, marketId);
+      const ids = Object.values(s.shipments).filter(x => x.marketId === marketId && x.status === STATUS.DELIVERED).map(x => x.id);
+      ids.forEach(id => apiFor(s).settle({ shipmentId: id }));
+      return { marketId, settled: ids.map(id => pub(s.shipments[id])), receiptCount: ids.length };
+    },
+    getMarketDayLedger(marketId) {
+      const market = findMarket(s, marketId);
+      const rows = Object.values(s.shipments).filter(x => x.marketId === market.id);
+      return { ...clone(market), shipments: rows.map(pub), openQuantity: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0), deliveredQuantity: rows.reduce((n, x) => n + x.delivered, 0), dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0)), settledAmount: cash(rows.filter(x => x.status === STATUS.SETTLED).reduce((n, x) => n + x.paid, 0)), cancelledQuantity: rows.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0) };
+    },
+    getAuditReport() {
+      const conservation = apiFor(s).getConservationReport();
+      const issues = conservation.filter(x => { const lot = s.lots[x.id]; return !Number.isFinite(lot.initial) || x.conserved !== lot.initial || x.conserved < 0; }).map(x => x.id);
+      return { ok: issues.length === 0, issues, conservation, ledgerEntries: s.ledger.length, shipmentCount: Object.keys(s.shipments).length };
+    },
     serialize() { return JSON.stringify(s); },
   };
 }
@@ -180,5 +220,11 @@ export function restoreProduceShipmentBook(serialized) {
   if (s?.version !== 1 || !Array.isArray(s.markets) || !s.lots || !s.shipments) throw new Error('Unsupported shipment save');
   // JSON.stringify converts Infinity to null; restore the unlimited market capacity sentinel.
   s.markets = s.markets.map(m => ({ ...m, capacity: m.capacity == null ? Infinity : m.capacity }));
+  for (const lot of Object.values(s.lots)) {
+    if (lot.initial == null) {
+      const rows = Object.values(s.shipments).filter(x => x.lotId === lot.id);
+      lot.initial = lot.available + rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0) + rows.reduce((n, x) => n + x.delivered, 0);
+    }
+  }
   return apiFor(s);
 }
