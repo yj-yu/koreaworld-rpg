@@ -3,6 +3,7 @@ import { element,button,select,tr,openDirectory,navigation } from './directory-c
 import { planTransfer,duration } from './rail-transfer-core.js';
 import { replanIndex,nextTarget,readPlan,savePlan } from './rail-transfer-pin.js';
 import { stationPicker,chooseStation,displayStation } from './rail-transfer-picker.js';
+import { planOvernight,readNightChoice,saveNightChoice } from './rail-night-core.js';
 
 const time = seconds=>duration(seconds,window.__i18n?.on);
 function segment(root,leg,index,total,target) {
@@ -49,6 +50,46 @@ function onwardButton(root,view,options,exit) {
     } finally { launch.disabled = false; }
   });
   launch.className = 'rail-onward';
+}
+
+function hh(minutes) {
+  const m=((Math.round(minutes)%1440)+1440)%1440;
+  return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+}
+function mountNight(root,route,options) {
+  const hour=Number.isFinite(options?.hour) ? options.hour : Number.isFinite(globalThis.__game?.hour) ? globalThis.__game.hour : 12;
+  const day=options?.weekday ?? globalThis.__game?.weekday ?? 'wd';
+  const plan=planOvernight(route,{hour,day,transferMinutes:8});
+  if (!plan) return;
+  const box=element('section',root,null,'rail-night');
+  const title=element('strong',box,tr('막차 연결·대체 일정'));
+  title.tabIndex=0;
+  const note=element('small',box,tr(plan.missed ? '현재 열차를 놓쳐 다음 서비스일로 넘깁니다.' : '환승 여유시간을 반영한 다음 열차입니다.'));
+  note.style.display='block';
+  const choices=element('div',box,null,'md-filters');
+  const saved=readNightChoice();
+  const same=saved?.from===route.start.name && saved?.to===route.end.name;
+  const initial=plan.options.find(x=>same && x.key===saved.key) || plan.options[0];
+  plan.selected=initial;
+  const render=()=>{
+    choices.replaceChildren();
+    for (const option of plan.options) {
+      const pick=button(choices,option.label,()=>{
+        plan.selected=option;
+        saveNightChoice(plan);
+        render();
+      });
+      pick.type='button';
+      pick.setAttribute('aria-pressed',String(plan.selected===option));
+      const wait=option.waits?.reduce((a,b)=>a+b,0) || 0;
+      const detail=option.kind==='bus' ? tr('철도 운행 공백 시 지방 버스 대안') :
+        (option.kind==='tomorrow' ? tr('다음 서비스일')+' '+hh(option.firstDeparture) :
+          hh(option.firstDeparture)+' / '+tr('총 대기')+' '+Math.round(wait)+'분');
+      element('small',pick,detail);
+    }
+  };
+  render();
+  return {plan,box};
 }
 
 function mount(view,options,rail) {
@@ -155,6 +196,7 @@ function mount(view,options,rail) {
     const transfers = route.legs.length-1;
     status.textContent = (transfers ? tr('환승')+' '+transfers : tr('직통'))+' / '+tr('철도 예상 시간')+' '+time(route.seconds);
     body.replaceChildren();
+    mountNight(body,route,options);
     element('small',body,tr('첫 탑승 준비')+' '+time(route.access)+
       (transfers?' / '+tr('환승 대기')+' '+time(route.transfer)+' × '+transfers:''));
     const target = visibleTarget = element('article',body);
