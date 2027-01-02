@@ -38,7 +38,7 @@ restored.boardBus(s.plan.bus.at);
 const completed = restored.complete(s.plan.bus.at + s.plan.bus.rideMinutes);
 assert.equal(completed.rewardGranted, true);
 const duplicate = restored.complete();
-assert.equal(duplicate.rewardGranted, true);
+assert.equal(duplicate.rewardGranted, false);
 const reloaded = createIslandReturn({ routes, ports, buses });
 reloaded.restore(completed);
 assert.equal(reloaded.snapshot().rewardGranted, false);
