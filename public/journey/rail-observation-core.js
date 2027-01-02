@@ -1,34 +1,29 @@
 // 역 현장 관찰 여행: 방문·단서·다음 목적지·배지 상태를 DOM 없이 관리한다.
 // saved는 게임 저장 객체의 railObservation 필드에 그대로 넣을 수 있는 JSON 형태다.
-export const OBSERVATION_VERSION = 1;
+import { REGIONAL_RAIL_COURSES } from './rail-observation-catalog.js';
+
+export const OBSERVATION_VERSION = 2;
 const CLUE_KINDS = ['platform', 'neighborhood', 'landscape'];
-const BADGE_NAMES = ['철길의 시작', '강변의 창', '산마을 기록', '항구의 시간', '옛 역사의 흔적', '생활선 탐방', '환승의 기억', '느린 여행자', '전국 철도 수첩'];
+const BADGE_NAMES = ['들녘 기록자', '경북선 관찰자', '산골 기록자', '탄광선 탐방자', '바다역 수집가', '남해선 여행자', '섬진강 기록자', '동해안 관찰자', '호남선 완주자', '전국 철도 도감'];
 
 const clean = value => String(value ?? '').trim();
 const idOf = (route, station, kind) => `${route.id}:${station.i}:${kind}`;
 
-function clueText(station, kind, route) {
-  const name = station.name.replace(/역$/, '');
-  const text = {
-    platform: `${name}역 승강장의 안내 표지와 선로 방향을 확인해 보세요.`,
-    neighborhood: `${name}역 밖으로 이어지는 생활권의 표정과 역 앞 동선을 살펴보세요.`,
-    landscape: `${name}역 주변에서 철길과 지형이 만나는 방향을 관찰해 보세요.`,
-  }[kind];
-  return `${text} · ${route.name}`;
-}
-
 function makeRoutes(data, stations) {
-  const lines = (data?.lines || []).slice(0, 9).filter(row => Array.isArray(row) && Array.isArray(row[2]));
-  return lines.map(([id, name, stopIds], index) => ({
-    id: clean(id || `rail-${index + 1}`),
-    name: clean(name || id || `철도 코스 ${index + 1}`),
+  const byName = new Map(stations.map(station => [station.name, station]));
+  const routes = REGIONAL_RAIL_COURSES.map((course, index) => ({
+    id: course.id,
+    name: course.name,
     index,
-    stops: stopIds.map(i => stations[i]).filter(Boolean),
+    stops: course.stops.map(name => byName.get(name)).filter(Boolean),
   })).filter(route => route.stops.length >= 2);
-}
-
-function defaultSaved() {
-  return { version: OBSERVATION_VERSION, visits: {}, clues: {}, choices: {}, badges: {}, current: null };
+  // A partially baked data file should fail loudly rather than award an
+  // incomplete course. This also protects the 51-station contract.
+  if (routes.length !== REGIONAL_RAIL_COURSES.length ||
+      new Set(routes.flatMap(route => route.stops.map(station => station.name))).size !== 51) {
+    throw Error('지방 철도 9코스 자료가 완전하지 않습니다');
+  }
+  return routes;
 }
 
 function copySaved(input) {
@@ -49,57 +44,74 @@ export function createRailObservations(data, saved = {}) {
     ? ({ i, name: clean(s[0]), lat: s[1], lon: s[2] })
     : ({ i, name: clean(s?.name), lat: s?.lat, lon: s?.lon })).filter(s => s.name);
   const routes = makeRoutes(data, stations);
-  if (!routes.length) throw Error('관찰 코스가 없습니다');
   const byName = new Map(stations.map(s => [s.name, s]));
   const state = copySaved(saved);
   const allClues = [];
   const routeFor = new Map();
+
   for (const route of routes) {
     for (const station of route.stops) {
-      const s = byName.get(station.name) || stations[station.i];
-      if (!s) continue;
-      if (!routeFor.has(s.name)) routeFor.set(s.name, []);
-      routeFor.get(s.name).push(route);
-      for (const kind of CLUE_KINDS) allClues.push({ id: idOf(route, s, kind), routeId: route.id, route, station: s, kind, text: clueText(s, kind, route) });
+      if (!routeFor.has(station.name)) routeFor.set(station.name, []);
+      routeFor.get(station.name).push(route);
+      for (const kind of CLUE_KINDS) {
+        allClues.push({ id: idOf(route, station, kind), routeId: route.id, route, station, kind, text: clueText(station, kind, route) });
+      }
     }
   }
+  // v1 used the first nine RAIL_DATA lines. Keep visits and choices, but
+  // discard obsolete clue IDs so progress and completion cannot be inflated.
+  const knownClues = new Set(allClues.map(clue => clue.id));
+  state.clues = Object.fromEntries(Object.entries(state.clues).filter(([id]) => knownClues.has(id)));
+  const knownBadges = new Set(routes.map(route => route.id).concat('complete'));
+  state.badges = Object.fromEntries(Object.entries(state.badges).filter(([id]) => knownBadges.has(id)));
+
   const clueById = new Map(allClues.map(c => [c.id, c]));
-  const stationRoutes = name => routeFor.get(name) || [];
-  const pendingFor = name => allClues.filter(c => c.station.name === name && !state.clues[c.id]);
+  const stationRoutes = name => routeFor.get(clean(name)) || [];
+  const pendingFor = name => allClues.filter(c => c.station.name === clean(name) && !state.clues[c.id]);
   const destinationOptions = name => {
     const out = [], seen = new Set();
     for (const route of stationRoutes(name)) {
-      const at = route.stops.findIndex(s => s.name === name);
+      const at = route.stops.findIndex(s => s.name === clean(name));
       for (const offset of [-2, -1, 1, 2]) {
-        const s = route.stops[at + offset];
-        if (!s || seen.has(s.name) || s.name === name) continue;
-        seen.add(s.name); out.push({ id: `${route.id}:${s.name}`, station: s.name, routeId: route.id, direction: offset > 0 ? 'next' : 'previous' });
+        const station = route.stops[at + offset];
+        if (!station || seen.has(station.name) || station.name === clean(name)) continue;
+        seen.add(station.name);
+        out.push({ id: `${route.id}:${station.name}`, station: station.name, routeId: route.id, direction: offset > 0 ? 'next' : 'previous' });
       }
     }
     return out.slice(0, 6);
   };
   const progress = () => ({
-    stations: Object.keys(state.visits).length,
+    stations: Object.keys(state.visits).filter(name => byName.has(name)).length,
     clues: Object.keys(state.clues).length,
     totalClues: allClues.length,
     badges: Object.keys(state.badges).length,
     totalBadges: BADGE_NAMES.length,
+    courses: Object.keys(state.badges).filter(id => id !== 'complete').length,
+    totalCourses: routes.length,
   });
   const award = () => {
     for (const route of routes) {
-      const stops = route.stops.map(s => s.name);
-      if (stops.length >= 2 && stops.every(name => state.visits[name])) state.badges[route.id] ||= { name: BADGE_NAMES[route.index] || `${route.name} 기록`, at: Date.now() };
+      if (route.stops.every(station => state.visits[station.name])) {
+        state.badges[route.id] ||= { name: BADGE_NAMES[route.index] || `${route.name} 기록`, at: Date.now() };
+      }
     }
-    if (allClues.every(c => state.clues[c.id])) state.badges.complete ||= { name: BADGE_NAMES.at(-1), at: Date.now() };
+    if (allClues.every(clue => state.clues[clue.id])) {
+      state.badges.complete ||= { name: BADGE_NAMES.at(-1), at: Date.now() };
+    }
   };
-  const visit = (name, now = Date.now()) => {
+  const peek = name => {
     const station = byName.get(clean(name));
     if (!station) throw Error('알 수 없는 역입니다');
     const first = !state.visits[station.name];
-    state.visits[station.name] = state.visits[station.name] || now || 1;
-    state.current = station.name;
-    award();
     return { first, station, revisit: !first, pending: pendingFor(station.name), destinations: destinationOptions(station.name), progress: progress() };
+  };
+  const visit = (name, now = Date.now()) => {
+    const preview = peek(name);
+    preview.station && (state.visits[preview.station.name] = state.visits[preview.station.name] || now || 1);
+    state.current = preview.station.name;
+    award();
+    return { ...peek(name), first: preview.first, revisit: !preview.first };
   };
   const observe = (clueId, now = Date.now()) => {
     const clue = clueById.get(clueId);
@@ -117,9 +129,29 @@ export function createRailObservations(data, saved = {}) {
     state.choices[clean(from)] = { ...option, at: Date.now() };
     return { from: clean(from), ...option, pending: pendingFor(option.station), progress: progress() };
   };
-  const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
+  const missed = name => peek(name);
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  const clueFor = (name, kind) => allClues.find(clue => clue.station.name === clean(name) && clue.kind === kind);
+  const courseProgress = route => {
+    const visited = route.stops.filter(station => state.visits[station.name]).length;
+    const clues = allClues.filter(clue => clue.routeId === route.id && state.clues[clue.id]).length;
+    return { route, visited, totalStations: route.stops.length, clues, totalClues: route.stops.length * CLUE_KINDS.length, complete: visited === route.stops.length };
+  };
+  return Object.freeze({
+    routes, stations, allClues, visit, peek, observe, chooseDestination, missed, clueFor, courseProgress, progress,
+    get saved() { return serialize(); },
+    get current() { return state.current; },
+  });
+}
+
+function clueText(station, kind, route) {
+  const name = station.name.replace(/역$/, '');
+  const text = {
+    platform: `${name}역 승강장의 안내 표지와 선로 방향을 확인해 보세요.`,
+    neighborhood: `${name}역 밖으로 이어지는 생활권의 표정과 역 앞 동선을 살펴보세요.`,
+    landscape: `${name}역 주변에서 철길과 지형이 만나는 방향을 관찰해 보세요.`,
+  }[kind];
+  return `${text} · ${route.name}`;
 }
 
 export { BADGE_NAMES, CLUE_KINDS };
