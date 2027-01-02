@@ -39,7 +39,7 @@ restored.cancel();
 assert.equal(createFieldworkController(storage).state.section, 1);
 
 const duplicate = createFieldworkController(storage);
-duplicate.begin();
+duplicate.restart();
 for (let i = 0; i < 9; i++) {
   const options = duplicate.choices();
   const option = options[(i + 1) % options.length];
