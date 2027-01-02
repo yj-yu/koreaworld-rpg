@@ -249,8 +249,13 @@ export function createBusBoarding(c) {
         const alternatives = c.service?.()?.coach && c.service?.()?.wish
           ? c.service().due?.(e, fleet(), 4).map(d => ({ bus: d.bus && retryId(d.bus), target: c.service().wish, min: d.min, available: !!d.bus })) || []
           : [];
-        const plan = recovery.failAndRebook({ bus: retryId(bad), stop: key, until, reason: '결행', alternatives });
-        release(); call = null; gap = plan.status === 'rebooked' ? 0 : 1; bad.way = null; }
+        const plan = recovery.failAndRebook({
+          bus: retryId(bad), stop: key, until, reason: '결행', alternatives, defer: true,
+        });
+        release(); call = null; gap = 1; bad.way = null;
+        if (plan.status === 'missed' && !recoveryPicker.active)
+          recoveryPicker.open(recoveryDue(stop), recovery.status().target);
+      }
   }
   /** 시간표로 이 정류장에 올 다음 버스들 */
   let soon = [];
@@ -415,6 +420,13 @@ export function createBusBoarding(c) {
     c.toast?.(tr('대체편을 선택했어요. 다시 승차를 기다려 주세요'));
     view();
   } });
+  const checkRecoveryTransfer = () => {
+    const result = checkRecoveryTransfer();
+    if (result?.transfer?.status === 'missed' && !recoveryPicker.active)
+      recoveryPicker.open(recoveryDue(stop), result.transfer.target || recovery.status().target);
+    return result;
+  };
+
   /** 탄 고속버스의 도착지: 고른 곳이 앞에 있으면 거기, 아니면 종점 */
   const goal = bus => {
     const S = c.service?.(), L = isCoach(bus) && S?.line(bus);
@@ -653,7 +665,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         const s = eta(); head = placed(stop.sn || '');
         line = call && !call.came ? say(s < 45 ? 'soon' : 'eta', call.bus, ceil(s / 60)) : tr(T[none ? 'off' : 'look']);
         if (c.service?.()) {
-          recovery.checkTransfer(now(), recoveryDue(stop));
+          checkRecoveryTransfer();
           soon = c.service().due(stop, fleet());
           const later = soon.filter(d => !call || d.bus !== call.bus && (call.came || d.min * 60 > s)) // 불러 둔 버스보다 먼저 온다는 말은 하지 않는다
            .slice(0, call && !call.came ? 2 : 3);
@@ -722,7 +734,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       }
       if (t.spot?.out && open(bus) >= .5) leave(t.spot.door === 'front' ? 0 : 1);
     } else {
-      if (stop) recovery.checkTransfer(now(), recoveryDue(stop));
+      if (stop) checkRecoveryTransfer();
       // Touch movement and teleportation have no held movement key. Drop
       // the old wait before scanning so it cannot pin a distant stop.
       if (armed && (st.mode !== 'walk' || st.bike || st.seat || busy() || hypot(P.x - spot[0], P.z - spot[1]) > 1.2)) {

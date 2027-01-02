@@ -51,6 +51,27 @@ const next = restored.failAndRebook({
 assert.equal(next.choice.bus, 'CJU-3');
 assert.equal(restored.failedCount, 2);
 
+const deferredStore = new Map();
+const deferred = createCoachRecovery({
+  now: () => clock,
+  read: key => deferredStore.get(key),
+  write: (key, value) => deferredStore.set(key, value),
+  remove: key => deferredStore.delete(key),
+});
+deferred.select({ origin: '청주공항', target: '김해공항' });
+const pendingChoice = deferred.failAndRebook({
+  bus: 'CJU-X',
+  stop: '청주공항',
+  until: 1090,
+  reason: '결행',
+  alternatives: [{ bus: 'CJU-Y', target: '김해공항', min: 1 }],
+  defer: true,
+});
+assert.equal(pendingChoice.status, 'missed');
+assert.equal(pendingChoice.choice, null);
+assert.equal(deferred.status().transfer.status, 'missed');
+assert.equal(deferred.selection.status, 'missed');
+
 const transfer = restored.beginTransfer({
   connectionId: 'CJU-XFER-1',
   fromStop: '청주공항',

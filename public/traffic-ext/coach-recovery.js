@@ -217,6 +217,7 @@ export function createCoachRecovery({
     until,
     reason,
     alternatives: list = [],
+    defer = false,
     ...context
   } = {}) {
     quarantine({ bus, stop, until, reason });
@@ -239,6 +240,16 @@ export function createCoachRecovery({
       };
       revision++;
       persist();
+    }
+    if (defer) {
+      if (selection) selection.status = 'missed';
+      persist();
+      return {
+        status: 'missed',
+        transfer: transfer && { ...transfer },
+        choice: null,
+        revision,
+      };
     }
     return rebook(list, { ...context, stop });
   }
