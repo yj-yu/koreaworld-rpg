@@ -8,6 +8,24 @@ const REGIONS = [
   ['jn', '전남 완도군', 'Wando, South Jeolla'],
   ['jj', '제주 제주시', 'Jeju City, Jeju'],
 ];
+const REGION_SITES = {
+  gw: [
+    {key: 'gw/water', ko: '청령포 물길', en: 'Cheongnyeongpo waterway'},
+    {key: 'gw/market', ko: '서부시장 골목', en: 'Seobu Market lane'},
+    {key: 'gw/ridge', ko: '봉래산 전망대', en: 'Bongnaesan lookout'},
+  ],
+  jn: [
+    {key: 'jn/water', ko: '완도항 방파제', en: 'Wando Port breakwater'},
+    {key: 'jn/market', ko: '청산도 장터길', en: 'Cheongsando market road'},
+    {key: 'jn/ridge', ko: '상왕산 능선', en: 'Sangwangsan ridge'},
+  ],
+  jj: [
+    {key: 'jj/water', ko: '용두암 해안', en: 'Yongduam coast'},
+    {key: 'jj/market', ko: '동문시장 골목', en: 'Dongmun Market lane'},
+    {key: 'jj/ridge', ko: '사라봉 오름길', en: 'Sarabong ascent'},
+  ],
+};
+const regionSites = region => REGION_SITES[region].map(site => ({...site}));
 const esc = value => String(value ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const label = (ko, en, english) => english ? en : ko;
 const siteKeys = region => [region + '/water', region + '/market', region + '/ridge'];
@@ -31,7 +49,13 @@ export function createFieldworkController(storage, {english = false} = {}) {
   let region = state?.region || REGIONS[0][0];
   const currentMeta = () => {
     const row = REGIONS.find(item => item[0] === region) || REGIONS[0];
-    return {region: row[0], seed: row[0] + '/three-path/fieldwork', en: english, siteKeys: siteKeys(row[0])};
+    return {
+        region: row[0],
+        seed: row[0] + '/three-path/fieldwork',
+        en: english,
+        siteKeys: siteKeys(row[0]),
+        sites: regionSites(row[0]),
+      };
   };
   const ensure = () => {
     if (!state || state.section >= SECTION_COUNT || state.region !== region) {
@@ -140,7 +164,8 @@ export function installThreePathFieldwork(W = window) {
     const prompt = W.document.createElement('p'); prompt.textContent = t('현장에서 무엇을 먼저 관찰할까요?', 'What will you observe first on site?'); body.append(prompt);
     for (const option of choices) {
       const b = button(option.label, () => { const result = controller.observe(option.id, option.siteKey); if (result.ok && result.state) renderPlay(); else if (result.finished) renderResult(result.finished); }, 'tp-choice');
-      const d = W.document.createElement('div'); d.className = 'tp-muted'; d.textContent = option.tags.join(' · ') + ' → ' + t('다음 구간', 'next section'); b.append(d); body.append(b);
+      const d = W.document.createElement('div'); d.className = 'tp-muted'; d.textContent = (option.siteName ? option.siteName + ' · ' : '') +
+        option.tags.join(' · ') + ' → ' + t('다음 구간', 'next section') + ' ' + (option.next + 1); b.append(d); body.append(b);
     }
     body.append(button(t('답사 메뉴로 돌아가기', 'Back to fieldwork menu'), renderHome));
   }
@@ -161,7 +186,8 @@ export function installThreePathFieldwork(W = window) {
     }
     for (const entry of collection.entries.slice(-9).reverse()) {
       const details = W.document.createElement('details'); const summary = W.document.createElement('summary'); summary.textContent = entry.region + ' · ' + entry.title; details.append(summary);
-      for (const row of entry.rows) { const p = W.document.createElement('p'); p.className = 'tp-muted'; p.textContent = (row.section + 1) + '. ' + row.choice + (row.siteKey ? ' · ' + row.siteKey : ''); details.append(p); }
+      for (const row of entry.rows) { const p = W.document.createElement('p'); p.className = 'tp-muted'; p.textContent = (row.section + 1) + '. ' + row.choice +
+          (row.siteName ? ' · ' + row.siteName : (row.siteKey ? ' · ' + row.siteKey : '')); details.append(p); }
       body.append(details);
     }
     body.append(button(t('답사 메뉴로 돌아가기', 'Back to fieldwork menu'), renderHome));
