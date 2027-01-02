@@ -13,7 +13,7 @@ const page = {
   ],
 };
 const destination = page.places[2];
-const plan = lastTrainOptions(page, 1, { destination, now: 1350, transferMinutes: 20 });
+const plan = lastTrainOptions(page, 1, { destination, now: 1350, transferMinutes: 20, limit: 2 });
 assert.deepEqual(plan.missed.map(row => row.number), [1001]);
 assert.deepEqual(plan.alternatives.map(row => row.number), [1002, 1003]);
 assert.equal(plan.alternatives[1].nextDay, true);
