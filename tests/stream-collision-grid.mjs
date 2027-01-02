@@ -329,3 +329,46 @@ console.log('[PASS] Bulk extra replacement, previous owners, duplicates and cell
   assert.equal(base.size, size, 'empty cells retained across visits');
 }
 console.log('[PASS] Released cells on repeated short visits');
+
+// The table of cells that goes with the long extra list (four numbers a box): a list that grows or needs a grid from scratch must
+// not leave the old table for the browser's clean up (1.4 to 1.7 MB in a 20 s flight over Pyongyang). The cells are those of a
+// collider that never empties or hands on anything (the plain reference: no transfer(), a new collider for every question).
+{
+  const p = { x: 0, z: 0 }, at = (o, x, z) => { p.x = x; p.z = z; return o._bc(o.extra, p, 1); };
+  const T = globalThis.Int32Array, made = [];
+  const play = plain => {
+    const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(11);
+    const mk = () => { const x = rnd() * 900, z = rnd() * 900; return { pts: [x, z, x + 6, z, x + 6, z + 6, x, z + 6], x0: x, x1: x + 6, z0: z, z1: z + 6, top: 5 }; };
+    const c = new ChunkCollider(), cells = [];
+    const look = () => {
+      const o = plain ? Object.assign(new ChunkCollider(), { extra: c.extra.slice() }) : c, ids = new Map(c.extra.map((b, i) => [b, i]));
+      for (let x = -16; x < 960; x += 64) for (let z = -16; z < 960; z += 64) cells.push(at(o, x, z).map(b => ids.get(b)).join());
+      // One table at most is alive, and it belongs to the grid in use.
+      if (!plain) { const alive = made.filter(a => a.byteLength); assert.ok(alive.length === 1 && alive[0] === c._bg.get(c.extra).c, 'tables left behind: ' + alive.map(a => a.length)); }
+    };
+    c.addExtra(Array.from({ length: 3000 }, mk)); look();
+    const first = made.length;
+    // Grows past the table four times.
+    for (let round = 0; round < 24; round++) { c.addExtra(Array.from({ length: 400 }, mk)); look(); }
+    const grown = made.length;
+    if (!plain) assert.ok(grown - first >= 3, 'the table grew: ' + (grown - first));
+    // Grids from scratch: a box that moved, a list put in another order, most of the list replaced.
+    for (let round = 0; round < 6; round++) {
+      const b = c.extra[100 + round * 50]; b.x0 += 300; b.x1 += 300; c.extra.splice(20, 1); look();
+      c.extra.reverse(); look();
+      c.removeExtra(c.extra.slice(500, 500 + 40)); c.addExtra(Array.from({ length: 30 }, mk)); look();
+    }
+    if (!plain) assert.equal(made.length, grown, 'a grid from scratch takes over the table: ' + (made.length - grown) + ' new');
+    c.removeExtra(c.extra.slice(40)); assert.equal(c.extra.length, 40);
+    c.addExtra(Array.from({ length: 200 }, mk)); look();
+    return cells;
+  };
+  const transfer = ArrayBuffer.prototype.transfer;
+  assert.equal(typeof transfer, 'function', 'this part needs ArrayBuffer.prototype.transfer (Node 22)');
+  delete ArrayBuffer.prototype.transfer;
+  let plain;
+  try { plain = play(true); } finally { ArrayBuffer.prototype.transfer = transfer; }
+  globalThis.Int32Array = new Proxy(T, { construct(t, a) { const r = Reflect.construct(t, a); made.push(r); return r; } });
+  try { assert.deepEqual(play(false), plain); } finally { globalThis.Int32Array = T; }
+  console.log('[PASS] Cell table of the extra list: ' + plain.length + ' cells equal a plain rebuild, ' + made.length + ' tables made, none left behind');
+}
