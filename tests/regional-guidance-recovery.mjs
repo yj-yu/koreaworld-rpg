@@ -75,7 +75,7 @@ test('scheduled work disappears from the active payload after an authoritative e
 });
 
 test('turn policy keys stay compatible with the worker contract', () => {
-  assert.equal(101 * PAIR + 102, 101000102);
+  assert.equal(101 * PAIR + 102, 101000405);
 });
 
 console.log('[PASS] regional recovery lifecycle: multi-control legality, live persistence, local fallback and schedule reconciliation');

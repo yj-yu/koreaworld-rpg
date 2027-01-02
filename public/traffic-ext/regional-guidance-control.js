@@ -88,8 +88,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
 
   function sync(time = now()) {
     const active = activeControls(time);
-    const wasControlled = state.controlled || state.phase === 'rerouted' || state.phase === 'deviated' ||
-      state.reason === 'temporary-control' || state.reason === 'route-deviation';
+    const wasControlled = state.controlled || state.reason === 'temporary-control';
     if (wasControlled && active.length === 0) {
       state.controlled = false;
       state.recovered = true;
@@ -271,7 +270,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.phase = restored ? 'restored' : 'guiding';
       state.reason = restored ? 'control-cleared' : null;
       emit(time);
-      return { ...decision, rerouted: false, restored, status: restored ? 'restored' : 'ok' };
+      return { ...decision, rerouted: false, restored, status: restored ? 'restored' : 'ok', decision: decisionMeta(time) };
     }
 
     const controls = activeControls(time);
@@ -332,6 +331,8 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     if (!deviation.rerouted) return { ...(await chooseRoute(context, exits, time)), deviation };
 
     const decision = legalExits(context.arriving, exits, time);
+    state.lastLegalExits = decision.legal.map(exit => exit.id);
+    state.lastBlockedBy = decision.blockedBy.map(control => control.id);
     const route = await reroute({
       ...context,
       reason: 'route-deviation',
