@@ -95,7 +95,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
       '<div class="card"><strong>재고·정산 요약 / Stock & settlement</strong><br><span class="muted">예약 잔여 ' + summary.reservedQuantity + ' · 정산 대기 ' + summary.deliveredUnsettledQuantity + '개 (' + won(summary.deliveredUnsettledAmount) + ') · 누적 정산 ' + won(summary.settledAmount) + '</span>' + (summary.deliveredUnsettledQuantity ? '<br><button class="secondary" data-action="settle-all">정산 대기 일괄 정산 / Settle all due</button>' : '') + (marketReport ? '<br><span class="muted">선택 장날 ' + esc(marketReport.label) + ' · 예약 ' + marketReport.reservedQuantity + ' · 인도 ' + marketReport.deliveredQuantity + ' · 미정산 ' + won(marketReport.dueAmount) + '</span><br><button class="secondary" data-action="settle-market">선택 장날 정산 / Settle market day</button>' : '') + (conservation.length ? '<br><span class="muted">재고 보존 / Conserved: ' + conservation.map(x => esc(x.cropId) + ' ' + x.conserved + x.unit).join(' · ') + '</span>' : '') + '</div>' +
       '<div class="row"><select data-field="market" aria-label="장날 선택">' + marketOptions() + '</select></div>' +
       '<div class="row"><select data-field="crop" aria-label="품목">' + inv.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + ' · 잔여 ' + x.available + x.unit + '</option>').join('') + '</select>' +
-      '<input data-field="qty" inputmode="numeric" type="number" min="1" value="1" aria-label="수량"><button data-action="reserve">예약</button></div>' +
+      '<input data-field="qty" inputmode="numeric" type="number" min="1" value="1" aria-label="수량"><button data-action="reserve">예약</button><button class="secondary" data-action="reserve-week">주간계획 분산 예약</button></div>' +
       '<div class="muted">장날별 잔여 용량: ' + days.map(x => esc(x.label) + ' ' + (x.remainingCapacity === Infinity ? '무제한' : x.remainingCapacity)).join(' · ') + '</div>' +
       '<div class="card" data-role="inventory-report"><strong>재고 상세 / Inventory detail</strong>' + (conservation.length ? conservation.map(x => '<br><span class="muted">' + esc(x.cropId) + ' · 가용 ' + x.available + x.unit + ' · 예약 ' + x.reserved + x.unit + ' · 인도 ' + x.delivered + x.unit + '</span>').join('') : '<br><span class="muted">재고 정보가 없습니다.</span>') + '</div>' +
       '<div>' + (open.length ? open.map(x => '<div class="card"><strong>' + esc(x.cropName) + '</strong><span class="pill">' + esc(x.status) + '</span><br><span class="muted">' + esc(x.marketId) + ' · 예약 ' + x.reserved + ' · 인도 ' + x.delivered + ' · 잔여 ' + x.remaining + ' · 단가 ' + won(x.unitPrice) + '</span><div class="actions">' +
@@ -116,6 +116,15 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     if (action === 'reserve') {
       const crop = panel.querySelector('[data-field="crop"]').value, qty = Number(panel.querySelector('[data-field="qty"]').value);
       return act(() => book.reserve({ marketId: selectedMarket, cropId: crop, quantity: qty }), '물량을 예약했어요.');
+    }
+    if (action === 'reserve-week') {
+      const crop = panel.querySelector('[data-field="crop"]').value, qty = Number(panel.querySelector('[data-field="qty"]').value);
+      const marketIds = [selectedMarket, ...book.listMarketDays().map(x => x.id).filter(id => id !== selectedMarket)];
+      return act(() => {
+        const result = book.reserveAcrossMarketDays({ marketIds, cropId: crop, quantity: qty, note: 'county-radio-weekly-plan' });
+        if (result.unallocated) notify(result.allocated + '개를 분산 예약했어요. ' + result.unallocated + '개는 재고/용량 부족으로 남았어요.');
+        else notify(result.allocated + '개를 주간계획 장날에 분산 예약했어요.');
+      }, '주간계획에 맞춰 물량을 예약했어요.');
     }
     const x = book.listShipments().find(s => s.id === id);
     if (!x) return;

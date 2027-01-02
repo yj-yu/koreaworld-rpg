@@ -9,6 +9,21 @@ const book = createProduceShipmentBook({ plan, inventory: [{ id: 'cabbage', name
 const a = book.reserve({ marketId: 'm-05', cropId: 'cabbage', quantity: 8 });
 assert.equal(book.listMarketDays()[0].remainingCapacity, 4);
 assert.equal(book.getConservationReport()[0].conserved, 10);
+const weekly = createProduceShipmentBook({ plan: {
+  marketDays: [
+    { id: 'small', day: '2027-01-11', capacity: 2 },
+    { id: 'next', day: '2027-01-12', capacity: 3 },
+    { id: 'closed', day: '2027-01-13', capacity: 9, open: false },
+  ],
+}, inventory: [{ id: 'potato', available: 10, unitPrice: 2000 }] });
+const allocation = weekly.reserveAcrossMarketDays({ marketIds: ['small', 'closed', 'next'], cropId: 'potato', quantity: 7 });
+assert.equal(allocation.allocated, 5);
+assert.equal(allocation.unallocated, 2);
+assert.deepEqual(allocation.shipments.map(x => [x.marketId, x.reserved]), [['small', 2], ['next', 3]]);
+assert.equal(weekly.getWeeklyPlanReport()[0].reservedQuantity, 2);
+assert.equal(weekly.getWeeklyPlanReport()[1].remainingCapacity, 0);
+assert.equal(weekly.getConservationReport()[0].conserved, 10);
+
 book.deliver({ shipmentId: a.id, quantity: 3 });
 book.reassign({ shipmentId: a.id, marketId: 'm-10' });
 book.cancel({ shipmentId: a.id, reason: 'rain' });

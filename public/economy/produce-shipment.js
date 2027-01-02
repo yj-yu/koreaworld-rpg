@@ -191,6 +191,46 @@ function apiFor(s) {
       const settled = s.ledger.findLast?.(row => row.shipmentId === shipmentId && row.type === 'settled') || s.ledger.slice().reverse().find(row => row.shipmentId === shipmentId && row.type === 'settled');
       return settled ? { shipmentId: x.id, marketId: x.marketId, cropId: x.cropId, quantity: x.delivered, unit: x.unit, unitPrice: x.unitPrice, amount: x.paid, cashAfter: settled.cash, settledAt: settled.at } : null;
     },
+    reserveAcrossMarketDays({ cropId, quantity, marketIds = s.markets.map(m => m.id), unitPrice, sellerId = s.actorId, note = '' }) {
+      const lot = s.lots[String(cropId)];
+      if (!lot) throw new Error('Unknown produce lot: ' + cropId);
+      const requested = int(quantity, 'quantity');
+      let remaining = requested;
+      const allocations = [];
+      for (const marketId of marketIds) {
+        if (!remaining || !lot.available) break;
+        let room;
+        try { room = capacity(s, marketId); } catch { continue; }
+        if (room === 0) continue;
+        const amount = Math.min(remaining, lot.available, room === Infinity ? remaining : room);
+        if (amount > 0) {
+          allocations.push({ marketId, quantity: amount });
+          remaining -= amount;
+          lot.available -= amount;
+        }
+      }
+      // Reserve in one pass after planning so a full/closed day cannot consume
+      // inventory before a later day is considered.
+      for (const allocation of allocations) lot.available += allocation.quantity;
+      const reserveOne = apiFor(s).reserve;
+      const shipments = allocations.map(allocation => reserveOne({
+        ...allocation, cropId, unitPrice, sellerId, note: note || 'weekly-plan-allocation',
+      }));
+      return { requested, allocated: requested - remaining, unallocated: remaining, shipments };
+    },
+    getWeeklyPlanReport() {
+      const api = apiFor(s);
+      return s.markets.map(m => {
+        const report = api.getMarketDayReport(m.id);
+        return {
+          id: report.id, day: report.day, label: report.label, countyId: report.countyId,
+          open: report.open, reservedQuantity: report.reservedQuantity,
+          deliveredQuantity: report.deliveredQuantity, dueAmount: report.dueAmount,
+          settledAmount: report.settledAmount, cancelledQuantity: report.cancelledQuantity,
+          remainingCapacity: capacity(s, m.id),
+        };
+      });
+    },
     settleAllDelivered() {
       const ids = Object.values(s.shipments).filter(x => x.status === STATUS.DELIVERED).map(x => x.id);
       ids.forEach(id => apiFor(s).settle({ shipmentId: id }));
