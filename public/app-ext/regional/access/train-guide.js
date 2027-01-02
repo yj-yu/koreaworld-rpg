@@ -70,6 +70,9 @@ export async function trainGuide(command, value, state, context) {
       '<b>환승 여유 ' + plan.transferMinutes + '분, 출발 기준 ' + clock(plan.now) + '</b>' +
       '<b>출발 → 도착, (+1)은 다음 날</b>';
     if (plan.missed.length) html += '<b role=alert>놓친 열차: ' + plan.missed.map(row => row.number + ' ' + clock(row.departure)).join(', ') + '</b>';
+    const viaNames = [...new Set(plan.alternatives.flatMap(row => row.via.map(stop => stop.name)))].slice(0, 8);
+    if (viaNames.length) html += '<b>경유지를 고르면 해당 역을 지나는 대안만 표시합니다.</b>' +
+      viaNames.map((name, i) => button('trainlastvia:' + i, '경유 ' + enN(name))).join('');
     if (!plan.alternatives.length) html += '<b>조건에 맞는 막차 대안이 없습니다.</b>';
     for (let i = 0; i < plan.alternatives.length; i++) {
       const row = plan.alternatives[i];
@@ -80,14 +83,20 @@ export async function trainGuide(command, value, state, context) {
     if (plan.selected) html += button('trainlastadd', '선택한 대안을 일정에 넣기');
     html += button('trainlastsave', '막차 대안 보관');
     if (extra.saved) html += '<b>막차 대안을 보관했습니다. 이 화면을 다시 열어 복원할 수 있습니다.</b>';
-    return show(html, { leg, data, day, results, pair, calls, window, page, lastTrain: serializeLastTrainPlan(plan) });
+    return show(html, { leg, data, day, results, pair, calls, window, page,
+      lastTrain: serializeLastTrainPlan(plan), lastTrainVia: viaNames });
   };
-  if (command === 'trainlast' || command === 'trainlastrestore' || command === 'trainlastpick' || command === 'trainlastsave') {
+  if (command === 'trainlast' || command === 'trainlastrestore' || command === 'trainlastpick' || command === 'trainlastsave' || command === 'trainlastvia') {
     if (!pair) throw Error('열차 구간을 먼저 선택하세요');
     let plan;
-    if (command === 'trainlast') {
+    if (command === 'trainlast' || command === 'trainlastvia') {
       const board = await timetable(trainStop(data.places[pair.from]), context);
-      plan = lastTrainOptions(board, day, { destination: data.places[pair.to], now: hours[window], transferMinutes: 10 });
+      const via = command === 'trainlastvia'
+        ? [state.lastTrainVia[pick(value, state.lastTrainVia.length)]]
+        : [];
+      plan = lastTrainOptions(board, day, {
+        destination: data.places[pair.to], now: hours[window], transferMinutes: 10, via
+      });
     } else {
       plan = restoreLastTrainPlan(state.lastTrain);
     }
