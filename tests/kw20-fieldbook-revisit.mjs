@@ -27,6 +27,11 @@ const firstMeta = {
   seed: 'kw20-fieldbook-revisit',
   en: false,
   siteKeys: ['gangwon-a', 'gangwon-b', 'gangwon-c'],
+  sites: [
+    {key: 'gangwon-a', ko: '강원 현장 A', en: 'Gangwon site A'},
+    {key: 'gangwon-b', ko: '강원 현장 B', en: 'Gangwon site B'},
+    {key: 'gangwon-c', ko: '강원 현장 C', en: 'Gangwon site C'},
+  ],
 };
 
 function finishRoute(log, meta, select = option => option[0]) {
@@ -101,6 +106,7 @@ for (const entry of recovered.completed) {
   const review = reviewEntry(entry);
   assert.equal(review.rows.length, SECTION_COUNT);
   assert.equal(review.rows[0].siteKey.length > 0, true);
+  assert.match(review.rows[0].siteName, /^강원 현장 [ABC]$/);
   assert.equal(review.signature, entry.signature);
   assert.equal(review.rows.at(-1).section, SECTION_COUNT - 1);
 }
