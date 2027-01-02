@@ -33,12 +33,13 @@ export function createCountyLifeSchedule({
   let lastLifeStage = life?.current?.()?.stage || null;
   const save = () => write(storage, { ...state, savedAt: now() });
   const currentWindow = () => WINDOWS[state.step] || null;
+  const historySuffix = () => state.history?.length ? ' · 이전 일정 ' + state.history.length + '회 / ' + state.history.length + ' prior cycles' : '';
   const label = () => {
     if (state.stage === 'idle') return '시군 일정 시작 / Start county schedule';
     if (state.stage === 'handoff') return state.county + ' 의뢰를 다른 주민에게 인계 / Handoff to another resident';
     const w = currentWindow();
-    if (w) return state.county + ' · ' + w.label + ' / ' + w.labelEn + (state.revisit ? ' · 재방문 / Revisit' : '');
-    return state.county + ' 일정 결말 / County schedule ending' + (state.revisit ? ' · 재방문 / Revisit' : '');
+    if (w) return state.county + ' · ' + w.label + ' / ' + w.labelEn + (state.revisit ? ' · 재방문 / Revisit' : '') + historySuffix();
+    return state.county + ' 일정 결말 / County schedule ending' + (state.revisit ? ' · 재방문 / Revisit' : '') + historySuffix();
   };
   const refresh = () => onLabel?.(label());
   const announce = text => toast?.(text);
@@ -57,7 +58,7 @@ export function createCountyLifeSchedule({
     const key = state.day + ':' + state.county;
     if (state.rewarded.includes(key)) return;
     state.rewarded.push(key);
-    g?.reward?.({ type: 'county-life-schedule', points: 30, county: state.county, outcome: state.outcome, branches: [...(state.branchTrail || [])] });
+    g?.reward?.({ type: 'county-life-schedule', points: 30, county: state.county, outcome: state.outcome, branches: [...(state.branchTrail || [])], history: [...(state.history || [])] });
   };
   const captureLifeResult = () => {
     const result = typeof life?.lastResult === 'function' ? life.lastResult() : null;
@@ -131,7 +132,7 @@ export function createCountyLifeSchedule({
     active = null;
     save();
     refresh();
-    announce((state.county || '시군') + ' 생활 일정에 참여했습니다 / Schedule started' + (state.revisit ? ' · 재방문 / Revisit' : ''));
+    announce((state.county || '시군') + ' 생활 일정에 참여했습니다 / Schedule started' + (state.revisit ? ' · 재방문 / Revisit' : '') + historySuffix());
     return true;
   };
   const handoff = ({ assignee = 'neighbor', county } = {}) => {
@@ -188,5 +189,6 @@ export function createCountyLifeSchedule({
   refresh();
   return { start, step, handoff, cancel, restore, current: () => ({ ...state, window: currentWindow() }), windows: scheduleWindows };
 }
+
 
 
