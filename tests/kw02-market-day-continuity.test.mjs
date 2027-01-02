@@ -51,3 +51,12 @@ test('walk handoff stays actionable after selection and clears on cancel', () =>
   service.cancelSelection();
   assert.equal(service.walkInstruction().available, false);
 });
+
+
+test('market status exposes return time and next market day for the HUD', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 540 });
+  assert.deepEqual(service.marketStatus().minutesUntilResume, 360);
+  service.tick({ day: 13, minute: 540 });
+  assert.equal(service.marketStatus().nextMarketDay, 17);
+  assert.equal(service.marketStatus().phase, 'normal');
+});

@@ -85,6 +85,27 @@ export function createHampyeongMarketDay(options = {}) {
     return active(day, minute) ? 'market-detour' : 'normal';
   }
 
+  function nextMarketDay(day = state.day) {
+    for (let offset = 1; offset <= 31; offset++) {
+      const candidate = mod(dayNumber(day) - 1 + offset, 31) + 1;
+      if (layout.marketDays.includes(candidate)) return candidate;
+    }
+    return layout.marketDays[0] || dayNumber(day);
+  }
+
+  function marketStatus() {
+    const detouring = active();
+    return {
+      phase: detouring ? 'market-detour' : 'normal',
+      marketDay: isMarketDay(state.day, layout),
+      day: state.day,
+      minute: state.minute,
+      resumesAt: detouring ? layout.closure.end : null,
+      minutesUntilResume: detouring ? Math.max(0, layout.closure.end - state.minute) : 0,
+      nextMarketDay: detouring ? state.day : nextMarketDay(state.day)
+    };
+  }
+
   function tick({ day = state.day, minute = state.minute } = {}) {
     const nextDay = dayNumber(day);
     state.day = nextDay || state.day;
@@ -234,7 +255,7 @@ export function createHampyeongMarketDay(options = {}) {
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, walkInstruction, lastBusConnection, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
+    walkingTransfer, walkInstruction, lastBusConnection, marketStatus, nextMarketDay, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };
