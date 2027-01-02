@@ -173,6 +173,16 @@ for (const g of ['phone', 'sleeve', 'breathe', 'watch', 'scratch', 'stretch', 'l
 // 4. an umbrella folds and opens, and someone knocked down lets go of everything
 { const c = umbrella(.2, { coverPhase: .9 }), r = live(c, .5), u = r.acts.needs().find(x => x.name === 'umbrella'); assert.ok(u.fold > .4 && u.fold < 1 && r.acts.playing('umbrella_fold')); c.coverPhase = -.1; r.run(1); assert.ok(r.acts.playing('umbrella') && !r.acts.needs()[0].fold); c.kdT = 4; assert.equal(r.run(1), ''); assert.ok(r.acts.playing('knocked_down')); }
 
+// A guardian can shape snow with the free hand without dropping an umbrella.
+for (const c of [citizen({}), umbrella(.2)]) {
+  c.st={packSnow:{height:.25,distance:.75}};
+  const r=live(c);
+  assert.ok(r.acts.playing('pack_snow'));
+  assert.equal(r.h.get('snow').arg.one,!!c.soloCanopy);
+  if(c.soloCanopy) assert.notEqual(r.h.get('umbrella').side,r.h.get('snow').side);
+  c.st=null;r.run(1);assert.ok(!r.acts.playing('pack_snow'));
+}
+
 // Let the arm settle, but remove the thing the instant it leaves the
 // hand. The next frame may put it on the ground or give it back.
 {

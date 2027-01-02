@@ -8,6 +8,7 @@
 // At the alley of 2022 there is a plain plaque with flowers and nothing else. No stall, flag or game stands within 14 m of its upper mouth.
 // The open yard below the mosque is in itaewon-yard.js.
 // Drawing: one mesh for each of five zones with one shared material. At most two zones, or one zone and one moving thing, are shown.
+import { samePlayer, visitor } from '../lib/visitor.js';
 import { shapes } from './shapes.js';
 import { paint, uv, flag, FLAGS, N, PLAQUE, RULES, RUG, RUG2, GLOW, LAMP, blade } from './itaewon-hill-art.js';
 import { parts } from './itaewon-hill-parts.js';
@@ -177,13 +178,29 @@ export async function create(K) {
   const until = (ok, s = 60) => new Promise((yes, no) => job ? job.wait.push({ ok, t: s, yes, no }) : no(END)), wait = s => until(() => false, s);
   const say = (who, text, s = 4) => { const a = who.talk ||= { x: who.x, y: who.y, z: who.z, height: who.mode === 'sit' ? 1.25 : 1.68 }; speak(a, text, s); talkers.add(a); };
   const hush = a => { a.el?.remove(); a.el = null; talkers.delete(a); };
-  function press(q, s = 60) { let hit = false; job.prompt = Object.assign(q, { run: () => { hit = true; } }); const off = v => { if (job) job.prompt = null; return v; }; return until(() => hit, s).then(off, e => { off(); throw e; }); }
-  async function run(name, at, reach, f) {
-    if (job || !K.onFoot() || g.hands?.busy) return; job = { name, at, reach, wait: [], prompt: null, seat: null }; const me = job;
-    try { await f(); } catch (e) { if (e !== END) console.warn('[places]', ID, e); } finally { if (job === me) finish(); }
+  function press(q, s = 60) {
+    const j = job;
+    let hit = false;
+    j.prompt = Object.assign(q, { run: () => { hit = true; } });
+    return until(() => hit, s).finally(() => { j.prompt = null; });
   }
-  function finish() { const j = job; if (!j) return; job = null; j.end?.(); j.seat?.stop(); hold(null); shoes.visible = false; g.hands?.carry?.(null); for (const w of j.wait) w.no(END); }
-  const touch = (p, o = {}) => g.hands ? g.hands.do('use_at', p, { hand: 'loose', reach: .35, hold: .3, ...o }) : Promise.resolve(true);
+  const context = { G: () => g, signal: K.signal };
+  async function run(name, at, reach, f) {
+    if (job || !K.onFoot() || g.hands?.busy) return;
+    const here = visitor(context);
+    const me = job = { name, at, reach, wait: [], prompt: null, seat: null };
+    me.playing = () => job === me && here() && K.away(at.at || at) <= reach &&
+      (name !== 'hop' || K.onFoot()) && (name !== 'lamp' || K.onFoot() || g.hands?.busy);
+    try { await f(me); } catch (e) { if (e !== END) console.warn('[places]', ID, e); } finally { if (job === me) finish(); }
+  }
+  function finish() { const j = job; if (!j) return; job = null; j.end?.(); j.seat?.stop(); releaseLamp(j); hold(null); shoes.visible = false; for (const w of j.wait) w.no(END); }
+  async function touch(p, o = {}) {
+    const j = job;
+    if (!j?.playing()) throw END;
+    const ok = g.hands ? await g.hands.do('use_at', p, { hand: 'loose', reach: .35, hold: .3, ...o }) : true;
+    if (!j.playing()) throw END;
+    return ok;
+  }
   const eat = async (how, thing) => { if (thing) hold(thing); g.hands?.react?.(how, { seconds: how === 'sip' ? 4.2 : how === 'snack' ? 4.6 : 3.6 }); await wait(how === 'warm' ? 3.4 : 4.4); hold(null); };
 
   /** the passport page: four round stamps, shown for a moment */
@@ -194,8 +211,8 @@ export async function create(K) {
     TASTES.forEach((t, i) => { const c = D.createElement('div'), got = stamps.has(t.k), ink = ['#b0382c', '#a8641c', '#1f6470', '#5c3a78'][i]; c.textContent = T(t.n); c.style.cssText = `width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px ${got ? 'double' : 'dashed'} ${got ? ink : '#b9b09a'};color:${got ? ink : '#b9b09a'};transform:rotate(${got ? [-12, 8, -6, 14][i] : 0}deg)`; if (t.k === k) c.animate?.([{ transform: 'scale(1.9)', opacity: 0 }, { transform: `rotate(${[-12, 8, -6, 14][i]}deg)`, opacity: 1 }], { duration: 260, easing: 'ease-in' }); r.append(c); });
     e.append(h, r); D.body.append(e); setTimeout(() => { e.remove(); if (card === e) card = null; }, 5200);
   }
-  const taste = t => run('taste', marks[t.k], 9, async () => {
-    const m = marks[t.k]; if (!await K.pay(t.won) || !job) return; if (!stamps.size) K.toast('작은 여권을 받았어요. 네 나라를 맛보고 도장을 모아 보세요');
+  const taste = t => run('taste', marks[t.k], 9, async j => {
+    const m = marks[t.k]; if (!await K.pay(t.won, { valid: j.playing }) || !j.playing()) return; if (!stamps.size) K.toast('작은 여권을 받았어요. 네 나라를 맛보고 도장을 모아 보세요');
     say(t.who, t.cry, 2.6); t.who.nod = 1; if (!await touch({ ...m.take }, { hand: 'cup', palm: [-.3, .9, 0], hold: .35 })) throw END; K.cue('note', .25); say(t.who, T(t.hi), 4); await eat(t.do, t.do === 'warm' ? wrap : null); t.who.nod = 0;
     if (stamps.has(t.k)) { await K.reward('taste-' + t.k, 20, { fx: 'eat' }); K.say('{0} {1}, 또 먹어도 맛있어요', { 0: T(t.n), 1: T(t.d) }); return; }
     if (!await press({ ...m.at, r: 2.4, icon: '🛂', label: '여권에 도장 찍기' }, 40)) return; if (!await touch({ ...m.take }, { hand: 'fist', palm: [0, -1, 0], push: .04, hold: .3 })) return;
@@ -203,8 +220,8 @@ export async function create(K) {
     if (stamps.size === 4) { say(t.who, T('네 나라 다 도셨네요!'), 5); await K.reward('passport', 60); K.toast('맛 여권을 다 채웠어요'); } else K.say('도장 {0}개. 다음 나라 노점은 이 길에 있어요', { 0: stamps.size });
   });
   let turnTo = 0;
-  const kebab = () => run('kebab', marks.kebab, 7, async () => {
-    if (!await K.pay(9000) || !job) return; say(marks.cook, 'Merhaba!', 2.4); await wait(1.2); let good = 0; job.brown = 0; job.grill = 1; say(marks.cook, T('노릇해지면 돌려 주세요. 너무 이르면 덜 익어요'), 5);
+  const kebab = () => run('kebab', marks.kebab, 7, async j => {
+    if (!await K.pay(9000, { valid: j.playing }) || !j.playing()) return; say(marks.cook, 'Merhaba!', 2.4); await wait(1.2); let good = 0; job.brown = 0; job.grill = 1; say(marks.cook, T('노릇해지면 돌려 주세요. 너무 이르면 덜 익어요'), 5);
     for (let i = 0; i < 3; i++) {
       job.brown = 0; job.call = 0; const q = { ...marks.kebab, r: 2.4, icon: '🥙', label: '꼬챙이 돌리기' }; if (!await press(q, 30)) return; const b = job.brown; // golden from 3 to 6 seconds
       if (!await touch({ x: marks.spit.x, y: marks.spit.y + .8, z: marks.spit.z }, { hand: 'pinch', palm: [0, -1, 0], reach: .25, hold: .45, back: .2, touch: () => { turnTo += PI * .5; K.cue('switch', .3, marks.spit.x, marks.spit.z); } })) throw END;
@@ -214,24 +231,45 @@ export async function create(K) {
     if (!await press({ ...marks.kebab, r: 2.6, icon: '🥙', label: '케밥 받기' }, 60)) return; if (!await touch({ ...marks.pass }, { hand: 'cup', palm: [-.3, .9, 0] })) throw END; K.cue('note', .3); say(marks.cook, 'Afiyet olsun!', 4); await eat('warm', wrap); await eat('warm', wrap);
     await K.reward('kebab', 20 + good * 10, { fx: 'eat' }); K.toast(good === 3 ? '완벽하게 구운 케밥이에요' : good ? '직접 돌린 케밥이라 더 맛있어요' : '조금 서툴러도 맛은 좋아요');
   });
-  let owned = false; // the lamp has been paid for and waits to be carried
-  const antique = () => run('lamp', marks.buyer, 60, async () => {
-    const o = marks.owner; let pay = 0, price = 48000;
-    if (!owned) {
+  // Keep an accepted purchase or a delivery fee for its visitor until loading the van.
+  const orders = new Set();
+  function myOrder() { for (const order of orders) if (order.owns()) return order; }
+  function releaseLamp(j) {
+    if (j.grip) g.hands?.carry?.(null, { only: j.grip });
+    j.grip = null;
+  }
+  const antique = () => run('lamp', marks.buyer, 60, async j => {
+    const o = marks.owner;
+    let order = myOrder(), price = 48000;
+    if (!order) {
       say(o, T('1960년대 물건이에요. 갓은 새로 씌웠고요'), 5); lampOn(true);
-      const first = await K.ask('앤틱 램프', '주인이 4만 8천 원을 불러요. 어떻게 할까요?', ['조금만 깎아 주세요', '받침에 흠집이 있네요', '그 값에 살게요']); if (!job || first < 0) return; price = [42000, 38000, 48000][first];
-      if (first < 2) { say(o, T(first ? '눈이 좋으시네. 그럼 3만 8천 원' : '첫 손님이니까 4만 2천 원'), 5); await wait(1.4); const more = await K.ask('앤틱 램프', '주인이 웃으며 램프를 닦아요.', ['차까지 제가 옮길게요, 3만 5천 원에', '좋아요, 그렇게 할게요']); if (!job || more < 0) return; if (!more) { price = 35000; say(o, T('하하, 졌다. 대신 조심히 들어 주세요'), 4); } else say(o, T('고맙습니다. 좋은 집에 가네요'), 4); }
-      if (!await K.pay(price)) { if (!job) return; pay = 5000; say(o, T('그럼 배달 짐만 옮겨 줄래요? 수고비 드릴게요'), 5); } if (!job) return; owned = true;
+      const first = await K.ask('앤틱 램프', '주인이 4만 8천 원을 불러요. 어떻게 할까요?', ['조금만 깎아 주세요', '받침에 흠집이 있네요', '그 값에 살게요']); if (!j.playing() || first < 0) return; price = [42000, 38000, 48000][first];
+      if (first < 2) { say(o, T(first ? '눈이 좋으시네. 그럼 3만 8천 원' : '첫 손님이니까 4만 2천 원'), 5); await wait(1.4); const more = await K.ask('앤틱 램프', '주인이 웃으며 램프를 닦아요.', ['차까지 제가 옮길게요, 3만 5천 원에', '좋아요, 그렇게 할게요']); if (!j.playing() || more < 0) return; if (!more) { price = 35000; say(o, T('하하, 졌다. 대신 조심히 들어 주세요'), 4); } else say(o, T('고맙습니다. 좋은 집에 가네요'), 4); }
+      const owns = samePlayer(context);
+      const reserve = fee => { order = { owns, fee }; orders.add(order); };
+      const valid = () => j.playing() && K.away(marks.buyer) <= 6;
+      const paid = await K.pay(price, { valid, paid: () => reserve(0) });
+      if (!valid()) return;
+      if (!paid) {
+        reserve(5000);
+        say(o, T('그럼 배달 짐만 옮겨 줄래요? 수고비 드릴게요'), 5);
+      }
     }
-    lampOn(true); if (!await touch(marks.lamp, { hand: 'cup', palm: [-1, 0, 0], reach: .45, hold: .3 })) return; lampOn(false); hold(lamp); g.hands?.carry?.('carry_thing', { arg: { two: true, wide: .1 } }); K.cue('note', .25); K.toast('길모퉁이 배달차까지 들고 가세요');
-    const map = g.map, old = map?.dest, mark = { x: marks.van.x, z: marks.van.z, label: T('배달차') }; if (map) map.dest = mark; job.end = () => { if (map?.dest === mark) { if (old) map.dest = old; else map.clearDest?.(); } };
-    if (!await press({ ...marks.van, r: 2.2, icon: '🛋️', label: '차에 싣기' }, 300)) { K.toast('주인이 램프를 다시 받아 두었어요'); return; }
-    g.hands?.carry?.(null); if (!await touch(marks.hold, { hand: 'cup', palm: [-1, 0, 0], reach: .5, hold: .4 })) { K.toast('주인이 램프를 다시 받아 두었어요'); return; }
-    hold(null); owned = false; K.cue('hit_person_2', .1, marks.hold.x, marks.hold.z); lamp.position.set(marks.hold.x, marks.hold.y, marks.hold.z); lamp.visible = true; const r = await K.reward('lamp', 40, { won: pay && !K.times('lamp') ? pay : 0 }); K.toast(r.first ? '램프를 담요에 싸서 실었어요. 저녁에 집으로 보내 준대요' : '램프를 하나 더 실었어요'); await wait(2.5);
+    lampOn(true); if (!await touch(marks.lamp, { hand: 'cup', palm: [-1, 0, 0], reach: .45, hold: .3 })) return; lampOn(false); hold(lamp); j.grip = { two: true, wide: .1 }; g.hands?.carry?.('carry_thing', { arg: j.grip }); K.cue('note', .25); K.toast('길모퉁이 배달차까지 들고 가세요');
+    const map = g.map, old = map?.dest, mark = { x: marks.van.x, z: marks.van.z, label: T('배달차') }; if (map) map.dest = mark; j.end = () => { if (map?.dest === mark) { if (old) map.dest = old; else map.clearDest?.(); } };
+    const load = await press({ ...marks.van, r: 2.2, icon: '🛋️', label: '차에 싣기' }, 300);
+    if (!j.playing()) return;
+    if (!load) { K.toast('주인이 램프를 다시 받아 두었어요'); return; }
+    releaseLamp(j);
+    if (!await touch(marks.hold, { hand: 'cup', palm: [-1, 0, 0], reach: .5, hold: .4 })) { K.toast('주인이 램프를 다시 받아 두었어요'); return; }
+    hold(null); orders.delete(order); K.cue('hit_person_2', .1, marks.hold.x, marks.hold.z); lamp.position.set(marks.hold.x, marks.hold.y, marks.hold.z); lamp.visible = true;
+    const r = await K.reward('lamp', 40, { won: K.times('lamp') ? 0 : order.fee, fx: 'fun', icon: '🏮' });
+    if (!j.playing()) return;
+    K.toast(r.first ? '램프를 담요에 싸서 실었어요. 저녁에 집으로 보내 준대요' : '램프를 하나 더 실었어요'); await wait(2.5);
   });
   function lampOn(v) { lamp.visible = v; if (v) lamp.position.set(marks.lamp.x, marks.lamp.y, marks.lamp.z); }
-  const toast = () => run('toast', marks.stool, 6, async () => {
-    if (!await K.pay(6000) || !job) return; const pals = marks.pals; job.seat = K.hold(marks.stool, { seat: .46, doing: 'cup', focusY: 1.2, onStop: () => { if (job?.name === 'toast') finish(); } }); const doing = n => { const s = st.seat; if (s && job?.seat?.on) s.doing = { do: n }; };
+  const toast = () => run('toast', marks.stool, 6, async j => {
+    if (!await K.pay(6000, { valid: j.playing }) || !j.playing()) return; const pals = marks.pals; job.seat = K.hold(marks.stool, { seat: .46, doing: 'cup', focusY: 1.2, onStop: () => { if (job?.name === 'toast') finish(); } }); const doing = n => { const s = st.seat; if (s && job?.seat?.on) s.doing = { do: n }; };
     say(pals[1], 'Hi! 어서 와요, 여기 앉아요', 3.5); K.toast('레모네이드가 나왔어요. 잔이 모이면 같이 부딪치세요'); await wait(2.6);
     const cries = [['Cheers!', 'Santé!', '¡Salud!'], ['Şerefe!', 'Prost!', 'Cin cin!'], ['건배!', '건배!', '건배!']]; let hit = 0;
     for (let i = 0; i < 3; i++) {
@@ -251,15 +289,20 @@ export async function create(K) {
     const r = await K.reward('persimmon', 20, { fx: up ? 'talk' : 'leisure' }); if (r.first) K.toast('동네 마당에서 잠깐 숨을 돌렸어요'); await until(() => !job?.seat?.on, 600);
   });
   /** hopscotch: every press is one hop to the next square. Pressed in the air: a foot on the line. Too late: the other foot touches down */
-  const hopscotch = () => run('hop', marks.hop, 6, async () => {
+  const hopscotch = () => run('hop', marks.hop, 6, async round => {
     const n = HOP.beats.length, q = { x: 0, z: 0, r: 9, icon: '🦶', label: '다음 칸으로 뛰기' }; let out = 0, t0 = 0; K.toast('발이 땅에 닿을 때마다 눌러서 뛰세요. 하늘에서 돌아 나와요');
     st.yaw = 0; if (!await press(Object.assign(q, { x: marks.hop.x, z: marks.hop.z }), 20)) return;
+    if (!round.playing()) return;
     for (let i = 0; i <= n && !out; i++) {
-      const to = i < n ? step(i) : { x: HOP.x, z: marks.hop.z, yaw: PI, two: true }; job.hop = { x0: st.pos.x, z0: st.pos.z, x: to.x, z: to.z, yaw: to.yaw, t: 0 }; st.vy = 3.2; st.onGround = false; st.contact = null;
+      const to = i < n ? step(i) : { x: HOP.x, z: marks.hop.z, yaw: PI, two: true }; round.hop = { x0: st.pos.x, z0: st.pos.z, x: to.x, z: to.z, yaw: to.yaw, t: 0 }; st.vy = 3.2; st.onGround = false; st.contact = null;
       if (i === n) { await wait(.5); break; }
-      t0 = job.time || 0; await press(Object.assign(q, { x: to.x, z: to.z }), 1.6); const gap = (job.time || 0) - t0; K.cue('hit_person_1', .05, to.x, to.z); out = inTime(gap);
+      t0 = round.time;
+      await press(Object.assign(q, { x: to.x, z: to.z }), 1.6);
+      if (!round.playing()) return;
+      const gap = round.time - t0; K.cue('hit_person_1', .05, to.x, to.z); out = inTime(gap);
     }
-    job.hop = null; const e = mild() && marks.elders[1];
+    if (!round.playing()) return;
+    round.hop = null; const e = mild() && marks.elders[1];
     if (out) { K.toast(out < 0 ? '너무 빨라서 금을 밟았어요. 처음부터 다시!' : '머뭇거리다 발을 디뎠어요. 처음부터 다시!'); if (e) say(e, T('아이고, 아깝다!'), 3); return; }
     if (e) say(e, T('잘하네! 나도 어릴 때 많이 했지'), 4); const r = await K.reward('hop', 40, { fx: 'leisure' }); K.toast(r.first ? '한 번도 금을 밟지 않고 하늘까지 다녀왔어요!' : '이번에도 깔끔하게 다녀왔어요');
   });
@@ -270,7 +313,7 @@ export async function create(K) {
     if (id === 'food') {
       for (const t of TASTES) { const w = walls[t.wall], at = on(w, t.u, 1.95), take = on(w, t.u + .1, 1.35); take.y += 1.02; const label = K.fill(T('{0} {1} 맛보기, {2}원'), { 0: T(t.n), 1: T(t.d), 2: t.won.toLocaleString() }); marks[t.k] = { at, take, x: at.x, z: at.z }; idle.push({ ...at, r: 1.7, icon: '🍽️', label, ok: open, run: () => taste(t) }); }
       marks.kebab = on(walls.F21, .55, 1.95); marks.pass = on(walls.F21, .2, 1.35); marks.pass.y += 1.05; idle.push({ ...marks.kebab, r: 1.8, icon: '🥙', label: '케밥 굽고 먹기, 9,000원', ok: open, run: kebab }); idle.push({ ...marks.stool, r: 2, icon: '🥂', label: '테라스에 합석하기, 6,000원', ok: open, run: toast });
-    } else if (id === 'yard') { idle.push({ ...marks.hop, r: 1.5, icon: '🦶', label: '사방치기 하기', run: hopscotch }); idle.push({ ...marks.deck, z: marks.deck.z + .6, r: 1.5, icon: '🪵', label: '평상에 앉기', run: rest }); } else if (id === 'antique') { idle.push({ ...marks.buyer, r: 1.7, icon: '🏮', get label() { return owned ? '램프 들기' : '앤틱 램프 흥정하기'; }, ok: open, run: antique }); lampOn(true); } else if (id === 'hill') idle.push({ ...marks.seat, icon: '🌇', label: '신발 벗고 조용히 앉기', run: sit });
+    } else if (id === 'yard') { idle.push({ ...marks.hop, r: 1.5, icon: '🦶', label: '사방치기 하기', run: hopscotch }); idle.push({ ...marks.deck, z: marks.deck.z + .6, r: 1.5, icon: '🪵', label: '평상에 앉기', run: rest }); } else if (id === 'antique') { idle.push({ ...marks.buyer, r: 1.7, icon: '🏮', get label() { return myOrder() ? '램프 들기' : '앤틱 램프 흥정하기'; }, ok: open, run: antique }); lampOn(true); } else if (id === 'hill') idle.push({ ...marks.seat, icon: '🌇', label: '신발 벗고 조용히 앉기', run: sit });
   }
 
   let clock = 0, mine = null, cl0 = null, light = null; // the light of the lamps in the yard
@@ -282,15 +325,27 @@ export async function create(K) {
     mat.emissiveIntensity = .05 + K.dark() * 1.35;
   }
   const part = {
-    near(x, z, out) { if (job) { if (job.prompt) K.prompt(out, job.prompt); return; } if (g.hands?.busy) return; for (const q of idle) K.prompt(out, q); },
+    near(x, z, out) {
+      if (job) {
+        if (job.prompt && job.playing()) K.prompt(out, job.prompt);
+        return;
+      }
+      if (g.hands?.busy) return;
+      for (const q of idle) K.prompt(out, q);
+    },
     tick(dt) {
       if ((clock -= dt) < 0) { clock = .4; look(); } light?.tick(dt);
       if (spit.visible) { spit.position.set(marks.spit.x, marks.spit.y, marks.spit.z); const y = spit.rotation.y; if (!job?.grill) turnTo += dt * .25; spit.rotation.y = y + (turnTo - y) * min(1, dt * 4); }
+      // Checking after interpolation can drag a new character back to the board.
+      if (job && !job.playing()) {
+        if (held === lamp && K.away(job.at) > job.reach) K.toast('주인이 램프를 다시 받아 두었어요');
+        finish();
+      }
       if (job) {
         const j = job, h = j.hop; j.time = (j.time || 0) + dt; if (h && h.t < 1) { h.t = min(1, h.t + dt / .32); st.pos.x = h.x0 + (h.x - h.x0) * h.t; st.pos.z = h.z0 + (h.z - h.z0) * h.t; const d = h.yaw - st.yaw; st.yaw += Math.atan2(sin(d), cos(d)) * min(1, dt * 12); }
         if (j.grill) { j.brown += dt; if (j.brown > 3 && !j.call) { j.call = 1; say(marks.cook, T('지금이에요!'), 2.6); K.cue('note', .2, marks.spit.x, marks.spit.z); } }
         j.off = K.onFoot() || j.seat?.on || g.hands?.busy ? 0 : (j.off || 0) + dt;
-        if (K.away(j.at.at || j.at) > j.reach || j.off > 1.5) { if (j.name === 'lamp' && held) K.toast('주인이 램프를 다시 받아 두었어요'); finish(); }
+        if (j.off > 1.5) finish();
         else for (let i = j.wait.length; i--;) { const w = j.wait[i], ok = w.ok(); if (ok || (w.t -= dt) <= 0) { j.wait.splice(i, 1); w.yes(!!ok); } }
       }
       if (held) { wrists(V); held.position.set(V.x, V.y - (held === lamp ? .12 : -.02), V.z); held.rotation.y = st.yaw; }

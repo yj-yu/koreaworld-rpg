@@ -1849,6 +1849,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
   }
   const eats = built?.eats || kind; // a food court serves like a restaurant
   function trays(count, dish = opt.board?.[0]?.[0] || built?.dish) {
+    const tableHeight = .75;
     const drink = /소주|맥주|콜라/.test(dish), riceOnly = dish === '공깃밥';
     const rows = kind === 'conv'
       ? [[0, .05, .09, .1, '#f4f1ea'], [0, .103, .092, .006, '#d62828'], [.13, .01, .02, .02, '#c8a165']]
@@ -1868,7 +1869,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       for (const { x, z, yaw } of seats) {
         const bar = kind === 'cafe' && x > W / 2 - .9, sx = Math.sin(yaw), sz = Math.cos(yaw);
         const d = eats === 'rest' ? .43 : kind === 'conv' ? .55 : bar ? .45 : .54;
-        const y = eats === 'rest' ? .75 : kind === 'conv' ? 1.025 : bar ? 1.02 : .77;
+        const y = eats === 'rest' ? tableHeight : kind === 'conv' ? 1.025 : bar ? 1.02 : .77;
         const fx = x + sx * d, fz = z + sz * d;
         if (plated) mesh.setMatrixAt(k++, M.makeRotationY(yaw).setPosition(fx, y, fz));
         else for (const [u, v, r, h, col] of rows) {
@@ -1920,7 +1921,7 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
       if (id==='mandu') return [side > 0 ? -.08 : .036,.43,.79];
       return [-side*.04,.401,side > 0 ? .808 : .821];
     }
-    return { place, lift, dispose, bite, chop: ['roll','sushi','grill','mandu'].includes(id), get plated() { return plated; } };
+    return { place, lift, dispose, bite, tableHeight, chop: ['roll','sushi','grill','mandu'].includes(id), get plated() { return plated; } };
   }
   function serve(x, z, yaw, dish) {
     food?.dispose(); food = trays(1, dish);

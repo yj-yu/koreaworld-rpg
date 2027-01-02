@@ -73,7 +73,7 @@ PR의 `Cost:`에는 변경으로 늘거나 줄어든 양을 부호와 단위로 
 
 휴대폰 드로콜이 한도를 초과하면 새 빌드에서 `node tests/scene-cost.mjs`를 실행한다. 휴대폰과 PC 각각 네 방향의 최댓값을 본다. 같은 장면도 품질과 화면 픽셀 비율(DPR)이 다르면 그리는 물체가 달라진다. 위치와 방향, 품질, DPR이 같은 표본끼리 비교하고 한도를 넘은 실행도 남긴다.
 
-휴대폰에서 오래 날 때 화면 끊김이 생기면 `node tests/flight-waste.mjs`에서 강남과 평양을 따로 본다. 각 지역의 20초 비행에서 타일이 최소 20개인지, 타일당 미회수 버퍼가 지역별 한도 안에 드는지 모두 확인한다. 타일 표본이 부족하면 같은 빌드에서 다른 브라우저 검사를 멈추고 단독 실행한다.
+모바일 비행 중 메모리가 늘거나 휴대폰에서 오래 날 때 화면 끊김이 생기면 `node tests/flight-waste.mjs`에서 강남과 평양을 따로 본다. 각 지역의 20초 비행에서 타일이 최소 20개인지, 타일당 미회수 버퍼가 지역별 한도 안에 드는지 모두 확인한다. 타일 표본이 부족하면 같은 빌드에서 다른 브라우저 검사를 멈추고 단독 실행한다.
 
 시야 계산 버퍼가 비행 뒤에도 남으면 `public/props-ext/view-cull.js`의 `toCells`가 만든 배열을 확인한다. `node tests/view-cull.mjs`로 같은 카메라에서 배치 변경 후 보이는 물체를 비교한다. 내부 배열을 반환해도 외부에서 읽는 표와 원본 행렬은 유지해야 한다.
 
@@ -83,7 +83,7 @@ Report signed differences with units on the PR's `Cost:` line. A retained heap c
 
 For “scene cost over its ceiling”, run `node tests/scene-cost.mjs` on the current build. Read phone draws and desktop draws separately. Use the largest of the four views for each. Compare the same place, direction, quality and device pixel ratio (DPR). Keep both results if one run exceeded the limit at a different DPR.
 
-For stutter during a long flight on a phone, compare Gangnam and Pyongyang separately in `node tests/flight-waste.mjs`. Each 20 second flight needs at least 20 tiles and must stay within its own buffer limit per tile. If you see “the flight did not run”, record the tile count first. Rerun the same build without competing browser checks before interpreting how much memory per tile waits for the clean up.
+For increasing memory use or stutter during a long flight on a phone, compare Gangnam and Pyongyang separately in `node tests/flight-waste.mjs`. Each 20 second flight needs at least 20 tiles and must stay within its own buffer limit per tile. If you see “the flight did not run”, record the tile count first. Rerun the same build without competing browser checks before interpreting how much memory per tile waits for the clean up.
 
 If `toCells` in `public/props-ext/view-cull.js` leaves a buffer after flight, use `node tests/view-cull.mjs` to compare visible parts at the same camera after a placement change. An ArrayBuffer transfer may release private tables. Keep borrowed tables and the original matrices readable.
 

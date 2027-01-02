@@ -17,6 +17,20 @@ const world = () => {
   const hands = createHands({ st, keys, velVec, coll: null, G: () => g }), contact = createContact({ st, velVec, coll: null, G: () => g });
   Object.assign(g, { hands, contact }); return { st, velVec, keys, npc, g, hands, contact };
 };
+// A delayed release from one delivery must leave the new load intact.
+{
+  const { hands, st } = world(), first = { two: true }, next = { two: true };
+  hands.carry('carry_thing', { arg: first });
+  hands.step(.1);
+  assert.equal(st.doing.arg, first);
+  hands.carry('carry_thing', { arg: next });
+  hands.carry(null, { only: first });
+  hands.step(.1);
+  assert.equal(st.doing.arg, next);
+  hands.carry(null, { only: next });
+  hands.step(.1);
+  assert.equal(st.doing, null);
+}
 // Only a paid umbrella travels with its buyer. Opening it must not replace
 // a second purchase, use a third hand or restart either item's timer.
 {

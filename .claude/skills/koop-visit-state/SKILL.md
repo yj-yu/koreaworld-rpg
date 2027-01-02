@@ -11,6 +11,12 @@ description: Follow a KO-OP visit through payment, interrupted input, seat relea
 
 경복궁에서 표를 사다가 일어났다. 다시 돈을 내야 할까? 카드 승인이 끝났는지 먼저 확인한다. 결제 전 취소라면 청구와 저장이 모두 0회다. 3,000원을 냈다면 손동작이 끊겨도 그날 입장권은 남는다. `node tests/visit-ticket-interrupt.mjs`로 두 경우를 비교한다.
 
+이태원 램프 배달 수고비가 사라지거나 다른 시민이 이어서 들면 `node tests/places.mjs`로 확인한다. `public/places/itaewon-hill.js`에서 구매한 시민과 짐만 옮기는 시민의 주문을 번갈아 중단한다. 원래 시민에게만 다시 들기가 뜬다. 4만 8천 원을 중복 결제하지 않고 첫 배달 수고비 5천 원은 재시도해도 남는다. 차에 싣기를 끝내야 재미가 15 오른다.
+
+손에 든 새 물건이 사라지면 `node tests/hands-contact.mjs`에서 같은 동작으로 짐을 연달아 든다. `public/interact/hands.js`는 이전 짐을 놓는 요청이 와도 지금 든 짐의 손 모양을 유지해야 한다.
+
+이태원 사방치기 중 시민을 바꾸면 끌려가요. `node tests/places.mjs`에서 첫 점프 도중 시민을 교체하거나 12m 떨어진 곳으로 옮긴다. `public/places/itaewon-hill.js`는 위치를 쓰기 전에 방문자와 거리를 확인해야 한다. 다음 칸 안내와 보상이 남지 않아야 한다. 아홉 칸을 밟고 출발점에 돌아오면 재미가 한 번에 30 오른다.
+
 여행 활동은 시작할 때 `kit.here()`로 방문자를 기억한다. `public/journey/visit/climb.js`와 `public/journey/visit/surf.js`는 이동 중인 사람을 확인한다. `public/journey/visit/stones.js`와 `public/journey/visit/sunrise.js`는 잡아 둔 좌석도 확인한다. `public/journey/visit/temple.js`처럼 접촉이 늦게 오면 완료와 취소 양쪽에서 예전 접촉을 막는다. `node tests/journey-visit.mjs`로 확인한다.
 
 강릉단오제에서 수리취떡 맛보기나 창포물에 머리 감기 액티비티가 멈추면 `public/visit/east/danoje/index.js`에서 공연 상태가 `public/visit/east/site.js`의 `S.act`를 가리지 않는지 본다. `node tests/visit-east2.mjs`로 한 사람이 자리를 떠난 뒤 다시 시작하고, 지난 타이머를 먼저 끝낸다. 새 행동은 계속되고 완료할 때마다 재미가 오른다. 경험치는 같은 날 종목별 첫 완료에만 준다. `node tests/visit-east.mjs`로 간절곶 떡국, 드론 사진, 모래시계 소원도 확인한다.
@@ -43,6 +49,12 @@ description: Follow a KO-OP visit through payment, interrupted input, seat relea
 ## English
 
 A player stands up while buying a Gyeongbokgung ticket. Check whether the card was accepted. Cancelling before payment leaves zero charges and zero saves. After the 3,000 won debit, the day ticket survives an interrupted hand movement. Compare both outcomes with `node tests/visit-ticket-interrupt.mjs`.
+
+For a missing Itaewon lamp delivery fee or an order that follows another visitor, run `node tests/places.mjs`. In `public/places/itaewon-hill.js` alternate between a buyer and a courier. Interrupt both. Only the original visitor can resume their order. The buyer pays 48,000 won once. Keep the 5,000 won first delivery fee through a retry. Award 15 fun only after loading the van.
+
+If a new item disappears from the hands, use `node tests/hands-contact.mjs` to carry two loads in sequence with the same pose. In `public/interact/hands.js` a delayed release for the first item must leave the second in place.
+
+If changing players during Itaewon hopscotch pulls the next player back, run `node tests/places.mjs`. Switch players or move 12 m away mid-hop. Check the visitor and distance in `public/places/itaewon-hill.js` before writing the position. Expect no next-square prompt or reward. Finish nine beats and return to the start to gain 30 fun once.
 
 Capture the visitor with `kit.here()` at the start of a regional activity. Check the moving player in `public/journey/visit/climb.js` and `public/journey/visit/surf.js`. Check the held seat as well in `public/journey/visit/stones.js` and `public/journey/visit/sunrise.js`. For delayed contact in `public/journey/visit/temple.js`, reject old callbacks after success or cancellation. Run `node tests/journey-visit.mjs`.
 

@@ -27,7 +27,7 @@ delete globalThis.matchMedia;
 // 4. main.js: 환경이 정한 세기에 곱하고 되돌림
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 assert.match(main, /const f = weather\.flash \|\| 0; if \(hemi\.intensity !== flashI\) flashB = hemi\.intensity;/);
-assert.match(main, /const snowBounce = Math\.min\(1,weather\.snowCover \|\| 0\)\*nightUniform\.value;\s*flashI = hemi\.intensity = flashB \* \(1 \+ 3 \* f \+ \.135 \* snowBounce\);/);
+assert.match(main, /const snowBounce = Math\.min\(1,weather\.lying \?\? weather\.snowCover \?\? 0\)\*nightUniform\.value;\s*flashI = hemi\.intensity = flashB \* \(1 \+ 3 \* f \+ \.135 \* snowBounce\);/);
 const hemi = { intensity: 1.3 }; let flashB = 0, flashI = -1;
 const step = (f, snowBounce = 0) => {
   if (hemi.intensity !== flashI) flashB = hemi.intensity;

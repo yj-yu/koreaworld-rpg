@@ -470,8 +470,11 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
     // nothing grows through the quays of the passenger harbours: their ground counts as water
     let quays = null; import('../harbours/ports.js').then(m => { quays = Object.values(m.PORTS).map(p => [...p.at, p.ship ? 110 : 34]); }).catch(() => { quays = []; });
     let view; const crownMat = leaves, green = {}; // inside onRebuild `leaves` is the count of fallen leaves
+    // The height hook follows the player onto a tunnel deck. Roots, offshoots,
+    // litter and contact patches all belong to the same terrain above the bore.
+    const H = o.streamer.terrainHeightAt ?? o.heightAt;
     const api = createStreetProps({
-      ...o, geometry: fan(9, false, bare),
+      ...o, heightAt: H, geometry: fan(9, false, bare),
       material: leaves,
       compact: true, maxCount: MAX[0] + MAX[1] + MAX[2], radius: [R_HI, R_LO], move: 18, target: 'land', col: true, shadow: false,
       // Not 'coll': deep forest tiles hold no building, and need their floor most.
@@ -483,7 +486,6 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.145,.1),.55*smoothstep(.62,.78,r
       }, write: () => {},
       onRebuild: (placed, px, pz) => {
         let patches = 0, leaves = 0, ledges = 0;
-        const H = o.heightAt;
         const tint = o.streamer.mats?.tree1?.color;
         if (tint) {
           api.mesh.material.color.setRGB(1, 1, 1).lerp(tint, bare ? 0 : .68);

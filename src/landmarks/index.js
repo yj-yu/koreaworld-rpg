@@ -1436,9 +1436,11 @@ export function* landmarkSteps({
           const g = gltf.scene;
           const grass = /^palace-\w+(neung|reung|unmyo)$/.test(e.id) && await turf().catch(console.warn); // 왕릉 봉분과 단의 잔디
           if (!current()) { disposeGlb(g); return e; }
-          if (!MM) grass?.growTurf?.(g);
-          if (!MM) await warmObj(g);
-          if (!current()) { disposeGlb(g); return e; }
+          if (!MM) {
+            grass?.growTurf?.(g);
+            await warmObj(g, current);
+            if (!current()) { disposeGlb(g); return e; }
+          }
           g.updateMatrixWorld(true);
           const parts = MM ? new THREE.Group() : e.nearGroup;
           const gMats = new Set(), ms = [];
@@ -1462,13 +1464,25 @@ export function* landmarkSteps({
           if (MM) {
             // Link only the materials that survive merging. Keep this generation
             // detached until its shaders are ready, even if the site is evicted.
-            const merged = await MM.mergeLandmarkGlbSoft(parts, gMats);
-            if (!current()) { disposeGlb(parts); return e; }
-            grass?.growTurf?.(parts);
-            await warmObj(parts);
-            if (!current()) { disposeGlb(parts); return e; }
+            const visit = MM.pendingMerge(current);
+            let ready = false;
+            try {
+              const merged = await MM.mergeLandmarkGlbSoft(parts, gMats, visit);
+              if (!current()) return e;
+              grass?.growTurf?.(parts);
+              await warmObj(parts, current);
+              if (!current()) return e;
+              e.merged = merged;
+              ready = true;
+            } finally {
+              // No shadow or detail pass has seen this group. A published
+              // visit may have readers, even after the player leaves it.
+              if (!ready) {
+                visit.discard();
+                disposeGlb(parts);
+              }
+            }
             for (const o of parts.children.slice()) e.nearGroup.add(o);
-            e.merged = merged;
           }
           e.pics = gltf.pics;
           if (e.ry) e.nearGroup.rotation.y = e.ry;
@@ -1496,12 +1510,12 @@ export function* landmarkSteps({
           return attachNear(e);
         })
         : e.loadRegion().then(builders => {
-          if (disposed || gen !== e.nearGen) return e;
+          if (!current()) return e;
           const asm = new LandmarkAssembler();
           const deck = builders[e.id](asm);
           const built = asm.buildGroup({ ...mats, heritage: e.heritageMaterial }, e.nearGroup.name, true);
-          return warmObj(built).then(() => {
-          if (disposed || gen !== e.nearGen) { built.traverse(o => o.geometry?.dispose()); return e; }
+          return warmObj(built, current).then(() => {
+          if (!current()) { built.traverse(o => o.geometry?.dispose()); return e; }
           if (e.id === 'seoul-forest' && !e.nearFetched) e.pendingDeck = deck;
           for (const mesh of [...built.children]) e.nearGroup.add(mesh);
           if (e.id === 'peace-gate') {
@@ -1515,7 +1529,7 @@ export function* landmarkSteps({
           });
         })
       ).catch(err => {
-        if (disposed || gen !== e.nearGen) return e;
+        if (!current()) return e;
         e.nearPromise = null; // 네트워크 실패 시 다음 접근에서 재시도 (2s, 4s, ... 최대 60s 간격: 매 프레임 재요청 폭주 방지)
         e.retryAt = performance.now() + Math.min(60000, 2000 * 2 ** (e.fails = (e.fails || 0) + 1) / 2);
         console.warn('[landmarks] load failed', e.id, e.fails, err);

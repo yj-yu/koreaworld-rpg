@@ -356,6 +356,30 @@ export function groundStep(g, dt, { rain = 0, snow = 0, tempC = null } = {}) {
   return g;
 }
 
+// Open-Meteo current.snowfall is a sum over current.interval seconds.
+// Snow intensity, safety notices and the winter simulation expect cm/hour.
+// Use the four completed quarter-hours ending at the current observation.
+// Neither future samples nor an earlier shower can turn current snow on.
+export function liveSnowHour(cur, quarters) {
+  const amount = cur?.snowfall;
+  if (!Number.isFinite(amount) || amount < 0) return null;
+  if (!amount || !(cur.interval > 0) || !Number.isFinite(cur.interval)) return amount;
+  const end = quarters?.time?.indexOf(cur.time) ?? -1;
+  if (cur.interval === 900 && end >= 3) {
+    const at = Date.parse(cur.time + 'Z');
+    let sum = 0;
+    for (let j = 0; j < 4; j++) {
+      const value = quarters.snowfall?.[end - j];
+      if (Date.parse(quarters.time[end - j] + 'Z') !== at - j * 900000 ||
+          !Number.isFinite(value) || value < 0 || (!j && value !== amount)) break;
+      sum += value;
+      if (j === 3) return sum;
+    }
+  }
+  // A partial history can only give an hourly rate, not a measured sum.
+  return amount * 3600 / cur.interval;
+}
+
 export default function make(__lib) {
 const { THREE, SEOUL_ORIGIN } = __lib;
 
@@ -568,7 +592,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
       const optional = url => get(url).catch(() => null);
       const aq = optional(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=pm10,pm2_5,ozone&hourly=pm2_5&forecast_days=2&timezone=Asia%2FSeoul`);
       const sea = optional(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&current=sea_surface_temperature,wave_height`); // 수온(℃), 유의 파고(m), 자료 없으면 null
-      const js = await get(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&${forecastFields}&hourly=rain,snowfall&past_hours=3&forecast_hours=1&wind_speed_unit=ms`);
+      const js = await get(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&${forecastFields}&hourly=rain,snowfall&past_hours=3&forecast_hours=1&minutely_15=snowfall&past_minutely_15=4&forecast_minutely_15=1&wind_speed_unit=ms`);
       const cur = js?.current;
       if (!cur || !observations.some(key => Number.isFinite(cur[key]))) throw 0;
       // 세 응답을 한 번에 반영한다. 이동 전 응답은 버린다.
@@ -595,7 +619,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
       liveData.weatherCode = num(cur.weather_code, liveData.weatherCode);
       // traffic-ext/regional.js wetSpeed에 쓰는 가시거리와 적설 깊이는 m 단위.
       liveData.visM = num(cur.visibility); liveData.cloudPct = num(cur.cloud_cover); liveData.feelsLive = num(cur.apparent_temperature); liveData.rhLive = num(cur.relative_humidity_2m); /* 체감온도(습도, 바람 반영): 폭염 기준이 체감온도라서 */ liveData.snowDepthM = num(cur.snow_depth);
-      liveData.precipMm = num(cur.precipitation); liveData.snowCm = num(cur.snowfall);
+      liveData.precipMm = num(cur.precipitation); liveData.snowCm = liveSnowHour(cur, js.minutely_15);
       liveData.updatedAt = Date.now();
       const c = liveData.weatherCode;
       const air = aqj?.current;
@@ -737,6 +761,8 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   return {
     root, modes: WEATHER_MODES, labels: WEATHER_LABELS,
     get winter(){return tracks?.field;},
+    // Do not let scripted weather borrow the sky during a regional handoff.
+    get livePending() { return !!pending && !liveData.live; },
     get mode() { return mode; }, get label() { return WEATHER_LABELS[mode]; }, /* 하늘 말(맑음일 때 구름 양으로, 기상청 하늘상태: 0~5할 맑음, 6~8할 구름많음, 9~10할 흐림). 실황은 cloud_cover, 평년 날씨는 climSkyCloud(추정) */ get skyLabel() { if (mode === 'haze' && foggy) return SKY_LABELS.fog; /* 짙은 안개(실황 코드 45, 48 또는 평년 새벽 안개) */ if (mode !== 'clear') return WEATHER_LABELS[mode]; const c = autoMode !== null && mode === autoMode ? liveData.cloudPct : climOn ? climSkyCloud(Date.now(), climDays(hereLL[0], hereLL[1]), hereLL[0], hereLL[1]) : null; return c >= 85 ? SKY_LABELS.ovc : c > 55 ? SKY_LABELS.mc : WEATHER_LABELS.clear; }, get liveData() { return liveData; }, get liveOn() { return autoMode !== null && mode === autoMode; },
     get wet() { return wet; }, get foggy() { return foggy && mode === 'haze'; }, get snow() { return snow; }, get snowCover() { return snowCover; }, /* 땅에 놓인 눈(0~1), 땅 물기(0~1): 그림용. 내리는 동안 늘고 그치면 줄어듦 */ get lying() { return Math.max(ground.lying, snowCover); }, /* 공기층 높이(m)를 대비가 줄어드는 거리로 나눈 값: 하늘도 지평선부터 같은 색으로 흐려짐(environment.js uAirK), 맑으면 0 */ get air() { return air < Infinity ? (foggy ? 220 : mode === 'haze' ? 1600 : 420) / air : 0; }, get groundWet() { return Math.max(ground.wet, wetCover); }, get snowAge() { return snowAge; }, get frost() { return frost; }, get wetCover() { return wetCover; }, get cloudO() { return cloudO; }, get dust() { return dustO; }, get dustY() { return autoMode !== null && mode === autoMode && yellowDust(liveData) || climOn && mode === 'haze' && climDust(); }, get flash() { return flash; },
     // 체감온도(게임 시각): 게임 시각 기온(tempC)에 실황 체감과 기온의 차를 더함. 실황 체감이 없으면 기온. 폭염 기준(체감 33, 35도)을 보는 곳이 씀

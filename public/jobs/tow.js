@@ -6,7 +6,7 @@
 import { createCrew } from '../traffic-ext/emergency-crew.js';
 import { citizenWear } from '../npc/citizen-double.js';
 import { openTruck, openWreck, createProps, BAR, TOP, REEL } from '../traffic-ext/tow-kit.js';
-import { trail } from '../traffic-ext/wrecks.js';
+import { extension, canPull, axles, followAxle } from '../traffic-ext/tow-link.js';
 import { solidsOf } from '../traffic-ext/moving-solids.js';
 import { card } from '../life/carried.js';
 import { hold } from './hold.js';
@@ -95,7 +95,7 @@ export function create(c, D) {
   }
 
   // ---- 고장 난 차 ----
-  const pose = j => { const m = j.ag.motion; return { x: m[4], y: m[5], z: m[6], yaw: m[9], len: j.ag.len, wid: j.ag.wid, base: j.ag.im.wB || j.ag.len * .58 }; };
+  const pose = j => { const m = j.ag.motion; return { radius: j.ag.im.wR, x: m[4], y: m[5], z: m[6], yaw: m[9], len: j.ag.len, wid: j.ag.wid, base: j.ag.im.wB || j.ag.len * .58 }; };
   function* tale(j) {
     const { ag } = j; if (!ag.active || ag.spawnN !== j.spawn) return D.lost('운전자가 스스로 시동을 걸고 떠났습니다');
     j.tok = ag.em = { flee: true, state: 'there' }; ag.quiet = true; ag.sig = 3; ag.hz = j; ag.hl = null; if (ag.motion[2] > 0) ag.motion[2] = .01;
@@ -125,10 +125,27 @@ export function create(c, D) {
 
   // ---- 걸어서 끌고 가기 ----
   function* hook(j) {
-    const { ag, w } = j, out = j.out = max(.3, min(1.15, max(.5, (w.len - w.base) / 2) + .15 + 3.3 + BAR)), bar = () => place(0, BAR - out); props ||= createProps(THREE, scene, mat, 0); props.at(w.x, w.y, w.z);
-    let g = null; const ready = () => { if (!mine() || !rig) return false; g = gripOf(bar(), R.yaw, w); return g.d < RULE.reach && g.skew < RULE.skew && abs(st.car.speed || 0) < .4; };
+    const { ag, w } = j, reach = extension(w), bar = () => place(0, BAR - out);
+    let g = null, out = reach;
+    props ||= createProps(THREE, scene, mat, 0); props.at(w.x, w.y, w.z);
+    function ready() {
+      if (!mine() || !rig) return false;
+      const room = (R.x - w.x) * sin(R.yaw) + (R.z - w.z) * cos(R.yaw) + BAR - w.base / 2;
+      out = j.out = min(reach, max(reach - .12, room));
+      const h = bar(); g = gripOf(h, R.yaw, w);
+      g.aligned = canPull(...h, R.yaw, w, g.nose) && g.skew < RULE.skew;
+      return g.aligned && g.d < RULE.reach && abs(st.car.speed || 0) < .4;
+    }
     for (;;) {
-      ask('', null); while (!ready()) { if (!alive(j)) return D.lost('운전자가 스스로 시동을 걸고 떠났습니다'); talk(j, 'listen'); const far = !mine() || !rig ? null : g; show(j, !mine() ? '견인차를 몰고 오세요' : far && far.d < 14 ? `견인차 꽁무니를 차에 대세요 (${max(0, far.d - RULE.reach + .4).toFixed(0)}m)` : '차 앞이나 뒤에 견인차를 후진해 대세요'); yield; }
+      ask('', null);
+      while (!ready()) {
+        if (!alive(j)) return D.lost('운전자가 스스로 시동을 걸고 떠났습니다');
+        talk(j, 'listen');
+        show(j, !mine() ? '견인차를 몰고 오세요' : rig && g?.aligned && g.d < 14
+          ? `견인차 뒤쪽 받침을 차에 맞추세요 (${max(0, g.d - RULE.reach + .4).toFixed(0)}m)`
+          : '고장 차량 앞에 견인차의 뒤쪽 받침을 맞추세요');
+        yield;
+      }
       const panel = () => [1.72, -1.72].map(s => place(s, -2.5)).sort((a, b) => dist(...a) - dist(...b))[0], still = () => ready();
       if (!(yield* press(j, '견인차 뒤쪽 옆의 조작대로 가세요', panel, '견인차 조작대', '팔 내리기', still))) { if (alive(j)) continue; return D.lost('운전자가 스스로 시동을 걸고 떠났습니다'); }
       yield* work(j, R, 'valve', 2.4, k => rig?.t.set(ease(k), out * ease(k)), 'winch'); if (!ready()) { rig?.t.set(0, 0); continue; }
@@ -142,8 +159,10 @@ export function create(c, D) {
     // Remember the pickup road before this agent is reused by traffic.
     j.garages = garageRequest(ag.edge);
     // 여기서부터 이 차는 내가 움직인다: 같은 모습의 차를 따로 그리고, 거리의 차는 다른 데서 다시 쓴다
-    j.body = j.shell; j.shell.light(24 + 16 / 2048); ag.vacant = null; ag.em = null; ag.quiet = false; ag.hz = null; ag.sig = 0; ag.respawn = 3; ag.motion[2] = 0; j.veiled = ag;
-    const q = w.base / 2 * j.nose; j.N = { x: w.x + sin(w.yaw) * q, z: w.z + cos(w.yaw) * q }; j.F = { x: w.x - sin(w.yaw) * q, z: w.z - cos(w.yaw) * q }; j.lift = 0; j.who?.go(...place(-1.6, 1.6), { speed: 1.5, near: .5 });
+    // Keep the hazard lights while rolling. Signal 24 would flag a
+    // parked vehicle and instantly cover the body in accumulated snow.
+    j.body = j.shell; ag.vacant = null; ag.em = null; ag.quiet = false; ag.hz = null; ag.sig = 0; ag.respawn = 3; ag.motion[2] = 0; j.veiled = ag;
+    axles(j); j.who?.go(...place(-1.6, 1.6), { speed: 1.5, near: .5 });
     const from = [j.N.x, j.N.z]; yield* work(j, R, 'valve', 3.2, k => { const [x, z] = bar(); hang(j, mix(from[0], x, ease(k)), mix(from[1], z, ease(k)), 0); }, 'winch');
     yield* work(j, R, 'valve', 2.6, k => { rig?.t.set(1 - ease(k), out); j.lift = (TOP - .04) * ease(k); hang(j, ...bar(), j.lift); }, 'winch'); j.wire = null; props.cable(null); j.haul = true;
     if (j.who) { j.who.remove(); j.who = null; } // 차 주인은 견인차 조수석에 타고 간다
@@ -170,13 +189,14 @@ export function create(c, D) {
   // 걸린 축을 (x, z)로 옮기고 lift m 든다. 다른 축은 땅에서 따라온다
   function hang(j, x, z, lift) {
     const { w, N, F } = j; if (hypot(x - N.x, z - N.z) > 30) { F.x = x - sin(R.yaw) * w.base; F.z = z - cos(R.yaw) * w.base; } // 순간이동
-    const dir = trail(F, x, z, w.base); N.x = x; N.z = z; w.x = (x + F.x) / 2; w.z = (z + F.z) / 2; w.yaw = j.nose > 0 ? dir : dir + PI;
+    followAxle(j, x, z, R.yaw);
     const g = (a, b) => { const y = c.surf(a, b, R.y + 1); return abs(y - R.y) < 3 ? y : R.y; }, yn = g(x, z) + lift, yf = g(F.x, F.z), pitch = asin(max(-.5, min(.5, (yn - yf) / w.base))) * j.nose; w.y = (yn + yf) / 2; j.body.pose(w.x, w.y, w.z, w.yaw, -pitch);
+    if (lift > 0) rig?.t.lock(w, x, yn, z, w.yaw, pitch);
   }
 
   // ---- 끝 ----
   function quit(leave = false) {
-    const j = J; if (!j) return; J = null; j.garages?.take(); ask('', null); j.seat?.free(); j.who?.remove(); props?.cable(null); rig?.t.set(0, 0);
+    const j = J; if (!j) return; J = null; j.garages?.take(); ask('', null); j.seat?.free(); j.who?.remove(); props?.cable(null); rig?.t.unlock(); rig?.t.set(0, 0);
     if (j.veiled) c.veil(j.veiled, false); else if (j.shell && !j.body) { c.veil(j.ag, false); j.shell.dispose(); }
     if (j.body) { if (leave) { const s = solidsOf(c.coll), h = j.w.wid / 2, l = j.w.len / 2, solid = s?.add?.([{ low: .1, top: 1.4, pts: [[-h, -l], [h, -l], [h, l], [-h, l]] }]); if (solid) s.move(solid, j.w.x, j.w.y, j.w.z, sin(j.w.yaw), cos(j.w.yaw)); left.push({ body: j.body, w: j.w, t: 0, solid }); } else j.body.dispose(); }
     else if (j.ag.em === j.tok && j.tok) { const { ag } = j; ag.em = null; ag.quiet = false; ag.sig = 0; if (ag.hz === j) ag.hz = null; if (ag.vacant === j) ag.vacant = null; if (ag.motion[2] > 1e5) ag.motion[2] = 2; }
@@ -192,7 +212,7 @@ export function create(c, D) {
         j.dt = dt; if (j.haul) { if (st.mode === 'drive') st.car.speed = max(-4, min(RULE.top, st.car.speed)); hang(j, ...place(0, BAR - j.out), j.lift); }
         if (j.seat && st.mode !== 'walk') { j.seat.free(); j.seat = null; }
         try { if (j.tale.next().done && J === j) quit(); } catch (e) { console.warn('[tow]', e); quit(); D.lost('신고를 마쳤습니다'); }
-        if (J === j && j.shell && !j.body) j.shell.light((clock * 1.5 % 1 < .5 ? 3 : 0) + 16 / 2048); // 비상등
+        if (J === j && j.shell) j.shell.light((clock * 1.5 % 1 < .5 ? 3 : 0) + 16 / 2048); // 비상등
         if (J === j) { props?.cable(j.wire && reel(), j.wire?.()); if (j.body) for (const a of [-.3, .3]) addOb?.(j.w.x + sin(j.w.yaw) * a * j.w.len, j.w.y, j.w.z + cos(j.w.yaw) * a * j.w.len, .9, 1, j); }
       }
       props?.step(dt, null);

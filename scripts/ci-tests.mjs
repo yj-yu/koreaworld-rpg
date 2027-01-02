@@ -710,6 +710,7 @@ const owners = [
   [/^public\/(?:traffic-ext\/(?:road-crew|roadworks|dispatch|emergency-crew|past-scene)|npc\/role-people)\.js$/, ['road-crew']],
   // 보복 운전
   [/^public\/traffic-ext\/road-rage\.js$/, ['accident']],
+  [/^public\/(?:traffic-ext\/(?:wrecks|tow-kit|tow-link)|jobs\/tow)\.js$/, ['winter-snow-rescue', 'tow-garage-handoff', 'player-duty', 'crash-tow']],
   [/^public\/(?:traffic-ext\/(?:wrecks|tow-kit|dispatch|emergency-crew|ambulance-kit|vehicle-wear)\.js|npc\/citizen-double\.js|models\/traffic-pack\.fmb)$/, ['crash-tow']],
   [/^public\/(?:carjack\/(?:door-spot|carjack|occupants)|traffic-ext\/bus-(?:doors|forms))\.js$|^public\/data\/traffic-parts\.json$|^public\/models\/traffic-pack\.fmb$/, ['door-spot', 'carjack', 'carjack-paint', 'stranded']],          // standing at the real door
   [/^public\/(?:traffic-ext\/(?:after-crash|street-dents|impacts|street-contact)|carjack\/(?:carjack|street-traffic)|npc\/(?:street-events|citizen-double))\.js$/, ['after-crash']],
@@ -743,6 +744,7 @@ const owners = [
   [/^public\/(?:npc\/(?:sirens|dread|greet-back)|life\/greet)\.js$/, ['citizen-answers']],
   // 플레이어의 근무: 직업표와 메뉴, 신고, 체포, 노선, 활주로 접근
   [/^public\/(?:jobs\/.*|quests\/(?:shift|quests)|traffic-ext\/(?:emergency-crew|subdue|dispatch)|life\/carried|airports\/(?:layout|service|sites)|metro\/metro-rail|data\/(?:phone|world-static))\.js(?:on)?$/, ['player-duty']],
+  [/^public\/(?:jobs\/(?:baseball|career|exam|pay|roles)|quests\/(?:quests|shift)|grounds\/kbo\/.*)\.js$/, ['baseball-job', 'job-career']],
   // 근무마다의 보수: 실제 임금, 걸리는 시간, 경력 순서
   [/^public\/(?:jobs\/.*|quests\/shift|life\/own-rules|lib\/kr-(?:paycheck|life-economy)|carjack\/carjack)\.js$/, ['job-pay']],
   // 예비군 훈련장: 접수장과 심폐소생술 실습
@@ -860,6 +862,7 @@ const owners = [
   [/^public\/traffic-ext\/(?:scooter-people|cycle-rider)\.js$/, ['people-places']],
   [/^(?:public\/places\/[\w-]+\.js|public\/models\/heroes\/bongeunsa\.glb|scripts\/move-bongeunsa-maitreya\.mjs)$/, ['places']],
   [/^public\/places\/(?:places|express-terminal-hall|starfield-library|haebangchon-(?:market|games))\.js$/, ['places-hall']],
+  [/^public\/places\/(?:expo-[\w-]+|kintex(?:-2)?|coex-hall(?:-fair)?|gocheok-mesh)\.js$/, ['expo-halls']],
   [/^public\/places\/gocheok(?:-\w+)?\.js$/, ['gocheok-interior']],
   [/^public\/(?:(?:sights|nature)\/banpo(?:-\w+)?\.js|data\/(?:sights|nature)\/banpo\.json)$/, ['sights-banpo']],
   [/^public\/(?:(?:sights|nature)\/hyundai-seoul(?:-\w+)?\.js|data\/(?:sights|nature)\/hyundai-seoul\.json)$/, ['sights-hyundai-seoul']],

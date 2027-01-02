@@ -93,6 +93,7 @@ function open(sk, hour, name = '석촌 손칼국수', opts = {}) {
   assert.equal(diners.length,spoon.count);
   assert.equal(spoon.count,b.sp.info().list.filter(r=>r[3]==='eat' && r[4]==='sit').length);
   for (const {spoon:s} of diners) {
+    assert.equal(s.tableY, 20.75);
     spoon.getMatrixAt(s.i,M);
     tip.set(0,0,.146).applyMatrix4(M);
     assert.ok(tip.distanceTo(new THREE.Vector3(s.x-100,s.y-20,s.z-200)) < .001);

@@ -59,10 +59,11 @@ export function homeGeometry(THREE, ITEMS, mat) {
   // ---------- 집 짓기 ----------
   function build(opt) {
     const cloth = { duvet: [], cushion: [], dining: [] };
-    const own = new Set(opt.items), parts = {}, solid = [], walls = [], spots = [], lights = [], anim = [];
+    const own = new Set(opt.items), parts = {}, solid = [], walls = [], spots = [], lights = [], anim = [], burners = [];
     const Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     function put(mk, geo, x, y, z, ry = 0, col = '#ffffff', sc, rx = 0, rz = 0) {
       // 몰딩과 검정 철물은 모두 정점색 + 거칠기 .45다. 합쳐 식탁이 별도 메시여도 호출 수를 유지한다.
+      if (mk === 'ringOff') burners.push({ x, y, z });
       if (mk === 'trim') mk = 'black';
       E.set(rx, ry, rz); Q.setFromEuler(E); (parts[mk] ||= []).push([geo, new THREE.Matrix4().compose(V.set(x, y, z), Q, sc ? S.set(...sc) : S.set(1, 1, 1)), C.set(col).getHex()]);
     }
@@ -852,7 +853,7 @@ export function homeGeometry(THREE, ITEMS, mat) {
       if (tr) mesh.renderOrder = 2;
       g.add(mesh);
     }
-    return { group: g, solid, walls, spots, beds: spots.filter(sp => sp.mattress), lights, floors, anim, cloth, ...meta };
+    return { group: g, solid, walls, spots, beds: spots.filter(sp => sp.mattress), lights, floors, anim, cloth, burners, ...meta };
   }
 
   // 현관 페이드에 맞춰 평면에 필요한 침구와 가구만 요청한다. 지연, 누락, 조기 퇴실 모두
@@ -903,6 +904,98 @@ function overlaps(boxes, x, z, radius) {
   }
   return false;
 }
+// Record the pavement before entering the room. The same 30 m as the
+// walk-in action. The character will be several floors up by the time
+// we need it again. A friend's place keeps its own return point.
+export function homeApproach(st, home) {
+  const { x, y, z } = st.pos;
+  if (!home || st.mode !== 'walk' || !st.onGround || st.bike || st.seat ||
+      !(hypot(x - home.x, z - home.z) <= 30)) return null;
+  return { x, y, z, camYaw: st.camYaw, camPitch: st.camPitch, camDist: st.camDist };
+}
+
+// Recheck at departure. A building or street prop may have arrived while
+// we were inside. Use the walking radius and leave a clear first stride.
+export function homeLanding(G, pl, ent) {
+  const C = G.streamer?.collider;
+  if (!C?.hits) return pl.out;
+  const clear = (x, z, y) => !C.hits({ x, z }, .35) && !C.inTrafficLane?.(x, z, y);
+  function step(p) {
+    const { x, z } = p, ground = G.heightAt(x, z);
+    // Allow a kerb or step, not an upstairs terrace or a roof.
+    if (!Number.isFinite(ground) || !clear(x, z, ground)) return null;
+    if (p.y != null && !(abs(p.y - ground) < .5)) return null;
+    const out = hypot(x - pl.cx, z - pl.cz) > .5 ? atan2(x - pl.cx, z - pl.cz) : p.camYaw || 0;
+    // Keep the old street view if there is still a way forward. Also
+    // leave room for the camera behind the walker. Against a facade a
+    // free stride can put the entire camera arm inside the building.
+    const view = p.camDist > 1.8 && Number.isFinite(p.camYaw);
+    let fallback;
+    for (const k of [null, 0, 1, -1, 2, -2, 3, -3, 4]) {
+      if (k == null && !view) continue;
+      const yaw = k == null ? p.camYaw - PI : out + k * PI / 4;
+      const dx = sin(yaw), dz = cos(yaw);
+      let prev = ground;
+      for (let i = 1; i <= 3; i++) {
+        const xx = x + dx * i * .45, zz = z + dz * i * .45, y = G.heightAt(xx, zz);
+        if (!(abs(y - prev) <= .35) || !clear(xx, zz, y)) break;
+        prev = y;
+        if (i < 3) continue;
+        const spot = { x, z, y: p.y ?? ground + .1, yaw };
+        if (!view || ![.5, 1, 1.5, 2].some(r => C.hits({ x:x - dx*r, z:z - dz*r }, .24))) return spot;
+        fallback ||= spot;
+      }
+    }
+    return fallback;
+  }
+  const at = ent && step(ent) || step(pl.out);
+  if (at) return at;
+  // The old north-side estimate can itself be in traffic. Try the
+  // adjoining pavement first when the door is not mapped.
+  for (let d = 1; d <= 4; d++) for (const side of [d, -d]) {
+    const next = step({ x: pl.out.x + side, z: pl.out.z });
+    if (next) return next;
+  }
+  return pl.out;
+}
+
+// Shorten the boom at the first wall, including the corner of a door jamb.
+// Use the highest floor (0). The tiled entrance, bathroom and balcony are a step down.
+function roomReach(room, x, z, dx, dz, far) {
+  const e = room.ext, pad = .16, ix = 1 / (dx || 1e-10), iz = 1 / (dz || 1e-10);
+  far = min(far, ((dx < 0 ? e[0] + pad : e[1] - pad) - x) * ix,
+    ((dz < 0 ? e[2] + pad : e[3] - pad) - z) * iz);
+  for (const w of room.walls) {
+    const a = (w[0] - pad - x) * ix, b = (w[2] + pad - x) * ix;
+    const c = (w[1] - pad - z) * iz, d = (w[3] + pad - z) * iz;
+    const enter = max(min(a, b), min(c, d), 0);
+    if (enter < far && enter < min(max(a, b), max(c, d))) far = enter;
+  }
+  return max(0, far);
+}
+
+export function homeView(c, target, back, far, aspect, dt, walk) {
+  const x = target.x - c.O.x, y = target.y - c.O.y, z = target.z - c.O.z;
+  const up = back.y;
+  if (up > 0) far = min(far, (H - .14 - y) / up);
+  if (up < 0) far = min(far, (.14 - y) / up);
+  const reach = roomReach(c.built, x, z, back.x, back.z, far);
+  // Pull in immediately. At a doorway only ease out, even if a new
+  // wall briefly comes into view as the player turns.
+  const k = 1 - Math.exp(-9 * max(0, dt));
+  const previous = c.boom;
+  const dist = previous && walk && reach > previous ? previous + (reach - previous) * k : reach;
+  c.boom = walk ? dist : null;
+  if (walk) {
+    // On a narrow phone very little of the room fits past a pair of
+    // shoulders. Wait until both arms are in frame before showing them.
+    const close = max(.82, min(.98, .56 / aspect));
+    c.atEye = dist < close + (c.atEye ? .18 : 0);
+    target.y += max(0, min((1.65 - dist) * .45, .18 * dist, c.O.y + 2 - target.y - max(0, up * dist)));
+  } else c.atEye = false;
+  return max(.001, dist);
+}
+
 export function homeHit(built, x, z, rr = 0.24) {
   const e = built.ext;
   return x < e[0] + rr || x > e[1] - rr || z < e[2] + rr || z > e[3] - rr ||
@@ -1465,6 +1558,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   async function enter0(opts = {}) {
     if (cur) return true;
     const ph = ldJ('seoulworld-rpg.phone.v1', {}), h = ph.home, visit = opts.visit; if (!h && !visit) { G.toast?.(T.noHome); return false; }
+    const ent = homeApproach(st, visit ? null : h);
     if (st.mode !== 'walk') G.setMode?.('walk');
     const lsv = ldJ('seoulworld-rpg.life.v1', {}), room = lsv.room || {};
     // A friend's home (online/place.js): the id says how it is laid out and furnished, the spot on the map where it stands
@@ -1498,7 +1592,6 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     if (opts.live && !opts.live() || cur || st.mode !== 'walk') { scene.traverse(o => { o.geometry?.dispose?.(); if (o.material && !Object.values(MATS).includes(o.material)) o.material.dispose?.(); }); sun.shadow.map?.dispose(); return false; }
     const tvS = screenTex('tv'), pcS = screenTex('pc'); scr.tv = tvS; scr.pc = pcS;
     const scrM = built.group.getObjectByName('home-screen'), monM = built.group.getObjectByName('home-monitor');
-    const ent = { x: st.pos.x, y: st.pos.y, z: st.pos.z };
     cur = { pl, visit, built, scene, O, pls, sun, hemi, ent, lightsOn: null, tod: null, act: null, lx: built.entry.x, lz: built.entry.z, yaw: PI, scrM, monM, tvS, pcS, steam: null, cat: null, fish: null, kitchen, meal: !!dishes && kitchen.ready(), t: 0 };
     const layout = built.cloth;
     dress?.(() => cur?.built.cloth === layout && cur.built);
@@ -1853,7 +1946,16 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
           // Only the joint invitation continues to the dining table. Eating is a separate choice.
           if (sp.together && sp.live()) await settle('eatHome', sp.live, true);
         } });
-        if (!quiet) noiseSnd('fry', 6); return;
+        if (!quiet) {
+          const action = c.act;
+          if (!G.cj?.fp) { st.camYaw = sp.at.yaw + PI + 1.02; st.camPitch = .68; }
+          plates.then(dishes => {
+            if (cur !== c || c.act !== action || !current()) return;
+            action.pot = dishes?.setPot?.(THREE, c, action.at);
+          });
+          noiseSnd('fry', 6);
+        }
+        return;
       }
       case 'eatHome':
         if (!c.meal) { G.toast?.(T.noMeal); return startPose('sit', seat, 0); }
@@ -2013,6 +2115,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
           const pct = min(100, round(100 * a.t / a.dur));
           if (pct !== a.pct) { a.pct = pct; bar.firstChild.style.transform = 'scaleX(' + pct / 100 + ')'; }
         }
+        a.pot?.step(a.t);
         if (a.fx === 'eat') mealMesh?.bite(a.t);
         if (a.dur && a.t >= a.dur) endAct(true);
         if (c.act) { G.velVec?.set(0, 0, 0); if (c.act.pose === 'run') G.velVec?.set(0, 0, 5.5); place(); return true; }
@@ -2041,13 +2144,13 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   control.walks = () => !!cur && !cur.act; // on their own feet: npc/room-reacts.js
   let DO = {}; import(U('people/player-moves.js')).then(m => { DO = m.HOME; }, () => {});
   control.netPose = () => { const a = cur?.act; return a && { sit: a.pose === 'sit' ? a.at.h ?? .45 : 0, lie: a.pose === 'lie' ? (a.at.h ?? .5) + .13 : null, do: DO[a.k]?.do }; }; // for friends: online/place.js
-  Object.defineProperties(control, { doing: { get: () => cur?.act?.fx === 'eat' && mealMesh?.pose || cur?.act || null }, indoors: { get: () => !!cur } });
+  Object.defineProperties(control, { doing: { get: () => cur?.act?.pot?.pose || cur?.act?.fx === 'eat' && mealMesh?.pose || cur?.act || null }, indoors: { get: () => !!cur } });
   function place() { // 활동 자세 자리
     const c = cur, a = c.act, at = a.at;
     st.pos.set(c.O.x + at.x, c.O.y + floorY(at.x, at.z), c.O.z + (at.bodyZ ?? at.z)); c.px = st.pos.x; c.pz = st.pos.z; st.yaw = at.yaw; st.vy = 0; st.onGround = true;
   }
   function endAct(done) {
-    const c = cur, a = c.act; if (!a) return; c.act = null; bar.classList.remove('on'); upB.classList.remove('on'); bar.firstChild.style.transform = 'scaleX(0)';
+    const c = cur, a = c.act; if (!a) return; a.pot?.clear(); c.act = null; bar.classList.remove('on'); upB.classList.remove('on'); bar.firstChild.style.transform = 'scaleX(0)';
     if (a.fx === 'cook' || a.fx === 'shower' || a.fx === 'sink') { c.steam.at = null; try { snd?.stop(); } catch {} }
     if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; }
     if (a.fx === 'eat' && !done) mealMesh?.arrange(); // put the utensils down on interruption
@@ -2076,9 +2179,9 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     } else if (person) { person.position.copy(st.pos); person.rotation.set(0, st.yaw, 0); }
     // 효과: 수증기, 화면, 인덕션 불, 노래
     const fx = a?.fx;
-    if (fx === 'cook' || fx === 'shower') c.steam.at = a.steam || null; else if (fx === 'sink') c.steam.at = null;
+    if (fx === 'cook' || fx === 'shower') c.steam.at = a.pot?.steam || a.steam || null; else if (fx === 'sink') c.steam.at = null;
     stepSteam(dt); stepCritters(dt); stepFamily(dt);
-    const ring = c.built.group.getObjectByName('home-ringOff'); if (ring) ring.material.color.set(fx === 'cook' ? `hsl(8,90%,${42 + sin(c.t * 6) * 6}%)` : '#2b2b2e');
+    const ring = c.built.group.getObjectByName('home-ringOff'); if (ring) ring.material.color.set(fx === 'cook' && !a.pot ? `hsl(8,90%,${42 + sin(c.t * 6) * 6}%)` : '#2b2b2e');
     const tvOn = fx === 'tv' || fx === 'tvgame', pcOn = fx === 'pc' || fx === 'pcgame';
     if (c.scrM) { if (tvOn) { if ((c.scrT = (c.scrT || 0) + dt) > 1 / 15) { c.scrT = 0; c.tvS.draw(c.t, fx === 'tvgame' ? 'game' : 'doc'); } if (c.scrM.material.map !== c.tvS.t) { c.scrM.material.map = c.tvS.t; c.scrM.material.color.set('#ffffff'); c.scrM.material.needsUpdate = true; } } else if (c.scrM.material.map) { c.scrM.material.map = null; c.scrM.material.color.set('#0b0c0e'); c.scrM.material.needsUpdate = true; } }
     if (c.monM) { if (pcOn) { if ((c.pcT = (c.pcT || 0) + dt) > 1 / 12) { c.pcT = 0; c.pcS.draw(c.t, fx === 'pcgame' ? 'game' : 'doc'); } if (c.monM.material.map !== c.pcS.t) { c.monM.material.map = c.pcS.t; c.monM.material.color.set('#ffffff'); c.monM.material.needsUpdate = true; } } else if (c.monM.material.map) { c.monM.material.map = null; c.monM.material.color.set('#0b0c0e'); c.monM.material.needsUpdate = true; } }
@@ -2086,6 +2189,9 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     // 카메라: 머리 뒤에서 방 벽, 천장에 막히면 당겨 온다
     const piv = _v.set(st.pos.x, st.pos.y + (a?.pose === 'lie' ? (a.at.h ?? 0.5) + 0.3 : a?.pose === 'sit' ? (a.at.h ?? 0.45) + 0.7 : 1.55), st.pos.z);
     if (a?.pose === 'lie') { piv.x -= sin(a.at.yaw) * 0.8; piv.z -= cos(a.at.yaw) * 0.8; } // 누우면 몸 가운데(발에서 머리 쪽으로 0.8m)
+    // Look over the stirring arm. The action prompt stays to the right
+    // of centre, so aiming at the head used to cover the pan and spoon.
+    if (a?.pot && !G.cj?.fp) piv.lerp(a.pot.centre, .78);
     // On a narrow phone a camera centred on the player's head crops out the
     // person across the table. Aim between the diners, keeping manual orbit.
     if (c.meal && !G.cj?.fp) {
@@ -2097,11 +2203,8 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
       }
     }
     const cp = cos(st.camPitch); _d.set(sin(st.camYaw) * cp, sin(st.camPitch), cos(st.camYaw) * cp);
-    let dist = a?.pose === 'lie' ? 2.8 : st.camDist;
-    for (let s = 0.2; s <= dist; s += 0.05) { const x = piv.x + _d.x * s - c.O.x, z = piv.z + _d.z * s - c.O.z, y = piv.y + _d.y * s - c.O.y; if (y > H - 0.12 || y < floorY(x, z) + 0.12 || hitWall(x, z, 0.14)) { dist = max(0.25, s - 0.1); break; } }
-    // 현관처럼 등 뒤가 좁은 곳에서는 시선을 서서히 높여 머리 너머를 본다. 2.05m 문틀 아래 몰딩(2.01m)을 넘지 않게 한다.
-    if (!a && dist < 1.25) piv.y += max(0, min((1.25 - dist) * 0.5, c.O.y + 2 - piv.y - max(0, _d.y * dist)));
-    camera.position.set(piv.x + _d.x * dist, piv.y + _d.y * dist, piv.z + _d.z * dist); camera.lookAt(piv); camera.updateMatrixWorld();
+    const dist = homeView(c, piv, _d, a?.pose === 'lie' ? 2.8 : st.camDist, camera.aspect, dt, !a && !G.cj?.fp);
+    camera.position.copy(piv).addScaledVector(_d, dist); camera.lookAt(piv); camera.updateMatrixWorld();
     // 1인칭(C, carjack.js). 누워 있는 동안은 방을 내려다본다
     const own = !!G.cj?.fp && a?.pose !== 'lie';
     if (own) {
@@ -2109,7 +2212,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
       camera.near = 0.08; camera.updateProjectionMatrix();
       camera.position.copy(piv); camera.lookAt(piv.sub(_d)); camera.updateMatrixWorld();
     }
-    if (person) person.visible = !own && (dist > 0.32 || a?.pose === 'lie');
+    if (person) person.visible = !own && !c.atEye && (dist > 0.32 || a?.pose === 'lie');
     // 두 번 그리기
     const ac = R.autoClear;
     if (person) c.scene.add(person);
@@ -2141,7 +2244,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     out.push({ kind: 'home', inRoom: true, s: target, d: bd, r: sp.r, icon: acts.length === 1 ? T.acts[acts[0]][0] : sp.icon, label, run: () => input.canUse(c, target) && (acts.length === 1 ? doAct(acts[0], sp) : openMenu({ ...sp, acts })) });
   }
   function exit(silent, keepPos) {
-    const c = cur; if (!c) return; stopAuto(); if (c.act) { const a = c.act; c.act = null; if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; } }
+    const c = cur; if (!c) return; stopAuto(); if (c.act) { const a = c.act; a.pot?.clear(); c.act = null; if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; } }
     closeMenu(); bar.classList.remove('on'); bar.firstChild.style.transform = 'scaleX(0)'; upB.classList.remove('on'); try { snd?.stop(); } catch {}
     { const N = typeof G.npc === 'function' ? G.npc() : G.npc; if (N && c.fam?.length) N.guests = []; } // 가족은 집에만 있다
     c.company?.(); cur = null; R.render = origRender; st.home = null; if (st.seat === control) st.seat = null;
@@ -2151,8 +2254,15 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     MATS.screen && (MATS.screen.map = null, MATS.screen.color.set('#0b0c0e')); MATS.monitor && (MATS.monitor.map = null, MATS.monitor.color.set('#0b0c0e'));
     D.body.classList.remove('hm-in'); st.camDist = c.camDist0 || st.camDist;
     D.getElementById('mini')?.setAttribute('aria-label', tr('전국 지도'));
-    if (!keepPos) { const gx = c.pl.out.x, gz = c.pl.out.z; st.pos.set(gx, G.heightAt(gx, gz) + 0.1, gz); st.vy = 0; }
-    const person = G.scene.children.find(o => o.name === 'player'); if (person) { person.visible = true; person.rotation.set(0, st.yaw, 0); }
+    if (!keepPos) {
+      const p = c.visit || silent ? c.pl.out : homeLanding(G, c.pl, c.ent);
+      st.pos.set(p.x, p.y ?? G.heightAt(p.x, p.z) + .1, p.z); st.vy = 0;
+      if (p.yaw != null) {
+        st.yaw = p.yaw; st.camYaw = p.yaw + PI; st.camPitch = c.ent?.camPitch ?? .2;
+        G.velVec?.set(0, 0, 0);
+      }
+    }
+    const person = G.scene.children.find(o => o.name === 'player'); if (person) { person.visible = true; person.position.copy(st.pos); person.rotation.set(0, st.yaw, 0); }
     if (!silent) { fade.classList.add('on'); setTimeout(() => fade.classList.remove('on'), 380); (globalThis.__koopSfx?.cue?.('home_door', .5, undefined, undefined, { own: true }) || tone([[880, 0, 0.12, 'sine'], [660, 0.1, 0.16, 'sine']])); G.toast?.(T.bye); }
   }
   const api = {

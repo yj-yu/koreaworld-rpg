@@ -3,7 +3,9 @@
 export const SITES = [
   { id: 'gocheok', lat: 37.498196, lon: 126.867048, r: 165 },
   { id: 'starfield-library', lat: 37.51020, lon: 127.06018, r: 330 },
-  { id: 'coex-hall', lat: 37.51140, lon: 127.05965, r: 260 },
+  { id: 'coex-hall', lat: 37.51140, lon: 127.05965, r: 360 },
+  { id: 'kintex', lat: 37.6691318, lon: 126.7457062, r: 520 },
+  { id: 'kintex-2', lat: 37.6647334, lon: 126.7418189, r: 520 },
   { id: 'coex-plaza', lat: 37.50966, lon: 127.06193, r: 620 },
   { id: 'bongeunsa-yard', lat: 37.51505, lon: 127.05745, r: 330 },
   { id: 'garosu-gil', lat: 37.52090, lon: 127.02290, r: 480 },

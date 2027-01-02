@@ -31,6 +31,23 @@
 | 경기 기록 | B | 기록 |
 | 배속 또는 복귀 | Z, Esc | 배속, 관람 종료 |
 
+## 프로야구 선수로 일하기
+
+**J의 직업 탭**이나 **휴대폰의 알바**에서 **프로야구 선수**를 고른다. 다른 직업 경력 없이 입단 테스트를 볼 수 있다. 4문제 중 3문제를 맞히고 **선수로 출근**을 누른다. 실제 구단의 선발 절차를 게임용 퀴즈로 단순화했다. 관람과 일반 선수 참여에는 시험이 없다.
+
+- 출근하면 10개 구단과 투수 또는 1~9번 타순 중 하나를 골라 계약한다. 수비 위치는 구단별 타순에 따른다. 근무 카드의 **홈구장 이동**은 입구로 간다. 고척에서는 계단 위 정문으로 들어간다. 구장 안에서 **야구 경기 보기**, **선수 참여**, **계약 선수로 출전**을 차례로 누른다. 해당 구단의 원정 경기도 가능하다.
+- 경기 중 **PRO** 표시가 내 계약 자리다. 계약은 한 자리 단위로, 그 자리의 선수가 교체되면 이후 플레이는 교체 선수로 한다. 소속 구단이 대진에 없으면 혼자 할 때 **1회부터 출전**으로 경기를 교체할 수 있다. 함께하기에서 남이 맡은 자리를 빼앗거나 진행 중인 여러 사람의 경기를 초기화할 수 없다. **관람 종료** 후 근무 카드의 **계약과 기록**에서 구단이나 자리를 바꾸고 누적 기록을 본다.
+- 투수는 직접 던져 한 타자를 마무리할 때, 타자는 한 번 이상 직접 스윙한 타석이 끝날 때 정산한다. 직접 잡은 공, 성공한 도루와 견제 아웃, 직접 움직여 안전하게 진루한 기존 주자도 대상이다. 같은 플레이의 여러 동작은 한 번으로 센다. 자동 진행, 관람, 계약 외 자리, 미확정 판정에는 보수가 없다. 경기 수는 해당 경기 첫 정산에 한 번 오른다. 직업 등급은 정산 횟수로 오른다.
+- [KBO 2026년 소속 선수 연봉 발표](https://www.koreabaseball.com/MediaNews/Notice/View.aspx?bdSe=11861)의 평균 연봉 1억 7,536만 원(529명, 신인과 외국인, 아시아쿼터 제외)을 12로 나누고 게임의 공통 실수령 계산과 월 18시간을 적용한다. 투수 한 타자 30초, 타자 한 타석 130초, 기타 플레이 12초를 가정한다. 홈런 50%, 그 밖의 안타와 탈삼진, 견제 아웃, 도루 성공 25%는 게임 성과급이다. 실제 계약이나 지급액과 다르다.
+- 통산 수치는 직접 참여로 인정된 기록이다. PA는 타석, H는 안타, HR은 홈런, RBI는 타점, BB는 볼넷, BF는 상대 타자 수, P는 직접 던진 투구 수, K는 탈삼진이다. 선수 교체 전 스윙은 교체 뒤의 타자에게 넘기지 않는다. 경기 중 퇴근하거나 브라우저를 다시 열면 미정산 타석의 스윙은 이어지지 않는다.
+- 자격, 계약, 통산 성적은 플레이어의 퀘스트 저장에 남고 수입은 현재 시민의 지갑으로 들어간다. 몸을 바꾸면 퇴근한다. 멀티플레이에서는 같은 경기와 역할 점유를 동기화하며 각 기기의 보수는 확인된 결과로만 계산한다. 연결이 끊기거나 결과를 놓치면 소급 지급하지 않는다. 서버에 보관되는 시즌 기록이나 구단별 급여 계약은 없다.
+
+## Playing professionally
+
+Open Jobs with J or use the phone's jobs app. Pass three of four tryout questions, start a shift and sign with a club for one pitching or batting slot. Travel to the park entrance, walk inside and select Watch baseball, Join game and Play as pro. The PRO tag marks a paid role at home or away. You can change contracts and read your career totals from the shift card. Ordinary play and watching remain open to everyone.
+
+A manually finished pitching matchup or a completed plate appearance with a swing earns pay and XP. Manual catches, successful steals, pickoff outs and safe manual advances by existing runners can also earn credit, at most once per play. The game estimates pay from the 2026 KBO salary data linked above. The test, time values and bonuses are game rules. Contracts and career counters stay with the player. Pay goes to the current citizen. The shared match exchanges neither wallets nor pay. Missed plays are not reconstructed. Run `node tests/baseball-job.mjs` for contract, participation and save checks.
+
 ## 공이 움직일 때
 
 - 강공은 정확한 타이밍과 조준이 필요하다. 번트는 격자의 좌우로 방향을 정한다. 2스트라이크 이후 번트 파울은 삼진이다.

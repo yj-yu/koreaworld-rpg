@@ -178,10 +178,21 @@ for (const [tx,tz] of [[-5,11],[-4,11],[-4,9],[-3,9],[-3,10]]) {
   }
   // The road material has a slope bias. Under the deck it needs the
   // distance to the portal on both walls, including the lower corners.
-  const coveredWall=new Set();
+  const coveredWall=new Set(), coveredFloor=-.75;
+  let shelteredCorners=0;
   for (const face of section) for (const i of face.slice(0,3)) {
     const x=p[i]-911.9, z=p[i+2]-6679.1, s=.184*x+.983*z, d=.983*x-.184*z;
     if (s<-.1 || s>24 || p[i+1]>13.95 || Math.abs(Math.abs(d)-1.8)>.04) continue;
+    // Floors meet the wall at the lower corners. The floor tag is valid
+    // only on a horizontal, walkable face below the ceiling.
+    if (detail[i/3]===coveredFloor) {
+      const [a,b,c]=face;
+      assert.ok(p[i+1]<12 && s>2.85,'Covered floor outside the passage');
+      assert.ok(Math.abs((p[b]-p[a])*(p[c+2]-p[a+2])-(p[c]-p[a])*(p[b+2]-p[a+2]))>.01,
+        'Floor tag on a vertical wall');
+      shelteredCorners++;
+      continue;
+    }
     const run=(-1-detail[i/3])*128;
     if (s<3) assert.equal(run,0,'Open wall behind roof at '+[s,d]);
     if (s>4 && p[i+1]<11.5 && run>0) {
@@ -189,6 +200,7 @@ for (const [tx,tz] of [[-5,11],[-4,11],[-4,9],[-3,9],[-3,10]]) {
       coveredWall.add(Math.sign(d)*Math.round(s));
     }
   }
+  assert.ok(shelteredCorners>0,'Missing covered floor under the road');
   for (const side of [-1,1]) for (const s of [6,12,19]) {
     assert.ok(coveredWall.has(side*s),'Unmarked wall under the road at '+[side,s]);
   }
@@ -199,7 +211,7 @@ for (const [tx,tz] of [[-5,11],[-4,11],[-4,9],[-3,9],[-3,10]]) {
       const y=triHitY(p,a,b,c,x,z);
       if (!(y>10 && y<17)) continue;
       if (kind>10) road=Math.max(y,road);
-      if (kind > -1 || kind < -1.375) continue;
+      if (kind!==coveredFloor && (kind > -1 || kind < -1.375)) continue;
       top=Math.max(y,top);
       if (y<12) floor=Math.max(y,floor);
       else if (y<14) roof=Math.max(y,roof);

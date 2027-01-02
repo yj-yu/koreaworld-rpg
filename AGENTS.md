@@ -12,6 +12,8 @@ For game work, start with the symptom. Use [playtesting](.claude/skills/koop-pla
 
 For missed taps, stuck keys or sudden camera turns, use [input and camera](.claude/skills/koop-game-input/SKILL.md). Replay a press through release and cancellation.
 
+When a building vanishes or duplicates on return, use [scene loading](.claude/skills/koop-scene-lifetime/SKILL.md). Finish the first load after the second visit and check the new model.
+
 For vehicles that collide or keep replanning, use [traffic and dispatch](.claude/skills/koop-traffic/SKILL.md). Check a fixed crossing first and record the fleet size on the real route.
 
 For double charges, missing tickets or controls that survive a change of player, use [visits and payments](.claude/skills/koop-visit-state/SKILL.md). Check both sides of payment acceptance.
@@ -192,6 +194,8 @@ Who contributed how much is recorded in [CONTRIBUTORS.md](CONTRIBUTORS.md), with
 게임 작업은 증상에 맞는 절차부터 읽는다. 조작이나 보상이 빠지면 [플레이 검증](.claude/skills/koop-playtest/SKILL.md), 보행과 착지는 [충돌](.claude/skills/koop-collision/SKILL.md), 끊김과 메모리는 [WebGL 성능](.claude/skills/koop-webgl-performance/SKILL.md)을 본다. 북부 장면이나 검색 결과가 빠지면 [북부 장면과 검색](.claude/skills/koop-north-scenes/SKILL.md)을 확인한다. `node scripts/game-skills.mjs --changed`로 변경 경로에 맞는 안내를 찾을 수 있다. 반복해서 재현되는 문제로 빠진 단계가 드러나면 [스킬과 검사 방법](docs/GAME-SKILLS.md#한국어)을 함께 갱신한다.
 
 터치가 빠지거나 키가 눌린 채 남거나 시점이 튀면 [조작과 카메라](.claude/skills/koop-game-input/SKILL.md)에서 누르기부터 해제와 취소까지 재현한다.
+
+다시 온 건물이 사라지거나 두 겹으로 보이면 [건물 로딩과 재방문](.claude/skills/koop-scene-lifetime/SKILL.md)을 따른다. 첫 로딩을 두 번째 방문 뒤에 끝내고 새 모델을 확인한다.
 
 차량이 겹치거나 우회만 반복하면 [차량과 배차](.claude/skills/koop-traffic/SKILL.md)를 따른다. 고정 교차로를 먼저 확인한 뒤 실제 경로에서 교통량을 기록한다.
 

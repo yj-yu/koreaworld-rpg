@@ -6,4 +6,10 @@ const g={st,weather:{mode:'snow',liveData:{tempC:-5,windSpeedMs:0}},hour:12,stre
 const c={g,T,scene,p,time:0,cover:1,fall:1,burial:0,at:()=>({snow:1}),fx:{add(){}}};
 const w=winterField(T,scene,g);w.update(.1,p,1,1);let n=0;g.toast=()=>n++;
 w.use('BracketLeft');assert.equal(n,1);st.seat={};w.use('BracketRight');assert.equal(n,1);w.dispose();
+globalThis.document={body:{classList:{contains:n=>n==='mb-touch'}}};
+const touch=winterField(T,scene,g);st.seat=null;touch.update(.1,p,1,1);
+const messages=[];g.toast=m=>messages.push(m);
+touch.use('BracketLeft');touch.use('BracketRight');
+assert.match(messages[0],/눈뭉치 버튼/);assert.match(messages[1],/제설제 버튼/);
+touch.dispose();delete globalThis.document;
 console.log('PASS frost-touch');

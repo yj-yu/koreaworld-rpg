@@ -1,6 +1,7 @@
 // 주차 자리 고르기 (번들 밖, src/traffic/index.js refreshParked 가 30 m 움직일 때마다 부른다; 번들 줄이기 2026-12-19).
 // 예전에 refreshParked 안에 있던 코드를 그대로 옮겼다: 길가 주차 타일, 지방 아파트 주차칸, 학교 버스, 휴게소와 역 주차장 배우,
 // 플레이어가 훔친 차 자리. 결과는 차종(PK_K 순서)별 후보 [거리 가중, x, z, yaw, y, 표시, 배우, 아파트 칸, 차고] 배열과 아파트 칸 수.
+import { blocksGasanEntry } from '../structs/parking-b1.js';
 import { distance, nearby } from '../airports/layout.js';
 import { LANES, laneDistance } from '../props-ext/market-lanes.js';
 // no parked car under the roof of a covered market street (Seoul spots only)
@@ -53,6 +54,7 @@ export function parkedSpots(C) {
         if (dx <= -170 || dx >= 170) continue;
         const z = Z * T + t.getUint16(o + 2, true) * q, d = dx * dx + (z - pz) ** 2;
         if (!(d < 28900)) continue;
+        if (D === 'parking' && blocksGasanEntry(x, z)) continue;
         const kb = t.getUint8(o + 5) & 127;
         // [BLDG-A] V48 in the evening 30 % of roadside car spots within 150 m of a hagwon hub hold a yellow hagwon van (kind 15) instead
         const kj = eve && D === 'parking-kr' && kb < 6 && hagwonNear(x, z) && hashSeed(Mround(x * 4) + 11, Mround(z * 4)) < 0.3 ? 15 : kb;

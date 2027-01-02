@@ -66,6 +66,13 @@ const pc = cd.core.cities.find(c => c.id === '강원 평창군'), jan = Date.UTC
 // 대역(root 없음)이면 아무것도 안 함
 assert.equal(cd.checkSeason(pc.regions[0].x, pc.regions[0].z, jan).applied, null);
 G.weather = real;
+// A regional forecast is still on the way. Let it claim the sky before
+// applying a seasonal fallback, including when the fallback itself is wind.
+const jeju = cd.core.cities.find(c => c.id.startsWith('제주 ')).regions[0];
+real.livePending = true;
+assert.equal(cd.checkSeason(jeju.x, jeju.z, jan).applied, null);
+assert.equal(real.mode, 'clear');
+real.livePending = false;
 assert.equal(cd.checkSeason(pc.regions[0].x, pc.regions[0].z, jan).applied.id, 'gangwon-snow');
 timers.splice(0).forEach(fn => fn());
 assert.deepEqual(toasts, ['❄️ 평창: 겨울 눈 (계절 연출)']);

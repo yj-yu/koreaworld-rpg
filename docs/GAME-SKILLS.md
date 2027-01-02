@@ -10,6 +10,7 @@
 | 중복 결제, 사라진 표, 시민 변경 / Double payment, lost tickets, player changes | [방문자와 결제 / Visits and payments](../.claude/skills/koop-visit-state/SKILL.md) |
 | 벽 통과, 낙하, 공중에 뜨는 발 / Clipping, falls, floating feet | [보행과 충돌 / Collision](../.claude/skills/koop-collision/SKILL.md) |
 | 화면 끊김, 로딩, 메모리 / Stutter, loading, memory | [WebGL 성능 / Performance](../.claude/skills/koop-webgl-performance/SKILL.md) |
+| 로딩 중 이탈, 복귀 후 사라진 건물 / Leaving during a load, missing building on return | [건물 로딩과 재방문 / Scene loading](../.claude/skills/koop-scene-lifetime/SKILL.md) |
 | 북부 장면이나 검색 위치 누락 / Missing northern scene or search pin | [북부 장면과 검색 / Northern scenes and search](../.claude/skills/koop-north-scenes/SKILL.md) |
 | 실측 지형과 건물 복원 / Real streets and buildings | [실측 복원 / Reconstruction](../.claude/skills/real-world-reconstruction/SKILL.md) |
 | 도시와 장소 추가 / Adding a city or place | [도시 제작 / City workflow](../.claude/skills/add-city-rpg/SKILL.md) |
@@ -31,6 +32,8 @@ node scripts/game-skills.mjs --find "환선굴에서 입장권을 두 번 샀어
 node scripts/game-skills.mjs --find "I fell off a railing inside Hwanseon Cave"
 node scripts/game-skills.mjs --find "기동대 버스가 교차로에서 우회만 반복해요"
 node scripts/game-skills.mjs --find "taxi clips through another car"
+node scripts/game-skills.mjs --find "코엑스 재방문"
+node scripts/game-skills.mjs --examples src/landmarks/merge-glb.js
 node scripts/game-skills.mjs --examples public/caves/walk.js
 node scripts/game-skills.mjs scripts/bench-street-decks.mjs
 node scripts/game-skills.mjs public/data/peninsula.json
@@ -113,6 +116,7 @@ Write a literal path such as `public/caves/walk.js` or a command such as `node t
 
 | 원본 / Reference | 적용한 방법 / Local use | License |
 | --- | --- | --- |
+| [React Three Fiber, disposal](https://github.com/pmndrs/react-three-fiber/blob/d23a8b4b6415ba8df3516a37d379c076c5343e28/packages/fiber/src/core/reconciler.tsx#L330-L355) | 방문별 임시 배열과 외부 소유 객체 구분 / Separate visit buffers from externally owned resources | MIT |
 | [Skill Creator, evaluation queries](https://github.com/anthropics/skills/blob/719bc4d770751e89b8937629f83a2f87bcdef070/skills/skill-creator/SKILL.md#L337-L357) | 같은 장소의 서로 다른 증상과 무관한 질문을 함께 검사 / Check similar reports with different expected guides and include unrelated questions | Apache-2.0 |
 | [Codex project roots](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/ext/skills/src/host_roots.rs#L193-L257), [skill discovery](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/ext/skills/src/loader/discovery_tests.rs#L70-L124) | 한 폴더를 공유하고 원본만 수정 / Share one skill directory across tools | Apache-2.0 |
 | [OpenAI Game Studio, Playtest](https://github.com/openai/plugins/blob/e9ae26d8afef9899c8e7cf6b3d50b1755d337cf3/plugins/game-studio/skills/game-playtest/SKILL.md), [Three WebGL](https://github.com/openai/plugins/blob/e9ae26d8afef9899c8e7cf6b3d50b1755d337cf3/plugins/game-studio/skills/three-webgl-game/SKILL.md) | 입력부터 화면과 상태까지 확인 / Follow an action through rendering and simulation | [MIT](https://github.com/openai/plugins/blob/e9ae26d8afef9899c8e7cf6b3d50b1755d337cf3/plugins/game-studio/.codex-plugin/plugin.json) |
