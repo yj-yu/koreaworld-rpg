@@ -165,6 +165,24 @@ export function createHampyeongMarketDay(options = {}) {
     };
   }
 
+  // This is the hand-off consumed by the game HUD. It contains the route,
+  // the closed platform, and an actionable walking leg without involving boarding.
+  function walkInstruction(id = state.selectedReplacement) {
+    const stop = replacements().find(s => s.id === id);
+    if (!stop) return { available: false, steps: [], minutes: 0 };
+    return {
+      available: true,
+      stopId: stop.id,
+      stopName: stop.name,
+      minutes: walkingMinutes(stop.walkM, layout.walkSpeed),
+      steps: [
+        '시장 가장자리 보행로로 이동',
+        stop.name + ' 표지판에서 승강장 확인',
+        '도착 후 다음 버스 시간 확인'
+      ]
+    };
+  }
+
   function lastBusConnection({ now = state.minute, arrivalMinute, from = 'hampyeong-market-east' } = {}) {
     const m = mod(Number(now) || 0, DAY);
     const arrival = Number.isFinite(arrivalMinute) ? arrivalMinute : m;
@@ -216,7 +234,7 @@ export function createHampyeongMarketDay(options = {}) {
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
+    walkingTransfer, walkInstruction, lastBusConnection, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };

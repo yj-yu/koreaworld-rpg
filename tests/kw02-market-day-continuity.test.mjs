@@ -41,3 +41,13 @@ test('normal service clears the detour and duplicate reward remains blocked afte
   assert.equal(restored.routePlan(routeStops).active, false);
   assert.equal(restored.routePlan(routeStops).stops.every(stop => stop.service === 'normal'), true);
 });
+
+
+test('walk handoff stays actionable after selection and clears on cancel', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 360 });
+  service.selectReplacement('hampyeong-market-east');
+  assert.equal(service.walkInstruction().steps.length, 3);
+  assert.match(service.walkInstruction().steps[0], /보행로/);
+  service.cancelSelection();
+  assert.equal(service.walkInstruction().available, false);
+});
