@@ -17,6 +17,43 @@ assert.equal(pavingHeight(2,-8,1),-Infinity);
 const [guide,detail]=await Promise.all([prepareGrounds(),prepareGrounds()]);
 assert.equal(guide,detail);
 assert.equal(ready(),true);
+// The Deoksugung palace datum stays fixed while its two banks rise.
+// A flat survey below the terrain must not leave a step at either end.
+for(const height of [-.65,1.58]){
+ const host=new T.Group(),bridge=new T.Group(),deck=new T.Group();
+ host.position.set(-243,41.9,82);host.rotation.y=.18;host.add(bridge);
+ bridge.position.set(67,-3.94,70);bridge.rotation.y=-.191;
+ deck.position.y=-1.19;bridge.add(deck);host.updateMatrixWorld(true);
+ const centre=bridge.getWorldPosition(new T.Vector3());
+ const ground=(x,z)=>centre.y+height+.018*(x-centre.x)+.009*(z-centre.z);
+ const at=(x,z)=>new T.Vector3(x,0,z).applyMatrix4(bridge.matrixWorld);
+ guide.connect(T,bridge,'deoksu-bridge',ground);
+ host.updateMatrixWorld(true);
+ const ramp=bridge.getObjectByName('palace-join-deoksu-bridge');
+ assert.equal(ramp.count,70);
+ const floor=bridge.userData.walkHeight;
+ for(const z of [-2.42,0,2.42]){
+  let previous;
+  for(let i=-124;i<=124;i++){
+   const x=i*.1,q=at(x,z),h=centre.y+floor(x,z);
+   assert.ok(h>=ground(q.x,q.z),'deck above the bank');
+   if(Math.abs(i)===124)assert.ok(h-ground(q.x,q.z)<.023,'low step onto the lawn');
+   if(previous!=null)assert.ok(Math.abs(previous-h)<.025,'continuous walk');
+   previous=h;
+   if(Math.abs(x)<3.4)continue;
+   const ray=new T.Raycaster(q.setY(h+1),new T.Vector3(0,-1,0));
+   const hit=ray.intersectObject(ramp)[0];
+   if(hit)assert.ok(Math.abs(hit.point.y-h)<.03,'paving matches the walk');
+   else{
+    const u=(Math.abs(x)-3.5)/1.28;
+    assert.ok(u>0&&Math.abs(u-Math.round(u))<.003,'only the paving joints may be open');
+   }
+  }
+ }
+ assert.ok(Math.abs(floor(0,0)-(deck.position.y+1.27))<1e-6);
+ assert.ok(Math.abs(floor(0,0)-floor(0,2.42)-.09)<1e-6,'lower sand beside the stone strip');
+ if(height<0)assert.ok(Math.abs(deck.position.y+1)<1e-6,'retain an exposed survey');
+}
 const names='gyeonghoeru myeongjeongjeon junghwamun junghwajeon okcheongyo honghwamun changdeok-bridge donhwamun injeongmun gwanghwamun heungnyemun deoksu-bridge daehanmun seokjojeon'.split(' ');
 for(const name of names){
  const group=new T.Group();

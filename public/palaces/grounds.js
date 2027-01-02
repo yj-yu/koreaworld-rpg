@@ -464,28 +464,55 @@ export function connect(T,obj,name,ground){
     // Follow the sampled ground at each paving joint, including the walk surface.
     // The lawn rises on the western bank. Ease the deck onto the paving.
     const deck=obj.children[0];
-    deck.position.y+=.19;
-    deck.rotation.z=-.043;
     obj.updateWorldMatrix(true,false);
     const point=new T.Vector3();
-    const level=(x,z)=>{
+    const bank=(x,z)=>{
       point.set(x,0,z).applyMatrix4(obj.matrixWorld);
-      const sampled=ground(point.x,point.z)-obj.matrixWorld.elements[13];
-      // Feather into the deck at both ends even on coarser terrain tiles.
-      const t=Math.min(1,Math.max(0,(Math.abs(x)-3.5)/4));
-      const bank=sampled+.13,edge=.22-.043*x;
-      return Math.max(bank,edge*(1-t)+bank*t);
+      return ground(point.x,point.z)-obj.matrixWorld.elements[13]+.13;
     };
-    // Use the same interpolation for the visual deck and the walking surface.
-    obj.userData.walkHeight=(x,z)=>Math.abs(x)<=3.5 ? .22-.043*x:level(x,z);
+    // Keep the tilt of the survey. The fitted palace datum can put the
+    // crown below the terrain. Raise just this deck and its walking plane
+    // together until the paving meets the higher bank across the full width.
+    // The surveyed stone strip is about 3.5 m wide. The sandy walks
+    // either side are 9 cm lower. Span the narrow joints in the strip.
+    const top=(x,z)=>.27-.043*x-(Math.abs(z)>1.75 ? .09 : 0);
+    let lift=0;
+    for(const x of [-3.5,0,3.5])for(const z of [-3.025,0,3.025])
+      lift=Math.max(lift,bank(x,z)-top(x,z));
+    deck.position.y+=.19+lift;
+    deck.rotation.z=-.043;
+    const half=3.5,length=1.28,width=1.21,rows=7;
+    // End the transition at a joint. Feather the last two courses
+    // into the bank to avoid a step when the visitor leaves the paving.
+    const level=(x,z,lane=z)=>{
+      const edge=top(Math.sign(x)*half,lane)+lift;
+      const t=Math.min(1,Math.max(0,(Math.abs(x)-half)/(5*length)));
+      const run=(Math.abs(x)-half)/length;
+      const paving=bank(x,z)-.113*Math.max(0,run-(rows-2))/2;
+      return Math.max(paving,edge*(1-t)+paving*t);
+    };
     const palette=[0xb2a38c,0xbcae97,0xc1b59f,0xb8ac98,0xafa28f];
-    for(const s of [-1,1])for(let i=0;i<7;i++)for(let j=-2;j<=2;j++){
-      const x=s*(3.5+(i+.5)*1.28),z=j*1.21;
-      const a=level(x-.64,z),b=level(x+.64,z);
-      block(x,(a+b)/2-.13,z,1.274,.26,1.204,palette[(i*3+j+2)%5]);
-      const m=parts.at(-1)[0];m.elements[1]=b-a;
-      m.elements[9]=level(x,z+.605)-level(x,z-.605);
+    for(const s of [-1,1])for(let i=0;i<rows;i++)for(let j=-2;j<=2;j++){
+      // The mesh ends in an uneven stone lip. Extend the first slab
+      // under it along its own slope without moving any outer joint.
+      const inset=i===0 ? .18 : 0,w=length+inset;
+      const start=half+i*length,x=s*(start+(length-inset)/2),z=j*width;
+      const a=level(s*start,z),b=level(s*(start+length),z),slope=(b-a)/length;
+      block(x,(a+b)/2-.13-inset*.5*slope,z,w-.006,.26,width-.006,palette[(i*3+j+2)%5]);
+      const m=parts.at(-1)[0].elements;
+      m[1]=s*slope*m[0];
+      m[9]=(level(x,z+width/2,z)-level(x,z-width/2,z))*m[10]/width;
     }
+    // Read the plane of the same block under each foot. The matrices
+    // also cover the 6 mm joints, without another terrain query per step.
+    obj.userData.walkHeight=(x,z)=>{
+      if(Math.abs(x)<=half)return top(x,z)+lift;
+      const row=Math.min(rows-1,Math.floor((Math.abs(x)-half)/length));
+      const col=Math.max(0,Math.min(4,Math.round(z/width)+2));
+      const i=((x<0?0:rows)+row)*5+col;
+      const m=mesh.instanceMatrix.array,k=16*i;
+      return m[k+13]+m[k+5]/2+(x-m[k+12])*m[k+1]/m[k]+(z-m[k+14])*m[k+9]/m[k+10];
+    };
   }
   const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.91}),parts.length);
   parts.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(c));});
