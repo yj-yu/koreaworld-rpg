@@ -257,22 +257,29 @@ export async function createCityInteract(g) {
   // the real post-payment balance and the transfer window the player can use.
   const airportFareStatus = async (event = 'board', id = null) => {
     const s = airportFare.snapshot();
+    const transfer = airportFare.transferStatus();
     let wallet = null;
     try { const q = await g.quests(); wallet = balance(q); } catch {}
     const last = s.history.at(-1);
     const kind = event === 'alight' ? '하차' : event === 'refund' ? '환불' : '승차';
     const amount = last?.amount == null ? null : Number(last.amount).toLocaleString();
-    const xfer = s.transfer.valid ? `환승 가능 ${s.transfer.limit - s.transfer.minutes}분` : '환승 만료';
-    const ko = `공항버스 ${kind} · 잔액 ${wallet == null ? '확인 불가' : wallet.toLocaleString() + '원'} · ${xfer}${amount == null ? '' : ` · 결제 ${amount}원`}`;
+    const xfer = transfer.valid ? `환승 가능 ${transfer.limit - transfer.minutes}분` : '환승 만료';
+    const trail = s.history.slice(-3).map(h => `${h.type}:${Number(h.amount ?? 0).toLocaleString()}`).join(' · ');
+    const ko = `공항버스 ${kind} · 잔액 ${wallet == null ? '확인 불가' : wallet.toLocaleString() + '원'} · ${xfer}${amount == null ? '' : ` · 결제 ${amount}원`} · 이력 ${trail || '없음'}`;
     const enKind = event === 'alight' ? 'alighted' : event === 'refund' ? 'refunded' : 'boarded';
-    const en = `Airport bus ${enKind} · balance ${wallet == null ? 'unavailable' : wallet.toLocaleString() + ' KRW'} · ${s.transfer.valid ? `transfer ${s.transfer.limit - s.transfer.minutes} min left` : 'transfer expired'}${amount == null ? '' : ` · paid ${amount} KRW`}`;
+    const en = `Airport bus ${enKind} · balance ${wallet == null ? 'unavailable' : wallet.toLocaleString() + ' KRW'} · ${transfer.valid ? `transfer ${transfer.limit - transfer.minutes} min left` : 'transfer expired'}${amount == null ? '' : ` · paid ${amount} KRW`} · history ${trail || 'empty'}`;
     g.toast?.(`${ko}\n${en}`);
-    return { ...s, balance: wallet, event, id };
+    return { ...s, balance: wallet, transfer, event, id };
   };
-  const cancelAirportFare = id => {
+  const cancelAirportFare = async id => {
     const result = airportFare.cancel(id);
-    if (result.ok) airportFareStatus('refund', id);
-    return result;
+    if (!result.ok) return result;
+    try {
+      const q = await g.quests();
+      if (q?.addWon && result.refund > 0) q.addWon(result.refund);
+    } catch {}
+    await airportFareStatus('refund', id);
+    return { ...result, walletRefunded: true };
   };
   const xferOf = (f, subway=false, no, sido = regionSido(st.pos)) => {
     const X = { ...J.fare.xfer, ...J.fare.xfer.region?.[sido] }, h = hourNow(), dt = xfer ? Date.now() - xfer.t : -1, win = (h >= X.night[0] || h < X.night[1] ? X.nightMin : X.min) * 6e4;
