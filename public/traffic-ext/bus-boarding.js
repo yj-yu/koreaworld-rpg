@@ -595,10 +595,7 @@ export function createBusBoarding(c) {
     if (airRide) {
       const result = settlement().alight({ to: airRide.to.name || bus.edge?.sn, at: Date.now() });
       if (result.ok && result.airport) {
-        c.toast?.('공항버스 하차 · 잔액 ' + money(result.balance) +
-          ' · ' + airRide.to.name + ' · 환승 ' + result.transferExpiresAt
-          ? '공항버스 하차 · ' + settlementLine(settlement().snapshot())
-          : '공항버스 하차 완료');
+        c.toast?.('공항버스 하차 · ' + airRide.to.name + ' · ' + settlementLine(settlement().snapshot()));
       }
     }
     c.drop();
