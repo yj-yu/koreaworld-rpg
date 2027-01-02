@@ -180,7 +180,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   function publish(control) {
     const normalized = normalizeControl(control);
     works.set(normalized.id, normalized);
-    if (activeWindow(normalized)) state.controlled = true;
+    if (activeWindow(normalized, now())) state.controlled = true;
     state.revision++;
     const result = snapshot();
     try { onStatus?.(result); } catch { /* UI observers must not break routing. */ }
