@@ -28,13 +28,13 @@ export function openRailObservation(options = {}, cd = {}) {
     options.onChange?.(cd.railObservation);
     cd.save?.();
   };
-  const render = (selected = obs.current || obs.stations[0]?.name) => {
+  const render = (selected = options.station?.name || obs.current || obs.stations[0]?.name) => {
     root.replaceChildren(); status.hidden = true;
     const p = obs.progress();
     const head = element('section', root);
     const top = element('div', head, null, 'ro-head');
     element('b', top, tr('역 현장 관찰 여행'));
-    element('small', top, `${p.stations}역 · ${p.clues}/${p.totalClues}단서 · ${p.badges}/${p.totalBadges}배지`);
+    element('small', top, `${p.stations}/${p.totalStations}역 · ${p.clues}/${p.totalClues}단서 · ${p.badges}/${p.totalBadges}배지`);
     const select = element('select', head); select.setAttribute('aria-label', tr('관찰할 역'));
     for (const station of obs.stations) { const o = element('option', select); o.value = station.name; o.textContent = station.name; o.selected = station.name === selected; }
     select.onchange = () => render(select.value);
@@ -43,6 +43,7 @@ export function openRailObservation(options = {}, cd = {}) {
     const visit = element('section', root);
     element('div', visit, `${current.revisit ? tr('재방문') : tr('첫 방문')} · ${current.station.name}`, 'ro-head');
     element('small', visit, current.revisit ? tr('놓친 단서는 다시 관찰할 수 있습니다.') : tr('단서를 눌러 현장 관찰을 기록하세요.'));
+    if (current.revisit && current.pending.length) element('small', visit, tr('재탐색 대기 단서') + ': ' + current.pending.length);
     const clues = element('div', visit, null, 'ro-grid');
     for (const clue of current.pending) {
       const card = element('div', clues, null, 'ro-clue');
@@ -54,13 +55,26 @@ export function openRailObservation(options = {}, cd = {}) {
     const choices = element('section', root);
     element('b', choices, tr('다음 목적지 선택'));
     const choiceGrid = element('div', choices, null, 'ro-grid');
-    for (const option of current.destinations) button(choiceGrid, `${option.station} · ${option.direction === 'next' ? tr('다음') : tr('이전')}`, () => { obs.chooseDestination(selected, option.id); save(); render(option.station); });
+    for (const option of current.destinations) button(choiceGrid, `${option.station} · ${option.hops === 2 ? tr('두 정거장') : tr('한 정거장')} · ${option.direction === 'next' ? tr('다음') : tr('이전')}`, () => { const result = obs.chooseDestination(selected, option.id); save(); element('small', choices, result.outcome); render(option.station); });
     const badges = element('section', root);
     element('b', badges, tr('철도 여행 배지와 도감'));
     const badgeGrid = element('div', badges, null, 'ro-badges');
     const earned = new Set(Object.values(obs.saved.badges).map(b => b.name));
+    const routeRows = obs.routes.map(obs.routeProgress);
     for (const name of earned) element('span', badgeGrid, `✓ ${name}`, 'ro-badge');
     if (!earned.size) element('small', badgeGrid, tr('코스 전체를 방문하면 배지가 기록됩니다.'));
+    const book = element('section', root);
+    element('b', book, tr('역 도감 완성도'));
+    const list = element('div', book, null, 'ro-grid');
+    for (const row of obs.compendium()) {
+      if (!row.visited && row.clues === 0) continue;
+      const item = element('small', list, `${row.visited ? '✓' : '○'} ${row.name} · ${row.clues}/${row.totalClues} · ${row.revisits} ${tr('회 재방문')}`);
+      item.title = row.routes.join(', ');
+    }
+    for (const row of routeRows) {
+      const item = element('small', book, `${row.complete ? '✓' : '○'} ${row.name} · ${row.visited}/${row.stations}역 · ${row.clues}/${row.totalClues}단서`);
+      item.dataset.route = row.id;
+    }
     root.focus({ preventScroll: true });
   };
   render();

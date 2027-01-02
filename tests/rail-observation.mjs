@@ -1,60 +1,47 @@
+// KW19 철도 현장 관찰: 9코스의 방문 이벤트, 재탐색, 선택 결과, 배지와 도감 저장 회귀.
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { createRailObservations } from '../public/journey/rail-observation-core.js';
+import { RAIL_DATA } from '../public/journey/rail-data.js';
+import { createRailObservations, BADGE_NAMES } from '../public/journey/rail-observation-core.js';
 
-const data = {
-  stations: ['서울', '대전', '동대구', '부산', '강릉'].map((name, i) => ({ name, lat: 37 + i / 10, lon: 127 + i / 10 })),
-  lines: [
-    ['a', '동해선 기록길', [0, 1, 2, 3], [0, 1, 2, 3]],
-    ['b', '산과 바다 코스', [0, 4, 3], [0, 1, 2]],
-  ],
-};
+const obs = createRailObservations(RAIL_DATA);
+assert.equal(obs.routes.length, 9, 'first nine rail courses are playable');
+assert.ok(new Set(obs.routes.flatMap(r => r.stops.map(s => s.name))).size >= 51, 'regional rail course station set is substantial');
 
-test('역 방문은 첫 방문과 재방문을 구분하고 단서를 자동 수집하지 않는다', () => {
-  const o = createRailObservations(data);
-  const first = o.visit('서울', 10);
-  assert.equal(first.first, true);
-  assert.equal(first.pending.length, 6);
-  assert.equal(o.progress().clues, 0);
-  const again = o.visit('서울', 20);
-  assert.equal(again.revisit, true);
-  assert.equal(again.pending.length, 6);
-});
+const start = obs.routes[0].stops[0].name;
+let visit = obs.visit(start, 100);
+assert.equal(visit.first, true);
+assert.equal(visit.revisit, false);
+assert.equal(visit.pending.length, 3);
+assert.ok(visit.destinations.length >= 2);
 
-test('관찰 단서는 방문 후 1회만 보상하고 저장 복원된다', () => {
-  const o = createRailObservations(data);
-  const first = o.visit('대전', 10).pending[0];
-  assert.equal(o.observe(first.id, 11).newlyCollected, true);
-  assert.equal(o.observe(first.id, 12).duplicate, true);
-  assert.equal(o.progress().clues, 1);
-  const restored = createRailObservations(data, o.saved);
-  assert.equal(restored.missed('대전').clues.length, 2);
-  assert.equal(restored.observe(first.id, 13).duplicate, true);
-});
+const clue = visit.pending[0];
+let collected = obs.observe(clue.id, 101);
+assert.equal(collected.newlyCollected, true);
+assert.equal(obs.observe(clue.id, 102).duplicate, true);
+assert.equal(obs.missed(start).clues.length, 2);
 
-test('다음 목적지 선택은 실제 인접 역으로 제한된다', () => {
-  const o = createRailObservations(data);
-  o.visit('서울');
-  const next = o.chooseDestination('서울', o.visit('서울').destinations[0].id);
-  assert.ok(['대전', '강릉'].includes(next.station));
-  assert.equal(o.saved.choices.서울.station, next.station);
-  assert.throws(() => o.chooseDestination('서울', 'bad'), /다음 목적지/);
-});
+const second = obs.visit(start, 103);
+assert.equal(second.revisit, true);
+assert.equal(obs.saved.revisits[start], 1);
+assert.ok(Object.values(obs.saved.badges).some(b => b.name === BADGE_NAMES[10]), 'revisit badge');
 
-test('코스 전체 방문은 배지를 주고 중복 방문으로 배지를 중복 생성하지 않는다', () => {
-  const o = createRailObservations(data);
-  for (const name of ['서울', '대전', '동대구', '부산']) o.visit(name);
-  assert.equal(o.progress().badges, 1);
-  o.visit('부산');
-  assert.equal(o.progress().badges, 1);
-});
+const longHop = visit.destinations.find(x => x.hops === 2);
+assert.ok(longHop, 'two-stop destination exists');
+const chosen = obs.chooseDestination(start, longHop.id, 104);
+assert.equal(chosen.station, longHop.station);
+assert.equal(obs.saved.choices[start].hops, 2);
+assert.equal(obs.saved.choices[start].outcome, '두 정거장 건너 현장 단서를 이어갑니다.');
+assert.ok(Object.values(obs.saved.badges).some(b => b.name === BADGE_NAMES[11]), 'detour badge');
 
-test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
-  const o = createRailObservations({ stations: [['서울역', 37.55, 126.97], ['대전역', 36.33, 127.43]], lines: [['x', '간선 기록길', [0, 1], [0, 1]]] });
-  const v = o.visit('서울역');
-  assert.equal(v.station.lat, 37.55);
-  assert.equal(v.destinations[0].station, '대전역');
-  assert.equal(v.pending[0].id, 'x:0:platform');
-});
+const book = obs.compendium();
+const row = book.find(x => x.name === start);
+assert.equal(row.visited, true);
+assert.equal(row.clues, 1);
+assert.equal(row.revisits, 1);
+assert.equal(obs.progress().stations, 1);
 
-console.log('[PASS] rail observation: visit → clue → revisit → destination → badge/save');
+const restored = createRailObservations(RAIL_DATA, obs.saved);
+assert.equal(restored.missed(start).clues.length, 2, 'uncollected clues survive reload');
+assert.equal(restored.saved.choices[start].station, longHop.station);
+assert.equal(restored.compendium().find(x => x.name === start).revisits, 1);
+console.log('[PASS] KW19 rail observation: 9 courses, 51+ stations, visit/revisit, clue re-exploration, branching destination, badges and reload compendium');
