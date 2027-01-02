@@ -8,23 +8,23 @@ const BADGE_NAMES = [
   '세 단서의 시선', '다시 찾은 표지', '두 정거장 우회자', '철도 도감 완성',
 ];
 const clean = value => String(value ?? '').trim();
-const idOf = (route, station, kind) => \`\${route.id}:\${station.i}:\${kind}\`;
+const idOf = (route, station, kind) => `${route.id}:${station.i}:${kind}`;
 
 function clueText(station, kind, route) {
   const name = station.name.replace(/역$/, '');
   const text = {
-    platform: \`\${name}역 승강장의 안내 표지와 선로 방향을 확인해 보세요.\`,
-    neighborhood: \`\${name}역 밖으로 이어지는 생활권의 표정과 역 앞 동선을 살펴보세요.\`,
-    landscape: \`\${name}역 주변에서 철길과 지형이 만나는 방향을 관찰해 보세요.\`,
+    platform: `${name}역 승강장의 안내 표지와 선로 방향을 확인해 보세요.`,
+    neighborhood: `${name}역 밖으로 이어지는 생활권의 표정과 역 앞 동선을 살펴보세요.`,
+    landscape: `${name}역 주변에서 철길과 지형이 만나는 방향을 관찰해 보세요.`,
   }[kind];
-  return \`\${text} · \${route.name}\`;
+  return `${text} · ${route.name}`;
 }
 
 function makeRoutes(data, stations) {
   const lines = (data?.lines || []).slice(0, 9).filter(row => Array.isArray(row) && Array.isArray(row[2]));
   return lines.map(([id, name, stopIds], index) => ({
-    id: clean(id || \`rail-\${index + 1}\`),
-    name: clean(name || id || \`철도 코스 \${index + 1}\`),
+    id: clean(id || `rail-${index + 1}`),
+    name: clean(name || id || `철도 코스 ${index + 1}`),
     index,
     stops: stopIds.map(i => stations[i]).filter(Boolean),
   })).filter(route => route.stops.length >= 2);
@@ -78,7 +78,7 @@ export function createRailObservations(data, saved = {}) {
         if (!s || seen.has(s.name) || s.name === name) continue;
         seen.add(s.name);
         out.push({
-          id: \`\${route.id}:\${s.name}\`, station: s.name, routeId: route.id,
+          id: `${route.id}:${s.name}`, station: s.name, routeId: route.id,
           direction: offset > 0 ? 'next' : 'previous', hops: Math.abs(offset),
         });
       }
@@ -109,7 +109,7 @@ export function createRailObservations(data, saved = {}) {
     const at = now || Date.now();
     for (const route of routes) {
       const rp = routeProgress(route);
-      if (rp.complete) state.badges[route.id] ||= { name: BADGE_NAMES[route.index] || \`\${route.name} 기록\`, at };
+      if (rp.complete) state.badges[route.id] ||= { name: BADGE_NAMES[route.index] || `${route.name} 기록`, at };
     }
     if (Object.values(state.revisits).some(n => n > 0))
       state.badges.revisit ||= { name: BADGE_NAMES[10], at };
