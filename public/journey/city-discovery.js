@@ -3933,7 +3933,7 @@ body.photo-mode #view-hint{display:none}`;
   });
   // A second browser tab can finish a shared route. Reconcile the live
   // destination on the next storage event without moving the player itself.
-  const stopBoundarySync = typeof window !== 'undefined' ? boundary.listen(window) : () => {};
+  if (typeof window !== 'undefined') boundary.listen(window);
   const tourDest = (explicit = true) => {
     const nx = tour.next() || boundary.snapshot().next;
     if (!nx || !nx.stop) { releasePin(tourPrevD); tourD = tourPrevD = null; return; }
