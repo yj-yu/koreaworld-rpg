@@ -4020,7 +4020,7 @@ body.photo-mode #view-hint{display:none}`;
     return boundaryRoutes.map(route => {
       const record = boundary.routeRecord(route.id);
       return record && !record.done && record.visited.length ? { route, record } : null;
-    }).filter(Boolean).sort((a, b) => b.record.visited.length - a.record.visited.length);
+    }).filter(Boolean).sort((a, b) => b.record.visited.length - a.record.visited.length || a.route.id.localeCompare(b.route.id));
   }
   function resumeBoundary(id) {
     if (tour.active || boundary.core.active) return null;
