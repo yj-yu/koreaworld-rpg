@@ -8,7 +8,8 @@ export function treeMatrix([, x, y, z, h, w = 1, yaw = 0, lx = 0, lz = 0]) {
   return [c, 0, -s, 0, lx * h, h, lz * h, 0, s, 0, c, 0, x, y, z, 1];
 }
 
-/** crowns: [[pool, x, y, z, height, width, yaw, lean x, lean z], ...]. Returns the functions that take them away again. */
+/** crowns: [[pool, x, y, z, height, width, yaw, lean x, lean z], ...]. Returns the functions that take them away again.
+    crowns.reach: metres to which a long row keeps its full models (optional) */
 export function plantCrowns(streamer, crowns) {
   if (!streamer?.addTrees) return [];
   const pools = new Map();
@@ -21,6 +22,6 @@ export function plantCrowns(streamer, crowns) {
       [x + r, y + h, z + r].forEach((v, i) => { hi[i] = Math.max(hi[i], v); });
     }
     const middle = lo.map((v, i) => (v + hi[i]) / 2), radius = Math.hypot(...lo.map((v, i) => hi[i] - v)) / 2 + 4;
-    return streamer.addTrees(pool, new Float32Array(list.flatMap(treeMatrix)), [...middle, radius]);
+    return streamer.addTrees(pool, new Float32Array(list.flatMap(treeMatrix)), [...middle, radius], crowns.reach);
   });
 }

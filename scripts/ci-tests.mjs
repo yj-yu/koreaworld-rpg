@@ -1041,6 +1041,8 @@ const owners = [
   [/^(?:public\/(?:nature\/(?:imun-[a-z]+|daejo-shapes|trinione-[a-z]+|kit)|lib\/(?:imun-range|park-range)|props-ext\/park-planting|props\/underground-areas)\.js|public\/data\/nature\/trinione-ground\.bin|scripts\/(?:imun-estates|banpo-estate)\/|scripts\/lib\/seoul-new-estates\.json|data\/seoul-sites\/|public\/chunks\/c_[12]_14\.bin)/, ['trinione-estate', 'park-range']],
   [/^public\/(?:nature|data\/nature)\//, ['nature-details']],
   [/^public\/app-ext\/han-river\.js$/, ['banpo-fountain-season', 'sights-banpo']],
+  [/^public\/(?:hanriver\/(?:pool-season|han-water)\.js|data\/hangang-pools\.json)$/, ['hangang-pool-season']],
+  [/^(?:public\/(?:nature\/river-rows\.js|structs\/(?:river-path-colours|road-structs)\.js|lib\/park-range\.js|data\/nature\/river-rows\.json|chunks\/(?:c_(?:2[45]_[1-5]|-[12]_1[01]|[01]_1[13])|height_(?:12_[12]|-1_5|0_[56]))\.bin)|scripts\/nature\/river-rows\.mjs)$/, ['river-rows']],
   [/^public\/lib\/aside(?:-worker)?\.js$/, ['aside', 'nature-details', 'hero-signs']],
   [/^public\/props-ext\/(?:alley-life|shop-ac)\.js$/, ['street-layout-slices']],
   [/^public\/props\/shop-fronts\.js$/, ['car-free-near']],

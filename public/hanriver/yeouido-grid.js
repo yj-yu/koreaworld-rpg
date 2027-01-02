@@ -4,6 +4,7 @@ import { split } from '../lib/clusters.js';
 import { MAX_REACH, farModel, instanceView, treeReach } from './park-view.js';
 import { aside } from '../lib/aside.js';
 import { surfaceData, block, tube, shapes, paint, pack, packedMesh } from './yeouido-primitives.js';
+import { poolFull } from './pool-season.js';
 
 // Coordinates inside a 50 m tile are stored in centimetres. Heights are the
 // 51 x 51 (legacy 6 x 6) samples, including the shared edge, used by the terrain streamer.
@@ -20,6 +21,8 @@ export function tileHeight(h,x,z){
     h[n+7]*(u+v-1)+h[n+1]*(1-v)+h[n+6]*(1-u))/100;
 }
 const colors=[0x79924f,0x92aa55,0x58783f,0x777a79,0x529371,0xc6beb1,0x9e5749,0xaaa499,0xffdf83,0xfff9e4,0xe2dace,0xc9c8be,0x65686a,0xb4d8e6,0xf3bf35,0x4aaec4,0xf0eddc,0xbba383,0xd5ad83,0xab977c,0x838383,0xf8f6ea,0x87a557,0xb05b4d,0xf4c94e,0xf1eee2,0x866344,0xbab5aa,0x98958f,0x666969,0xeee6d9,0xbeb9ac,0xbeb6a4,0x666969,0xf9f9eb,0xe9b73e,0x66676a,0xb8b5aa,0xf3ba26,0xf4f3eb,0xfaf9ed];
+// The two basins of the outdoor pool show their bare floor outside the swimming season.
+if(!poolFull())colors[15]=0x8fb0b8;
 const lift=[.012,.025,.027,.037,.042,.067,.079,.084,.094,.151,.096,.113,.087,.095,.137,.106,.113,.091,.071,.07,.078,.061,.065,.101,.115,.114,.084,.074,.075,.09,.102,.105,.099,.041,.162,.176,.135,.139,.155,.154,.159];
 function area(ring){
   let p=ring.at(-1),sum=0;

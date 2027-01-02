@@ -387,6 +387,7 @@ for (const f of fs.readdirSync(dir).filter(f => !/^(kit|surfaces|index|seoulsup-
     assert.equal(tiles,34);
     continue;
   }
+  if (f === 'river-rows.js') { assert.equal(m.rows('rose', 65).id, 'rows-rose'); continue; } // one file, four groups of sites: built in full by river-rows.mjs
   if (f === 'deokjin-pond.js') {
     // This outline feeds the terrain water pass. There is no separate
     // nature instance. Check its source geometry here and the clipped
