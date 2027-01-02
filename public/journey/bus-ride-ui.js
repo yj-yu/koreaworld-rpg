@@ -1,6 +1,6 @@
 import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState, busArrivalEvent } from './bus-ride-core.js';
 import { createBusAlightReservation } from './bus-alight.js';
-import { createBusTripStateStore } from './bus-trip-state.js';
+import { createBusTripStateStore, persistBusTripCheckpoint } from './bus-trip-state.js';
 import { sayAt, facing } from '../npc/speech-bubble.js';
 import { keyIs } from './guide-core.js';
 import { readLevel } from './toast-level.js';

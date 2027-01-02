@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createBusAlightReservation } from '../public/journey/bus-alight.js';
 import { createBusTripStateStore } from '../public/journey/bus-trip-state.js';
-import { persistBusTripCheckpoint } from '../public/journey/bus-ride-ui.js';
+import { persistBusTripCheckpoint } from '../public/journey/bus-trip-state.js';
 import { busArrivalEvent } from '../public/journey/bus-ride-core.js';
 
 const mem = new Map();

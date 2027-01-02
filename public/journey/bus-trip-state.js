@@ -1,6 +1,16 @@
 // Durable regional bus ride state. The route object is transient; this record is deliberately
 // small and only restores a reservation when the same direction and visited kerb return.
 export const BUS_TRIP_STATE_KEY = 'koreaBusTripState';
+// Persist only while the live trip and its route snapshot exist. A UI cleanup
+// poll after an intentional exit has no trip; it must not erase reboard state.
+export function persistBusTripCheckpoint(store, trip, riding, reservation = null) {
+  if (!store || !trip || !riding) return false;
+  const state = store.capture?.(trip, riding, reservation);
+  if (!state) return false;
+  store.write?.(state);
+  return true;
+}
+
 const finite = n => Number.isFinite(n) ? n : null;
 const int = n => Number.isInteger(n) ? n : null;
 const stopKey = s => s && { name: String(s.name || ''), raw: s.raw ?? null, at: finite(s.at), index: int(s.index), loop: int(s.loop) };
