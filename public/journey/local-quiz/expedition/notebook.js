@@ -7,6 +7,7 @@ import {journal, stats} from './journal.js';
 import {missions, progress, assignment, retryRoute} from './campaign.js';
 import {createPlanner, editTrip} from './planner.js';
 import {playTrip} from './play.js';
+import {createThreePath, rewardSummary, reviewEntry, endingStats, threePathJournal, sectionTitle, SECTION_COUNT} from './three-path.js';
 
 function deviceStorage() {
   try { return globalThis.localStorage; } catch { return null; }
@@ -26,6 +27,7 @@ export async function loadRegion(id, signal, extra = true, fetchRows = load) {
 export function openExpedition(ui, storage = deviceStorage()) {
   const {button, note, body, el, en, reset, valid, home, current, signal} = ui;
   const log = journal(storage);
+  const pathLog = threePathJournal(storage);
   const t = (ko, english) => en ? english : ko;
   const subject = kind => subjects[kind][en ? 1 : 0];
   const regionName = id => {
@@ -64,6 +66,13 @@ export function openExpedition(ui, storage = deviceStorage()) {
       'Use local records to solve simulated field assignments.'));
     reminder();
     const overall = stats(log.stamps);
+    if (pathLog.active) {
+      const pathRegion = provinces.find(p => p.id === pathLog.active.region);
+      act(t('이어서 세 길 답사기', 'Resume three-path fieldwork') + ' / ' +
+        (pathRegion ? (en ? pathRegion.en : pathRegion.ko) : pathLog.active.region),
+        () => visit(pathLog.active.region, null, null, null, true), true);
+    }
+
     if (log.active) {
       const city = JSON.parse(log.active.keys[0])[0];
       act(t('이어서 탐방', 'Resume trip') + ' / ' + townName(city, en),
@@ -71,6 +80,8 @@ export function openExpedition(ui, storage = deviceStorage()) {
     }
     if (overall.visits) act(t('나의 기록', 'My record') + ' / ' +
       overall.cities + t('개 시군', ' districts'), records);
+    if (pathLog.completed.length) act(t('세 길 결말 수집', 'Three-path endings') + ' / ' + pathLog.completed.length,
+      () => pathCollection(indexPage));
     const nearby = current && provinces.find(p => current.startsWith(p.ko + ' '));
     if (nearby) act(t('여기서 시작', 'Start here') + ' / ' + townName(current, en),
       () => visit(nearby.id, current), !log.active);
@@ -81,6 +92,32 @@ export function openExpedition(ui, storage = deviceStorage()) {
     }
     act(t('‹ 우리 고장 퀴즈', '‹ Local quiz'), home);
   }
+
+  function pathCollection(backPage = indexPage) {
+    const {act} = screen(t('세 길 결말 수집', 'Three-path endings'));
+    act(t('‹ 탐방 수첩', '‹ Expedition journal'), backPage);
+    const summary = rewardSummary(pathLog, en), counts = endingStats(pathLog);
+    note(t('완주한 답사 ' + pathLog.completed.length + '개 · 결말 ' + summary.filter(row => row.unlocked).length + '/' + summary.length,
+      pathLog.completed.length + ' completed routes · ' + summary.filter(row => row.unlocked).length + '/' + summary.length + ' endings'));
+    for (const item of summary) act((item.unlocked ? '✓ ' : '○ ') + item.label + ' · ' + counts[item.id],
+      () => showPathEntry(item.id, backPage), false);
+    if (!pathLog.completed.length) note(t('아직 완주한 답사가 없어요.', 'No completed fieldwork yet.'));
+  }
+
+  function showPathEntry(endingId, backPage) {
+    const entries = pathLog.completed.filter(item => item.ending === endingId).slice().reverse();
+    const {act} = screen(t('답사 돌아보기', 'Review fieldwork'));
+    act(t('‹ 결말 수집', '‹ Ending collection'), () => pathCollection(backPage));
+    for (const [index, entry] of entries.entries()) {
+      const review = reviewEntry(entry, en);
+      const details = el('details', '', 'margin:10px 0;padding:8px;border:1px solid #44716f;border-radius:10px');
+      el('summary', (index + 1) + '. ' + review.title + ' / ' + entry.region, 'cursor:pointer;line-height:40px', details);
+      el('p', review.description, 'white-space:pre-line;margin:8px 0', details);
+      for (const row of review.rows) el('p', (row.section + 1) + '. ' + row.title + ' · ' + row.choice,
+        'margin:4px 0;font-size:14px', details);
+    }
+  }
+
 
   function records() {
     const {act, active, signal: recordSignal} = screen(t('나의 기록', 'My record'));
@@ -121,7 +158,7 @@ export function openExpedition(ui, storage = deviceStorage()) {
     }
   }
 
-  async function visit(region, selected, saved = null, replay = null) {
+  async function visit(region, selected, saved = null, replay = null, threePathResume = false) {
     const {active, act, signal: viewSignal} = screen(regionName(region));
     act(back, indexPage);
     const status = note(t('탐방 자료를 불러오는 중', 'Loading field notes'));
@@ -134,7 +171,7 @@ export function openExpedition(ui, storage = deviceStorage()) {
     } catch {
       if (!active()) return;
       status.textContent = t('자료를 불러오지 못했어요.', 'Field notes unavailable.');
-      act(t('다시 시도', 'Retry'), () => visit(region, selected, saved, replay), true);
+      act(t('다시 시도', 'Retry'), () => visit(region, selected, saved, replay, threePathResume), true);
       return;
     }
     const {index, rows, extra} = data;
@@ -148,6 +185,7 @@ export function openExpedition(ui, storage = deviceStorage()) {
       if (!extra) note(t('기본 자료로만 탐방해요.', 'Only the core records are available.'));
       act(t('오늘의 세 곳', 'Three stops today'), () => choose({daily:true}), true);
       act(t('지역 도전장', 'Regional challenges'), challenges);
+      act(t('세 길 답사기 / 9구간', 'Three paths / 9 sections'), () => threePath(false));
       act(t('직접 코스 짜기', 'Build a trip'), () => {
         const seed = seedFor();
         const planner = createPlanner({index, builders: chapters, rows, seed, en, attempted});
@@ -210,6 +248,98 @@ export function openExpedition(ui, storage = deviceStorage()) {
       }
       if (!available) note(t('이곳에서 가능한 과제가 없어요.', 'No assignments available here.'));
     }
+    function threePath(resume) {
+      const siteKeys = [...index.values()].flat().map(place => place.key).filter(Boolean);
+      const savedPath = pathLog.active;
+      if (savedPath && savedPath.en !== en) {
+        const {act} = screen(t('언어를 바꾸면 이어할 수 있어요', 'Switch language to resume'));
+        act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
+        note(t('시작할 때 사용한 언어로 바꾸면 진행 중인 9구간을 이어할 수 있어요.',
+          'Switch to the language used at start to resume the nine-section fieldwork.'));
+        return;
+      }
+      if (savedPath && savedPath.region !== region) {
+        const other = provinces.find(p => p.id === savedPath.region);
+        note(t('다른 권역에서 진행 중인 세 길 답사기가 있어요: ' + (other?.ko ?? savedPath.region),
+          'A three-path trip is active in ' + (other?.en ?? savedPath.region) + '. Resume or discard it there.'));
+        act(t('진행 중인 답사로 이동', 'Go to active fieldwork'), () =>
+          visit(savedPath.region, null, null, null, true), true);
+        return;
+      }
+      if (savedPath && savedPath.region === region && !resume) {
+        const {act} = screen(t('세 길 답사기 이어하기', 'Resume three-path fieldwork'));
+        act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
+        note(t('진행 중인 9구간 답사가 있습니다. 새로 시작하면 현재 진행을 버립니다.',
+          'A nine-section fieldwork is already in progress. Starting over will discard it.'));
+        act(t('이어서 답사', 'Resume fieldwork'), () => threePath(true), true);
+        act(t('새 선택으로 다시 시작', 'Start with new choices'), () => {
+          pathLog.discard();
+          threePath(false);
+        });
+        return;
+      }
+      let run;
+      if (resume && savedPath) {
+        try {
+          run = createThreePath({region, seed:savedPath.seed, en}, savedPath);
+        } catch {
+          pathLog.discard();
+          run = null;
+        }
+      }
+      if (!run) {
+        const seed = seedFor() + '/three-path';
+        const initial = pathLog.begin({region, seed, en, siteKeys});
+        run = createThreePath({region, seed, en}, initial);
+      }
+      const draw = () => {
+        if (run.complete) {
+          const result = pathLog.finish(run.state);
+          const ending = result.ok ? run.ending : null;
+          const title = ending ? (en ? 'Fieldwork ending' : '답사 결말') : t('답사 기록', 'Fieldwork record');
+          const {act} = screen(title);
+          act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
+          if (ending) {
+            const labels = rewardSummary(pathLog, en).find(row => row.id === ending);
+            note((labels?.rewardClaimed ? '✓ ' : '★ ') + labels.label);
+            note(t('9구간의 관찰을 하나의 결말로 묶었습니다. 새 결말은 한 번만 보상으로 기록돼요.',
+              'The nine observations formed one ending. Each ending reward is recorded only once.'));
+            note((result.rewards.length ? '🎁 ' + t('새 결말 보상 획득', 'New ending reward claimed') :
+              '✓ ' + t('이미 수집한 결말 보상', 'Ending reward already collected')));
+          }
+          const summary = rewardSummary(pathLog, en);
+          note(summary.map(row => (row.unlocked ? '✓ ' : '○ ') + row.label +
+            (row.rewardClaimed ? ' · ' + t('보상 수령', 'reward claimed') : '')).join('\n'));
+          act(t('이번 답사 돌아보기', 'Review this fieldwork'), () => showPathEntry(ending, overview));
+          act(t('결말 수집 보기', 'View ending collection'), () => pathCollection(overview));
+          act(t('다른 선택으로 재답사', 'Revisit with different choices'), () => threePath(false), true);
+          return;
+        }
+        const sectionId = run.state.path?.[run.state.section] ?? run.state.section;
+        const {act} = screen(sectionTitle(sectionId, en));
+        act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
+        note((run.state.section + 1) + ' / ' + SECTION_COUNT + '  ·  ' +
+          t('현장 선택에 따라 다음 구간 자체가 달라집니다.', 'Your field choice changes the next section itself.'));
+        const choices = run.choices();
+        for (const option of choices) {
+          const place = option.siteKey && index.values().flatMap(items => items).find(p => p.key === option.siteKey);
+          const label = place?.row ? place.row[en ? 3 : 2] : townName(place?.cityId ?? current, en);
+          act(option.label + ' · ' + label, () => {
+            run.observe(option.id, option.siteKey);
+            pathLog.save(run.state);
+            draw();
+          }, false);
+        }
+        note(t('관찰 기록은 기기 안에만 저장됩니다. 중간에 닫아도 이 구간부터 이어집니다.',
+          'Observations stay on this device. If you close the view, you can resume from this section.'));
+        if (run.state.observations.length) {
+          note(run.state.observations.map(row => '• ' + row.choice + (row.siteKey ? ' / ' + row.siteKey : '')).join('\n'));
+        }
+      };
+      draw();
+    }
+
+
     function themes() {
       const {act} = screen(t('주제로 탐방', 'Browse by theme'));
       act('‹ ' + regionTitle, overview);
@@ -253,6 +383,10 @@ export function openExpedition(ui, storage = deviceStorage()) {
       playTrip({screen, session, log, meta, ui, indexPage, overview, subject, reminder, now});
     }
 
+    if (threePathResume) {
+      threePath(true);
+      return;
+    }
     if (replay) {
       const seed = seedFor();
       const stops = restoreStops([replay], index, chapters, rows, seed, en);
