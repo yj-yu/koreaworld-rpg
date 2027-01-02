@@ -347,7 +347,14 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     const visible = countyRole.value === 'job';
     countyJob.hidden = !visible; countyJobBtn.hidden = !visible;
   };
-  const countySchedule = createCountyLifeSchedule({ life: county, data: J, g, toast, onLabel: text => { countyBtn.textContent = text; } });
+  let countySchedule;
+  const paintCountySchedule = text => {
+    countyBtn.textContent = text;
+    const role = countySchedule?.current?.().window?.role;
+    if (role) countyRole.value = role;
+    syncJobControls();
+  };
+  countySchedule = createCountyLifeSchedule({ life: county, data: J, g, toast, onLabel: paintCountySchedule });
   county.restore();
   countySchedule.restore();
   countyRole.value = countySchedule.current().window?.role || countyRole.value;
