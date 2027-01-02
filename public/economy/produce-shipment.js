@@ -27,7 +27,7 @@ function makeState({ plan, inventory = [], cash: balance = 0, actorId = 'player'
     const available = int(x.available ?? x.quantity ?? 0, id + '.available', 0);
     const unitPrice = Number(x.unitPrice ?? x.price ?? 0);
     if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new RangeError(id + '.unitPrice must be non-negative');
-    lots[id] = { id, cropId: String(x.cropId || id), name: String(x.name || id), unit: String(x.unit || 'box'), available, unitPrice };
+    lots[id] = { id, cropId: String(x.cropId || id), name: String(x.name || id), unit: String(x.unit || 'box'), available, initial: available, unitPrice };
   }
   return { version: 1, actorId: String(actorId), cash: cash(Number(balance) || 0), markets: normalizeFieldPlan(plan), lots, shipments: {}, ledger: [], sequence: 0 };
 }
@@ -221,8 +221,7 @@ function apiFor(s) {
       const conservation = apiFor(s).getConservationReport();
       const issues = conservation.filter(x => {
         const lot = s.lots[x.id];
-        const original = lot.available + x.reserved + x.delivered;
-        return !Number.isFinite(original) || x.conserved < 0;
+        return !Number.isFinite(lot.initial) || x.conserved !== lot.initial || x.conserved < 0;
       }).map(x => x.id);
       return { ok: issues.length === 0, issues, conservation, ledgerEntries: s.ledger.length, shipmentCount: Object.keys(s.shipments).length };
     },
@@ -237,5 +236,11 @@ export function restoreProduceShipmentBook(serialized) {
   if (s?.version !== 1 || !Array.isArray(s.markets) || !s.lots || !s.shipments) throw new Error('Unsupported shipment save');
   // JSON.stringify converts Infinity to null; restore the unlimited market capacity sentinel.
   s.markets = s.markets.map(m => ({ ...m, capacity: m.capacity == null ? Infinity : m.capacity }));
+  for (const lot of Object.values(s.lots)) {
+    if (lot.initial == null) {
+      const rows = Object.values(s.shipments).filter(x => x.lotId === lot.id);
+      lot.initial = lot.available + rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0) + rows.reduce((n, x) => n + x.delivered, 0);
+    }
+  }
   return apiFor(s);
 }

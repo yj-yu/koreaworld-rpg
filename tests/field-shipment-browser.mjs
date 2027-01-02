@@ -32,6 +32,9 @@ assert.equal(settled.getShipmentTimeline(s.id).filter(x => x.type === 'settled')
 assert.equal(settled.settleMarketDay({ marketId: 'm-05' }).receiptCount, 0);
 assert.equal(settled.getMarketDayLedger('m-05').settledAmount, 2000);
 assert.equal(settled.getAuditReport().ok, true);
+const tampered = JSON.parse(settled.serialize());
+tampered.lots.cabbage.available += 1;
+assert.equal(restoreProduceShipmentBook(tampered).getAuditReport().ok, false);
 const unlimited = createProduceShipmentBook({ plan: { marketDays: [{ id: 'u', day: '2027-01-20' }] }, inventory: [{ id: 'x', available: 1 }] });
 assert.equal(restoreProduceShipmentBook(unlimited.serialize()).listMarketDays()[0].remainingCapacity, Infinity);
 console.log('field-shipment-browser-core: ok');
