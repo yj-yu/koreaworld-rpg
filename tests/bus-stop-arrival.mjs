@@ -56,3 +56,22 @@ assert.equal(S.matches(captured, { showNo: '순환12', direction: '북쪽' }), t
 assert.equal(S.matches(captured, { showNo: '순환12', direction: '남쪽' }), false);
 assert.equal(S.capture(trip, visit(0), null).history.length, 8);
 console.log('bounded repeated-stop history and direction guard ok');
+
+// Storage and idempotency guards: malformed records never revive a ride, and
+// polling the same physical arrival cannot grow history or duplicate progress.
+const broken = new Map([['koreaBusTripState', '{bad json'], ['koreaBusTripState:reboard', JSON.stringify({ v: 1, route: {} })]]);
+const Broken = createBusTripStateStore({ getItem: k => broken.get(k) ?? null, setItem() {}, removeItem(k) { broken.delete(k); } });
+assert.equal(Broken.read(), null, 'malformed saved trip is ignored');
+assert.equal(Broken.readReboard(), null, 'incomplete reboard route is ignored');
+const before = trip.arrivals.length;
+S.rememberArrival(trip, arrivals[9]);
+S.rememberArrival(trip, arrivals[9]);
+assert.equal(trip.arrivals.length, before, 'same arrival key is idempotent');
+assert.equal(trip.lastArrival.key, arrivals[9].key);
+assert.equal(S.restore({ v: 1, route: captured.route, stops: 3, history: [] }, { bus: {} },
+  { showNo: '순환12', direction: '동쪽' }, [], { restore: () => null }), null,
+  'opposite direction cannot revive even without a reservation');
+assert.equal(S.restore({ v: 1, route: captured.route, stops: 3, history: [] }, { bus: {} },
+  { showNo: '다른12', direction: '북쪽' }, [], { restore: () => null }), null,
+  'different line cannot revive an old ride');
+console.log('malformed storage and duplicate arrival guards ok');
