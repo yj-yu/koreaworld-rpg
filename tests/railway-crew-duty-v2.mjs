@@ -56,3 +56,14 @@ assert.equal(stationAt(0, 0), null);
 assert.equal(evaluation(state).checks, '9/9');
 assert.equal(decode('{bad-json'), null);
 console.log('railway crew duty v2: roster, boarding, section checks, guidance, delay handover, cancel, restore and reward guards OK');
+
+let incompleteHandover = run('dongdaegu');
+for (const ticket of expected) incompleteHandover = reduce(incompleteHandover, ACTIONS.CHECK_TICKET, { ticket });
+incompleteHandover = reduce(incompleteHandover, ACTIONS.REPORT_DELAY, { minutes: 5 });
+incompleteHandover = reduce(incompleteHandover, ACTIONS.HANDOVER, { note: '지연만 기록함' });
+assert.equal(incompleteHandover.handedOver, false);
+assert.equal(incompleteHandover.phase, 'complete');
+const brief = (await import('../public/railway/crew-duty-core-v2.js')).passengerBrief(run());
+assert.equal(brief.segment, 1);
+assert.equal(brief.ordinal, 1);
+assert.equal(brief.ticket, 'general');

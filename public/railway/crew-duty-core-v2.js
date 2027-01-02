@@ -52,6 +52,14 @@ const note = (state, message, event = {}) => ({
   log: [...state.log, { at: Date.now(), message, ...event }].slice(-12)
 });
 const currentPassenger = state => passengerFor(Math.min(2, state.segmentIndex), state.segmentIndex >= 3 ? 2 : state.passengerIndex);
+const ticketLabels = Object.freeze({ general: '일반 승차권', transfer: '환승 승차권', child: '어린이 승차권' });
+const actionLabels = Object.freeze({ board: '현재 객차 승차', transfer: '환승 승강장 안내' });
+export const passengerBrief = state => {
+  const passenger = currentPassenger(state);
+  return { ...passenger, segment: Math.min(2, state.segmentIndex) + 1,
+    ordinal: (state.segmentIndex >= 3 ? 2 : state.passengerIndex) + 1,
+    ticketLabel: ticketLabels[passenger.ticket], actionLabel: actionLabels[passenger.action] };
+};
 const segmentDone = state => state.passengerIndex >= 3;
 const allSegmentsDone = state => state.segmentIndex >= 3;
 const resetRun = (state, phase = 'off-duty') => ({

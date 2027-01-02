@@ -1,5 +1,5 @@
 // KW24 regional railway crew-duty v2. Lazy, mobile-safe in-game activity.
-import { ACTIONS, STATIONS, stationAt, freshState, decode, encode, reduce, canReward, evaluation, shiftFor } from './crew-duty-core-v2.js';
+import { ACTIONS, STATIONS, stationAt, freshState, decode, encode, reduce, canReward, evaluation, shiftFor, passengerBrief } from './crew-duty-core-v2.js';
 const KEY = 'koreaworld.railway-crew-duty.v2';
 const G = () => window.__game;
 const english = () => document.documentElement.lang === 'en';
@@ -24,8 +24,14 @@ const card = async (title, body, choices) => {
 };
 const resultLine = () => {
   const e = evaluation(state);
-  return text(`개찰 ${e.checks} · 안내 ${e.guidance} · 지연 ${e.delay} · 인계 ${e.handover}`,
-    `Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover}`);
+  return text(`구간 ${Math.min(3, state.segmentIndex + 1)}/3 · 개찰 ${e.checks} · 안내 ${e.guidance} · 지연 ${e.delay} · 인계 ${e.handover}`,
+    `Section ${Math.min(3, state.segmentIndex + 1)}/3 · Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover}`);
+};
+const passengerLine = () => {
+  if (!['on-board', 'service-check'].includes(state.phase)) return '';
+  const p = passengerBrief(state);
+  return text(`승객 ${p.ordinal}/3 · ${p.ticketLabel} · 요청: ${p.actionLabel}`,
+    `Passenger ${p.ordinal}/3 · ${p.ticketLabel} · Request: ${p.actionLabel}`);
 };
 const choicesFor = () => {
   if (state.phase === 'off-duty') return [{ label: text('근무표에 서명', 'Sign the roster'), action: 'sign' }, { label: text('취소', 'Cancel'), action: 'cancel' }];
@@ -61,7 +67,7 @@ async function open(station) {
   const menu = choicesFor();
   const selected = await card(
     text(`${stationTitle(station)} · 승무 교대`, `${stationTitle(station)} · Crew change`),
-    state.lastResult || (shift ? `${shift.label} · ${shift.departure} · ${routeText(station)}` : text('근무표를 선택하세요.', 'Choose a roster.')),
+    [state.lastResult || (shift ? `${shift.label} · ${shift.departure} · ${routeText(station)}` : text('근무표를 선택하세요.', 'Choose a roster.')), resultLine(), passengerLine()].filter(Boolean).join(' · '),
     menu
   );
   if (selected < 0 || !menu[selected]) return;
@@ -96,7 +102,15 @@ async function open(station) {
     ]);
     if (result >= 0 && result < 3) state = reduce(state, ACTIONS.REPORT_DELAY, { minutes: [0, 5, 20][result] });
   }
-  if (action === 'handover') state = reduce(state, ACTIONS.HANDOVER, { note: '다음 승무원에게 지연과 승객 상황을 인계함' });
+  if (action === 'handover') {
+    const result = await card(text('인계 메모', 'Handover note'), text('다음 승무원에게 전달할 내용을 선택하세요.', 'Choose what to pass to the next crew.'), [
+      { label: text('지연 시각과 승객 상황 모두 전달', 'Pass delay and passenger status') },
+      { label: text('지연만 전달', 'Pass delay only') },
+      { label: text('취소', 'Cancel') }
+    ]);
+    if (result === 0) state = reduce(state, ACTIONS.HANDOVER, { note: '다음 승무원에게 지연과 승객 상황을 인계함' });
+    if (result === 1) state = reduce(state, ACTIONS.HANDOVER, { note: '지연만 기록함' });
+  }
   if (action === 'finish') {
     const rewardEligible = canReward(state, state.shiftId);
     state = reduce(state, ACTIONS.FINISH);
