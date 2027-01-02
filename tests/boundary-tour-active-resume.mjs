@@ -23,7 +23,7 @@ tour.stop();
 const restored = createTourCore([], saved);
 assert.equal(restored.startIfIdle(id, route), route);
 assert.equal(restored.active.direction, -1);
-assert.equal(restored.saved.tour.active.hub, '중간');
+assert.equal(restored.active.hub, '중간');
 assert.equal(restored.next().stop.name, '북쪽');
 
 console.log('boundary runtime explicit hub reverse resume passed');
