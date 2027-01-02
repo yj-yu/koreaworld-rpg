@@ -54,6 +54,6 @@ assert.equal(resumed.replan(trip, [stops[0], stops[2]]), false);
 assert.equal(resumed.current(), null, 'stale reservation is cancelled instead of moving to same-name visit');
 
 const events = restoredOffBus.events().map(item => item.action);
-assert.deepEqual(events, ['board', 'reserve', 'alight', 'reboard', 'reserve', 'alight']);
+assert.deepEqual(events, ['board', 'reserve', 'alight', 'restore', 'reboard', 'reserve', 'alight']);
 assert.equal(new Set(restoredOffBus.arrivals().map(item => item.stop.index)).size, 2);
 console.log('bus journey resume integration ok');
