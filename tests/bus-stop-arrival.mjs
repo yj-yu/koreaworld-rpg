@@ -8,9 +8,11 @@ const trip = { bus: { active: true, edge, doorAt: 10, motion: [40, 0, 6] }, stop
 
 const first = busArrivalEvent(riding, trip);
 assert.deepEqual(first, {
-  key: '0:환승센터:40', index: 0, name: '환승센터', raw: '환승센터', at: 40, loop: 0,
+  key: '0:0:환승센터:40', index: 0, name: '환승센터', raw: '환승센터', at: 40, loop: 0,
 });
 assert.equal(busArrivalEvent(riding, trip).key, first.key, 'polling keeps one visit identity');
+const repeated = { ...riding, loop: 1 };
+assert.notEqual(busArrivalEvent(repeated, trip).key, first.key, 'the next loop visit gets a new identity');
 trip.bus.motion[2] = 0;
 assert.equal(busArrivalEvent(riding, trip), null, 'closed doors are not an arrival event');
 
@@ -23,4 +25,9 @@ assert.equal(saved.route.direction, '북쪽');
 assert.equal(saved.arrival.index, 0);
 assert.equal(S.matches(saved, { showNo: '순환12', direction: '북쪽' }), true);
 assert.equal(S.matches(saved, { showNo: '순환12', direction: '남쪽' }), false, 'opposite direction cannot resume');
+const reboard = S.armReboard(trip, riding, 1000);
+assert.equal(reboard.reboard, true);
+assert.equal(S.restore(S.readReboard(1000), { bus: {} }, riding, [], { restore: () => null })?.resumed, true, 'same direction can resume after a wrong alight');
+S.consumeReboard();
+assert.equal(S.readReboard(1000), null);
 console.log('bus stop arrival event and directional resume ok');

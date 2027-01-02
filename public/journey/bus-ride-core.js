@@ -150,7 +150,7 @@ export function busArrivalEvent(r, trip) {
       !(bus.motion?.[2] > 0) || Math.abs(bus.motion?.[1] || 0) >= .3) return null;
   const index = r.i;
   return {
-    key: `${index}:${r.e.sn ?? ''}:${r.e.stopS}`,
+    key: `${Number.isInteger(r.loop) ? r.loop : -1}:${index}:${r.e.sn ?? ''}:${r.e.stopS}`,
     index,
     name: r.e.sn ?? '',
     raw: r.e.sn ?? null,

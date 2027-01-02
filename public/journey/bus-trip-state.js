@@ -1,12 +1,20 @@
 // Durable regional bus ride state. The route object is transient; this record is deliberately
 // small and only restores a reservation when the same direction and visited kerb return.
 export const BUS_TRIP_STATE_KEY = 'koreaBusTripState';
+const REBOARD_SUFFIX = ':reboard';
+const REBOARD_TTL = 10 * 60 * 1000;
 const finite = n => Number.isFinite(n) ? n : null;
 const int = n => Number.isInteger(n) ? n : null;
 const stopKey = s => s && { name: String(s.name || ''), raw: s.raw ?? null, at: finite(s.at), index: int(s.index) };
 const directionOf = riding => String(riding?.direction ?? riding?.headsign ?? riding?.showName ?? riding?.lineName ?? '');
 
 export function createBusTripStateStore(storage = globalThis.localStorage, key = BUS_TRIP_STATE_KEY) {
+  const readKey = storeKey => {
+    try {
+      const v = JSON.parse(storage?.getItem?.(storeKey) || 'null');
+      return v?.v === 1 && v.route ? v : null;
+    } catch { return null; }
+  };
   const read = () => {
     try {
       const v = JSON.parse(storage?.getItem?.(key) || 'null');
@@ -22,6 +30,24 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     return state;
   };
   const clear = () => { try { storage?.removeItem?.(key); } catch {} };
+  const reboardKey = `${key}${REBOARD_SUFFIX}`;
+  const armReboard = (trip, riding, now = Date.now()) => {
+    const state = capture(trip, riding, null);
+    if (!state) return null;
+    state.reboard = true;
+    state.armedAt = now;
+    try { storage?.setItem?.(reboardKey, JSON.stringify(state)); } catch {}
+    return state;
+  };
+  const readReboard = (now = Date.now()) => {
+    const state = readKey(reboardKey);
+    if (!state || !Number.isFinite(state.armedAt) || now - state.armedAt > REBOARD_TTL) {
+      try { storage?.removeItem?.(reboardKey); } catch {}
+      return null;
+    }
+    return state;
+  };
+  const consumeReboard = () => { try { storage?.removeItem?.(reboardKey); } catch {} };
   const capture = (trip, riding, reservation) => {
     if (!trip || !riding) return null;
     const route = {
@@ -58,5 +84,5 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     }
     return restored;
   };
-  return { read, write, clear, capture, matches, restore };
+  return { read, write, clear, capture, matches, restore, armReboard, readReboard, consumeReboard };
 }

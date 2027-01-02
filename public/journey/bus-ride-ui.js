@@ -112,6 +112,7 @@ export function ridePanel(G, toast) {
     // passenger's old destination into the next bus; only a page reload may
     // restore the durable record below.
     if (!traffic?.busTrip && observedTrip) {
+      rideState.armReboard(traffic.busTrip, rd);
       rideState.clear();
       observedTrip = null;
     }
@@ -119,7 +120,12 @@ export function ridePanel(G, toast) {
       observedTrip = traffic.busTrip;
       const saved = rideState.read();
       const routeStops = rd?.seq ? nextStops(rd, 99, true) : [];
-      const restored = saved && rideState.restore(saved, traffic.busTrip, rd, routeStops, alight);
+      let restored = saved && rideState.restore(saved, traffic.busTrip, rd, routeStops, alight);
+      if (!restored) {
+        const reboard = rideState.readReboard();
+        restored = reboard && rideState.restore(reboard, traffic.busTrip, rd, routeStops, alight);
+        if (restored) rideState.consumeReboard();
+      }
       if (restored) {
         traffic.busTrip.stops = restored.stops;
         if (restored.arrival) traffic.busTrip.lastArrival = restored.arrival;
@@ -219,7 +225,8 @@ export function ridePanel(G, toast) {
       : drop ? `<div class="thanks">${reminder
             ? '<b>하차 알림</b> ' + (status === 'near' ? '<span class="soon">곧 내릴 곳이에요.</span>' : '<span>승객이 먼저 내렸어요.</span>')
             : '<b>' + esc(seat.name) + '</b> ' + (status === 'near' ? '<span class="soon">곧 내려요. 짐 챙기세요!</span>' : '<span>도착하면 알려 드릴게요.</span>')}</div>
-          <button type="button"><b>${esc(drop.name)}</b><span>자동 하차 취소</span><kbd>Shift+B</kbd></button>`
+          <button type="button"><b>${esc(drop.name)}</b><span>자동 하차 취소</span><kbd>Shift+B</kbd></button>
+          ${!reminder && picks === 0 ? '<button class="change" type="button"><span>하차 장소 변경</span></button>' : ''}`
       : `<div class="thanks"><b>${esc(seat.name)}</b> ${picks ? '<span>고마워요. 내릴 곳 챙겨 드릴게요.</span>' : '<span>고마워요. 잠깐 눈 좀 붙일게요.</span>'}</div>`;
     const localPick = local && picks ? '<button class="stop" type="button"><span>다음 정류장에서 자동 하차</span><kbd>Shift+1</kbd></button>' : '';
     const html = local ? `<b>${esc(c.title)}</b>` + extra + localPick :
@@ -233,10 +240,16 @@ export function ridePanel(G, toast) {
       if (seat !== busSeat || !seat.offer()) toast?.('지금은 자리를 양보할 수 없어요.');
       refresh();
     };
-    else if (drop) busBox.querySelector('button').onclick = () => {
-      if (seat === busSeat) clearDrop(seat.ride);
-      refresh();
-    };
+    else if (drop) {
+      busBox.querySelector('button').onclick = () => {
+        if (seat === busSeat) clearDrop(seat.ride);
+        refresh();
+      };
+      busBox.querySelector('button.change')?.addEventListener?.('click', () => {
+        if (seat === busSeat) clearDrop(seat.ride);
+        refresh();
+      });
+    }
     else if (local && picks) busBox.querySelector('button.stop').onclick = () => {
       if (!seat.left && seat === G.npc?.busSeat && !drop && picks && seat === busSeat &&
           nextCallState(seat,traffic.riding,traffic.busTrip) === 'waiting')
