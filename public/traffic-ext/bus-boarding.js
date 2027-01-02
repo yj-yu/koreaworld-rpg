@@ -9,6 +9,7 @@ import { FLANK, FLOOR, SEE, doorOpen, doorPoint, drawDoors, gateZ, isCoach, onBu
 import { createPicker } from './coach-picker.js';
 import { atCoachPoint, coachImport, coachQuote, shortStop } from './bus-net.js';
 import { createCoachRecovery } from './coach-recovery.js';
+import { createRebookPicker } from './coach-rebook-picker.js';
 
 const { min, max, abs, hypot, atan2, sin, cos, ceil, floor, round, exp } = Math;
 const NEAR = 14;                  // 정류장에 서 있다고 보는 거리(m)
@@ -372,6 +373,12 @@ export function createBusBoarding(c) {
     const S = c.service();
     return !!reach().find(p => chosen(S, p))?.across;
   };
+  let rebookPicker;
+  const transferAlternatives = () => recovery.alternatives(recoveryDue(stop), {
+    stop: stop?.sn || stop?.id || '',
+    target: recovery.status().target || c.service?.()?.wish || '',
+    clock: now(),
+  });
   const picker = createPicker({ tr, place, pick(name, point) {
     const S = c.service?.();
     if (S) {
@@ -386,6 +393,24 @@ export function createBusBoarding(c) {
     }
     view();
   } });
+  rebookPicker = createRebookPicker({
+    tr, place,
+    pick(choice) {
+      const S = c.service?.();
+      const rs = recovery.status();
+      const result = recovery.rebook([choice], {
+        stop: stop?.sn || stop?.id || '',
+        target: rs.target || S?.wish || choice.target,
+        clock: now(),
+      });
+      if (result.status === 'rebooked') {
+        if (S?.select && S.wish) S.select(S.wish, S.target);
+        gap = 0;
+        c.toast?.(tr('대체편을 예약했어요'));
+      }
+      view();
+    },
+  });
   /** 탄 고속버스의 도착지: 고른 곳이 앞에 있으면 거기, 아니면 종점 */
   const goal = bus => {
     const S = c.service?.(), L = isCoach(bus) && S?.line(bus);
@@ -592,6 +617,11 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     dest.addEventListener('click', e => {
       e.stopPropagation(); dest.blur();
       if (c.rider()) return fly();
+      const rs = recovery.status();
+      if (rs.transfer?.status === 'missed' || rs.transfer?.status === 'rebooked') {
+        rebookPicker.open(transferAlternatives(), rs.target || c.service?.()?.wish || '');
+        return;
+      }
       // Retry expired timetable reads on an explicit open, never on HUD refresh.
       if (!picker.open) {
         if (CR) CR.sweep();
@@ -619,7 +649,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         const s = eta(); head = placed(stop.sn || '');
         line = call && !call.came ? say(s < 45 ? 'soon' : 'eta', call.bus, ceil(s / 60)) : tr(T[none ? 'off' : 'look']);
         if (c.service?.()) {
-          recovery.checkTransfer(now(), recoveryDue(stop));
+          recovery.checkTransfer(now());
           soon = c.service().due(stop, fleet());
           const later = soon.filter(d => !call || d.bus !== call.bus && (call.came || d.min * 60 > s)) // 불러 둔 버스보다 먼저 온다는 말은 하지 않는다
            .slice(0, call && !call.came ? 2 : 3);
