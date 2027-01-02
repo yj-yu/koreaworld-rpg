@@ -320,13 +320,13 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
   const garageEl = D.getElementById(FC[15]);
   const renderGarage = () => garageEl?.querySelectorAll(FC[17]).forEach(b => b.classList.toggle('active', b.dataset.veh === currentId));
 
-  let levels, sun, sanitation;
+  let levels, sun, sanitation, plough;
   function attach(model) {
     levels?.dispose();
     const id = currentId;
     const light = model.userData.sanitation ? sanitation.light
       : model.userData.light && FleetModels.loadLight && (() => FleetModels.loadLight(id));
-    levels = isAir(id) || id === BOAT_ID || model.userData.ph ? null : carLevels(THREE, model, light, FleetSpecs[id]);
+    levels = isAir(id) || id === BOAT_ID || id === 'snowplow' || model.userData.ph ? null : carLevels(THREE, model, light, FleetSpecs[id]);
     model.rotation.y = PI;
     root.add(activeModel = model);
     if (st.car.dents?.length) levels?.dent(st.car.dents);
@@ -369,9 +369,10 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     damage.restore();
     currentId = id; st.car.dents = st.car.flat = null; unskin();
     st.car.agl = null; st.car.power = 0; // 새 기체의 계기에 앞 기체 값이 남지 않게
-    if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
+    if (activeModel) { root.remove(activeModel); if (activeModel.plough) activeModel.plough.dispose(); else disposeObject3D(activeModel); }
     if (id !== BOAT_ID) { landId = id; boats.sack(); boats.solid(st.car, false); boats.show(st.car.pos, false); if (berth != null) { ports()?.free(berth); berth = null; } }
-    const model = id === 'truck_1t' && livery === 'sanitation' ? sanitation.create()
+    const model = id === 'snowplow' ? plough(THREE)
+      : id === 'truck_1t' && livery === 'sanitation' ? sanitation.create()
       : createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id));
     attach(model);
     // 아직 안 받은 차(저폴리 대신 모습)면 전체 팩을 받은 뒤 모델만 바꾼다(속도, 내구도, 자리는 그대로, 멈춤 없음)
@@ -858,6 +859,14 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       } else stepOut(st,sAt,coll,isAir(currentId) ? max(2.2, FleetSpecs[currentId].body*.5+.6) : 2.2);
       return bail;
     },
+    // Duty-only vehicle. Keep it out of the dealer and the garage.
+    preparePlough(size, make) {
+      FleetSpecs.snowplow ??= Object.freeze({ ...FleetSpecs.firetruck, id: 'snowplow', name: '제설차', icon: '❄️',
+        length: size.length, width: size.width, body: 2.38, height: size.height, seats: 2,
+        maxSpeed: 14, boostSpeed: 14, desc: '눈 쌓인 차도를 치우는 제설차' });
+      plough = make;
+    },
+    get plough() { return activeModel?.plough; },
     async prepareSanitation() { sanitation ??= await FleetModels.loadSanitation(); },
     prepareTaxi: () => FleetModels.hasFleetModel('sedan_mid') ? undefined : FleetModels.loadFleetFull(),
     remember, recall, boardTaxi, returnTaxi, get phoneTaxi() { return !!parked; },
@@ -867,7 +876,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     get wheelSpin() { return levels?.spin ?? null; },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn && !!SIREN[currentId]; }, /** 이 차의 사이렌 소리 */ get sirenSound() { return SIREN[currentId] || null; }, /** 출동이 시작되거나 끝날 때 알림 없이 켜고 끈다 */ siren(on) { sirenOn = !!on; },
     // 함께 하기에서는 차 이름이 글자와 숫자만으로 온다(fishing_boat -> fishingboat)
-    model: (name, livery, id = FleetSpecs[name] ? name : Object.keys(FleetSpecs).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === name)) => (FleetSpecs[id] ? createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id)) : null),
+    model: (name, livery, id = FleetSpecs[name] ? name : Object.keys(FleetSpecs).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === name)) => (id === 'snowplow' ? plough(THREE) : FleetSpecs[id] ? createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id)) : null),
     /** 차 한 대의 가벼운 형상 (상금 레이스의 상대 차) */ light: id => FleetModels.loadLight(id),
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
     dispose() { boats.dispose(); clearView(); picker?.hide(); scene.remove(root); wear().fx = null; damage.dispose(); marks.dispose(); bits.dispose(); poolMat.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },

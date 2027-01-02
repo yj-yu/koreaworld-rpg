@@ -277,6 +277,7 @@ async function restStop(page) {
   });
   assert.deepEqual(rejected, [false, false]);
   assert.deepEqual(await state(page), riding);
+  const priorRide = await page.evaluateHandle(() => __game.st.parkBike);
   const contact = await page.evaluate(async () => {
     phone.toggle(false);
     const { st, hands, scene } = __game;
@@ -300,6 +301,10 @@ async function restStop(page) {
     await page.evaluate(k => { delete __game.st[k]; }, key);
   }
   await resume.tap();
+  assert.deepEqual(await state(page), riding);
+  assert.equal(await page.evaluate(pauseOld => pauseOld(), priorRide), false,
+    'a pending entrance cannot pause a ride that has since resumed');
+  await priorRide.dispose();
   assert.deepEqual(await state(page), riding);
   // A failed ride must not steal the saddle. A successful one must release it
   // even in the interval between a fall and the automatic remount.

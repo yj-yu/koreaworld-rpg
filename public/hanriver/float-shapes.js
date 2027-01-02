@@ -10,15 +10,15 @@ const WHITE = [.62, .63, .62], GREY = [.34, .36, .37], CONC = [.3, .3, .29], DAR
   GREEN = [.05, .16, .06], RED = [.42, .035, .03], ORANGE = [.6, .17, .03], BLUE = [.07, .13, .36], TEAL = [.04, .24, .24], PINK = [.3, .125, .165], BRONZE = [.3, .13, .05], GOLD = [.42, .3, .12], PALE = [.55, .6, .61], VIOLET = [.16, .06, .34], RIM = [.6, .64, .66], PANE = [.24, .3, .32];
 const F = 3.5; // height of a storey
 
-const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+export const rect = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
 /** Rectangle with round corners of radius r (r0 at the -x end, r1 at the +x end) */
 const soft = (x0, x1, z0, z1, r0, r1 = r0, n = 3) => [[x1, z1, r1, 0], [x0, z1, r0, 1], [x0, z0, r0, 2], [x1, z0, r1, 3]].flatMap(([x, z, r, q]) => Array.from({ length: n + 1 }, (_, k) => { const w = (q + k / n) * PI / 2; return [x - r * (q === 0 || q === 3 ? 1 : -1) + r * cos(w), z - r * (q < 2 ? 1 : -1) + r * sin(w)]; }));
-const oval = (rx, rz, n = 18, cx = 0, cz = 0) => Array.from({ length: n }, (_, k) => [cx + rx * cos(k / n * 2 * PI), cz + rz * sin(k / n * 2 * PI)]);
+export const oval = (rx, rz, n = 18, cx = 0, cz = 0) => Array.from({ length: n }, (_, k) => [cx + rx * cos(k / n * 2 * PI), cz + rz * sin(k / n * 2 * PI)]);
 const mid = P => [P.reduce((s, p) => s + p[0], 0) / P.length, P.reduce((s, p) => s + p[1], 0) / P.length];
 /** A convex outline moved out by d */
-const grow = (P, d) => { const n = P.length, [cx, cz] = mid(P), N = P.map((p, i) => { const q = P[(i + 1) % n], l = hypot(q[0] - p[0], q[1] - p[1]) || 1, v = [(q[1] - p[1]) / l, -(q[0] - p[0]) / l], s = v[0] * (p[0] - cx) + v[1] * (p[1] - cz) < 0 ? -1 : 1; return [v[0] * s, v[1] * s]; }); return P.map((p, i) => { const m = N[(i + n - 1) % n], k = N[i], c = 1 + m[0] * k[0] + m[1] * k[1]; return [p[0] + (m[0] + k[0]) * d / c, p[1] + (m[1] + k[1]) * d / c]; }); };
+export const grow = (P, d) => { const n = P.length, [cx, cz] = mid(P), N = P.map((p, i) => { const q = P[(i + 1) % n], l = hypot(q[0] - p[0], q[1] - p[1]) || 1, v = [(q[1] - p[1]) / l, -(q[0] - p[0]) / l], s = v[0] * (p[0] - cx) + v[1] * (p[1] - cz) < 0 ? -1 : 1; return [v[0] * s, v[1] * s]; }); return P.map((p, i) => { const m = N[(i + n - 1) % n], k = N[i], c = 1 + m[0] * k[0] + m[1] * k[1]; return [p[0] + (m[0] + k[0]) * d / c, p[1] + (m[1] + k[1]) * d / c]; }); };
 
-function maker(h) {
+export function maker(h) {
   const G = kit(0), S = []; let seed = abs(round(h.x * 7 + h.z * 3)) % 997;
   const rand = () => { const v = sin(++seed * 12.9898) * 43758.5453; return v - floor(v); };
   /** pane: glass a little brighter or darker, some rooms lit at night */

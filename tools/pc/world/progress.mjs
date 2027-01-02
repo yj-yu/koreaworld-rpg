@@ -20,7 +20,19 @@ const text=x=>typeof x==='string'&&x.length<=512;
 const fields=(value,names)=>map(value) && Object.keys(value).every(k=>names.includes(k));
 const records=(value,test)=>map(value)&&Object.entries(value).every(([key,x])=>text(key)&&test(x));
 
+function validPasses(rows) {
+  const day = n => Number.isSafeInteger(n) && Math.abs(n) <= 100000000;
+  const ranges = a => Array.isArray(a) && a.length > 0 && a.length % 2 === 0 &&
+    a.every((n,i)=>day(n) && (i === 0 || (i % 2 ? n >= a[i-1] : n > a[i-1] + 1)));
+  return map(rows) && Object.entries(rows).every(([id,r])=>text(id) && id.length>1 && id[0]==='@' &&
+    fields(r,['rent','rentDays','ticket','ticketDays','voucher']) && ('rent' in r || 'ticket' in r) &&
+    ['rent','ticket'].every(key => (key in r ? day(r[key]) : !(key+'Days' in r)) &&
+      (!(key+'Days' in r) || ranges(r[key+'Days']))) &&
+    (!('voucher' in r) || ('ticket' in r && count(r.voucher))));
+}
+
 function validQuest(k,value) {
+  if (k==='dayPasses') return validPasses(value);
   if (k==='xp') return count(value);
   // quests.js initializes jumps even on a new game. Both it and the job
   // streak belong to the player, while the wallet stays with the citizen.

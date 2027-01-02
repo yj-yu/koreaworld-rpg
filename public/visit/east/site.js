@@ -4,7 +4,7 @@
 //   build(S): generator that yields between small steps and calls S.mesh(...) at the end;  step(S, dt): each frame while it is built
 //   phase(S), optional: when what it returns changes, the mesh is built anew (another feast, another season)
 //   offers(S, offer): prompts for a walker;  leave(S): before the mesh goes
-import { visitor } from '../../lib/visitor.js';
+import { activityStarts, visitor } from '../../lib/visitor.js';
 import { shapes, puppet } from '../rig.js';
 import { createVisitDay } from '../visit-day.js';
 import { hasDay, rememberDay } from '../day-sale.js';
@@ -98,11 +98,15 @@ export function createSite(K, site) {
     board(counter, radius, won, available, start) {
       return S.buy(counter, radius, won, available, start, true);
     },
-    buy(counter, radius, won, available, issue, boarding = false) {
-      const trip = S.quick() && G().st.activityTrip;
+    buy(counter, radius, won, available, issue, boarding = false, pass) {
+      // A walk-up sale has no app trip. A new destination still supersedes
+      // it before search finishes and the visitor actually changes position.
+      const st = G().st, choice = activityStarts.get(st);
+      const trip = S.quick() && st.activityTrip;
       return S.act(async live => {
         const current = visitor(K), day = S.day.n, receipt = K.kept;
-        const owns = () => live() && current() && receipt === K.kept && S.day.n === day;
+        const owns = () => live() && current() && activityStarts.get(st) === choice &&
+          receipt === K.kept && S.day.n === day;
         const valid = () => owns() && K.onFoot() && counter &&
           (trip ? trip === G().st.activityTrip && S.quick() : Math.hypot(S.P.x - counter.x, S.P.z - counter.z) < radius) && available();
         if (!valid()) return;
@@ -118,7 +122,7 @@ export function createSite(K, site) {
         // can finish later, so recheck the offer before handing it over.
         let issued = false;
         const handOver = () => { issued = true; issue(); };
-        if (await K.pay(won, ready, short => { gap = short; }, handOver)) {
+        if (await K.pay(won, ready, short => { gap = short; }, handOver, pass)) {
           if (!issued && valid()) handOver();
         } else if (!blocked && valid()) {
           if (gap > 0) K.say('💸 {gap}원이 더 필요해요. 휴대폰 생활 폴더에서 일을 찾아보세요.', { gap: gap.toLocaleString('en-US') });

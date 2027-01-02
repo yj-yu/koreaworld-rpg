@@ -161,7 +161,8 @@ export async function goThing(g, what, [label, a, b, id, view], { toast, leave }
     if (!ready() || !free()) return false;
     // A flight suit otherwise leaves the player forty metres above the action.
     if (st.mode === 'fly') { g.setMode?.('walk'); landed = true; }
-    const result = await search.visit([name, name === what ? '' : what, 'p', x, z]);
+    const row = [name, name === what ? '' : what, 'p', x, z];
+    const result = await search.visit(row, undefined, false, req);
     if (!latest() || result === false || result?.ok === false) return false;
     landed = false;
     if (Number.isFinite(view) && st.mode === 'walk' && !st.seat && st.pos && Math.hypot(st.pos.x - x, st.pos.z - z) < 2) {

@@ -13,6 +13,7 @@ const DRIVE = ['taxi', 'street', 'delivery'];
 export const RULES = {
   baseball: { n: 0, what: '아무 일', lic: '프로야구 입단 테스트', real: '야구 규칙 4문제 중 3문제를 맞히면 입단할 수 있어요. 게임용 테스트예요.' },
   fish: { n: 5, what: '아무 일', go: 'taxi', lic: '어선 안전조업 시험', real: '어선 선장은 해마다 안전조업교육을 4시간 받아요' },
+  snow: { n: 6, of: DRIVE, what: '택시나 배달', go: 'taxi', lic: '제설 작업 실무 시험', real: '차도에서는 제설차를 몰고 보도에서는 눈삽을 밀어요' },
   aquaculture: { n: 6, of: ['fish'], what: '어부', go: 'fish', after: 'fish', lic: '양식장 안전관리 시험', real: '양식장 작업자는 수질과 사료를 확인하고 안전수칙을 지켜요' },
   sanitation: { n: 6, of: DRIVE, what: '택시나 배달', go: 'taxi', lic: '야간 수거 실무 시험', real: '수거차를 세우고 내려서 길가의 봉투를 뒤쪽 적재대에 실어요' },
   tow: { n: 8, of: DRIVE, what: '택시나 배달', go: 'taxi', lic: '구난차 면허 시험', real: '구난차 면허는 보통면허를 딴 지 1년이 지나야 딸 수 있어요' },

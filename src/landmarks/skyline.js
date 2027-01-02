@@ -2,7 +2,7 @@ import * as THREE from '../three-ns.js';
 import { runAll, work } from '../frame-work.js';
 import { tex } from '../shell-pool.js';
 import { giveUp, spent } from '../spent.js';
-import { boundsOf } from '../../public/lib/corner-rows.js';
+import { boundsOf, cornerPage } from '../../public/lib/corner-rows.js';
 
 // The shader and the roof lights address a building by its permanent catalog
 // index. Only the vertex ranges move when the player changes neighbourhoods.
@@ -46,36 +46,32 @@ export function* skylineBatch(fars, material, focus, builder) {
       return;
     }
 
-    let vertices = 0;
-    const parts = [], build = focus && rows.length && builder();
+    const packer = cornerPage(rows.length, focus && spent);
+    const build = focus && rows.length && builder();
     const geometry = new THREE.BufferGeometry();
     try {
+      let used = 0;
       for (const row of rows) {
         yield;
         const part = focus ? build(fars[row.i].id) : columns.map(k => row.far.geometry.attributes[k].array);
         // An older catalog can list a landmark without its silhouette.
         if (!part) continue;
-        rows[parts.length] = row;
-        parts.push(part);
-        row.start = vertices;
-        row.count = part[0].length / 3;
-        vertices += row.count;
+        rows[used++] = row;
+        packer.add(row, part);
       }
-      rows.length = parts.length;
+      rows.length = used;
+      const vertices = packer.vertices;
       if (vertices) for (const [i, key] of columns.entries()) {
         yield;
-        const size = key === 'uv' ? 2 : 3, array = new Float32Array(vertices * size);
-        for (let j = 0; j < parts.length; j++) {
-          const src = parts[j][i];
-          array.set(src, rows[j].start * size);
-          if (focus) spent(src);
-        }
-        geometry.setAttribute(key, new THREE.BufferAttribute(array, size));
+        const size = key === 'uv' ? 2 : 3;
+        geometry.setAttribute(key, new THREE.BufferAttribute(packer.column(i, size), size));
       }
-      // Three also sorts uncullable meshes by their sphere. Reading the
-      // positions after upload gives up their private ownership. Compute
-      // the same sphere in slices while the page is still being prepared.
       if (focus && vertices) {
+        yield;
+        geometry.setIndex(new THREE.BufferAttribute(packer.index(rows), 1));
+        // Three also sorts uncullable meshes by their sphere. Reading the
+        // positions after upload gives up their private ownership. Compute
+        // the same sphere in slices while the page is still being prepared.
         const box = yield* boundsOf(geometry.attributes.position.array, vertices, 3);
         geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(...box.center), box.radius);
       }
@@ -85,7 +81,7 @@ export function* skylineBatch(fars, material, focus, builder) {
       // A second destination can interrupt the build at any yield, even
       // halfway through copying attributes. No card owns these arrays yet.
       if (!page.geometry && focus) {
-        for (const part of parts) for (const a of part) spent(a);
+        packer.discard();
         retireSkyline(geometry);
       }
     }

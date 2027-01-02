@@ -9,7 +9,7 @@ import '../scripts/lib/world-static.mjs';
 const restore = localLandmarkFiles(), files = globalThis.fetch;
 // Leave the far silhouettes on screen while waiting for detailed models.
 globalThis.fetch = u => String(u.url ?? u).endsWith('.glb') ? new Promise(() => {}) : files(u);
-const bytes = mesh => Object.values(mesh.geometry.attributes).reduce((sum, a) => sum + a.array.byteLength, 0);
+const bytes = mesh => Object.values(mesh.geometry.attributes).reduce((sum, a) => sum + a.array.byteLength, mesh.geometry.index?.array.byteLength ?? 0);
 let catalog, live;
 try {
   const { createLandmarkManager } = await import('../src/landmarks/index.js');
@@ -20,37 +20,43 @@ try {
   const seen = new Set();
   const songdo = catalog.get('songdo-campustown-rise-a'), jeju = catalog.get('jeju-dream-tower');
   const north = { x: -110120, z: -160120 }, seoul = { x: 0, z: 0 };
-  // Interrupt a page while it still owns both the building and part of
-  // the combined geometry. The catalog continues to own its original.
-  const original = songdo.farMesh.geometry, part = Object.values(original.attributes).map(a => a.array.slice());
-  const staging = skylineBatch([{ ...songdo, farMesh: {} }], null, songdo, () => () => part);
-  const dispose = BufferGeometry.prototype.dispose, discarded = [];
-  try {
-    BufferGeometry.prototype.dispose = function () { discarded.push(this); dispose.call(this); };
-    staging.next(); // before the building
-    staging.next(); // before the first attribute
-    staging.next(); // position copied, other attributes still to come
-    assert.ok(part[1].byteLength);
-    staging.return();
-  } finally { BufferGeometry.prototype.dispose = dispose; }
-  assert.equal(discarded.length, 1, 'only the combined geometry needs disposal');
-  if (ArrayBuffer.prototype.transfer) {
-    for (const a of part) assert.equal(a.byteLength, 0);
-    assert.equal(discarded[0].attributes.position.array.byteLength, 0);
+  // Interrupt each column, then the index and bounds. The working
+  // rows are borrowed, only the partial output belongs to the page.
+  const original = songdo.farMesh.geometry;
+  const {position, normal, color, uv} = original.attributes;
+  const part = {pos: position.array, nor: normal.array, col: color.array, uv: uv.array, count: position.count};
+  for (let step = 3; step <= 7; step++) {
+    const staging = skylineBatch([{ ...songdo, farMesh: {} }], null, songdo, () => () => part);
+    const dispose = BufferGeometry.prototype.dispose, discarded = [];
+    try {
+      BufferGeometry.prototype.dispose = function () { discarded.push(this); dispose.call(this); };
+      for (let i = 0; i < step; i++) assert.ok(!staging.next().done);
+      staging.return();
+    } finally { BufferGeometry.prototype.dispose = dispose; }
+    assert.equal(discarded.length, 1, 'only the combined geometry needs disposal');
+    const [g] = discarded;
+    assert.equal(Object.keys(g.attributes).length, Math.min(step - 2, 4));
+    assert.equal(!!g.index, step === 7);
+    if (ArrayBuffer.prototype.transfer) {
+      for (const a of [...Object.values(g.attributes), g.index]) if (a) assert.equal(a.array.byteLength, 0);
+    }
+    for (const a of Object.values(original.attributes)) assert.ok(a.array.byteLength);
   }
-  assert.ok(original.attributes.position.array.byteLength);
   live = make(songdo);
   const batch = live.root.getObjectByName('lm-far-batch');
   function checkBounds() {
     // Three sorts even a mesh with frustum culling disabled. If the sphere
     // is missing after upload, the first draw borrows the position array.
     const g = batch.geometry;
+    assert.equal(g.index.array.BYTES_PER_ELEMENT, g.attributes.position.count > 65535 ? 4 : 2);
+    assert.ok(bytes(batch) < g.index.count * (3 + 3 + 2 + 3) * Float32Array.BYTES_PER_ELEMENT, 'including the index costs less than eleven floats per corner');
     assert.ok(g.boundingSphere, 'prepare the sort centre before the card receives the positions');
     const ref = new BufferGeometry().setAttribute('position', g.attributes.position);
     ref.computeBoundingSphere();
     assert.deepEqual(g.boundingSphere, ref.boundingSphere);
   }
   checkBounds();
+  assert.ok(batch.geometry.index.array instanceof Uint16Array);
   const full = bytes(catalog.root.getObjectByName('lm-far-batch'));
   const trim = live.root.getObjectByName('lm-roof-lights');
   assert.equal(trim.material.uniforms.anchors.value, batch._matricesTexture);
@@ -68,9 +74,15 @@ try {
       seen.add(e.id);
       const start = batch._multiDrawStarts[k], count = batch._multiDrawCounts[k++];
       assert.equal(count, e.farMesh.geometry.attributes.position.count);
+      const index = batch.geometry.index.array, at = start / index.BYTES_PER_ELEMENT;
+      assert.ok(Number.isInteger(at) && at >= 0 && at + count <= index.length);
       for (const [name, a] of Object.entries(e.farMesh.geometry.attributes)) {
-        const at = start * a.itemSize;
-        assert.deepEqual(batch.geometry.attributes[name].array.subarray(at, at + a.array.length), a.array, e.id + '/' + name);
+        const src = batch.geometry.attributes[name].array, read = new Float32Array(a.array.length);
+        for (let j = 0; j < count; j++) {
+          const source = index[at + j] * a.itemSize;
+          for (let c = 0; c < a.itemSize; c++) read[j * a.itemSize + c] = src[source + c];
+        }
+        assert.deepEqual(read, a.array, e.id + '/' + name);
       }
     }
     assert.equal(batch._multiDrawCount, k);
@@ -116,6 +128,7 @@ try {
   assert.notEqual(batch.geometry, center);
   checkBounds();
   const metro = batch.geometry;
+  assert.ok(metro.index.array instanceof Uint32Array);
   check(catalog.get('lotte-tower'));
   assert.equal(batch.geometry, metro, 'reuse the city batch through Jamsil');
   for (const offset of [-1, 0, 1]) check({ x: songdo.x + songdo.farRadius + offset, z: songdo.z });

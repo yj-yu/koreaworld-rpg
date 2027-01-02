@@ -12,14 +12,22 @@ const CUTS = [[[1.615, -.032, .078, .074]], [[1.53, -.036, .083, .066], [1.6, -.
 
 export const VISITOR = 2;          // bones: body, arms
 export const SHOULDER = 1.36;
+// Keep the same clothes and body scale when a visitor needs a different pose.
+export function outfit(i, winter = true) {
+  const pick = (a, k) => a[(i * k + (i >> 2)) % a.length];
+  const hat = winter ? pick(HATS, 5) : 0, child = i % 9 === 4 ? .72 : 1;
+  return { hat, child, coat: pick(winter ? COATS : LIGHT, 7), legs: pick(LEGS, 3),
+    collar: winter && i % 2 ? pick(COATS, 5) : SKIN,
+    hue: hat || (child < 1 ? HAIR : pick(HAIRS, 11)), cut: hat ? CUTS[0] : pick(CUTS, 5) };
+}
+
 /** One visitor. i picks the clothes. winter: padded coat, scarf and cap, else a shirt. sit: on the ground with knees up, or on a bench this high above the floor */
 export function visitor(T, b, i, { winter = true, sit = false, bench = 0 } = {}) {
-  const pick = (a, k) => a[(i * k + (i >> 2)) % a.length], coat = pick(winter ? COATS : LIGHT, 7), legs = pick(LEGS, 3), w = winter ? 1.13 : 1, drop = sit ? .74 : 0, child = i % 9 === 4 ? .72 : 1;
+  const { coat, legs, child, collar, hue, cut } = outfit(i, winter), w = winter ? 1.13 : 1, drop = sit ? .74 : 0;
   const y = h => (h - drop) * child, ring = (h, z, rx, rz, c) => [0, y(h), z, rx * child, rz * child, c], hem = winter && i % 3 ? .62 : .84;
   T.skin(b, [ring(hem, 0, .19 * w, .135 * w, coat), ring(1.08, 0, .185 * w, .13 * w, coat), ring(1.34, -.01, .2 * w, .125 * w, coat), ring(1.46, -.01, .08, .075, coat)], 7);
-  T.skin(b, [ring(1.42, .0, .055, .055, winter && i % 2 ? pick(COATS, 5) : SKIN), ring(1.53, .015, .066, .08, SKIN), ring(1.63, .01, .08, .095, SKIN), ring(1.73, 0, .06, .075, HAIR)], 6);
+  T.skin(b, [ring(1.42, .0, .055, .055, collar), ring(1.53, .015, .066, .08, SKIN), ring(1.63, .01, .08, .095, SKIN), ring(1.73, 0, .06, .075, HAIR)], 6);
   // hair or a knitted cap: the crown is a hand above the brow, what falls behind differs from one to the next
-  const hat = winter ? pick(HATS, 5) : 0, hue = hat || (child < 1 ? HAIR : pick(HAIRS, 11)), cut = hat ? CUTS[0] : pick(CUTS, 5);
   T.skin(b, [...cut.map(([h, z, rx, rz]) => ring(h, z, rx, rz, hue)), ring(1.67, -.014, .09, .1, hue), ring(1.72, -.014, .077, .086, hue), ring(1.752, -.014, .04, .046, hue), ring(1.758, -.014, .004, .004, hue)], 6);
   for (const s of [-1, 1]) {
     const x = s * .085 * child, toe = bench ? .022 * child - bench : .04;

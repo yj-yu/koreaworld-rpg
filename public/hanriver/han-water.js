@@ -213,8 +213,9 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
   // 목포, 여수, 통영 차도선(public/traffic-ext/ferries.js: 시간표대로 섬 선착장을 오가는 작은 카페리와 부두 차 줄)도 같은 고리
   // 초대형 크루즈선(public/traffic-ext/cruise-ship.js: 안까지 걸어 다니는 347 m 배 한 척)도 같은 고리
   // 물에 뜬 건물(./float-houses.js: 수상 식당, 마리나, 구조대, 유람선 터미널)도 같은 고리
+  // 한강공원 매점, 화장실, 안내센터, 그늘막(./park-houses.js)도 같은 고리
   // 석촌호수 매직아일랜드의 움직이는 놀이기구(public/rides)도 같은 고리
-  for (const [u, f] of [['./han-far.js', 'createHanFar'], ['./port-boats.js', 'createPortBoats'], ['../traffic-ext/farm-vehicles.js', 'createFarmVehicles'], ['../traffic-ext/fuel-stations.js', 'createFuelStations'], ['../traffic-ext/fuel-stations.js', 'createOsmFuelStations'], ['../traffic-ext/harbour-yards.js', 'createHarbourYards'], ['../traffic-ext/ferries.js', 'createFerries'],  ['./float-houses.js', 'createFloatHouses'], ['../traffic-ext/cruise-ship.js', 'createCruiseShip'], ['../rides/index.js', 'createRides']])
+  for (const [u, f] of [['./han-far.js', 'createHanFar'], ['./port-boats.js', 'createPortBoats'], ['../traffic-ext/farm-vehicles.js', 'createFarmVehicles'], ['../traffic-ext/fuel-stations.js', 'createFuelStations'], ['../traffic-ext/fuel-stations.js', 'createOsmFuelStations'], ['../traffic-ext/harbour-yards.js', 'createHarbourYards'], ['../traffic-ext/ferries.js', 'createFerries'],  ['./float-houses.js', 'createFloatHouses'], ['./park-houses.js', 'createParkHouses'], ['../traffic-ext/cruise-ship.js', 'createCruiseShip'], ['../rides/index.js', 'createRides']])
     attach(u, f);
   const host = globalThis.__game;
   if (host) host.hanWater = api;
