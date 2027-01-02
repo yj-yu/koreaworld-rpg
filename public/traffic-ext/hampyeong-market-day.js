@@ -69,10 +69,15 @@ export function createHampyeongMarketDay(options = {}) {
     version: 1,
     day: dayNumber(options.day || 1),
     minute: Number(options.minute) || 0,
+    dateKey: typeof options.dateKey === 'string' ? options.dateKey : null,
     phase: 'normal',
     routeId: layout.routeId,
     selectedReplacement: null,
     connectedToLastBus: false,
+    walkStarted: false,
+    walkCompleted: false,
+    boarded: false,
+    fallbackReason: null,
     awarded: new Set()
   };
   const key = () => `${state.routeId}:${state.day}:${state.minute}`;
@@ -85,14 +90,19 @@ export function createHampyeongMarketDay(options = {}) {
     return active(day, minute) ? 'market-detour' : 'normal';
   }
 
-  function tick({ day = state.day, minute = state.minute } = {}) {
+  function tick({ day = state.day, minute = state.minute, dateKey = state.dateKey } = {}) {
     const nextDay = dayNumber(day);
     state.day = nextDay || state.day;
+    state.dateKey = typeof dateKey === 'string' ? dateKey : state.dateKey;
     state.minute = mod(Number(minute) || 0, DAY);
     state.phase = phase();
     if (state.phase === 'normal') {
       state.selectedReplacement = null;
       state.connectedToLastBus = false;
+      state.walkStarted = false;
+      state.walkCompleted = false;
+      state.boarded = false;
+      state.fallbackReason = null;
     }
     return snapshot();
   }
@@ -121,12 +131,20 @@ export function createHampyeongMarketDay(options = {}) {
     const stop = replacements().find(s => s.id === id);
     if (!stop) return null;
     state.selectedReplacement = stop.id;
+    state.walkStarted = false;
+    state.walkCompleted = false;
+    state.boarded = false;
+    state.fallbackReason = null;
     return { ...stop, selected: true };
   }
 
   function cancelSelection() {
     state.selectedReplacement = null;
     state.connectedToLastBus = false;
+    state.walkStarted = false;
+    state.walkCompleted = false;
+    state.boarded = false;
+    state.fallbackReason = null;
     return snapshot();
   }
 
@@ -175,7 +193,15 @@ export function createHampyeongMarketDay(options = {}) {
     const slack = leaves - arrival - transfer.minutes;
     const connected = transfer.available && slack >= 0;
     state.connectedToLastBus = connected;
-    return { connected, lastBusMinute: last, arrivalMinute: arrival, walkMinutes: transfer.minutes, slackMinutes: slack, fallback: connected ? null : 'next-service-day' };
+    return {
+      connected,
+      lastBusMinute: last,
+      arrivalMinute: arrival,
+      walkMinutes: transfer.minutes,
+      slackMinutes: slack,
+      fallback: connected ? null : 'next-service-day',
+      nextService: connected ? null : { day: mod(state.day + 1, 31) || 31, minute: layout.lastBus.terminal }
+    };
   }
 
   // A single boarding decision keeps the UI and the bus service on the same branch.
@@ -187,12 +213,44 @@ export function createHampyeongMarketDay(options = {}) {
       ...connection,
       selected: !!source && source === state.selectedReplacement,
       requiresSelection: !source,
-      canBoard: !!source && connection.connected
+      canBoard: !!source && connection.connected && active(),
+      reason: !source ? 'select-replacement' : !active() ? 'normal-service' : connection.connected ? 'connected' : 'missed-last-bus'
+    };
+  }
+
+  function beginWalking() {
+    if (!state.selectedReplacement || !active()) return { started: false, reason: 'select-replacement' };
+    state.walkStarted = true;
+    state.walkCompleted = false;
+    return { started: true, destination: state.selectedReplacement, minutes: replacements().find(s => s.id === state.selectedReplacement)?.walkMinutes || 0 };
+  }
+
+  function completeWalking() {
+    if (!state.walkStarted || !state.selectedReplacement) return { completed: false, reason: 'walking-not-started' };
+    state.walkCompleted = true;
+    return { completed: true, destination: state.selectedReplacement };
+  }
+
+  function confirmBoarding({ arrivalMinute = state.minute } = {}) {
+    const decision = boardingDecision({ arrivalMinute });
+    state.boarded = decision.canBoard;
+    state.fallbackReason = decision.canBoard ? null : decision.reason;
+    return { ...decision, boarded: state.boarded, fallbackReason: state.fallbackReason };
+  }
+
+  function journeyStatus() {
+    return {
+      selected: state.selectedReplacement,
+      walking: state.walkStarted,
+      arrivedAtReplacement: state.walkCompleted,
+      boarded: state.boarded,
+      fallbackReason: state.fallbackReason,
+      nextAction: !state.selectedReplacement ? 'select-replacement' : !state.walkStarted ? 'start-walking' : !state.walkCompleted ? 'complete-walking' : !state.boarded ? 'confirm-boarding' : 'continue-route'
     };
   }
 
   function awardOnce(id, reward = {}) {
-    const token = `${state.day}:${id}`;
+    const token = `${state.dateKey || state.day}:${id}`;
     if (state.awarded.has(token)) return { awarded: false, token, reward: null };
     state.awarded.add(token);
     return { awarded: true, token, reward: { ...reward } };
@@ -200,9 +258,10 @@ export function createHampyeongMarketDay(options = {}) {
 
   function snapshot() {
     return {
-      version: state.version, routeId: state.routeId, day: state.day, minute: state.minute,
+      version: state.version, routeId: state.routeId, day: state.day, dateKey: state.dateKey, minute: state.minute,
       phase: state.phase, selectedReplacement: state.selectedReplacement,
-      connectedToLastBus: state.connectedToLastBus,
+      connectedToLastBus: state.connectedToLastBus, walkStarted: state.walkStarted,
+      walkCompleted: state.walkCompleted, boarded: state.boarded, fallbackReason: state.fallbackReason,
       replacements: replacements().map(({ id, name, walkM, walkMinutes, available }) => ({ id, name, walkM, walkMinutes, available }))
     };
   }
@@ -220,17 +279,23 @@ export function createHampyeongMarketDay(options = {}) {
     }
     if (!data || data.version !== 1 || data.routeId !== layout.routeId) return false;
     state.day = dayNumber(data.day) || state.day;
+    state.dateKey = typeof data.dateKey === 'string' ? data.dateKey : state.dateKey;
     state.minute = mod(Number(data.minute) || 0, DAY);
     state.phase = phase();
     state.selectedReplacement = replacements().some(s => s.id === data.selectedReplacement) ? data.selectedReplacement : null;
     state.connectedToLastBus = !!data.connectedToLastBus;
+    state.walkStarted = !!data.walkStarted && !!state.selectedReplacement;
+    state.walkCompleted = !!data.walkCompleted && state.walkStarted;
+    state.boarded = !!data.boarded && state.walkCompleted;
+    state.fallbackReason = typeof data.fallbackReason === 'string' ? data.fallbackReason : null;
     state.awarded = new Set(Array.isArray(data.awarded) ? data.awarded : []);
     return true;
   }
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
+    walkingTransfer, lastBusConnection, boardingDecision, beginWalking, completeWalking, confirmBoarding, journeyStatus,
+    awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };
