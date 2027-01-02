@@ -200,7 +200,10 @@ export function createIslandReturn(config = {}) {
     const bus = chooseBus(buses, state.plan.busStop, Number(at), 0, arrivalDay, state.plan.finalStop);
     if (!bus) return emit('refresh-no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus', plan: { ...state.plan, bus: null } });
     const plan = { ...state.plan, bus, sameDay: bus.day === arrivalDay };
-    return emit('refresh-connection', { status: RETURN_STATUS.PORT_WALK, now: at, reason: bus.day > arrivalDay ? 'next-day-connection' : 'connected', plan });
+    if (bus.day > arrivalDay) return emit('refresh-next-day', {
+      status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan,
+    });
+    return emit('refresh-connection', { status: RETURN_STATUS.PORT_WALK, now: at, reason: 'connected', plan });
   }
   function resume() {
     if (state.status !== RETURN_STATUS.INTERRUPTED || !state.plan) return snapshot();
