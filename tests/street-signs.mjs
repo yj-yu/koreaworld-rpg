@@ -42,6 +42,40 @@ assert.deepEqual([...files].filter(f => f.includes('-')), [], 'no letters of an 
   assert.ok(got.length === 2 && got[0] >= 1.6 && Math.abs(got[1] - got[0] - 1.1) < .01, String(got));
 }
 
+// A fascia, a plate on it and a smaller plaque. Draw the actual front
+// and text depths. A neighbouring shop and an upper row do not move.
+{
+  const plate = (t, y, w, h, name) => [t, y, w, h, 0, 0, name, 5, name, 0, 1, [
+    ['B', 0, .07, '#222', 0, .08], ['T', name, 0, 0, w / 2, .3, .077, '#eee', .5]
+  ]];
+  const row = [plate(6, 2.3, 2, .8, '상패'), plate(4, 2.2, 7, 1, '가게'), plate(9, 2.2, 3, 1, '옆집'),
+    plate(4, 3.4, 5, 1, '윗집'), plate(6, 2.5, 1, .4, '작은판')];
+  const source = JSON.stringify(row);
+  real.add('overlap', { tiles: { '8,9': [[4210, 4500, 0, -20, 0, row]] } });
+  const draw = () => {
+    const face = [4200, 4500, 0, 3.4, 3.2, 9, 0, -1, 1, 0, 20, {}, 1];
+    const plan = real.place('8,9', [face], [[4205, 4500, 0, 2, '가게']], () => null);
+    assert.deepEqual(plan.map(i => i[8]), row.map(q => q[6]));
+    assert.deepEqual(plan[1].tenant, [4205, 4500, 0, 2, '가게']);
+    return plan.map(it => {
+      let tray, ink;
+      real.draw({}, it, { run: s => s }, {
+        lin: () => 0,
+        box(_, x, z, nx, nz, hw, lo, hi, d) { assert.equal(z, 4500); tray = z + nz * d; },
+        line(_, x, z, nx, nz, d) { ink = z + nz * d; },
+      });
+      assert.ok(Math.abs(tray - ink - .007) < 1e-6);
+      return [tray, ink];
+    });
+  };
+  const result = draw(), [small, shop, beside, above, tiny] = result;
+  assert.ok(small[0] < shop[1] && tiny[0] < small[1], 'no shared face or ink depth');
+  assert.deepEqual(beside, shop);
+  assert.deepEqual(above, shop);
+  assert.deepEqual(draw(), result, 'no drift after unloading');
+  assert.equal(JSON.stringify(row), source);
+}
+
 // A tile of two thousand signs is placed in short steps
 {
   const row = sign({ b: [1, 2, 5, 3], bg: 'fff', t: [['가게', '222']], shop: '가게' }, new Map()), W = [], F = [], shops = [];

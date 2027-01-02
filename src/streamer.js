@@ -3144,7 +3144,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     root.add(group);
     if (prev) {
-      if (prev.pd) { if (!prev.walls) drop(prev.pd); prev.pd = null; pDets = Mx(0, pDets - 1); }
+      if (prev.pd) { if (!prev.walls) drop(prev.pd, ROAD_PACK); prev.pd = null; pDets = Mx(0, pDets - 1); }
       if (!b.roadSegs) for (const r of prev.rs || []) r.sidewalkSurfaces = undefined;
     }
     if (defD) pDets++;
@@ -3446,7 +3446,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }
 
   function evictChunk(e) {
-    cancelSign(e.key); if (e.pd) { if (!e.walls) drop(e.pd); e.pd = null; pDets = Mx(0, pDets - 1); }
+    cancelSign(e.key); if (e.pd) { if (!e.walls) drop(e.pd, ROAD_PACK); e.pd = null; pDets = Mx(0, pDets - 1); }
     visual.evict(e); loaded.delete(e.key); if (e.lod === 'near') layWalls(e.tx, e.tz);
     collider.setChunk(e.key, null); collider.setRoad(e.key, null); if (ARCH_ON) archSet(e.key, null); inFl.delete(e.key);
     // The road arrays stayed in memory for the collider and the walkers. With the tile gone nobody reads them, and left to the browser's

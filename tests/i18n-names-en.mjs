@@ -55,6 +55,19 @@ assert.match(I.name('인수당약국', 'place'), /Pharmacy \(인수당약국\)$/
 assert.equal(I.name('종로6가역 버스정류장(동대문 방향)', 'place'), 'Jongno 6-ga Station bus stop (toward Dongdaemun)');
 assert.equal(I.name('종로꽃시장 입구 옆', 'place'), 'Next to Jongno Flower Market Entrance');
 assert.match(I.name('맥스타일 앞', 'place'), /^In front of .+ \(맥스타일 앞\)$/);
+// Bus stops at a transfer centre, a numbered platform or the centre lane read 'Beoshwanseungsenteo(3Beonseunggangjang)' and '(Jung)'.
+assert.equal(I.name('서울역버스환승센터(3번승강장)', 'place'), 'Seoul Station Bus Transfer Center, Platform 3');
+assert.equal(I.name('서울역버스환승센터(6번승강장)(중)', 'place'), 'Seoul Station Bus Transfer Center, Platform 6, center lane');
+assert.equal(I.name('당산역광역환승센터(2번승강장)', 'place'), 'Dangsan Station Regional Transfer Center, Platform 2');
+assert.equal(I.name('복정역환승센터1번승강장', 'place'), 'Bokjeong Station Transfer Center, Platform 1');
+assert.equal(I.name('영천시장(중)', 'place'), 'Yeongcheon Market, center lane');
+// A finished label is page text next and is read once more: the original in the brackets has to stay as it is
+// ('Singyo-dong (Singyo-dong)', 'Gangbuk Seongsim Hospital (Gangbukseongsim Hospital)').
+for (const n of ['신교동', '강북성심병원', '서대문역사거리.적십자병원', '성수역(스마트도서관)', '이대부고(봉원동입구)', ...pick(bus, 300)]) {
+  const label = I.name(n, 'place');
+  assert.equal(I.tr(label), label, 'label of ' + n + ' read twice');
+  assert.equal(I.tr(label + ' '), label + ' ');
+}
 assert.equal(I.tr('1일 전'), '1d ago');
 assert.equal(I.tr('⛅ 구름많음'), '⛅ Mostly cloudy');
 assert.ok(ok(I.tr('Gangnam Station ,테헤란로')));
