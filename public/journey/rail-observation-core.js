@@ -66,6 +66,7 @@ export function createRailObservations(data, saved = {}) {
   state.badges = Object.fromEntries(Object.entries(state.badges).filter(([id]) => knownBadges.has(id)));
 
   const clueById = new Map(allClues.map(c => [c.id, c]));
+  const observationStations = [...new Map(routes.flatMap(route => route.stops).map(station => [station.name, station])).values()];
   const stationRoutes = name => routeFor.get(clean(name)) || [];
   const pendingFor = name => allClues.filter(c => c.station.name === clean(name) && !state.clues[c.id]);
   const destinationOptions = name => {
@@ -138,7 +139,7 @@ export function createRailObservations(data, saved = {}) {
     return { route, visited, totalStations: route.stops.length, clues, totalClues: route.stops.length * CLUE_KINDS.length, complete: visited === route.stops.length };
   };
   return Object.freeze({
-    routes, stations, allClues, visit, peek, observe, chooseDestination, missed, clueFor, courseProgress, progress,
+    routes, stations, observationStations, allClues, visit, peek, observe, chooseDestination, missed, clueFor, courseProgress, progress,
     get saved() { return serialize(); },
     get current() { return state.current; },
   });
