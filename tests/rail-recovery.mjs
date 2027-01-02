@@ -48,3 +48,28 @@ test('a destination with no current-day train still rolls into the next service 
   assert.equal(p.options[0].kind,'overnight');
   assert.ok(p.options[0].departure>=1440);
 });
+
+
+test('searches across the weekly service mask after a weekend gap', () => {
+  const sparse = { ...page, trips: page.trips.map(trip => [0b0000001, ...trip.slice(1)]) };
+  const planned = planRecovery(sparse, { day: 1, now: 23 * 60, destination: 3 });
+  assert.equal(planned.missed, true);
+  assert.equal(planned.options[0].day, 0);
+  assert.equal(planned.options[0].serviceDaysAhead, 6);
+});
+
+test('rejects unsafe transfer buffers and keeps multiple later choices', () => {
+  assert.throws(() => planRecovery(page, { day: 1, destination: 3, transferMinutes: 5 }), /Invalid recovery input/);
+  const planned = planRecovery(page, { day: 1, now: 21 * 60, destination: 3, transferMinutes: 15 });
+  assert.ok(planned.options.filter(option => option.kind === 'direct').length >= 2);
+  assert.equal(planned.options[0].transferMinutes, 15);
+});
+
+test('via choice is a real stop and recovery save remains idempotent', () => {
+  const planned = planRecovery(page, { day: 1, now: 22 * 60, destination: 3 });
+  planned.selected = planned.options.find(option => option.kind === 'via');
+  assert.equal(saveRecovery(planned, storage), true);
+  assert.equal(saveRecovery(planned, storage), true);
+  const restored = readRecovery(page, storage);
+  assert.equal(restored.key, planned.selected.key);
+});

@@ -31,47 +31,67 @@ function candidates(page, day, destination, now) {
   return out.sort((a, b) => a.departure - b.departure || Number(a.trip[2]) - Number(b.trip[2]));
 }
 
-function firstNextDay(page, day, destination, now) {
-  const next = nextServiceDay(day);
-  return candidates(page, next, destination, 0)
-    .map(item => ({ ...item, departure: item.departure + DAY, arrival: item.arrival + DAY, day: next, rolled: true }))
-    .filter(item => item.departure >= now);
+function futureServices(page, day, destination, now, limit = 7) {
+  const out = [];
+  for (let offset = 1; offset <= limit && out.length < 3; offset++) {
+    const serviceDay = (day + offset) % 7;
+    const shift = offset * DAY;
+    for (const item of candidates(page, serviceDay, destination, 0)) {
+      const rolled = { ...item, departure: item.departure + shift, arrival: item.arrival + shift,
+        day: serviceDay, rolled: true, serviceDaysAhead: offset };
+      if (rolled.departure >= now) out.push(rolled);
+      if (out.length >= 3) break;
+    }
+  }
+  return out.sort((a, b) => a.departure - b.departure || Number(a.trip[2]) - Number(b.trip[2]));
 }
 
 /** Return a direct timetable choice, preserving +1 arrival and service-day masks. */
 export function planRecovery(page, { day = 1, now = 21 * 60, destination, transferMinutes = 10 } = {}) {
   if (!page || page.v !== 1 || !Array.isArray(page.trips)) throw Error('Invalid rail page');
-  if (!validDay(day) || !Number.isInteger(destination) || destination < 0 || !Number.isInteger(now) || now < 0 || now >= DAY * 2) throw Error('Invalid recovery input');
+  if (!validDay(day) || !Number.isInteger(destination) || destination < 0 ||
+      !Number.isInteger(now) || now < 0 || now >= DAY * 7 ||
+      !Number.isInteger(transferMinutes) || transferMinutes < 10 || transferMinutes > 120) {
+    throw Error('Invalid recovery input');
+  }
   const direct = candidates(page, day, destination, now);
-  const primary = direct[0] || firstNextDay(page, day, destination, now)[0] || null;
+  const future = futureServices(page, day, destination, now);
+  const services = [...direct.slice(0, 3), ...future].sort((a, b) =>
+    a.departure - b.departure || Number(a.trip[2]) - Number(b.trip[2]));
+  const primary = services[0] || null;
   const alternatives = [];
-  if (primary) alternatives.push({ key: primary.rolled ? 'next-service' : 'next-train', kind: primary.rolled ? 'overnight' : 'direct', ...primary });
-  const tomorrow = firstNextDay(page, day, destination, now)[0] || null;
-  if (tomorrow && (!primary || tomorrow.trip !== primary.trip || tomorrow.day !== primary.day)) {
-    alternatives.push({ key: 'tomorrow-first', kind: 'tomorrow', ...tomorrow });
+  const seen = new Set();
+  const add = option => {
+    const key = option.key + '|' + String(option.trip?.[2]);
+    if (!seen.has(key)) { seen.add(key); alternatives.push(option); }
+  };
+  for (const item of services) {
+    add({
+      key: item.rolled ? 'service:' + item.day + ':' + item.trip[2] : 'train:' + item.trip[2],
+      kind: item.rolled ? 'overnight' : 'direct', ...item, transferMinutes
+    });
+    if (alternatives.length >= 6) break;
   }
   if (primary) {
-    // Expose real intermediate stops as selectable via points, never synthetic stations.
-    const via = [];
-    for (let i = 4; i < stopAt(primary.trip, destination).index; i += 2) {
+    const stop = stopAt(primary.trip, destination);
+    for (let i = 4; i < stop.index && alternatives.length < 10; i += 2) {
       const id = primary.trip[i], arrival = primary.trip[i + 1];
-      via.push({ id, arrival, name: page.places?.[id]?.[0] ?? String(id), key: 'via:' + id });
+      add({
+        key: 'via:' + id, kind: 'via', via: id,
+        viaName: page.places?.[id]?.[0] ?? String(id),
+        departure: primary.departure, arrival, trip: primary.trip,
+        destination, day: primary.day, rolled: primary.rolled, transferMinutes
+      });
     }
-    for (const stop of via) alternatives.push({
-      key: stop.key, kind: 'via', via: stop.id, viaName: stop.name,
-      departure: primary.departure, arrival: primary.arrival, trip: primary.trip,
-      destination, day: primary.day, rolled: primary.rolled, transferMinutes
-    });
   }
   return {
     day, now, destination, transferMinutes, from: stationSignature(page),
-    missed: !direct.length,
-    options: alternatives,
+    missed: !direct.length, options: alternatives,
     selected: alternatives[0] || null,
-    source: primary ? { departure: primary.departure, arrival: primary.arrival, clock: clock(primary.departure), trip: primary.trip[2] } : null
+    source: primary ? { departure: primary.departure, arrival: primary.arrival,
+      clock: clock(primary.departure), trip: primary.trip[2] } : null
   };
 }
-
 export function formatRecovery(option) {
   if (!option) return '';
   const suffix = option.rolled ? ' (+1)' : '';

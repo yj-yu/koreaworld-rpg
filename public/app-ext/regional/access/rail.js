@@ -70,7 +70,7 @@ export async function railGuide(command, value, state, context) {
       clearRecovery();
     }
     state = { ...state, recovery };
-  } else if (command !== 'railpage' && command !== 'railadd') throw Error('Unknown rail action');
+  } else if (command !== 'railpage' && command !== 'railadd' && command !== 'railnightadd') throw Error('Unknown rail action');
 
   const list = to === undefined;
   const options = list ? destinations(rail, day) : departures(rail, day, to);
@@ -105,7 +105,11 @@ export async function railGuide(command, value, state, context) {
     html += '<b>' + (recovery.missed ? '막차를 놓쳐 다음 서비스일 대안을 계산했습니다.' : '현재 시각 이후의 다음 열차 대안입니다.') + '</b>';
     html += '<b>환승 여유시간 기본 ' + recovery.transferMinutes + '분 · 경유지는 실제 정차역만 선택할 수 있습니다.</b>';
     html += recovery.options.map((option, i) => button('railnightpick:' + i, formatRecovery(option), recovery.selected?.key === option.key)).join('');
-    if (recovery.selected) html += '<b>선택: ' + formatRecovery(recovery.selected) + '</b>';
+    if (recovery.selected) {
+      html += '<b>선택: ' + formatRecovery(recovery.selected) + '</b>';
+      const repeated = stops.some(row => sameStation(rail.places[to], row));
+      if (!repeated && stops.length < MAX_STOPS) html += button('railnightadd', '선택 대안을 일정에 저장');
+    }
     html += button('railnightcancel', '저장한 대안 취소');
   }
   html += pageNav(page, options.length);
