@@ -50,7 +50,15 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
       ledger: state.ledger.slice(0, 8).map(r => ({ ...r })),
     };
   };
+  let wallet = null;
   const persist = () => publish(sv, state, save);
+  const walletBalance = async () => {
+    if (!wallet?.balance) return state.balance;
+    const value = await wallet.balance();
+    if (safeMoney(value)) state.balance = value;
+    return state.balance;
+  };
+  const bindWallet = adapter => { wallet = adapter || null; return api; };
   const clearExpired = at => {
     if (state.transfer && at - state.transfer.at > TRANSFER_WINDOW_MIN * 60000) state.transfer = null;
   };
@@ -98,6 +106,48 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     persist();
     return { ok: true, refunded: active.charged, balance: state.balance };
   };
+  const boardWallet = async args => {
+    if (!wallet) return board(args);
+    const { route, from, to, air, at = now() } = args || {};
+    clearExpired(at);
+    if (!route || route.kind !== 'airport') return { ok: true, airport: false, charged: 0, transfer: false };
+    if (state.active) return { ok: false, reason: 'duplicate' };
+    const fare = quote({ route, air });
+    const transfer = !!state.transfer && at - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000;
+    const charged = transfer ? 0 : fare;
+    const funds = await walletBalance();
+    if (funds < charged) return { ok: false, reason: 'insufficient', fare, balance: funds };
+    if (charged && wallet.charge && (await wallet.charge(charged)) === false)
+      return { ok: false, reason: 'insufficient', fare, balance: await walletBalance() };
+    state.balance = await walletBalance();
+    state.active = { id: 'ab-' + at + '-' + state.ledger.length, route: String(route.name || route.no || ''),
+      from: String(from || ''), to: String(to || ''), charged, refunded: 0, at, transfer };
+    persist();
+    return { ok: true, airport: true, charged, transfer, balance: state.balance, fare };
+  };
+  const cancelWallet = async ({ at = now() } = {}) => {
+    if (!wallet) return cancel({ at });
+    if (!state.active) return { ok: true, refunded: 0, balance: await walletBalance() };
+    const active = state.active;
+    if (active.charged && wallet.refund && (await wallet.refund(active.charged)) === false)
+      return { ok: false, reason: 'refund-failed', balance: await walletBalance() };
+    state.balance = await walletBalance();
+    state.ledger.unshift({ ...active, status: 'canceled', refunded: active.charged, at });
+    state.ledger = state.ledger.slice(0, MAX_LEDGER); state.active = null;
+    persist();
+    return { ok: true, refunded: active.charged, balance: state.balance };
+  };
+  const refundLastWallet = async ({ at = now() } = {}) => {
+    if (!wallet) return refundLast({ at });
+    const last = state.ledger[0];
+    if (!last || last.status !== 'completed' || at - last.at > 10 * 60000) return { ok: false, reason: 'not-refundable' };
+    if (last.charged && wallet.refund && (await wallet.refund(last.charged)) === false)
+      return { ok: false, reason: 'refund-failed', balance: await walletBalance() };
+    state.balance = await walletBalance();
+    last.status = 'refunded'; last.refunded = last.charged; last.refundAt = at; state.transfer = null;
+    persist();
+    return { ok: true, refunded: last.charged, balance: state.balance };
+  };
   const refundLast = ({ at = now() } = {}) => {
     const last = state.ledger[0];
     if (!last || last.status !== 'completed' || at - last.at > 10 * 60000) return { ok: false, reason: 'not-refundable' };
@@ -107,5 +157,6 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     persist();
     return { ok: true, refunded: last.charged, balance: state.balance };
   };
-  return { snapshot, quote, board, alight, cancel, refundLast, transferWindow: TRANSFER_WINDOW_MIN };
+  const api = { snapshot, quote, board, boardWallet, alight, cancel, cancelWallet, refundLast, refundLastWallet, bindWallet, transferWindow: TRANSFER_WINDOW_MIN };
+  return api;
 }

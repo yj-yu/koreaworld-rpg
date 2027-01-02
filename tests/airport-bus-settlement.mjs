@@ -85,3 +85,38 @@ test('saved settlement restores active ride, ledger, and balance without a secon
 });
 
 console.log('[PASS] airport bus settlement charge, transfer, cancellation, refund, persistence');
+
+
+test('wallet adapter uses the real quest balance and never double-charges a restored ride', async () => {
+  const sv = {}, now = 5000000;
+  let won = 20000, charges = 0;
+  const wallet = {
+    async balance() { return won; },
+    async charge(n) { charges++; if (won < n) return false; won -= n; },
+    async refund(n) { won += n; },
+  };
+  const s = createAirportBusSettlement(sv, null, () => now).bindWallet(wallet);
+  const first = await s.boardWallet({ route, from: route.from, to: route.to, air: { fare: () => 11600 }, at: now });
+  assert.equal(first.charged, 11600);
+  assert.equal(won, 8400);
+  assert.equal(charges, 1);
+  const restored = createAirportBusSettlement(sv, null, () => now).bindWallet(wallet);
+  assert.equal((await restored.boardWallet({ route, from: route.from, to: route.to, air: { fare: () => 11600 }, at: now })).reason, 'duplicate');
+  assert.equal(charges, 1);
+  await restored.cancelWallet({ at: now });
+  assert.equal(won, 20000);
+});
+
+test('wallet adapter refuses an airport fare without mutating the wallet', async () => {
+  const sv = {}, now = 6000000;
+  let won = 1000, charges = 0;
+  const s = createAirportBusSettlement(sv, null, () => now).bindWallet({
+    async balance() { return won; },
+    async charge(n) { charges++; won -= n; },
+    async refund(n) { won += n; },
+  });
+  const result = await s.boardWallet({ route, from: route.from, to: route.to, air: { fare: () => 11600 }, at: now });
+  assert.equal(result.reason, 'insufficient');
+  assert.equal(charges, 0);
+  assert.equal(won, 1000);
+});

@@ -17,6 +17,20 @@ export function createRegional(ui) {
   const state = { screen: 'loading', page: 0 };
   const gameMillis = () => Math.round((G.clockH?.() ?? (Date.now() / 3600000 + 9)) * 3600000);
   const settlement = createAirportBusSettlement(sv, save, gameMillis);
+  settlement.bindWallet({
+    async balance() {
+      const q = await G.quests?.();
+      return q?.stats?.().won;
+    },
+    async charge(amount) {
+      const q = await G.quests?.();
+      return q?.addWon ? q.addWon(-amount) !== false : false;
+    },
+    async refund(amount) {
+      const q = await G.quests?.();
+      return q?.addWon ? q.addWon(amount) !== false : false;
+    },
+  });
   state.settlement = settlement;
   let request, release, service, disposed = false;
   const minute = () => clockMinute(G.clockH?.() ?? (Date.now() / 3600000 + 9));
@@ -305,7 +319,7 @@ export function createRegional(ui) {
     state.transfer = false;
     show('plan');
   }
-  function start() {
+  async function start() {
     if (state.transfer && ticketChanged()) return home();
     if (stale()) return refreshDay();
     const leg = nextBoarding(state.journey);
@@ -319,7 +333,7 @@ export function createRegional(ui) {
     }
     const route = state.pack.routes[leg.route];
     const airport = G.traffic?.busService?.air || globalThis.__game?.traffic?.busService?.air;
-    const money = settlement.board({ route, from: state.pack.stops[leg.from]?.name, to: state.pack.stops[leg.to]?.name, air: airport });
+    const money = await settlement.boardWallet({ route, from: state.pack.stops[leg.from]?.name, to: state.pack.stops[leg.to]?.name, air: airport });
     if (!money.ok) {
       toast(t(money.reason === 'insufficient' ? 'insufficientBalance' : 'duplicateFare'));
       return redraw();
@@ -340,9 +354,9 @@ export function createRegional(ui) {
     toast(t('soon'));
     redraw();
   }
-  function cancel() {
+  async function cancel() {
     if (state.ride?.busy) return;
-    if (state.ride) settlement.cancel();
+    if (state.ride) await settlement.cancelWallet();
     if (state.transfer) forgetTransfer();
     state.ride = null;
     state.transfer = false;
@@ -411,7 +425,7 @@ export function createRegional(ui) {
     state.beforeHistory = state.screen;
     show('history');
   }
-  const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, search, back, redraw, start, move, ring, exit, cancel, refundLast: () => { const r = settlement.refundLast(); toast(t(r.ok ? 'refundDone' : 'refundExpired')); redraw(); },
+  const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, search, back, redraw, start, move, ring, exit, cancel, refundLast: async () => { const r = await settlement.refundLastWallet(); toast(t(r.ok ? 'refundDone' : 'refundExpired')); redraw(); },
     boarding, minute, extend, replan, direct, reload, home, load };
   return {
     reload, back,
