@@ -42,6 +42,7 @@ export function openRailObservation(options = {}, cd = {}) {
     save();
     const visit = element('section', root);
     element('div', visit, `${current.revisit ? tr('재방문') : tr('첫 방문')} · ${current.station.name}`, 'ro-head');
+    if (obs.saved.revisits?.[selected]) element('small', visit, `${tr('재방문 횟수')} ${obs.saved.revisits[selected]}`);
     element('small', visit, current.revisit ? tr('놓친 단서는 다시 관찰할 수 있습니다.') : tr('단서를 눌러 현장 관찰을 기록하세요.'));
     const clues = element('div', visit, null, 'ro-grid');
     for (const clue of current.pending) {
@@ -54,6 +55,8 @@ export function openRailObservation(options = {}, cd = {}) {
     const choices = element('section', root);
     element('b', choices, tr('다음 목적지 선택'));
     const choiceGrid = element('div', choices, null, 'ro-grid');
+    const chosen = obs.saved.choices[selected];
+    if (chosen) element('small', choices, `${tr('이번 역에서 기록한 다음 목적지')} · ${chosen.station}`);
     for (const option of current.destinations) button(choiceGrid, `${option.station} · ${option.direction === 'next' ? tr('다음') : tr('이전')}`, () => { obs.chooseDestination(selected, option.id); save(); render(option.station); });
     const missed = obs.missedStations();
     const revisit = element('section', root);

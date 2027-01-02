@@ -89,6 +89,24 @@ test('재방문·갈림길·관찰을 서로 다른 여행 배지로 기록하�
   assert.equal(restored.progress().badges, 3);
 });
 
+test('관찰 도감은 코스 밖 역을 숨기고 마지막 목적지 선택을 저장한다', () => {
+  const o = createRailObservations({
+    stations: [['역0', 36, 127], ['역1', 36, 127.1], ['역2', 36, 127.2]],
+    lines: [['a', '짧은 기록길', [0, 1], [0, 1]]],
+  });
+  assert.deepEqual(o.stations.map(s => s.name), ['역0', '역1']);
+  assert.throws(() => o.visit('역2'), /관찰 코스/);
+  const first = o.visit('역0');
+  const destination = o.chooseDestination('역0', first.destinations[0].id);
+  assert.equal(destination.station, '역1');
+  const restored = createRailObservations({
+    stations: [['역0', 36, 127], ['역1', 36, 127.1], ['역2', 36, 127.2]],
+    lines: [['a', '짧은 기록길', [0, 1], [0, 1]]],
+  }, o.saved);
+  assert.equal(restored.saved.choices.역0.station, '역1');
+  assert.equal(restored.visit('역1').revisit, false);
+});
+
 test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
   const o = createRailObservations({ stations: [['서울역', 37.55, 126.97], ['대전역', 36.33, 127.43]], lines: [['x', '간선 기록길', [0, 1], [0, 1]]] });
   const v = o.visit('서울역');
