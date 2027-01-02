@@ -5,6 +5,7 @@ import { replanIndex,nextTarget,readPlan,savePlan } from './rail-transfer-pin.js
 import { stationPicker,chooseStation,displayStation } from './rail-transfer-picker.js';
 import {planTimedConnections,recoverTimedConnections,routeFingerprint,clock,DAY} from './rail-connection-core.js';
 import {saveTimedPlan,readTimedPlan,clearTimedPlan} from './rail-connection-state.js';
+import {saveTimedOptions,readTimedOptions,clearTimedOptions} from './rail-connection-ui-state.js';
 
 const time = seconds=>duration(seconds,window.__i18n?.on);
 function segment(root,leg,index,total,target) {
@@ -100,11 +101,19 @@ function mount(view,options,rail) {
   margin.value='8'; margin.setAttribute('aria-label',tr('환승 여유시간'));
   const timedStatus=element('output',timed);
   timedStatus.setAttribute('aria-live','polite');
+  const persistTimedUi = (routeKey = active && routeFingerprint(active), selectedService = '') => {
+    if (!routeKey) return false;
+    return saveTimedOptions({ routeKey, day: day.value, now: at.value, transferMinutes: Number(margin.value), selectedService });
+  };
+  day.onchange = () => persistTimedUi();
+  at.onchange = () => persistTimedUi();
+  margin.onchange = () => persistTimedUi();
   const timedChoices=element('div',timed);
   timedChoices.className='rail-timed-choices';
   let timedResult=null;
   function renderTimed(result) {
     timedResult=result;
+    if (result?.routeKey) persistTimedUi(result.routeKey, result.legs?.at(-1)?.service || '');
     timedChoices.replaceChildren();
     if (!result) {
       timedStatus.textContent='';
@@ -123,6 +132,7 @@ function mount(view,options,rail) {
     (result.alternatives||[]).forEach((alternative,index)=>{
       const choice=button(timedChoices,tr('대체 출발')+' '+clock(alternative.at),()=>{
         choice.disabled=true;
+        persistTimedUi(routeFingerprint(active), alternative.id);
         const recovered=recoverTimedConnections(active,result.failedAt,timedResult,alternative,{
           day:day.value,transferMinutes:Number(margin.value)
         });
@@ -143,6 +153,7 @@ function mount(view,options,rail) {
   });
   const clearTimed=button(timed,tr('막차 계획 지우기'),()=>{
     clearTimedPlan();
+    clearTimedOptions();
     timedResult=null;
     timedChoices.replaceChildren();
     timedStatus.textContent=tr('막차 계획을 지웠습니다.');
@@ -209,6 +220,7 @@ function mount(view,options,rail) {
     if (!end) {
       active=null;
       savePlan(null);
+      clearTimedOptions();
       choose(false);
       return;
     }
@@ -236,6 +248,12 @@ function mount(view,options,rail) {
       timedStatus.textContent = '';
     }
     const savedTimed = readTimedPlan(undefined, timedRouteKey);
+    const savedTimedUi = readTimedOptions(undefined, timedRouteKey);
+    if (savedTimedUi && !timedResult) {
+      day.value = savedTimedUi.day;
+      at.value = savedTimedUi.now;
+      margin.value = String(savedTimedUi.transferMinutes);
+    }
     if (savedTimed && !timedResult) renderTimed(savedTimed);
     const next = nextTarget(route,index,options.position);
     const saved = savePlan(route,next.index);
