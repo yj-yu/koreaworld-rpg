@@ -4,6 +4,8 @@ import { Group, Vector3 } from 'three';
 import { personDouble, rigs } from './helpers/person-double.mjs';
 import { visit } from './helpers/east-world.mjs';
 import { EAST } from '../public/visit/east/list.js';
+import { THINGS, goThing } from '../public/ui/things-to-do.js';
+import { flightTicket, addFlightTicket, useFlightTicket } from '../public/visit/east/para/plan.js';
 import { PLACES } from '../public/visit/places.js';
 import * as R from '../public/visit/east/dive/plan.js';
 
@@ -159,4 +161,85 @@ for (const loan of [null, { id: 'other' }]) {
 }
 w.go(counter.x, counter.z).set(2026, 12, 27, 20).run(1); assert.equal(prompt().icon, '🪂'); prompt().run(); assert.ok(/지금은 강하하지 않습니다/.test(w.said.at(-1)));
 w.go(w.pos.x + 9000, w.pos.z).run(1); assert.equal(w.shown.size, 0, 'put away'); w.P.dispose(); document.createElement = real;
+
+// Returning often to the oldest buyer can keep that body in memory
+// through many switches. Purchase order is not the save's eviction order.
+{
+  let tickets;
+  for (let i = 0; i < 15; ++i) tickets = addFlightTicket(tickets, { n: 701, rider: 'p' + i, alt: 3300 });
+  tickets = JSON.parse(JSON.stringify(tickets));
+  const first = flightTicket(tickets, 701, 'p0');
+  assert.equal(first?.alt, 3300);
+  tickets = useFlightTicket(tickets, first);
+  assert.ok(!flightTicket(tickets, 701, 'p0') && flightTicket(tickets, 701, 'p1'));
+  assert.ok(!flightTicket(tickets, 702, 'p1'));
+  const future = { n: 702, rider: 'p0', alt: 2300 };
+  assert.equal(addFlightTicket(tickets, future), future, 'retire expired orders on the next day');
+}
+
+// Walk-up tandem tickets can still be waiting when the app brings a
+// different citizen to the same spot. Keep the selected height too.
+for (const id of ['dive', 'para-okmasan']) {
+  const [, la, lo, , open] = EAST.find(e => e[0] === id), dive = id === 'dive';
+  const [title, , pins] = THINGS.flatMap(g => g[1]).find(t => Array.isArray(t[2]) && t[2].some(p => p.at(-1) === id));
+  const wallet = { me: 1e6, b: 1e6 };
+  let body = 'me', save = '{"visits":4,"future":{"extra":1}}', site;
+  async function restore() {
+    site?.P.dispose();
+    site = await visit(id, open, la, lo);
+    const { G, K } = site;
+    G.npc = () => body === 'me' ? null : { life: { n: { uuid: body } } };
+    G.ensureSearch = async () => ({ visit(row) { site.go(row[3], row[4]); return { ok: true }; } });
+    K.kept = JSON.parse(save); K.save = () => { save = JSON.stringify(K.kept); };
+    K.pay = async (won, valid, _, issue) => {
+      await Promise.resolve();
+      if (!valid()) return false;
+      wallet[body] -= won; issue(); return true;
+    };
+    site.set(2026, 12, 27, 13).run(3);
+  }
+  const desk = () => {
+    site.G.st.activityTrip = null;
+    const p = site.P.spot.board;
+    return site.go(p.x, p.z).offers();
+  };
+  async function arrival() {
+    assert.ok(await goThing(site.G, title, pins.find(p => p.at(-1) === id)));
+    return site.G.st.activityTrip.select(site.offers().map(o => ({ ...o, placeId: id })));
+  }
+  await restore();
+  const late = desk().at(-1).run(); body = 'b'; await late;
+  assert.deepEqual(wallet, { me: 1e6, b: 1e6 }); assert.ok(!site.K.kept.paid);
+  body = 'me'; const buy = desk().at(-1); await Promise.all([buy.run(), buy.run()]);
+  const stale = await arrival(); body = 'b'; await stale.run();
+  assert.ok(!site.G.st.seat);
+  assert.equal((await arrival()).icon, '🎫', 'the next citizen needs a separate ticket');
+  await desk()[0].run();
+  const balances = dive ? { me: 450000, b: 560000 } : { me: 920000, b: 920000 };
+  assert.deepEqual(wallet, balances);
+  body = 'me'; await restore();
+  const saved = save;
+  site.G.st.parkBike = () => false; await (await arrival()).run();
+  assert.ok(!site.G.st.seat); assert.equal(save, saved);
+  delete site.G.st.parkBike;
+  for (const who of ['me', 'b']) {
+    body = who;
+    await (await arrival()).run();
+    assert.ok(site.G.st.seat); assert.deepEqual(wallet, balances);
+    if (dive) {
+      const j = site.P.jump, start = j.y;
+      for (let i = 0; i < 2500 && j.phase === 'climb'; i++) j.step(.05, 0, 0, true);
+      assert.equal(Math.round(j.top - start), body === 'me' ? 3300 : 2300);
+    }
+    site.P.ride.stop();
+    assert.equal((await arrival()).icon, '🎫', 'one launch each');
+  }
+  assert.deepEqual(JSON.parse(save).future, { extra: 1 });
+  assert.ok(!JSON.parse(save).paid);
+  const n = site.P.day.n;
+  site.K.kept.paid = dive ? { n, alt: 2300 } : n;
+  await (await arrival()).run(); assert.ok(site.G.st.seat); site.P.ride.stop();
+  body = 'me'; assert.equal((await arrival()).icon, '🎫', 'legacy unowned receipt used exactly once');
+  assert.deepEqual(wallet, balances); site.P.dispose();
+}
 console.log('visit-east-dive ok:', tri, 'triangles');

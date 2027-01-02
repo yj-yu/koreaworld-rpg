@@ -81,3 +81,26 @@ export const facing = wind => atan2(-wind.x, -wind.z);
 /** minutes and seconds of a flight, for the words after landing */
 export const clock = t => [Math.floor(t / 60), Math.round(t % 60)];
 export { PI };
+
+// A tandem ticket buys one launch. Keep the single receipt shape until
+// two different people are waiting. The old unowned ticket works once.
+export function flightTicket(paid, n, rider) {
+  if (Array.isArray(paid)) return paid.find(t => t?.n === n && t.rider === rider);
+  if (paid?.n === n && (paid.rider == null || paid.rider === rider)) return paid;
+}
+
+export function addFlightTicket(paid, ticket) {
+  if (!paid) return ticket;
+  const waiting = (Array.isArray(paid) ? paid : [paid]).filter(t => t?.n === ticket.n && t.rider !== ticket.rider);
+  if (!waiting.length) return ticket;
+  // A frequent visitor can have the oldest unspent ticket. Retire
+  // expired days and consumed launches, never somebody else's purchase.
+  waiting.push(ticket);
+  return waiting;
+}
+
+export function useFlightTicket(paid, ticket) {
+  if (paid === ticket) return null;
+  const left = paid.filter(t => t !== ticket);
+  return left.length > 1 ? left : left[0] ?? null;
+}
