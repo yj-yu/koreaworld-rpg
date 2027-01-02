@@ -77,6 +77,14 @@ const clone = value => JSON.parse(JSON.stringify(value));
 const defaultPath = length => Array.from({length}, (_, index) => index);
 const currentSection = state => state.path[state.section] ?? state.section;
 
+// Resolve the next visible section from the selected observation. The final
+// section's value is never consumed, but keeping it in range makes snapshots
+// and legacy recovery deterministic.
+function nextSection(section, choice) {
+  const order = CHOICES[section]?.findIndex(item => item[0] === choice) ?? 0;
+  return (section + 1 + Math.max(0, order)) % SECTION_COUNT;
+}
+
 export function sectionTitle(index, en = false) {
   return SECTION_NAMES[index]?.[en ? 1 : 0] ?? '';
 }
