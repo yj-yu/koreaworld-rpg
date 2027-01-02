@@ -50,7 +50,7 @@ export function createKite(saved, rnd = () => Math.random()) {
   // 연 높이(m): 오르는 중이면 목표 쪽으로, 바람이 약한 동안은 조금씩 내려감
   function height(now) {
     if (!k) return 0;
-    const u = Math.min(1, (now - k.t0) / (RISE_S * 1000));
+    const u = Math.max(0, Math.min(1, (now - k.t0) / (RISE_S * 1000)));
     let h = k.base + (k.goal - k.base) * u;
     if (k.dip && now > k.dip.t) h -= Math.min(1, (now - k.dip.t) / (DIP_S * 1000)) * DROP_H * .4;
     return h;
@@ -62,30 +62,68 @@ export function createKite(saved, rnd = () => Math.random()) {
     return k;
   }
   // 줄 당기기: 바람이 약한 동안이면 다시 오름(ok), 아니면 아무 일 없음
+  // The lull starts on the wind clock. A delayed rendering frame does
+  // not grant a fresh response window, nor can it erase a timely tug.
   function pull(now) {
     if (!k) return null;
-    if (k.dip && now >= k.dip.t && now <= k.dip.t + DIP_S * 1000) { const h = height(now); k.base = h; k.goal = TOP_H; k.t0 = now; k.dip = null; k.nextDip = nextDip(now); return { ok: true }; }
-    return { ok: false };
+    const start = k.nextDip;
+    if (now < start || now > start + DIP_S * 1000) return { ok: false };
+    k.dip ??= { t: start };
+    k.base = height(now);
+    k.goal = TOP_H;
+    k.t0 = now;
+    k.dip = null;
+    k.nextDip = nextDip(now);
+    return { ok: true };
   }
-  // 폴(또는 프레임)마다: 돌려줌 null 또는 { type: dip|drop|fall|held }
+
+  function held(at) {
+    k.held = true;
+    const first = !S.cities[k.city];
+    if (first) S.cities[k.city] = at;
+    return { type: 'held', kite: k, first, n: Object.keys(S.cities).length };
+  }
+
+  // Emit one transition per step for callers that display individual
+  // events. Resolve a missed tug at its deadline, never at render time.
   function step(now) {
-    if (!k) return null;
-    if (k.dip && now > k.dip.t + DIP_S * 1000) {
-      const h = height(now); k.base = h; k.goal = h - DROP_H; k.t0 = now; k.dip = null; k.nextDip = nextDip(now);
-      if (k.goal < FALL_H) { const f = k; k = null; return { type: 'fall', kite: f }; }
-      return { type: 'drop', kite: k };
+    if (!k || !Number.isFinite(now)) return null;
+    const target = k.start + HOLD_S * 1000;
+    const deadline = k.nextDip + DIP_S * 1000;
+    if (!k.held && now >= target && target <= deadline) return held(target);
+    if (now < k.nextDip) return null;
+    const fresh = !k.dip;
+    k.dip ??= { t: k.nextDip };
+    if (now <= deadline) return fresh ? { type: 'dip', kite: k } : null;
+    k.base = height(deadline);
+    k.goal = k.base - DROP_H;
+    k.t0 = deadline;
+    k.dip = null;
+    if (k.goal < FALL_H) {
+      const fallen = k;
+      k = null;
+      return { type: 'fall', kite: fallen };
     }
-    if (!k.dip && now >= k.nextDip) { k.dip = { t: now }; return { type: 'dip', kite: k }; }
-    if (!k.held && now - k.start >= HOLD_S * 1000) {
-      k.held = true;
-      const first = !S.cities[k.city]; if (first) S.cities[k.city] = now;
-      return { type: 'held', kite: k, first, n: Object.keys(S.cities).length };
+    k.nextDip = nextDip(deadline);
+    return { type: 'drop', kite: k };
+  }
+
+  // Flush elapsed events before drawing or accepting input. Consecutive
+  // misses strictly lower the goal and end the flight in at most two
+  // misses with the current constants. A held event must still be paid
+  // if the same frame also contains the subsequent fall.
+  function advance(now, emit) {
+    const flight = k;
+    while (flight && flight === k) {
+      const event = step(now);
+      if (!event) break;
+      emit(event, now);
+      if (event.type === 'dip') break;
     }
-    return null;
   }
   const land = () => { const f = k; k = null; return f; };
   const cities = () => Object.keys(S.cities);
-  return { launch, pull, step, land, height, cities, get kite() { return k; }, saved: S };
+  return { launch, pull, step, advance, land, height, cities, get kite() { return k; }, saved: S };
 }
 
 // 방패연 상자들(연 좌표계: 연 가운데, +z 가 바람 아래쪽): [가로, 높이, 두께, x, y, z, 색 키]

@@ -3,6 +3,7 @@
 // (public/data/seoul-*-real.json, 없으면 OSM 노선 번호와 배차 간격 예상치). 버스 도착 시간과 자전거 수는 예상치다.
 // Vite 번들 밖 모듈(public/llm, public/interact와 같은 방식): 처음 폰을 꺼낼 때 한 번 받는다. 따릉이는 main.js가 넘긴 Group과 __game.THREE로 그린다.
 // 화면 문구와 요금표는 public/data/phone.json.
+
 // Keep the optional analysis connector dormant, independent of citizen chat.
 const analysisEnabled = false;
 const unavailable = id => id === 'ai' && !analysisEnabled;
@@ -105,9 +106,9 @@ const parseSTPT = ab => {
 export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport, toggleCar, ws = {} }) {
   const jobOf = n => { const o = n?.occupation || '', N = typeof G.npc === 'function' ? G.npc() : G.npc; return N?.occ?.(n) ?? (o === '무직' ? '동네 주민' : o); }; // 31차 비평: 직업 글을 사람 창, 프로필, 폰 목록이 같게 ('Local resident'와 'Unemployed'가 엇갈렸다)
   const style = new Promise((onload, onerror) => mkEl('link', { rel: 'stylesheet', href: U('phone/phone.css'), onload, onerror }, D.head));
-  const [J, { colors, art, extra }, { streetMap, portraits }, { phoneDestination }] = await Promise.all([
+  const [J, { colors, art, extra }, { streetMap, portraits }, { phoneDestination }, { visitor }] = await Promise.all([
     fetch(new URL('data/phone.json', D.baseURI)).then(r => r.json()),
-    import('./icons.js'), import('./views.js'), import('../nav/landmark-entrance.js'), style,
+    import('./icons.js'), import('./views.js'), import('../nav/landmark-entrance.js'), import('../lib/visitor.js'), style,
   ]);
   const T = J.t, FA = J.fare, f = (k, v) => fmt(T[k], v);
   // 31차 비평: 터치 화면에는 키보드가 없으니 '내 차 부르기 (F)'의 키 글자를 뺀다
@@ -124,7 +125,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   let AF = null, AGE = null, CIJ = null, SH = null;
   import(U('lib/age-fare.js')).then(m => { AF = m; }, () => {});
   import(U('lib/shop-hours.js')).then(m => { SH = m; }, () => {});
-  fetch(new URL('data/city-interact.json', D.baseURI)).then(r => r.json()).then(j => { CIJ = j; AGE = j.fare?.age || null; }, () => {});
+  import(/* @vite-ignore */ U('lib/city-rules.js')).then(m => m.cityRules()).then(j => { CIJ = j; AGE = j.fare?.age || null; }, () => {});
   // 배달 앱: 지금 문 연 가게만 (가게에 들어갈 때와 같은 분류와 영업시간, lib/shop-hours.js isOpenAt). 표를 아직 못 읽었으면 모두
   const openNow = x => { if (!SH || !CIJ) return true; const k = CIJ.shop.find(([, re]) => re && new RegExp(re, 'i').test(x.name))?.[0] || 'food'; return SH.isOpenAt(k, gameHour() ?? 12, CIJ, Date.now(), x.name + '@' + Math.round(x.x) + ',' + Math.round(x.z)); };
   const curReg = () => {
@@ -400,7 +401,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const leaveSaddle = () => { ridePose?.pose.release(); ridePose = null; };
   // 아바타 동작이 끝난 뒤(carjack.js) 불려, 내 아바타를 안장과 손잡이, 도는 페달에 맞춘다
   st.bikePose = person => {
-    if (st.bike && bikeM && !fallenBike && st.mode === 'walk') bikeM.visible = !st.swimP?.on; // 헤엄치는 동안에는 자전거를 거둔다: 아바타가 물가의 안장에 남아 있었다
+    if (st.bike && bikeM && !fallenBike && st.mode === 'walk') bikeM.visible = !st.seat && !st.swimP?.on; // 헤엄치는 동안에는 자전거를 거둔다: 아바타가 물가의 안장에 남아 있었다
     const w = st.bike && st.mode === 'walk' && bikeKit && bikeM?.visible && !fallenBike && person?.children.find(o => o.visible && o.getObjectByProperty('isSkinnedMesh', true));
     if (!w) { if (ridePose) leaveSaddle(); return; }
     if (ridePose && (ridePose.w !== w || !ridePose.scale.equals(w.scale))) leaveSaddle();
@@ -416,6 +417,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     st.bike = false;
   };
   const onWalk = (person, mv) => {
+    // The vehicle interaction can still call this delegate after parking
+    // or returning the bike. A fall keeps the pass bound until recovery.
+    if (st.parkBike !== parkBike) return;
     if (fallenBike) {
       const b = fallenBike, dt = st.bikeDt || 1/60, p = bikeM.position;
       b.time += dt;
@@ -436,8 +440,46 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const u = person.userData, s = sin(st.walkPhase * .5) * (mv ? .42 : 0);
     person.position.y += .12; u.la.rotation.x = u.ra.rotation.x = -1.05; u.ll.rotation.x = -.95 + s; u.rl.rotation.x = -.95 - s;
   };
-  const bikeOn = on => { fallenBike = null; if (bikeM) bikeM.rotation.z = 0; st.bike = on; st.onWalk = on ? onWalk : null; if (on) (bikeM ||= mkBike()).visible = true; else { leaveSaddle(); if (bikeM) bikeM.visible = false; } };
-  if (sv.bike) bikeOn(true);
+  // The rental belongs to the player. Only bind a rider while pedalling.
+  // A parked pass stores one timestamp, so reloading needs no ticking clock.
+  const bikeOn = on => {
+    fallenBike = null;
+    if (bikeM) bikeM.rotation.z = 0;
+    if (on) {
+      st.bike = true; st.onWalk = onWalk; st.parkBike = parkBike;
+      (bikeM ||= mkBike()).visible = true;
+    } else {
+      if (st.onWalk === onWalk) st.onWalk = null;
+      if (st.parkBike === parkBike) { st.bike = false; st.parkBike = null; }
+      leaveSaddle();
+      if (bikeM) bikeM.visible = false;
+    }
+  };
+  const bikeTime = () => X(0, (sv.bikeParked || Date.now()) - sv.bike) / 6e4;
+  const bikeExtra = minutes => X(0, ceil((minutes - 60) / 5)) * 200;
+  function setPass(start, paused, fee, what) {
+    const rental = { ...sv, bike: start };
+    if (paused) rental.bikeParked = paused;
+    else delete rental.bikeParked;
+    // Check that the new pass can be saved before charging the wallet.
+    if (!svJ(KEY, rental)) { toast('자전거 이용 상태를 저장할 수 없어요'); return false; }
+    if (fee && !pay(fee, what)) { save(); return false; }
+    sv.bike = start;
+    if (paused) sv.bikeParked = paused;
+    else delete sv.bikeParked;
+    bikeOn(!!start && !paused);
+    return true;
+  }
+  function parkBike() {
+    if (!sv.bike || sv.bikeParked) return true;
+    if (!setPass(sv.bike, X(sv.bike, Date.now()))) return false;
+    toast('🚲 이용 시간을 멈췄어요. 휴대폰 교통에서 다시 타세요.');
+    return true;
+  }
+  const canPedal = () => st.mode === 'walk' && st.onGround !== false && !st.seat && !st.airRide &&
+    !st.metro && !st.home?.active && !G.interact?.inside && !G.traffic?.riding && !trip && !regional?.riding && !st.swimP;
+  if (!Number.isSafeInteger(sv.bikeParked) || !sv.bike || sv.bikeParked < sv.bike) delete sv.bikeParked;
+  if (sv.bike && !sv.bikeParked) bikeOn(true);
 
   // 택시: 부르면 가장 가까운 길가로 실제로 달려온다. 걸어가 뒷문을 열고 타고(traffic-ext/called-taxi.js), 요금은 내릴 때 온 만큼 낸다.
   // 택시가 올 수 없는 곳(길 자료가 없는 섬 등)에서만 예전처럼 바로 옮겨 준다. 지역별 요금표와 심야할증(추정) 반영.
@@ -483,7 +525,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     // 걸리는 분: 잡는 데 4분 + 도로 거리(직선 x 1.3) / 그 시각 도로 속도(city-interact.json taxiSpeed, 서울시 2024 통행속도). 개찰구 쪽 택시와 같은 셈
     const S = CIJ?.taxiSpeed, h = gameHour() ?? 12, kmh = !S ? 22 : SH?.roadKmh ? SH.roadKmh(S, h, Date.now(), !!SH.inCore && (SH.inCore(S, O.lat - p.z / O.kz, O.lon + p.x / O.kx) || SH.inCore(S, ...llNow().map(Number)))) : S.peak.find(([a, b]) => a <= h && h < b)?.[2] ?? S.wd;
     destination = null;
-    trip = { p, fare, base: N(fare, info.base || FA.taxi), plate, min: given?.min ?? Math.round(4 + dd(p) * 1.3 / 1e3 / kmh * 60) }; close(); toast(f('taxiOk', { p: plate })); // 폰을 닫고 배차 답은 화면 알림으로
+    trip = { p, fare, here: visitor({ G: () => G }), base: N(fare, info.base || FA.taxi), plate, min: given?.min ?? Math.round(4 + dd(p) * 1.3 / 1e3 / kmh * 60) }; close(); toast(f('taxiOk', { p: plate })); // 폰을 닫고 배차 답은 화면 알림으로
     ride(trip); return true;
   };
   // 내릴 때 낸다. 도중에 내리면 온 만큼(기본요금부터), 그사이 돈을 써서 모자라면 있는 만큼만
@@ -495,10 +537,11 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   // Cancelling only the wait lets a late terrain tile move the next citizen.
   const arrive = async (tp, onMove) => {
     const { p } = tp, move = tp.move = new AbortController();
+    const beforeMove = () => trip === tp && tp.here() && !st.seat && st.parkBike?.() !== false;
     const cancelled = new Promise(r => move.signal.addEventListener('abort', () => r(false), { once: true }));
     const timer = setTimeout(() => move.abort(), 20000);
     try {
-      return await Promise.race([safeTeleport(p.x, p.z, p.name, undefined, undefined, { signal: move.signal, onMove }), cancelled]);
+      return await Promise.race([safeTeleport(p.x, p.z, p.name, undefined, undefined, { signal: move.signal, beforeMove, onMove }), cancelled]);
     } finally { clearTimeout(timer); tp.move = null; }
   };
   const finishTaxi = async (tp, result, share) => {
@@ -509,7 +552,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (hop) { tp.fading = true; fl.style.background = '#000'; fl.style.opacity = 1; close(); }
     try {
       if (hop) await new Promise(r => setTimeout(r, 450));
-      if (trip !== tp) return;
+      if (trip !== tp || hop && !tp.here()) return;
       // The rider can already be at the destination while its buildings are loading.
       // Ending that wait must neither undo the trip nor bill the next citizen.
       let paid;
@@ -522,7 +565,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       if (hop || (result === 'arrived' && left > 150)) {
         const ok = await arrive(tp, settleFare);
         if (ok === false && paid === undefined) {
-          if (trip === tp) toast(T.taxiCancelled);
+          if (trip === tp && tp.here()) {
+            if (tp.retryBike && tp.retryBike === sv.bikeParked) setPass(sv.bike, 0);
+            toast(T.taxiCancelled);
+          }
           return;
         }
       }
@@ -536,10 +582,18 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       if (trip === tp) { if (hop) fl.style.opacity = 0; trip = null; }
     }
   };
+  // The rider may choose another destination before dispatch or car
+  // loading finishes. Never use this check after our own teleport moves.
+  const waiting = tp => {
+    if (trip !== tp) return false;
+    if (tp.here()) return true;
+    trip = null; refresh();
+    return false;
+  };
   const ride = async tp => {
-    const T0 = await G.ensureTraffic?.().catch(() => null); let left = 100; while (trip === tp && T0 && !T0.dispatch?.taxi && left--) await new Promise(r => setTimeout(r, 100)); // 출동 모듈을 받는 동안
-    if (trip !== tp) return;
-    tp.job = T0?.dispatch?.taxi?.call({ to: p2(tp.p), plate: tp.plate, onEnd: (why, share) => {
+    const T0 = await G.ensureTraffic?.().catch(() => null); let left = 100; while (waiting(tp) && T0 && !T0.dispatch?.taxi && left--) await new Promise(r => setTimeout(r, 100)); // 출동 모듈을 받는 동안
+    if (!waiting(tp)) return;
+    tp.job = T0?.dispatch?.taxi?.call({ here: tp.here, to: p2(tp.p), plate: tp.plate, onEnd: (why, share) => {
       if (trip !== tp) return;
       if (why === 'none') return void oldRide(tp);
       if (why === 'left') { trip = null; refresh(); return; } // 타지 않았다: 요금이 없다
@@ -549,14 +603,22 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   };
   const p2 = p => ({ x: p.x, z: p.z });
   const oldRide = async tp => {
-    tp.job = null; close();
+    if (!waiting(tp)) return;
+    tp.job = null;
+    if (st.seat) { trip = null; toast(T.taxiCancelled); refresh(); return; }
+    close();
     if (G.online?.hour != null) {
       const taxi = await import(/* @vite-ignore */ U('phone/taxi.js')).catch(() => null);
-      if (trip !== tp) return;
-      tp.live = await taxi?.boardPhoneTaxi(G, tp.p, toggleCar, () => trip === tp);
+      if (!waiting(tp)) return;
+      // An unavailable driver can still fall back to a jump. Undo only
+      // this automatic pause if neither way of leaving succeeds.
+      const boarded = await taxi?.boardPhoneTaxi(G, tp.p, toggleCar, () => trip === tp && tp.here(),
+        () => { tp.retryBike = sv.bikeParked; });
+      if (boarded === false) { if (trip === tp) trip = null; return; } // refused, not a reason to teleport
+      tp.live = boarded;
       if (trip !== tp) { tp.live?.(true); return; }
     }
-    if (!tp.live) await finishTaxi(tp, 'hop');
+    if (!tp.live && waiting(tp)) await finishTaxi(tp, 'hop');
   };
 
   // 카메라: 지금 화면을 찍어 폰 앨범(최대 12장)에 저장한다.
@@ -919,7 +981,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       if (token !== transitLoad) return;
       regional = createRegional({
         G, P, toXZ, safeTeleport, toast, sv, save, btn, row, note, card, m, arr, esc, nm, match, dist, dir, close,
-        busy: () => !!trip || !!sv.bike || !!st.metro || !!st.airRide, redraw: drawTransit,
+        busy: () => !!trip || !!(sv.bike && !sv.bikeParked) || !!st.metro || !!st.airRide, redraw: drawTransit,
         guide: s => { setNav(s); close(); }, taxi: () => go('taxi'),
         classic: () => { dropTransit(); drawTransit(); },
         release: dropTransit, json: transitData
@@ -1032,9 +1094,33 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const local = regionalBike(), en = window.__i18n?.on;
       if (!local && dockLoad) releaseDocks();
       const source = local ? regionalStations() : tp();
-      if (source === undefined) return wait;
       const title = local ? bikeTitle() : T.bike;
-      if (!source) return card(title, m(T.noData) + (local ? btn(en ? 'Retry' : '다시 시도', () => {
+      // The pass is local even if the dock list has not loaded.
+      const passCard = (dock, at) => {
+        if (!sv.bike) return '';
+        const start = sv.bike, paused = sv.bikeParked, minutes = bikeTime(), extra = bikeExtra(minutes);
+        const current = () => sv.bike === start && sv.bikeParked === paused;
+        return card(paused ? '🚲 자전거 이용 일시정지' : T.bikeUse,
+          arr(T.useTime, `<em>${F(minutes)}${T.min}</em>`) + (extra ? arr(T.over, won(extra)) : '')
+          + btn(paused ? '다시 타기' : '잠시 내리기', () => {
+            if (!current()) return refresh();
+            if (paused) {
+              if (!canPedal()) return toast('밖에서 걷고 있을 때 다시 탈 수 있어요');
+              // Keep elapsed riding time even when the device clock changed while parked.
+              if (setPass(Date.now() - (paused - start), 0)) toast('🚲 자전거를 다시 탔어요');
+            } else parkBike();
+            refresh();
+          }, paused ? 'g' : 'k')
+          + (dock === undefined ? '' : btn(at ? f('giveBack', { n: esc(dock.name) }) : T.giveFar, () => {
+            const total = bikeTime();
+            if (!current() || !dock || dd(dock) >= 30 || extra !== bikeExtra(total)) return refresh();
+            if (!setPass(0, 0, extra, T.over)) return;
+            cnt('bike'); msg(title, f('bikeBack', { n: dock.name, m: F(total), o: extra ? ', ' + T.over + ' ' + won(extra) : '' }));
+            toast(T.bikeBackT); refresh();
+          }, paused ? 'k' : 'g', !at)));
+      };
+      if (source === undefined) return passCard() + wait;
+      if (!source) return passCard() + card(title, m(T.noData) + (local ? btn(en ? 'Retry' : '다시 시도', () => {
         releaseDocks();
         refresh();
       }) : ''));
@@ -1046,20 +1132,11 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const info = local ? (en
         ? 'Stations from the Korean public bike register. Prices and availability are simulated.'
         : '전국자전거대여소표준데이터 기준 위치예요. 요금과 남은 자전거 수는 게임 설정이에요.') : T.bikeNote;
-      let top;
-      if (sv.bike) {
-        const mn = (Date.now() - sv.bike) / 6e4, over = X(0, ceil((mn - 60) / 5)) * 200;
-        top = card(T.bikeUse, arr(T.useTime, `<em>${F(mn)}${T.min}</em>`) + (over ? arr(T.over, won(over)) : '')
-          + btn(at ? f('giveBack', { n: esc(s0.name) }) : T.giveFar, () => {
-            if (!sv.bike || !s0 || dd(s0) >= 30) return refresh();
-            if (over && !pay(over, T.over)) return;
-            sv.bike = 0; save(); bikeOn(false); cnt('bike'); msg(title, f('bikeBack', { n: s0.name, m: F(mn), o: over ? ', ' + T.over + ' ' + won(over) : '' })); toast(T.bikeBackT); refresh();
-          }, 'g', !at));
-      } else top = card(pass, at ? m(f('atDock', { n: esc(s0.name) })) + btn(en ? 'Rent bike' : '자전거 대여', () => {
+      let top = sv.bike ? passCard(s0 ?? null, at) : card(pass, at ? m(f('atDock', { n: esc(s0.name) })) + btn(en ? 'Rent bike' : '자전거 대여', () => {
         if (sv.bike || dd(s0) >= 30) return refresh();
-        if (st.mode !== 'walk') return toast(T.walkOnly);
-        if (!pay(FA.bike, title)) return;
-        sv.bike = Date.now(); save(); bikeOn(true); toast(local ? (en ? '🚲 Bike rented' : '🚲 자전거를 빌렸어요') : T.bikeGo); refresh();
+        if (!canPedal()) return toast(T.walkOnly);
+        if (!setPass(Date.now(), 0, FA.bike, title)) return;
+        toast(local ? (en ? '🚲 Bike rented' : '🚲 자전거를 빌렸어요') : T.bikeGo); refresh();
       }, 'g') : m(T.rentFar));
       if (local && !ns.length) top += note(en ? 'No registered docks within 2 km.' : '2km 안에 등록된 대여소가 없어요.');
       if (local) top += btn(dockLoad.opening ? (en ? 'Loading' : '불러오는 중') :

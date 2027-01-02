@@ -133,13 +133,27 @@ padding:0!important;border:0!important;background:none!important;box-shadow:none
 body:has(#npc-life-btn) ${LINE}{top:calc(var(--follow-y,180px) + 42px)!important}
 body.mb-port ${LINE}{top:max(calc(var(--mb-stack,190px) - 38px + var(--mb-nav,0px)),calc(var(--col-top,0px) + var(--col-q,0px) + var(--col-w,0px) - 6px))!important}
 body.mb-port:has(${LINE}){--line-gap:var(--line-h,40px)}
+/* 접힌 버스 줄의 누름 칸은 글자 아래로 9px 더 뻗는다. 안내를 닫아도 대기 단추는 제자리에 둔다. */
+body.mb-port:has(#bus-bar${ON.fold}) #ui-coach.open{margin-top:calc(var(--line-gap) + 6px)}
 /* 세로 보행 중 오른쪽 상황 단추(여백 14 + 지하철 최대 82)와 버스 단추의 누름 칸(좌우 7, 상하 9)을 비운다. */
-body.mb-port:not(:has(#speed[style*="block"])) #bus-bar${ON.fold}{max-width:min(330px,calc(100vw - var(--edge-x,12px) - 104px - var(--mb-r,0px)))!important;overflow-wrap:anywhere}
+body.mb-port:not(:has(#speed[style*="block"])) #bus-bar${ON.fold}{
+--bus-left:max(var(--edge-x,12px),calc(var(--mb-l,0px) + 7px));
+left:var(--bus-left)!important;max-width:min(330px,calc(100vw - var(--bus-left) - 104px - var(--mb-r,0px)))!important;overflow-wrap:anywhere}
 body.mb-port:not(:has(#speed[style*="block"])) #bus-bar${ON.fold} div{flex-wrap:wrap;row-gap:18px!important}
 body.mb-port:not(:has(#speed[style*="block"])) #bus-bar${ON.fold} button{max-width:100%}
 /* 가로 화면의 왼쪽 칸은 스틱까지 60 px뿐이고 주변 할 일 단추도 온다. 장소 카드 오른쪽, 상황별 단추(#mb-ctx)와 그 이름표의 왼쪽 위가 늘 비어 있다 */
 body.mb-land:not(:has(#speed[style*="block"])) ${LINE}{left:calc(var(--plan-r,220px) + 8px)!important;top:calc(var(--edge-y,12px) + 108px)!important;max-width:calc(100vw - var(--plan-r,220px) - 276px - var(--mb-r,0px))!important}
 body.mb-land:not(:has(#speed[style*="block"])) ${LINE} div{flex-wrap:wrap}
+/* 도착 시각은 단추 위까지 넓게 쓴다. 가로 화면에서 상황 단추는 오른쪽 220px부터
+   46px 폭으로 쌓인다. 탑승 단추의 좌우 7px와 위아래 9px 터치 영역을 비운다. */
+body.mb-land:not(:has(#speed[style*="block"])) #bus-bar${ON.fold}{
+--bus-room:calc(100vw - var(--plan-r,220px) - var(--mb-r,0px));
+top:calc(var(--mb-t,0px) + clamp(56px,100vh - var(--mb-b,0px) - var(--mb-t,0px) - 296px,120px))!important;
+max-width:calc(var(--bus-room) - 136px)!important;overflow-wrap:anywhere;line-height:1.2}
+body.mb-land:not(:has(#speed[style*="block"])) #bus-bar${ON.fold} div{max-width:calc(var(--bus-room) - 283px);row-gap:18px!important}
+body.mb-land:not(:has(#speed[style*="block"])) #bus-bar${ON.fold} button{max-width:100%;white-space:normal;word-break:keep-all;text-wrap:balance;text-align:start}
+/* 인사 단추가 보이면 상황 단추들이 맨 아래 가로 한 줄이 된다. */
+body.mb-land:not(:has(#speed[style*="block"])):has(#mb-btn-greet:not([style*="none"])) #bus-bar${ON.fold} div{max-width:calc(var(--bus-room) - 174px)}
 /* 운전 중에는 지금 자리(#spd-w)가 한 줄이라 바로 그 아래. 가로 화면의 운전대와 스틱 단추를 비킨다 */
 body.mb-touch:has(#speed[style*="block"]) ${LINE}{top:calc(var(--hud-top,110px) + 34px)!important}body.mb-touch:has(#speed[style*="block"]):has(#npc-life-btn) ${LINE}{top:calc(var(--hud-top,110px) + 110px)!important}
 #carried${ON.fold} strong,#subdue${ON.line} strong,#bus-bar${ON.fold} span{color:#ffd68a;font-weight:700}#bus-bar${ON.fold} span{padding:0}

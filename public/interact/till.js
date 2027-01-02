@@ -3,7 +3,8 @@
 // shop-crew.js moves the person behind the counter. Every step is a wait of the player's own clock, so that a press of E hurries
 // it, a step back before the payment calls it off, and nothing goes on when the shop is gone.
 import { goodOf, wearable } from '../people/goods.js';
-import { shapeOf } from '../people/props.js';
+import { productGeometry } from '../people/props.js';
+import { grocery } from '../lib/groceries.js';
 import { tillOf, faceOf, staffOnly } from './shop-floor.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, PI } = Math, ang = a => atan2(sin(a), cos(a));
@@ -62,7 +63,11 @@ export function createTill(io) {
   // Keep only the visible prop from an older purchase. Its receipt and
   // seated callback belong to that transaction alone.
   let earlier = [];
-  const paidHands = () => fillHands(earlier, handsFor(carried, '', bagged));
+  const paidHands = () => {
+    const next = handsFor(carried, '', bagged);
+    if (kind === 'mart' && carried.every(g => grocery(g.name))) for (const h of next) h.grocery = true;
+    return fillHands(earlier, next);
+  };
   function accept(goods, bag) {
     earlier = paidHands().slice(0, 1);
     carried = goods; bagged = bag; sipping = false; sipT = goods[0]?.use === 'sip' ? 4 : 0; dirty = true;
@@ -70,15 +75,27 @@ export function createTill(io) {
 
   // ---- goods on the counter
   function shape(g) {
-    const key = g.id + g.colour; let s = shapes.get(key); if (s) return s; const a = shapeOf(g.id, g.colour), geo = new THREE.BufferGeometry();
-    for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3]]) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a[k]), n));
-    geo.setIndex(a.index); geo.computeBoundingBox(); geo.computeBoundingSphere(); shapes.set(key, geo); return geo;
+    const key = g.id + g.colour;
+    if (!shapes.has(key)) shapes.set(key, productGeometry(THREE, g));
+    return shapes.get(key);
   }
   function put(g, [x, z], yaw = F.yaw + .3) {
     mat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, side: THREE.DoubleSide }); const geo = shape(g), m = new THREE.Mesh(geo, mat), b = geo.boundingBox;
     m.position.set(x, F.y - b.min.y + .002, z); m.rotation.y = yaw; m.layers.set(io.layer); m.userData.to = null; room.group.add(m); meshes.push(m); return m;
   }
   function clear(m) { const i = meshes.indexOf(m); if (i >= 0) meshes.splice(i, 1); room.group.remove(m); }
+  // The same counter serves a person ahead of us, including when we
+  // arrive mid-scan. Their purchase never joins the player's basket.
+  let other = null;
+  function counter() {
+    const clerk = io.crew(), item = clerk?.counterGood;
+    if (other && item !== other.item) { clear(other.mesh); other = null; }
+    if (!item || !F) return;
+    const spot = clerk.scanning ? F.scan : F.give;
+    if (!other) other = { item, mesh: put(item, spot) };
+    other.mesh.userData.to = spot;
+  }
+
   function show(n) { // the small customer display beside the till
     total = n; if (!globalThis.document?.createElement) return;
     if (!screen) {
@@ -102,7 +119,7 @@ export function createTill(io) {
   async function errand(body) {
     if (run || !F) return false; const r = run = { wait: null, fast: false, off: false, paid: false, press: null, drive: true, look: 1.1, t: 0 }; let ok = false;
     try { ok = await body(r); } catch (e) { if (e === OFF) ok = !!r.delivered; else console.warn('[till]', e); }
-    if (run === r) run = null; for (const m of [...meshes]) if (m !== cup?.mesh) clear(m); if (screen) screen.m.visible = false; reach = extra = null; dirty = true; ask(); const c = io.crew(); c?.quit?.(); if (c && !order?.serving) c.cmd = null; return ok;
+    if (run === r) run = null; for (const m of [...meshes]) if (m !== cup?.mesh && m !== other?.mesh) clear(m); if (screen) screen.m.visible = false; reach = extra = null; dirty = true; ask(); const c = io.crew(); c?.quit?.(); if (c && !order?.serving) c.cmd = null; return ok;
   }
   // Who came later stands behind the others and moves up with them. E asks the clerk to be quick.
   async function inLine(r) {
@@ -122,13 +139,19 @@ export function createTill(io) {
   async function card(r, sum, confirm, give) {
     clerk({ task: 'till' }); say(tr(T.cardIn), 1.8); show(sum); let now = false; ask('💳', fmt(T.payNow, { n: sum.toLocaleString() }), () => { now = true; }); hold([F.screen[0], F.screen[1]], { key: 'card', side: 'R', need: 'card', how: 'card', up: F.screenY - F.y - .03, lean: .06 });
     await wait(.55 * quick()); if (!now) await wait(.8 * quick()); if (r.off) throw OFF;
-    r.paid = true; ask(); let ok = false; try { ok = await confirm(); } catch (e) { r.paid = false; throw e; } if (!ok) { r.paid = false; return false; }
-    r.give = give;
+    // The wallet may still be loading. Until it accepts, walking away
+    // cancels the sale. Arm the handoff in the same turn as the debit
+    // so leaving before the confirmation promise resumes is safe.
+    ask();
+    const current = () => run === r && !r.off;
+    const approved = () => { r.paid = true; r.give = give; };
+    if (!await confirm(current, approved)) return false;
+    if (!r.paid) approved(); // Settling an existing tab has no new receipt.
     await wait(.35 * quick()); extra = null; dirty = true; return true;
   }
   function hold(p, o) { extra = { key: o.key + o.side, do: 'hold_at', side: o.side, need: o.need, at: at(p, o.up ?? .10), how: o.how || 'reach', lean: o.lean ?? .08 }; dirty = true; }
 
-  // The things in the basket, or asked for at the counter (fetch), pass over it. confirm(bag): takes the money, true when paid
+  // The things in the basket, or asked for at the counter (fetch), pass over it. confirm(bag, current, approved) checks the visit and reports payment
   const sale = ({ items, sum, fetch, confirm, bagless }) => errand(async r => {
     const goods = items.map(([name, price]) => ({ ...goodOf(name), name, price })), n = goods.length, list = []; let bag = false, left = sum ?? goods.reduce((a, g) => a + g.price, 0);
     r.fetch = fetch; await toTill(r);
@@ -147,7 +170,7 @@ export function createTill(io) {
       if (!r.fast) { say(tr(T.bagAsk), 1.8); clerk({}); ask('🛍️', fmt(T.bagYes, { n: BAG }), () => { bag = true; }); await wait(1.3); if (bag) { left += BAG; show(left); } }
     } else bag = n > 1 && !bagless;
     const give = n ? () => accept(goods, bag || n > 2) : null;
-    if (!await card(r, left, () => confirm(bag && kind === 'conv' ? BAG : 0), give)) return false;
+    if (!await card(r, left, (current, approved) => confirm(bag && kind === 'conv' ? BAG : 0, current, approved), give)) return false;
     if (n) {
       clerk({ task: 'hand', handAt: at(F.give, .14) }); say(tr(T.thanks), 1.8); hold(F.give, { key: 'take', side: 'R', up: .14 }); await wait(.55 * quick());
       handoff(r); for (const m of list) clear(m); extra = null; dirty = true; outT = 0; clerk({}); await wait(.35 * quick());
@@ -198,7 +221,7 @@ export function createTill(io) {
     if (order) { if (!order.ready) { const o = order.t; order.t -= dt; if (o > 3.6 && order.t <= 3.6) sfx('steam'); if (order.t <= 0 && !run) ready(); } else if (order.serving > 0 && (order.serving -= dt) <= 0) { order.serving = 0; const c = io.crew(); if (c && !run) c.cmd = null; } }
     if (!b && carried.length === 1 && carried[0].use && !run && !seated) { sipT -= dt; const on = sipT < 0; if (on !== sipping) { sipping = on; dirty = true; } if (sipT < -4) { sipT = 14; if (carried[0].use === 'snack' && (carried[0].bites = (carried[0].bites || 0) + 1) > 1) { carried = []; } dirty = true; } } else if (sipping) { sipping = false; dirty = true; }
     if (!b && seated && cup == null && carried.length === 1 && carried[0].use === 'sip') { const c = carried[0]; carried = []; dirty = true; io.serve(c.name); c.seated?.(); }
-    slide(dt); if (dirty) { dirty = false; compose(); }
+    counter(); slide(dt); if (dirty) { dirty = false; compose(); }
     const r = run; if (!r) return null; r.t += dt; let go = null;
     const G = r.goal || F; if (r.drive) { const dx = G.x - x, dz = G.z - z, d = hypot(dx, dz), stuck = r.last != null && r.last - d < dt * .4; r.stuck = stuck ? (r.stuck || 0) + dt : 0; r.last = d; if (d < .06 || r.stuck > .3) r.drive = false; else go = { yaw: atan2(dx, dz), d }; }
     if (!go) st.yaw += ang(G.yaw - st.yaw) * min(1, dt * 9);

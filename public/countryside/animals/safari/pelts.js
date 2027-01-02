@@ -3,6 +3,7 @@
 export const PELTS = `
 vec3 anPelt(vec3 c, vec3 p, vec2 look, float fine) {
   vec3 black = vec3(.012, .01, .009); float own = look.y * 60.; float n = anN(p * vec3(4., 5., 4.) + own);
+  if (look.x > 6.5) return mix(c, vec3(.72, .68, .58), .85 * smoothstep(.64, .69, anN(p * 15. + own)) * smoothstep(.55, .62, p.y) * smoothstep(1., .95, p.y)); // dapples of a deer
   if (look.x > 5.5) return mix(c, black * 3., .8 * smoothstep(.6, .66, anN(p * 11. + own)) * smoothstep(.2, .3, p.y));
   if (look.x > 4.5) { // a net of pale lines, wider apart on the body than on the legs
     float line = abs(anN(p * vec3(4.4, 3.8, 4.4) + own) - .5); float field = smoothstep(.03, .06, line);

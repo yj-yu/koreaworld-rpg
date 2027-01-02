@@ -56,6 +56,26 @@ const cross = { c: 4, w: 8, pts: [[0, -200], [0, 200]] };
 const bridge = { c: 1, w: 26, bridge: true, pts: [[-200, -150], [200, -150]], sidewalkRuns: [[[-200, -150], [200, -150]]] };
 const roads = [arterial, minor, cross, bridge];
 const base = { roads, cx: 0, cz: 0, R: 300, heightAt: slope, coverAt: () => 0, isBlocked: () => false };
+// A stair over a footway occupies the same plan as the sidewalk.
+// No tree, grate, bollard or fence through its flight. A ground path
+// and a later visit after the stairs have unloaded keep the old layout.
+{
+  const options = { ...base, blds: [], roads: [arterial] };
+  const first = placeBoulevardTrees(options);
+  const { x, z } = first.find(t => t.z > 0 && Math.abs(t.x) < 100);
+  const walk = { c: 7, w: 2.2, pts: [[x-9,z],[x+9,z]] };
+  const path = { ...options, roads: [arterial,walk] };
+  const ramp = { ...options, roads: [arterial,{...walk,bridge:true,ys:[7,.3]}] };
+  const inside = p => Math.abs(p.x-x) < 9 && Math.abs(p.z-z) < 1.1;
+  assert.deepEqual(placeBoulevardTrees(path), first);
+  const free = placeBoulevardTrees(ramp);
+  assert.ok(free.length && !free.some(inside));
+  const street = opt => Object.values(placeSidewalkProps(opt)).flat();
+  assert.ok(street(path).some(inside));
+  assert.ok(!street(ramp).some(inside));
+  assert.deepEqual(placeBoulevardTrees(options), first);
+}
+
 // A tree can clear the building and still block the final walk to a lift.
 // Keep this entrance local to the currently loaded street.
 {

@@ -2,7 +2,7 @@
 import { makeKit } from '../visit/kit.js';
 import { daySale, hasDay, rememberDay } from '../visit/day-sale.js';
 import { pause } from '../visit/pause.js';
-import { createDay } from '../visit/east/when.js';
+import { createVisitDay } from '../visit/visit-day.js';
 import { visitor } from '../lib/visitor.js';
 import { makeNotebook, noteSight } from './field-notes.js';
 import { createPortal } from './portal.js';
@@ -18,7 +18,7 @@ const RIDE = {
 };
 
 export function createSite({ THREE, scene }, cave) {
-  const K = makeKit({ THREE, scene, place: { id: 'cave-' + cave.id } }), { gate } = cave, clock = createDay();
+  const K = makeKit({ THREE, scene, place: { id: 'cave-' + cave.id } }), { gate } = cave, clock = createVisitDay();
   const at = { x: gate.x + sin(gate.yaw) * (gate.mouth ? 2.2 : 0), z: gate.z + cos(gate.yaw) * (gate.mouth ? 2.2 : 0) };
   const book = makeNotebook(cave);
   const portal = gate.mouth && createPortal(K, cave);
@@ -61,7 +61,9 @@ export function createSite({ THREE, scene }, cave) {
     return () => {
       look();
       const { pos, activityTrip } = K.G().st;
-      return !dead && !room && date === day.n && trip === activityTrip && state === 'open' &&
+      // A request accepted before last entry may finish loading until closing.
+      return !dead && !room && date === day.n && trip === activityTrip &&
+        (state === 'open' || (entering && state === 'late')) &&
         hypot(at.x - pos.x, at.z - pos.z) <= REACH;
     };
   }
@@ -77,12 +79,13 @@ export function createSite({ THREE, scene }, cave) {
   }
   async function enter(ready) {
     if (entering || !ready()) return;
+    reading = null;
     entering = true;
     try {
       const { enterCave } = await import('./room.js');
       if (!ready()) return;
       const g = K.G(), low = !!g.mobile?.lowSpecActive || g.env?.quality === 'low';
-      room = await enterCave({ K, cave, low, asleep: asleep(cave, day), onStep, near: inside, onLeave });
+      room = await enterCave({ K, cave, low, canEnter: ready, asleep: asleep(cave, day), onStep, near: inside, onLeave });
       if (dead) room?.leave(true);
       if (!room || room.over) { room = null; return; }
       warned = false;
@@ -138,20 +141,21 @@ export function createSite({ THREE, scene }, cave) {
       if (room || entering || !K.onFoot()) return;
       const d = hypot(at.x - x, at.z - z), r = REACH;
       if (d > r) return;
-      const add = (k, icon, label, run, slots) => out.push({ kind: 'visit', x: at.x, z: at.z, d: d + k, r: r + k, low: -4, icon, label: K.L(label, slots), run });
       const name = { name: K.L(cave.ko) };
-      if (state !== 'open') add(0, '🚧', '{name}: 닫힌 까닭 보기', () => K.say(...closedText(state, row())), name);
+      const board = { name: cave.ko, label: K.L('{name} 안내판 보기', name),
+        run: valid => read(boardLines(cave, row(), K.L), valid) };
+      const add = (icon, label, run, slots) => out.push({ kind: 'visit', x: at.x, z: at.z, d, r, low: -4, icon, label: K.L(label, slots), run, board });
+      if (state !== 'open') add('🚧', '{name}: 닫힌 까닭 보기', () => K.say(...closedText(state, row())), name);
       else if (!paid()) {
         const trip = K.G().st.activityTrip, buy = ticket(), slots = { ...name, won: cave.fee.toLocaleString('en-US') };
         if (!trip?.id && trip?.name === cave.ko && trip.close?.()) {
           const go = entry();
-          add(0, '🎫', '{name} 바로 입장 ({won}원)', async () => {
+          add('🎫', '{name} 바로 입장 ({won}원)', async () => {
             if (trip.close() && await buy() && trip.close()) await go();
           }, slots);
-        } else add(0, '🎫', '{name} 입장권 {won}원', buy, slots);
-      } else if (gate.ride) add(0, RIDE[gate.ride][0], RIDE[gate.ride][1], entry());
-      else add(0, '🕯️', '{name}에 들어가기', entry(), name);
-      add(.1, '🪧', '{name} 안내판 보기', () => read(boardLines(cave, row(), K.L)), name);
+        } else add('🎫', '{name} 입장권 {won}원', buy, slots);
+      } else if (gate.ride) add(RIDE[gate.ride][0], RIDE[gate.ride][1], entry());
+      else add('🕯️', '{name}에 들어가기', entry(), name);
     },
     dispose() { dead = true; room?.leave(true); portal?.dispose(); K.clear(); },
   };

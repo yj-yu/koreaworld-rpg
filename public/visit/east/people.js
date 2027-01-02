@@ -6,6 +6,9 @@ const COATS = [0x23262d, 0x1d2b45, 0x5b5f63, 0x7a1f24, 0xc8bda6, 0x3d4a35, 0x8c6
 const LIGHT = [0xe8e4da, 0x5f86ad, 0xc9544c, 0x2d3036, 0x88a07a, 0xe0b85c, 0x9a7fb0, 0xf0d9d0, 0x3f6d6a, 0xb8b9b6];
 const LEGS = [0x20222a, 0x2b3a52, 0x4b4a48, 0x15161a, 0x5a4f43];
 const HATS = [0, 0, 0, 0x9c2a2a, 0x24324a, 0xd8d2c4, 0, 0x2b2b2b];
+const HAIRS = [HAIR, 0x241a14, HAIR, 0x3b2a1f, HAIR, 0x8b8782, 0x1d1712];
+// below the ears: cropped, to the chin, over the shoulders, pinned up at the back of the head. Rings: height, back, half width, half depth
+const CUTS = [[[1.615, -.032, .078, .074]], [[1.53, -.036, .083, .066], [1.6, -.03, .09, .08]], [[1.37, -.098, .066, .026], [1.52, -.07, .08, .045]], [[1.6, -.03, .076, .072]], [[1.6, -.09, .02, .02], [1.635, -.055, .07, .085]]];
 
 export const VISITOR = 2;          // bones: body, arms
 export const SHOULDER = 1.36;
@@ -15,9 +18,9 @@ export function visitor(T, b, i, { winter = true, sit = false, bench = 0 } = {})
   const y = h => (h - drop) * child, ring = (h, z, rx, rz, c) => [0, y(h), z, rx * child, rz * child, c], hem = winter && i % 3 ? .62 : .84;
   T.skin(b, [ring(hem, 0, .19 * w, .135 * w, coat), ring(1.08, 0, .185 * w, .13 * w, coat), ring(1.34, -.01, .2 * w, .125 * w, coat), ring(1.46, -.01, .08, .075, coat)], 7);
   T.skin(b, [ring(1.42, .0, .055, .055, winter && i % 2 ? pick(COATS, 5) : SKIN), ring(1.53, .015, .066, .08, SKIN), ring(1.63, .01, .08, .095, SKIN), ring(1.73, 0, .06, .075, HAIR)], 6);
-  // hair behind the face, or a knitted cap
-  const hat = winter ? pick(HATS, 5) : 0;
-  T.skin(b, [ring(hat ? 1.62 : i % 2 ? 1.44 : 1.56, -.03, .083, .085, hat || HAIR), ring(1.68, -.02, .092, .1, hat || HAIR), ring(1.75, -.01, .062, .07, hat || HAIR), ring(1.78, -.01, .02, .02, hat || HAIR)], 6);
+  // hair or a knitted cap: the crown is a hand above the brow, what falls behind differs from one to the next
+  const hat = winter ? pick(HATS, 5) : 0, hue = hat || (child < 1 ? HAIR : pick(HAIRS, 11)), cut = hat ? CUTS[0] : pick(CUTS, 5);
+  T.skin(b, [...cut.map(([h, z, rx, rz]) => ring(h, z, rx, rz, hue)), ring(1.67, -.014, .09, .1, hue), ring(1.72, -.014, .077, .086, hue), ring(1.752, -.014, .04, .046, hue), ring(1.758, -.014, .004, .004, hue)], 6);
   for (const s of [-1, 1]) {
     const x = s * .085 * child, toe = bench ? .022 * child - bench : .04;
     if (sit) T.skin(b, [[x, .1 * child, .02, .075, .075, legs], [x * 1.5, .42 * child - min(.29 * child, bench), .36 * child, .06, .06, legs], [x * 1.5, toe, .56 * child, .05, .05, 0x1a1a1c]], 4, false);
@@ -26,6 +29,18 @@ export function visitor(T, b, i, { winter = true, sit = false, bench = 0 } = {})
     T.skin(b + 1, [[s * .215 * w * child, .02, 0, .055 * w, .055 * w, coat], [s * .245 * w * child, -.27 * child, .02, .05 * w, .05 * w, coat], [s * .22 * child, -.5 * child, .06, .038, .038, coat], [s * .215 * child, -.56 * child, .075, .036, .036, winter && i % 2 ? 0x26262a : SKIN]], 4, false);
   }
   return { child, shoulder: y(SHOULDER) };
+}
+
+/** The same visitor as a few plain forms that only throw the shadow. shoulder: as visitor() returned it */
+export function shadeVisitor(T, b, { sit, shoulder }) {
+  const drop = sit ? .74 : 0, child = shoulder / (SHOULDER - drop), ring = (h, rx, rz) => [0, (h - drop) * child, -.01, rx * child, rz * child, 0];
+  T.skin(b, [ring(.8, .2, .14), ring(1.36, .21, .13), ring(1.46, .07, .07)], 4).skin(b, [ring(1.5, .08, .09), ring(1.76, .07, .08)], 4);
+  for (const s of [-1, 1]) {
+    const x = s * .085 * child;
+    if (sit) T.skin(b, [[x, .1 * child, .02, .075, .075, 0], [x * 1.5, .1 * child, .36 * child, .065]], 3, false);
+    else T.skin(b, [[x, .86 * child, 0, .08, .085, 0], [x, .02, .02, .055, .08]], 3);
+    T.skin(b + 1, [[s * .215 * child, .02, 0, .055, .055, 0], [s * .22 * child, -.55 * child, .06, .045]], 3, false);
+  }
 }
 
 export const PLAYER = 6, HEAD = 1, ARM_L = 2, ARM_R = 3, LEG_L = 4, LEG_R = 5;          // bones after the body

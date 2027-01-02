@@ -1,3 +1,4 @@
+import { arrive } from './yut-trail.js';
 import { createPlanner, opponent } from './yut-rematch.js';
 // 윷놀이 (DOM 없음, three 없음, node 테스트 가능): 지방 도시 명소,공원에서 낮에 동네 어르신과 한 판(말 둘씩 빠른 판)
 // 윷가락 4개, 저마다 평평한 쪽이 위로 FLAT_P(0.6, 둥근 등 쪽보다 잘 엎어짐: 놀이용 추정). 평평한 쪽 수 1 도, 2 개, 3 걸, 4 윷, 0 모.
@@ -73,7 +74,6 @@ export function createYut(saved) {
     S.games++;
     return g;
   }
-  const others = (g, s, pos) => g.pieces[s].filter(p => p.pos === pos && pos !== null && pos !== 'OUT');
   // 이 결과로 이 말을 옮길 수 있나(빽도는 판 위 말만)
   const legal = (g, s, i, n) => { const p = g.pieces[s][i]; if (p.pos === 'OUT') return false; if (n === -1) return p.pos !== null; return true; };
   // 같은 자리 안 나간 말은 하나만 고르면 됨(말 둘 다 집이면 같음)
@@ -101,15 +101,13 @@ export function createYut(saved) {
     const s = g.turn, n = g.queue[qi], p = g.pieces[s][i];
     if (n === undefined || !p || !legal(g, s, i, n)) return null;
     const r = stepPath(p.pos, n, p.prev);
-    const group = p.pos === null ? [p] : others(g, s, p.pos);
     const from = p.pos;
     g.queue.splice(qi, 1);
-    for (const q of group) { q.prev = n === -1 ? null : r.path.length > 1 ? r.path[r.path.length - 2] : from; q.pos = r.to; if (r.to === 'OUT') q.prev = null; }
-    const ev = { from, to: r.to, n, name: NAMES[n], moved: group.length, caught: 0, stacked: 0, again: false, win: false };
+    const { moved, stacked } = arrive(g.pieces[s], p, n, r);
+    const ev = { from, to: r.to, n, name: NAMES[n], moved, caught: 0, stacked, again: false, win: false };
     if (r.to !== 'OUT') {
-      ev.stacked = others(g, s, r.to).length - group.length;
       const foes = g.pieces[1 - s].filter(q => q.pos === r.to);
-      if (foes.length) { for (const q of foes) { q.pos = null; q.prev = null; } ev.caught = foes.length; g.canThrow = true; ev.again = true; }
+      if (foes.length) { for (const q of foes) { q.pos = null; q.prev = null; q.trail = []; } ev.caught = foes.length; g.canThrow = true; ev.again = true; }
     }
     if (g.pieces[s].every(q => q.pos === 'OUT')) {
       g.winner = s; ev.win = true;
@@ -138,7 +136,7 @@ export function createYut(saved) {
     const style = s === 1 && opponent(g.city, S.cities[g.city]?.w);
     if (style) {
       planner ||= createPlanner(stepPath, odds());
-      return planner(g, style, cs, choices, applyMove);
+      return planner(g, style, cs, choices, applyMove, S.cities[g.city].w);
     }
     let best = null, bs = -Infinity;
     for (const c of cs) {

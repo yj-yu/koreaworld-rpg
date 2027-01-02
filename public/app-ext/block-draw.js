@@ -129,9 +129,9 @@ function uploaded() {
 }
 
 export function createBlockDraw({ THREE, scene, renderer }) {
-  const props = renderer.properties;
+  let paused = false;
   // Only the WebGL renderer with real multi-draw gains from this. Everywhere else the models keep drawing themselves.
-  if (!props?.get || !renderer.copyTextureToTexture || !renderer.extensions?.has?.('WEBGL_multi_draw')) return null;
+  if (!renderer.properties?.get || !renderer.copyTextureToTexture || !renderer.extensions?.has?.('WEBGL_multi_draw')) return null;
   const C = THREE.ShaderChunk, probes = new WeakMap(), origin = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), back = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(), eye = new THREE.Vector3();
   const sides = new Float64Array(24);
@@ -171,14 +171,21 @@ export function createBlockDraw({ THREE, scene, renderer }) {
 
   // An array texture made here, for three to bind and never to fill: it has no version of its own.
   function adopt(tex, handle, like) {
-    const gl = renderer.getContext(), T = gl.TEXTURE_2D_ARRAY, p = props.get(tex), any = renderer.extensions.get?.('EXT_texture_filter_anisotropic');
+    const gl = renderer.getContext(), T = gl.TEXTURE_2D_ARRAY, owner = renderer.properties, p = owner.get(tex), any = renderer.extensions.get?.('EXT_texture_filter_anisotropic');
     p.__webglTexture = handle; p.__webglInit = true; p.__version = tex.version;
     renderer.state.bindTexture(T, handle);
     gl.texParameteri(T, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(T, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     if (any && like.anisotropy > 1) gl.texParameterf(T, any.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(like.anisotropy, renderer.capabilities.getMaxAnisotropy()));
     renderer.state.unbindTexture();
-    tex.addEventListener('dispose', () => { gl.deleteTexture(handle); props.remove(tex); });
+    // A restored canvas has the same gl object but a new Three property store.
+    // Never hand a handle from the old store to the new context.
+    function release() {
+      tex.removeEventListener('dispose', release);
+      if (!paused && owner === renderer.properties && !gl.isContextLost?.()) gl.deleteTexture(handle);
+      owner.remove(tex);
+    }
+    tex.addEventListener('dispose', release);
   }
   // Blocks around here whose models are still on their way, or that stand a little further on.
   function due(want) {
@@ -230,7 +237,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     }
     if (fresh) {
       const gl = renderer.getContext();
-      renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, props.get(table.tex).__webglTexture);
+      renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, renderer.properties.get(table.tex).__webglTexture);
       gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
       renderer.state.unbindTexture();
       yield;
@@ -263,7 +270,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
   function* ready(mesh) {
     renderer.compile(mesh, globalThis.__game?.camera || new THREE.PerspectiveCamera(), scene);
     const t0 = performance.now();
-    for (;;) { const p = props.get(mesh.material).currentProgram; if (!p?.isReady || p.isReady() || performance.now() - t0 > 6000) return; yield true; }
+    for (;;) { const p = renderer.properties.get(mesh.material).currentProgram; if (!p?.isReady || p.isReady() || performance.now() - t0 > 6000) return; yield true; }
   }
 
   // The numbers of a block may rest on the graphics card or on disk (lib/geometry-rest.js). They are fetched from disk just before they
@@ -484,7 +491,7 @@ export function createBlockDraw({ THREE, scene, renderer }) {
   }
 
   function tick(now = performance.now()) {
-    if (dead) return;
+    if (dead || paused) return;
     const list = find();
     if (enabled && !list.length && (job || pages.length || sheets)) return reset();
     const key = list.map(o => o.uuid).join();
@@ -507,15 +514,19 @@ export function createBlockDraw({ THREE, scene, renderer }) {
     });
     if (stale) run(repaint(stale));
   }
-  const lost = () => reset();
-  renderer.domElement.addEventListener?.('webglcontextrestored', lost);
+  // Stop the next packing step even if the driver takes minutes to return.
+  const lost = () => { paused = true; reset(); };
+  const restored = () => { reset(); paused = false; };
+  renderer.domElement.addEventListener?.('webglcontextlost', lost);
+  renderer.domElement.addEventListener?.('webglcontextrestored', restored);
   const api = globalThis.__koopBlocks = {
     tick, get pages() { return pages; }, set whole(on) { whole = !!on; }, get busy() { return !!job; },
     get enabled() { return enabled; }, set enabled(on) { enabled = !!on; if (!on) for (const p of pages) { p.live = false; for (const e of p.items) give(e, false); } else for (const p of pages) { p.live = true; for (const e of p.items) give(e, p.ready.includes(e) && fits(e.mesh)); } },
     dispose() {
       if (dead) return;
       dead = true;
-      renderer.domElement.removeEventListener?.('webglcontextrestored', lost);
+      renderer.domElement.removeEventListener?.('webglcontextlost', lost);
+      renderer.domElement.removeEventListener?.('webglcontextrestored', restored);
       reset();
       if (globalThis.__koopBlocks === api) delete globalThis.__koopBlocks;
     },

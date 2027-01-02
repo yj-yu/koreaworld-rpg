@@ -50,7 +50,8 @@ def halves(g):
     for i in range(math.floor(x0 / CELL), math.ceil(x1 / CELL)):
         for j in range(math.floor(z0 / CELL), math.ceil(z1 / CELL)):
             x, z, c = i * CELL, j * CELL, CELL
-            out += [Polygon([(x, z), (x + c, z), (x, z + c)]), Polygon([(x + c, z), (x + c, z + c), (x, z + c)])]
+            pair = [Polygon([(x, z), (x + c, z), (x, z + c)]), Polygon([(x + c, z), (x + c, z + c), (x, z + c)])]
+            out += P.split(pair) if hasattr(P, 'split') else pair  # a plan on ground with walls and banks cuts them finer
     return np.array(out)
 
 

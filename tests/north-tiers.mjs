@@ -62,6 +62,22 @@ for (const [key, { g: base, mesh, k, people, far, actor }] of Object.entries(nor
     if (g === away && people === 1 && !key.startsWith('angler')) assert.ok(a.expandByScalar(.03 / k).containsBox(b), key + ' shrinks');
     for (const [i, p] of (g.morphAttributes.position || []).entries()) assert.ok(p.array.every(Number.isFinite) && p.count === g.attributes.position.count, key + i);
   }
+  // Changing a palette must refresh cached trim, and restoring it must restore
+  // every colour byte. Never regenerate geometry or repaint an unchanged palette.
+  const source = base.attributes.color, saved = source.array.slice(), color = near.attributes.color;
+  const before = color.array.slice(), extra = saved.length;
+  source.array.fill(0);
+  source.needsUpdate = true;
+  assert.equal(at(3), near);
+  assert.deepEqual(color.array.subarray(0, extra), source.array, key);
+  assert.notDeepEqual(color.array.subarray(extra), before.subarray(extra), key);
+  source.array.set(saved);
+  source.needsUpdate = true;
+  assert.equal(at(3), near);
+  assert.deepEqual(color.array, before, key);
+  const version = color.version;
+  at(3);
+  assert.equal(color.version, version, key);
   if (actor) { // a change of season repaints the added pieces too
     const before = at(3).attributes.color.array.slice(-3000); actor.dress(-5, 1); at(3);
     assert.notDeepEqual(m.geometry.attributes.color.array.slice(-3000), before, key);

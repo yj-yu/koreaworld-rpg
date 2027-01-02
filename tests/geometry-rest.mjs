@@ -33,14 +33,15 @@ try {
         const { tick } = await import('/geometry-rest.js'), { drop } = await import('/spent.js');
         const T = await import('/src/Three.js'), gl = { isContextLost: () => false };
         globalThis.__game = { renderer: { isWebGLRenderer: webgl, getContext: () => gl } };
-        const add = x => {
-          const a = new T.BufferAttribute(x, 1);
+        const add = (x, interleaved = false) => {
+          const a = interleaved ? new T.InterleavedBuffer(x, 2) : new T.BufferAttribute(x, 1);
           globalThis.__koopRest.up(a, {}, gl);
           a._r.at -= 5000;
           return a;
         };
         const old = add(new Uint32Array(1024)), road = add(new Float32Array(1024).fill(17));
-        const cases = [1, 2, 3, 4].map(i => add(new Uint16Array(4096).fill(i)));
+        const cases = [1, 2, 3, 4, 5].map(i => add(new Uint16Array(4096).fill(i), i === 5));
+        const uv = new T.InterleavedBufferAttribute(cases[4], 2, 0);
         const data = Uint16Array.from({ length: 3072 }, (_, i) => i + 31), next = add(data);
         drop({ idx: old._a });
         const first = tick();
@@ -69,12 +70,12 @@ try {
           };
           rest.whole({ attributes: { color: a } }, pendingDisk);
         }
-        const [gone, replaced, owned, held] = cases;
+        const [gone, replaced, owned, held, pair] = cases;
         rest.discard({ attributes: { color: gone } });
         const fresh = replaced.array = new Uint16Array(4096).fill(42);
         await Promise.all(pendingDisk);
         const live = held.array;
-        for (const a of [owned, held]) a._r.at -= 5000;
+        for (const a of [owned, held, pair]) a._r.at -= 5000;
         await tick();
         const released = reads.every((x, i) => i === 3 || x.byteLength === 0);
         const stable = gone._r.dead && !gone._r.asleep && !gone._a && !gone._r.mine &&
@@ -82,10 +83,39 @@ try {
         const another = [];
         rest.whole({ attributes: { color: owned } }, another);
         await Promise.all(another);
-        const roundtrip = owned.array.every(v => v === 3) && owned.array.length === 4096;
-        return { released, stable, roundtrip, writing, retired: !old._r.read && !road._r.read, stored, restored: exact(next.array) };
+        const firstRead = owned._r.mine.every(v => v === 3) && owned._r.mine.length === 4096;
+        // Leaving after the lookup but before the first draw: no readback
+        // on dispose, but a builder still finishing its copy can read later.
+        const g = new T.BufferGeometry(), group = new T.Group();
+        g.setAttribute('color', held);
+        g.setAttribute('uv', uv);
+        g.setIndex(owned);
+        group.add(new T.Mesh(g));
+        const shared = new T.Mesh(new T.BufferGeometry().setIndex(next));
+        shared.userData.sharedGeo = true;
+        group.add(shared);
+        const borrowed = next._r.mine;
+        const stale = rest.lay(group), visit = rest.lay(group);
+        const slice = owned._r.mine, buffer = owned._r.buffer;
+        stale.release();
+        const current = slice?.byteLength === 8192 && !owned._r.asleep;
+        visit.release();
+        visit.release();
+        const parked = firstRead && current && !slice.byteLength && owned._r.asleep && owned._r.laid &&
+          pair._r.laid && pair._r.asleep && !rest.remove(pair, pair._r.buffer) && exact(borrowed) &&
+          !rest.remove(owned, buffer) && !owned._r.buffer && held.array === live && live[0] === 4;
+        shared.userData.sharedGeo = false;
+        next.needsUpdate = true;
+        rest.lay(group).release();
+        const newer = exact(borrowed);
+        const late = [];
+        rest.whole(g, late);
+        await Promise.all(late);
+        const roundtrip = newer && owned.array.every(v => v === 3) && owned.array.length === 4096 &&
+          pair.array.every(v => v === 5) && pair.array.length === 4096;
+        return { parked, released, stable, roundtrip, writing, retired: !old._r.read && !road._r.read, stored, restored: exact(next.array) };
       }, webgl);
-      assert.deepEqual(result, { released: true, stable: true, roundtrip: true, writing: true, retired: true, stored: true, restored: true }, webgl ? 'async restore' : 'direct restore');
+      assert.deepEqual(result, { parked: true, released: true, stable: true, roundtrip: true, writing: true, retired: true, stored: true, restored: true }, webgl ? 'async restore' : 'direct restore');
     } finally { await probe.close(); }
   }
   const out = await page.evaluate(async () => {
@@ -158,10 +188,61 @@ try {
     const hole = u.attributes.normal.array; res.unit = Math.abs(Math.hypot(hole[0], hole[1], hole[2]) - 1) < 1e-6; // never a zero direction while the disk is read
     res.returned = await until(() => shot() === both) && stats.loads > loads && all(u).every((a, i) => near(a.array, a, i));
     u.dispose(); w.dispose(); scene.remove(um, wm);
-    res.box = (await caches.keys()).length;
+    const names = await caches.keys();
+    res.box = names.length;
+    // These two images are smaller than a resting shape. The same files should serve all three restores.
+    const files = await (await caches.open(names[0])).matchAll();
+    const sizes = await Promise.all(files.map(async file => (await file.blob()).size));
+    res.pictures = sizes.filter(n => n === 256 || n === 512).sort();
     return res;
   });
   assert.deepEqual(errors, []);
-  assert.deepEqual(out, { rests: true, small: true, same: true, back: [true, true], read: true, held: true, undone: true, unseen: true, disposed: true, laid: true, asked: true, seen: true, given: true, prepared: true, early: true, unit: true, returned: true, box: 1 });
+  assert.deepEqual(out, { rests: true, small: true, same: true, back: [true, true], read: true, held: true, undone: true, unseen: true, disposed: true, laid: true, asked: true, seen: true, given: true, prepared: true, early: true, unit: true, returned: true, box: 1, pictures: [256, 512] });
+  // Keep objects alive across two losses, then dispose them. The previous WebGL handles died with the
+  // context. Losing a chunk immediately after restore must work even before the first new frame.
+  const cleanup = await page.evaluate(async () => {
+    const T = await import('/src/Three.js'), renderer = new T.WebGLRenderer(), gl = renderer.getContext();
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(60, 1, .1, 20);
+    camera.position.z = 3; renderer.setSize(16, 16, false);
+    const create = () => {
+      const texture = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+      texture.needsUpdate = true;
+      const mesh = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial({ map: texture }), 1);
+      mesh.setColorAt(0, new T.Color(0xff0000));
+      const target = new T.WebGLRenderTarget(16, 16, { depthTexture: new T.DepthTexture(16, 16) });
+      scene.add(mesh);
+      return {
+        count: () => [mesh, mesh.geometry, mesh.material, texture, target, target.depthTexture].map(o => o._listeners?.dispose?.length || 0),
+        render() { renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); },
+        drop() { scene.remove(mesh); mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); texture.dispose(); target.dispose(); }
+      };
+    };
+    const ext = gl.getExtension('WEBGL_lose_context'), failures = [];
+    const event = type => new Promise((ok, fail) => {
+      const timeout = setTimeout(() => fail(Error('missing ' + type)), 15000);
+      gl.canvas.addEventListener(type, () => { clearTimeout(timeout); setTimeout(ok, 50); }, { once: true });
+    });
+    const check = phase => { const n = gl.getError(); if (n) failures.push([phase, n]); };
+    const live = create();
+    live.render(); const before = live.count(), counts = [];
+    check('initial');
+    for (let i = 0; i < 2; i++) {
+      const old = create(); old.render(); check('render');
+      const lost = event('webglcontextlost');
+      ext.loseContext(); await lost;
+      const back = event('webglcontextrestored');
+      ext.restoreContext(); await back;
+      check('restore');
+      old.drop(); check('unloaded');
+      live.render(); check('redrawn'); counts.push(live.count());
+    }
+    live.drop(); check('disposed');
+    const left = [renderer.info.memory.geometries, renderer.info.memory.textures];
+    renderer.dispose(); check('renderer');
+    return { before, counts, failures, left };
+  });
+  assert.deepEqual(cleanup.failures, []);
+  assert.deepEqual(cleanup.counts, [cleanup.before, cleanup.before], 'one set of listeners per renderer');
+  assert.deepEqual(cleanup.left, [0, 0]);
   console.log('geometry rest ok');
 } finally { await browser.close(); server.close(); }

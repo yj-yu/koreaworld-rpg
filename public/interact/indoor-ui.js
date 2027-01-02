@@ -11,7 +11,7 @@ const vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el)
 const over = (a, b) => { const r = a.getBoundingClientRect(), q = b.getBoundingClientRect(); return r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom; };
 
 // cls: 실내일 때 body에 붙는 클래스, id: 아래 줄 요소 id, active(): 지금 실내인가, isBusy(): 실내 메뉴가 열려 키를 써야 하는가
-export function indoorUi({ D = document, cls, id, active, isBusy = () => false, toast, noOut }) {
+export function indoorUi({ D = document, cls, id, active, isBusy = () => false, toast, noOut, useHere }) {
   if (!D.getElementById('indoor-ui-css')) {
     const css = D.createElement('style'); css.id = 'indoor-ui-css';
     // Cave walks use the indoor bar, but the trail accepts a jump.
@@ -28,11 +28,21 @@ body:has(#npc-drawer.open,#sw-srch.open,#ui-menu.open,#quest-modal[style*="flex"
   const bar = D.createElement('div'); bar.id = id; bar.className = 'in-ui'; D.body.appendChild(bar);
   const life = new AbortController(), { signal } = life;
   const dock = indoorDock(bar, signal);
-  let btns = [];
+  let btns = [], probe;
   bar.addEventListener('click', e => { const b = e.target.closest('button[data-u]'); if (b) { e.stopPropagation(); btns[+b.dataset.u]?.[2](); } }, { signal });
   addEventListener('keydown', e => {
     if (!active() || (id !== 'hm-ui' && isBusy()) || !OUT_KEYS.includes(e.code) || e.code === 'Space' || D.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName)) return;
-    e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && !isBusy() && noOut) toast?.(noOut);
+    // F can operate the current home prompt, never a vehicle outside.
+    const here = e.code === 'KeyF' && useHere;
+    if (here && (e.target?.isContentEditable || D.activeElement?.isContentEditable)) return;
+    if (here && (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)) {
+      e.stopImmediatePropagation(); // Keep browser shortcuts, not game shortcuts behind the room.
+      return;
+    }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e === probe || e.repeat || isBusy()) return;
+    if (here && (getComputedStyle(bar).visibility === 'hidden' || useHere())) return;
+    if (noOut) toast?.(noOut);
   }, { capture: true, signal });
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   return {
@@ -51,7 +61,12 @@ body:has(#npc-drawer.open,#sw-srch.open,#ui-menu.open,#quest-modal[style*="flex"
       if (D.getElementById('mini') && !vis(D.getElementById('mini'))) bad.push('indoor minimap hidden');
       for (const el of D.querySelectorAll('.mb-ext:not(#mb-btn-view)')) if (vis(el)) bad.push('visible .mb-ext ' + (el.id || el.textContent));
       for (const k of OUT_KEYS.filter(k => k !== 'Space')) {
-        for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: k, key: k.slice(3).toLowerCase(), bubbles: true }));
+        // Check that the same key is captured, without operating the bed
+        // or filling the HUD with outdoor warnings during a review.
+        for (const t of ['keydown', 'keyup']) {
+          probe = new KeyboardEvent(t, { code: k, key: k.slice(3).toLowerCase(), bubbles: true, cancelable: true });
+          try { D.body.dispatchEvent(probe); } finally { probe = null; }
+        }
         if (!active()) { bad.push('key ' + k + ' left the room'); break; }
       }
       if (!vis(bar)) bad.push('indoor bar hidden'); else if (!/data-u="?0/.test(bar.innerHTML)) bad.push('indoor bar has no buttons');

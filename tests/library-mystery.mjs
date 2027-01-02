@@ -119,7 +119,8 @@ async function read(answers) {
   await readMystery({
     ...kit,
     times: key => counts.get(key),
-    async reward(key, xp) {
+    async reward(key, xp, effect) {
+      assert.equal(effect?.fx, 'fun');
       rewards.push(key);
       assert.equal(xp, 35);
       counts.set(key, (counts.get(key) ?? 0) + 1);

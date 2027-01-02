@@ -43,6 +43,33 @@ const person = new THREE.Group();
 const cj = createCarjack({ THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), velVec: velocity, toast: t => toasts.push(t),
   getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
 
+// Follow a complete fall through walking and the parked-car collision.
+// At 10 Hz the ground itself is crossed in this step and resets vertical speed.
+{
+  const { createWalking } = await import('../src/walking.js');
+  const { ChunkCollider } = await import('../src/streamer.js');
+  const { topAt } = await import('../public/carjack/car-climb.js');
+  const start = st.pos.clone();
+  for (const limb of ['la', 'ra', 'll', 'rl']) person.userData[limb] = new THREE.Group();
+  st.walkPhase = 0;
+  const walk = createWalking([new ChunkCollider(), st, {}, {}, new Set(), velocity],
+    [() => 0, () => 0, () => {}, () => person], {});
+  const h = topAt('sedan_c', -.4, 0, car.len / 2, car.wid / 2);
+  for (const hz of [10, 20, 60, 120]) {
+    st.pos.set(2.6, h + .04, 0); st.vy = -18; st.onGround = false;
+    walk.updateWalk(1 / hz);
+    assert.ok(cj.onCar?.who === car, 'land on the parked sedan at ' + hz + ' Hz');
+    assert.ok(cj.onCar.fresh && cj.onCar.fall >= 18, 'keep the landing speed');
+    assert.ok(st.onGround && st.vy === 0 && Math.abs(st.pos.y - h) < 1e-6);
+    walk.updateWalk(1 / hz);
+    assert.ok(!cj.onCar.fresh && cj.onCar.fall === 0, 'one landing per fall');
+    st.pos.copy(start);
+    walk.updateWalk(1 / hz);
+    assert.equal(cj.onCar, null);
+  }
+  st.pos.copy(start); st.vy = 0; st.onGround = true;
+}
+
 // At the shop entrance the two paths intersect at an angle. Steering
 // around the player's current position used to keep both people
 // abreast, then push the player as they were already moving apart.
@@ -162,6 +189,33 @@ car.condition = 65;
 car.motion[4] += 1; // Displaced from the original parking bay by an impact.
 const ag = cj.nearest();
 assert.ok(ag?.parked === car, 'parked sedan offered');
+// F checks the last vehicle scan before the nearby menu. A ride can also
+// start between a vehicle request and loading the fleet for the first time.
+{
+  cj.update(.2);
+  assert.equal(cj.nearCar?.parked, car);
+  const main = fs.readFileSync('src/main.js', 'utf8');
+  const code = main.slice(main.indexOf('function toggleCar('), main.indexOf('const syncP ='));
+  const { runInNewContext } = await import('node:vm');
+  const ready = Promise.withResolvers(), R = { cj };
+  let boards = 0;
+  const fleet = { board: () => boards++ };
+  const toggle = runInNewContext(code + '\ntoggleCar', {
+    st, R, fleet, coll: {}, streamer: {}, setMode() {}, ensureFleet: () => ready.promise,
+  });
+  toggle(true);
+  const ride = st.seat = Object.assign(() => true, { reservesKey: true });
+  assert.equal(cj.nearCar, null, 'the cached prompt is no longer valid');
+  assert.ok(cj.f() && !cj.busy && st.seat === ride, 'a late tap cannot take the car');
+  R.fleet = fleet;
+  ready.resolve(fleet);
+  await ready.promise;
+  toggle(true);
+  assert.equal(boards, 0, 'neither a queued request nor a new one can replace the seat');
+  st.seat = null;
+  toggle(true);
+  assert.equal(boards, 1, 'summoning works again on foot');
+}
 assert.ok(cj.f(), 'F starts the theft');
 assert.equal(st.mode, 'walk');
 let tick = 0;

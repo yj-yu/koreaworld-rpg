@@ -1,5 +1,8 @@
 import { loadRoom } from '../ui/room-transition.js';
 import { roomShaders } from '../lib/room-shaders.js';
+import { gameDay } from '../lib/game-day.js';
+import { visitor } from '../lib/visitor.js';
+import { supper } from '../lib/groceries.js';
 import { logSpend } from '../lib/spend-log.js';
 import { friends, homeId, homeOf, homeSpot, open as openPlace } from '../online/place.js';
 // 우리 집 3D 실내 (Vite 번들 밖 모듈). 폰 🏠 집 앱으로 계약한 건물 안, 실제 층 높이에 아파트 한 채를 만들어 걸어 다니고 가구를 쓴다.
@@ -96,7 +99,11 @@ export function homeGeometry(THREE, ITEMS, mat) {
     }
     const Cy = (mk, x, y0, z, rt, rb, h, col, seg) => put(mk, cylG(rt, rb, h, seg), x, y0 + h / 2, z, 0, col);
     const Sp = (mk, x, y, z, sx, sy, sz, col, ry = 0) => put(mk, sphG(), x, y, z, ry, col, [sx, sy, sz]);
-    const block = (x0, z0, x1, z1) => solid.push([min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]);
+    const block = (x0, z0, x1, z1) => {
+      const rect = [min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)];
+      solid.push(rect);
+      return rect;
+    };
     const lamp = (x, y, z, col, I, dist = 0) => lights.push({ x, y, z, col, I, dist });
 
     // 벽: 축에 나란한 벽 하나를 구멍(문, 창)을 빼고 여러 조각으로. gaps = [[a, b, 아래턱, 위턱, 종류]]
@@ -513,7 +520,7 @@ export function homeGeometry(THREE, ITEMS, mat) {
     B('wood', 4.93, 0, 2.05, 1.82, 0.08, 1.34, '#473930', 0);
     quilt(4.93, 2.05, 1.62, 2.06, -PI / 2, duvet);
     for (const dz of [-0.4, 0.4]) put('linen', pad, 5.62, 0.6, 2.05 + dz, 0, '#fff7eb', [0.4, 0.16, 0.66]);
-    block(3.88, 1.22, 6.0, 2.88);
+    const mattress = block(3.88, 1.22, 6.0, 2.88);
     artwork(6, 2.05, -1);
     for (const z of [0.95, 3.15]) { B('wood', 5.75, 0, z, 0.42, 0.5, 0.42, '#6e5240', 0.02); Cy('chrome', 5.75, 0.5, z, 0.06, 0.07, 0.02); Cy('chrome', 5.75, 0.52, z, 0.008, 0.008, 0.25); put('shade', cylG(0.09, 0.12, 0.17, 24), 5.75, 0.82, z, 0, '#f2e8d8'); lamp(5.75, 0.78, z, '#ffd2a0', 0.45, 3); block(5.54, z - 0.21, 5.96, z + 0.21); }
     B('cabW', 2.96, 0, 1.75, 0.6, H - 0.06, 2.3, '#eeebe5', 0.006); for (let i = 1; i < 4; i++) B('black', 3.262, 0.05, 0.6 + i * 0.575, 0.004, H - 0.16, 0.004, '#666', 0);
@@ -521,7 +528,7 @@ export function homeGeometry(THREE, ITEMS, mat) {
     block(2.6, 0.6, 3.27, 2.9);
     B('wood', 5.05, 0, -0.36, 1.0, 0.72, 0.42, '#7a5a45', 0.015); put('mirror', rbox(0.6, 0.85, 0.01, 0.003), 5.05, 1.25, -0.52, 0); block(4.55, -0.6, 5.55, -0.15);
     for (let i = 0; i < 3; i++) Cy('paint', 4.75 + i * 0.12, 0.72, -0.4, 0.025, 0.025, 0.09 + i * 0.03, ['#f4c2c2', '#e8e1d6', '#9b7fb0'][i], 12);
-    spots.push({ id: 'bed', x: 4.6, z: 3.15, r: 0.75, icon: '🛏️', acts: ['sleep', 'nap'], lie: { x: 4.1, z: 2.05, yaw: -PI / 2, h: 0.62 } }, { id: 'wardrobe', x: 3.6, z: 1.75, r: 0.6, icon: '👔', acts: ['dress'] });
+    spots.push({ id: 'bed', mattress, x: 4.6, z: 3.15, r: 0.75, icon: '🛏️', acts: ['sleep', 'nap'], lie: { x: 4.1, z: 2.05, yaw: -PI / 2, h: 0.62 } }, { id: 'wardrobe', x: 3.6, z: 1.75, r: 0.6, icon: '👔', acts: ['dress'] });
     lamp(4.3, H - 0.2, 1.9, '#fff7ee', 2.8);
 
     // ---- 서재: 책상과 모니터, 의자, 책장 ----
@@ -536,8 +543,9 @@ export function homeGeometry(THREE, ITEMS, mat) {
 
     // ---- 작은방: 싱글 침대, 산 물건(러닝머신, 기타, 마이크, 이젤, 캣타워, 어항) ----
     B('oak', -5.45, 0, 0.85, 1.05, 0.3, 2.06, '#c9a378', 0.02); B('linen', -5.45, 0.3, 0.85, 1.0, 0.2, 2.0, '#fbfbf9', 0.05); quilt(-5.45, 0.85, 1.02, 2.04, 0, own.has('bed') ? ITEMS.bed[7] : '#d9dfe6', 0.57);
-    put('linen', pad, -5.45, 0.56, 0.05, 0, '#fff8ec', [0.64, 0.15, 0.4]); B('oak', -5.45, 0, -0.2, 1.05, 0.85, 0.05, '#c9a378', 0.015); block(-6.0, -0.2, -4.92, 1.9);
-    spots.push({ id: 'bed2', x: -4.6, z: 1.3, r: 0.6, icon: '🛌', acts: ['nap', 'read'], lie: { x: -5.45, z: 1.72, yaw: 0, h: 0.57 } });
+    put('linen', pad, -5.45, 0.56, 0.05, 0, '#fff8ec', [0.64, 0.15, 0.4]); B('oak', -5.45, 0, -0.2, 1.05, 0.85, 0.05, '#c9a378', 0.015);
+    const smallBed = block(-6.0, -0.2, -4.92, 1.9);
+    spots.push({ id: 'bed2', mattress: smallBed, x: -4.6, z: 1.3, r: 0.6, icon: '🛌', acts: ['nap', 'read'], lie: { x: -5.45, z: 1.72, yaw: 0, h: 0.57 } });
     if (own.has('run')) { B('black', -2.55, 0, 1.6, 0.75, 0.2, 1.8, '#2b2e33', 0.02); B('paint', -2.55, 0.2, 1.65, 0.5, 0.01, 1.45, '#151618', 0.002); for (const s of [-1, 1]) B('chrome', -2.55 + s * 0.33, 0.2, 0.85, 0.03, 1.0, 0.03, '#fff', 0.01); B('black', -2.55, 1.2, 0.8, 0.7, 0.06, 0.2, '#222', 0.01); B('led', -2.55, 1.23, 0.88, 0.3, 0.04, 0.002, '#7ce0ff', 0.001); block(-2.95, 0.7, -2.15, 2.5); spots.push({ id: 'run', x: -3.2, z: 1.7, r: 0.5, icon: '🏃', acts: ['run'], stand: { x: -2.55, z: 1.7, yaw: PI, h: 0.21 } }); }
     if (own.has('guitar')) { put('wood', sphG(), -3.4, 0.38, -0.65, 0, '#c27a35', [0.36, 0.46, 0.1]); put('wood', sphG(), -3.4, 0.62, -0.65, 0, '#c27a35', [0.28, 0.32, 0.1]); B('wood', -3.4, 0.7, -0.65, 0.05, 0.55, 0.03, '#3b2a1e', 0.008); Cy('black', -3.4, 0.38, -0.6, 0.05, 0.05, 0.005); spots.push({ id: 'guitar', x: -3.4, z: -0.2, r: 0.55, icon: '🎸', acts: ['guitar'] }); }
     if (own.has('mic')) { Cy('black', -4.15, 0, -0.55, 0.14, 0.14, 0.02); Cy('black', -4.15, 0.02, -0.55, 0.01, 0.01, 1.4); Sp('chrome', -4.15, 1.47, -0.55, 0.06, 0.09, 0.06, '#cfd3d6'); spots.push({ id: 'mic', x: -4.15, z: -0.15, r: 0.5, icon: '🎤', acts: ['mic'] }); }
@@ -599,7 +607,7 @@ export function homeGeometry(THREE, ITEMS, mat) {
         quilt(x, z, w, L, 0, duvet, top);
         put('linen', pad, x, 0.6, z - L / 2 + 0.3, 0, '#fff8ec', [0.64, 0.16, 0.4]);
       }
-      block(x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2);
+      return block(x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2);
     }
     function curtainAt(x, z, w, h, col, mk = 'curtain', y = 0.03) {
       const g = new THREE.PlaneGeometry(w, h, 28, 3), p = g.attributes.position;
@@ -665,11 +673,11 @@ export function homeGeometry(THREE, ITEMS, mat) {
       for (const z of [-0.91, -0.83, -0.18]) B('chrome', 1.291, 0.83, z, 0.023, 0.48, 0.014, '#f3ead8', 0);
       const duvet = own.has('bed2') ? ITEMS.bed2[7] : own.has('bed') ? ITEMS.bed[7] : '#eef0f3';
       artwork(Bx, 1.61, -1);
-      bedAt(1.35, 1.6, 1.1, 2.0, 'z-', duvet, '#c9a378');
+      const mattress = bedAt(1.35, 1.6, 1.1, 2.0, 'z-', duvet, '#c9a378');
       tvOn(-1.87, 1.8, 0, 0.97); B('cabW', -1.7, 0, 1.8, 0.38, 0.4, 1.2, '#f1eee8', 0.01); B('oak', -1.7, 0.4, 1.8, 0.4, 0.02, 1.22, '#c79c6e', 0.006); block(A, 1.2, -1.5, 2.4);
       speakers(-1.7, 1.8, 0.42, 1);
       if (own.has('console')) { B('black', -1.7, 0.42, 2.2, 0.24, 0.05, 0.28, '#1b1c22', 0.01); B('led', -1.57, 0.44, 2.2, 0.002, 0.008, 0.2, '#64d2ff', 0.001); }
-      spots.push({ id: 'bed', x: 0.55, z: 2.1, r: 0.55, icon: '🛏️', acts: ['sleep', 'nap', 'tv', ...(own.has('console') ? ['console'] : []), 'read'], seat: { x: 0.92, z: 1.8, yaw: -PI / 2, h: 0.62 }, lie: { x: 1.35, z: 2.45, yaw: 0, h: 0.62 } },
+      spots.push({ id: 'bed', mattress, x: 0.55, z: 2.1, r: 0.55, icon: '🛏️', acts: ['sleep', 'nap', 'tv', ...(own.has('console') ? ['console'] : []), 'read'], seat: { x: 0.92, z: 1.8, yaw: -PI / 2, h: 0.62 }, lie: { x: 1.35, z: 2.45, yaw: 0, h: 0.62 } },
         { id: 'wardrobe', x: 0.95, z: -0.55, r: 0.4, icon: '👔', acts: ['dress'] });
       // 창가 책상과 의자, 모니터, 벽 선반
       B('oak', -1.3, 0.72, 3.07, 1.2, 0.03, 0.6, '#c9a378', 0.008); for (const dx of [-0.57, 0.57]) B('cabW', -1.3 + dx, 0, 3.07, 0.04, 0.72, 0.56, '#e8e6e1', 0.004); block(A, 2.77, -0.7, S);
@@ -777,18 +785,18 @@ export function homeGeometry(THREE, ITEMS, mat) {
       }
       // 안방: 더블이나 퀸 침대(머리 서쪽), 협탁, 붙박이장
       const duvet = own.has('bed2') ? ITEMS.bed2[7] : '#eef0f3', bw = big ? 1.5 : 1.4;
-      bedAt(-3.2, 1.25, bw, 2.0, 'x-', duvet);
+      const mattress = bedAt(-3.2, 1.25, bw, 2.0, 'x-', duvet);
       artwork(A, 1.25, 1);
       B('wood', -3.95, 0, 2.45, 0.42, 0.5, 0.42, '#6e5240', 0.02); put('shade', cylG(0.09, 0.12, 0.17, 24), -3.95, 0.62, 2.45, 0, '#f2e8d8'); lamp(-3.95, 0.7, 2.45, '#ffd2a0', 0.45, 3); block(-4.16, 2.24, -3.74, 2.66);
       B('cabW', -3.25, 0, -0.6, 1.85, H - 0.06, 0.58, '#eeebe5', 0.006); for (let i = 1; i < 3; i++) B('black', -4.17 + i * 0.617, 0.05, -0.305, 0.004, H - 0.16, 0.004, '#666', 0); block(A, -0.9, -2.3, -0.3);
       for (const x of [-3.59, -3.51, -2.91, -2.84]) B('chrome', x, 0.83, -0.295, 0.014, 0.48, 0.022, '#f3ead8', 0);
       curtainAt(-3.25, S - 0.12, 0.7, 2.22, '#d7d0c4'); curtainAt(-2.15, S - 0.12, 0.7, 2.22, '#d7d0c4');
-      spots.push({ id: 'bed', x: -1.55, z: 1.25, r: 0.68, icon: '🛏️', acts: ['sleep', 'nap'], lie: { x: -2.35, z: 1.25, yaw: PI / 2, h: 0.62 } }, { id: 'wardrobe', x: -3.2, z: 0.05, r: 0.35, icon: '👔', acts: ['dress'] });
+      spots.push({ id: 'bed', mattress, x: -1.55, z: 1.25, r: 0.68, icon: '🛏️', acts: ['sleep', 'nap'], lie: { x: -2.35, z: 1.25, yaw: PI / 2, h: 0.62 } }, { id: 'wardrobe', x: -3.2, z: 0.05, r: 0.35, icon: '👔', acts: ['dress'] });
       lamp(-2.6, H - 0.2, 1.1, '#fff7ee', 2.4);
       // 작은방: 싱글 침대(머리 북쪽), 책상(북쪽 벽), 책장
       const rx = (M + Bx) / 2, deskX = Bx - 1.15; // 문 앞 회전 공간과 침대까지 이어지는 통로를 비운다.
-      bedAt(Bx - 0.52, 2.05, 1.0, 2.0, 'z-', own.has('bed') ? ITEMS.bed[7] : '#d9dfe6', '#c9a378', 0.57);
-      spots.push({ id: 'bed2', x: Bx - 1.35, z: 2.4, r: 0.45, icon: '🛌', acts: ['nap', 'read'], lie: { x: Bx - 0.52, z: 2.85, yaw: 0, h: 0.57 } });
+      const smallBed = bedAt(Bx - 0.52, 2.05, 1.0, 2.0, 'z-', own.has('bed') ? ITEMS.bed[7] : '#d9dfe6', '#c9a378', 0.57);
+      spots.push({ id: 'bed2', mattress: smallBed, x: Bx - 1.35, z: 2.4, r: 0.45, icon: '🛌', acts: ['nap', 'read'], lie: { x: Bx - 0.52, z: 2.85, yaw: 0, h: 0.57 } });
       B('oak', deskX, 0.72, -0.75, 1.1, 0.03, 0.55, '#c9a378', 0.008); for (const dx of [-0.52, 0.52]) B('cabW', deskX + dx, 0, -0.75, 0.04, 0.72, 0.5, '#e8e6e1', 0.004); block(deskX - 0.55, -1.04, deskX + 0.55, -0.47);
       put('black', rbox(0.6, 0.38, 0.03, 0.008), deskX, 1.1, -0.93, 0); put('monitor', new THREE.PlaneGeometry(0.56, 0.33), deskX, 1.1, -0.913, 0, '#ffffff');
       desk(deskX, -0.93, 0);
@@ -844,7 +852,7 @@ export function homeGeometry(THREE, ITEMS, mat) {
       if (tr) mesh.renderOrder = 2;
       g.add(mesh);
     }
-    return { group: g, solid, walls, spots, lights, floors, anim, cloth, ...meta };
+    return { group: g, solid, walls, spots, beds: spots.filter(sp => sp.mattress), lights, floors, anim, cloth, ...meta };
   }
 
   // 현관 페이드에 맞춰 평면에 필요한 침구와 가구만 요청한다. 지연, 누락, 조기 퇴실 모두
@@ -944,14 +952,139 @@ export function homeFamilySeats(built) {
 export function homeControls(G, current) {
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
   const moving = mv => MOVE.some(q => G.keys.has(q)) || !!(mv && (abs(mv[0]) > 0.3 || abs(mv[1]) > 0.3));
+  function nearby(c) {
+    let best = null, bd = Infinity;
+    const taken = sp => sp.seat && c.fam?.some(f => f.seat === sp || f.goal?.sp === sp);
+    for (const sp of c.built.spots) {
+      if (taken(sp)) continue;
+      const d = hypot(c.lx - sp.x, c.lz - sp.z);
+      if (d < sp.r && d < bd) { bd = d; best = sp; }
+    }
+    for (const f of c.fam || []) { const d = hypot(c.lx - f.x, c.lz - f.z); if (d < 0.95 && d < bd) { bd = d; best = { id: 'fam', fam: f, r: 0.95 }; } }
+    if (best?.fam) return { sp: best, d: bd, target: best.fam };
+    if (c.cat) { const d = hypot(c.lx - c.cat.x, c.lz - c.cat.z); if (d < 0.8 && d < bd) { bd = d; best = { id: 'cat', x: c.cat.x, z: c.cat.z, r: 0.8, icon: '🐈', acts: ['pet'] }; } }
+    if (best) return { sp: best, d: bd, target: best.id === 'cat' ? c.cat : best };
+    // A bed's walk-to point stays put. Along another exposed side of
+    // the same frame, keep offering sleep if nobody else has the prompt.
+    for (const sp of c.built.beds) {
+      const b = sp.mattress, x = c.lx, z = c.lz;
+      const px = max(b[0], min(x, b[2])), pz = max(b[1], min(z, b[3]));
+      const d = hypot(px - x, pz - z);
+      if (d >= sp.r || d >= bd || taken(sp)) continue;
+      const blocks = a => a !== b && a[0] <= max(px, x) && a[2] >= min(px, x) &&
+        a[1] <= max(pz, z) && a[3] >= min(pz, z);
+      if (c.built.walls.some(blocks) || c.built.solid.some(blocks)) continue;
+      bd = d; best = sp;
+    }
+    return best && { sp: best, d: bd, target: best };
+  }
   return {
-    moving,
+    moving, nearby,
+    canUse(c, target) { return current() === c && !c.act && !!target && nearby(c)?.target === target; },
     picked(a) { if (a && !a.lock && moving(G.mobile?.axes?.())) a.waitRelease = true; },
     interrupts(a, move) {
       if (a.waitRelease && !move) a.waitRelease = false;
       return move && !a.lock && !a.waitRelease;
     },
     valid(c, a = null) { return current() === c && c.act === a; },
+    useHere() {
+      const ci = G.interact;
+      const target = ci?.current;
+      return !!current() && target?.kind === 'home' && !!target.inRoom && !ci.open && ci.use();
+    },
+  };
+}
+
+// In a furnished room the player can cook and walk away. Keep the
+// cooking skill at the stove and serve the food at the table. Leave
+// the one-step action in the phone's floor plan untouched.
+export function homeEffects(catalog) {
+  const uses = { ...catalog.uses, ...catalog.home.uses };
+  const { cook, eat } = uses;
+  const { hun, ...rest } = cook[1];
+  uses.cook = [cook[0], rest, '', ...cook.slice(3)];
+  uses.eat = [eat[0], { ...eat[1], hun: eat[1].hun + hun }, ...eat.slice(2)];
+  return uses;
+}
+
+// One plate of food stays in this body's life save until supper or the
+// next game date. Use the contracted home, not the roof found on this visit.
+// A friend's kitchen has no claim on the table at home.
+export function homeKitchen(G, home) {
+  const life = G.life?.state, world = G.manifest?.worldId;
+  const person = () => (typeof G.npc === 'function' ? G.npc() : G.npc)?.life;
+  const owner = () => { const current = person(); return current ? current.n?.uuid : 'me'; };
+  const actor = owner();
+  const id = life && world && actor && Number.isFinite(home?.x) && Number.isFinite(home.z)
+    ? JSON.stringify([world, actor, home.x, home.z, home.type || '']) : null;
+  const same = () => G.life?.state === life && G.manifest?.worldId === world && owner() === actor;
+  const here = () => !!id && same();
+  const ready = () => here() && life.homeMeal?.id === id && life.homeMeal.day === gameDay();
+  // The street roster may reconstruct a family member. Keep their last
+  // shared mealtime by citizen ID for this home and game date only.
+  const table = () => here() && life.homeTable?.id === id && life.homeTable.day === gameDay()
+    && Array.isArray(life.homeTable.people) ? life.homeTable.people : [];
+  const kin = n => n?.uuid && n.fam?.of === actor;
+  const last = n => kin(n) ? table().find(r => r?.uuid === n.uuid && Number.isFinite(r.h)) : undefined;
+  const meal = price => here() ? supper(life, world, actor, price) : undefined;
+  let order;
+  return {
+    ready,
+    get ingredient() { return ready() ? life.homeMeal.ingredient : undefined; },
+    quote(price) {
+      if (ready()) return { cost: 0, current: ready };
+      return meal(price) || { cost: price, current: () => !meal(price) };
+    },
+    stale: () => id ? !ready() : !same(),
+    // Life.apply saves the meal and the activity in the same write.
+    eat(guests = [], h) {
+      if (!ready()) return;
+      delete life.homeMeal;
+      if (!Number.isFinite(h)) return;
+      // Time skips consult the current citizen's last meal. Preparing
+      // the dishes alone must not clear a missed meal or feed them.
+      const diner = person();
+      if (diner) { diner.ate = h; diner.mealDue = 0; }
+      if (!guests.length) return;
+      const people = new Map(table().map(r => [r?.uuid, r]));
+      for (const n of guests) if (kin(n)) {
+        people.delete(n.uuid);
+        people.set(n.uuid, { uuid: n.uuid, h });
+      }
+      // famCitizens creates at most three relatives per household.
+      life.homeTable = { id, day: gameDay(), people: [...people.values()].slice(-3) };
+    },
+    ateAt: n => last(n)?.h,
+    thank(n, h) {
+      const row = last(n);
+      if (!row || row.said || !(h >= row.h && h < row.h + .75)) return false;
+      row.said = true;
+      G.life.save?.();
+      return true;
+    },
+    get waiting() { return !!order; },
+    cancel() { order = null; },
+    async cook(live, plates, offer, receipt) {
+      if (order || !live() || !same()) return;
+      const ticket = order = {};
+      const [q, dishes] = await Promise.all([G.ensureQuests?.().catch(() => null), plates]);
+      if (order !== ticket) return;
+      order = null;
+      if (!live() || !same()) return;
+      if (!dishes) return 'plates';
+      if (ready()) return { dishes, paid: false };
+      // A visitor or a later sale must not replace the quoted ingredients
+      // while the stove is on. Open the packet only after payment clears.
+      if (offer.current && !offer.current()) return;
+      if (!q?.addWon) return 'wallet';
+      if (offer.cost && q.addWon(-offer.cost) === false) return 'funds';
+      if (here()) {
+        offer.use?.();
+        life.homeMeal = { id, day: gameDay(), ingredient: offer.kind };
+      }
+      receipt();
+      return { dishes, paid: true };
+    }
   };
 }
 
@@ -971,7 +1104,7 @@ export async function createHome(G) {
     }, 2500);
   };
   const LU = await fetch(U('data/life-ui.json')).then(r => r.json());
-  const T = LU.home.t, USES = { ...LU.uses, ...LU.home.uses }, ITEMS = Object.fromEntries(LU.items.map(a => [a[0], a]));
+  const T = LU.home.t, USES = homeEffects(LU), ITEMS = Object.fromEntries(LU.items.map(a => [a[0], a]));
   let cur = null; // 지금 들어와 있는 집
 
   // ---------- 텍스처 (캔버스로 그림, 파일 0) ----------
@@ -1172,25 +1305,25 @@ export async function createHome(G) {
   const fade = D.createElement('div'); fade.id = 'hm-fade'; D.body.appendChild(fade);
   const css = D.createElement('style'); css.textContent = `#hm-fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s;z-index:60;display:flex;align-items:center;justify-content:center;color:#fff;font:600 28px system-ui}#hm-fade.on{opacity:1}
 /* 작은 화면은 스틱 옆에 맞춘다. 가구 선택은 같은 조작판 안에서 한 장씩. */
-body.hm-in #hm-ui.compact:not(.mini){grid-template-columns:50px 50px 44px;padding:4px}
+body.hm-in #hm-ui.compact:not(.mini){grid-template-columns:minmax(56px,max-content) minmax(48px,max-content) 44px;padding:4px}
 #hm-ui button[data-u] :is(svg,small),#hm-ui.compact button[data-u] span{display:none}
 #hm-ui.compact button[data-u]{min-height:44px;min-width:0;padding:2px 0}
 #hm-ui.compact button[data-u] svg{display:block;margin:0 auto 2px}
-#hm-ui.compact button[data-u] small{display:block;font-size:11px;line-height:1.25}
+#hm-ui.compact button[data-u] small{display:block;font-size:inherit;font-weight:600;letter-spacing:-.3px;line-height:1.25}
 #hm-ui.compact button[data-tool]{width:44px;height:44px}
 #hm-ui button[aria-pressed=true]{background:#ffdf9c;color:#392405}
 #hm-ui button:active,#hm-up:active{filter:brightness(1.4)}
 #hm-ui button:focus-visible,#hm-up:focus-visible{outline:2px solid #ffdf9c}
 body.hm-in #hm-ui.choosing{display:flex;padding:5px;border-radius:14px;background:#111827ef}
 body.hm-in #hm-ui.choosing>button,body.hm-in #hm-ui.choosing>b{display:none}
-body.hm-in #hm-ui.compact.choosing{display:grid;grid-template-columns:152px;padding:4px}
-#hm-menu{display:none;gap:4px}#hm-menu.on{display:flex;flex-wrap:wrap}
+body.hm-in #hm-ui.compact.choosing{display:grid;grid-template-columns:160px;padding:4px}
+#hm-menu{display:none;gap:6px}#hm-menu.on{display:flex;flex-wrap:wrap}
 #hm-menu button{flex:1;min-width:82px;padding:7px 6px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
-#hm-menu button span{display:block;font-size:19px}#hm-menu button small{display:block;opacity:.7}
+#hm-menu button span{display:block;font-size:19px}#hm-menu button small{display:block;font-size:inherit;opacity:.85}
 #hm-ui #hm-menu button span.hm-price{font:inherit;color:#ffdc8e;display:block}
 #hm-menu [data-cancel]{background:#ffffff0c;color:#cbd5e1}
 #hm-ui.compact #hm-menu.on{display:grid;grid-template-columns:1fr 1fr}
-#hm-ui.compact #hm-menu button{min-width:0;min-height:44px;padding:4px 2px;font-size:12px;line-height:1.2}
+#hm-ui.compact #hm-menu button{min-width:0;min-height:44px;padding:4px 2px;line-height:1.2}
 #hm-ui.compact #hm-menu button span{font-size:16px}
 #hm-ui.compact #hm-menu [data-cancel]:nth-child(odd){grid-column:1/-1}
 body.mb-touch #hm-menu small{display:none}
@@ -1215,7 +1348,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   });
   // 집 안 전용 화면(public/interact/indoor-ui.js 공용): 바깥 전용 버튼과 키를 숨기고 막고, 아래 줄에 밖으로 나가기
   const IU = await import(U('interact/indoor-ui.js'));
-  const ind = IU.indoorUi({ D, cls: 'hm-in', id: 'hm-ui', active: () => !!cur, isBusy: () => !!menuActs, toast: m => G.toast?.(m), noOut: T.ui.noOut });
+  const ind = IU.indoorUi({ D, cls: 'hm-in', id: 'hm-ui', active: () => !!cur, isBusy: () => !!menuActs, useHere: input.useHere, toast: m => G.toast?.(m), noOut: T.ui.noOut });
   const lightState = () => ind.el.querySelector('[data-u="1"]')?.setAttribute('aria-pressed', String(cur.lightsOn));
   function drawUi() {
     ind.draw(cur?.visit ? fill(tr('{n}님 집'), { n: cur.visit.name }) : cur ? fill(T.ui.here, { f: cur.pl.fl }) : '', [['x', T.ui.out, () => exit()], ['', T.ui.lights, () => cur && (setLights(!cur.lightsOn), envMap())], ['', T.ui.dress, () => G.avatar?.toggleWardrobe?.(true)], ['', T.ui.phone, () => { for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: 'KeyI', key: 'i', bubbles: true })); }]]);
@@ -1268,6 +1401,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     else curb.personal.takeOut(() => exit());
   }
   function openMenu(sp) {
+    if (sp.acts.includes('cook')) sp = { ...sp, current: visitor({ G: () => G }), offer: cur.kitchen.quote(LU.cookCost) };
     stopAuto();
     menuActs = sp.acts.map(k => [k, sp]);
     menu.innerHTML = menuActs.map(([k], i) => { const a = T.acts[k]; return `<button data-i=${i}><span>${a[0]}</span>${a[1]}<small>${i + 1}</small></button>`; }).join('');
@@ -1275,7 +1409,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
       const button = menu.querySelector('button');
       const price = D.createElement('span');
       price.className = 'hm-price';
-      price.textContent = '₩' + LU.cookCost.toLocaleString('ko-KR');
+      price.textContent = '₩' + sp.offer.cost.toLocaleString('ko-KR');
       button.insertBefore(price, button.lastChild);
     }
     const cancel = D.createElement('button'); cancel.dataset.cancel = ''; cancel.textContent = '취소';
@@ -1318,6 +1452,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     if (room === cur && owner === G.npc?.life) G.life?.apply?.(u, label, room?.visit ? null : k);
   }
 
+  const loadDishes = () => import(U('home/meal.js')).catch(() => null);
   let entering = null; // 들어가는 중 한 번 더 부르면 같은 약속을 돌려준다(집이 두 번 만들어져 그리기가 꼬이지 않게)
   function enter(opts = {}) {
     if (cur) return Promise.resolve(true);
@@ -1338,7 +1473,9 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const look = V || { items: (room.it || []).map(o => o[0]), wall: room.w || 0, floor: room.f || 0 };
     const dress = fabrics(pl.type);
     // The family is welcome but not needed. The last wait is for the shaders below: after it the room is either open or not there.
-    await Promise.all([new Promise(r => setTimeout(r, 480)), Promise.race([BODYP, new Promise(r => setTimeout(r, 4000))])]);
+    const kitchen = homeKitchen(G, visit ? null : h);
+    const [dishes] = await Promise.all([kitchen.ready() && loadDishes(), new Promise(r => setTimeout(r, 480)),
+      Promise.race([BODYP, new Promise(r => setTimeout(r, 4000))])]);
     if (opts.live && !opts.live()) return false;
     const built = build({ type: pl.type, items: look.items, wall: LU.walls[look.wall] ? look.wall : 0, floor: LU.floors[look.floor] ? look.floor : 0 });
     const scene = new THREE.Scene(), O = new THREE.Vector3(pl.cx, pl.fy, pl.cz);
@@ -1362,12 +1499,14 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const tvS = screenTex('tv'), pcS = screenTex('pc'); scr.tv = tvS; scr.pc = pcS;
     const scrM = built.group.getObjectByName('home-screen'), monM = built.group.getObjectByName('home-monitor');
     const ent = { x: st.pos.x, y: st.pos.y, z: st.pos.z };
-    cur = { pl, visit, built, scene, O, pls, sun, hemi, ent, lightsOn: null, tod: null, act: null, lx: built.entry.x, lz: built.entry.z, yaw: PI, scrM, monM, tvS, pcS, steam: null, cat: null, fish: null, meal: false, t: 0 };
+    cur = { pl, visit, built, scene, O, pls, sun, hemi, ent, lightsOn: null, tod: null, act: null, lx: built.entry.x, lz: built.entry.z, yaw: PI, scrM, monM, tvS, pcS, steam: null, cat: null, fish: null, kitchen, meal: !!dishes && kitchen.ready(), t: 0 };
     const layout = built.cloth;
     dress?.(() => cur?.built.cloth === layout && cur.built);
     cur.yaw = built.entry.yaw; // 현관에서 집 안(남쪽)을 봄
     makeSteam(); makeCritters(); makeFamily(visit ? null : ph.fam);
     setLights(null); envMap();
+    if (cur.meal) serveMeal(dishes, false);
+    bringHome(cur);
     st.pos.set(O.x + cur.lx, O.y, O.z + cur.lz); st.yaw = 0; st.camYaw = PI; st.camPitch = 0.3; cur.camDist0 = st.camDist; st.camDist = 2.2;
     st.home = api; st.seat = control; G.velVec?.set(0, 0, 0);
     const at = visit ? spot : homeSpot(O.x, O.z);
@@ -1447,13 +1586,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   // 함께 사는 가족 (public/god/family.js 가족 시민, 가구 유형에서 추정): 그 사람의 일과(거리 시민과 같은 일과)에서 지금 집에 있을 사람만 나온다.
   //   소파, 식탁 의자에 앉아 쉬다가 가끔 부엌(냉장고, 싱크대, 가스레인지)에 다녀온다. 밥을 차리면 식탁으로 모이고, 같이 먹으면 친구 욕구가 더 찬다.
   //   E로 말을 걸면 그 시각다운 한마디와 함께 친구 욕구가 찬다. 가족이 앉은 자리에는 앉을 수 없다.
-  // A meal belongs to this person and day. Never retain a departed household.
-  const ATE = new WeakMap();
-  function ateAt(f) {
-    const row = ATE.get(f.c);
-    if (row && row.day === FAM.dayKey()) return row.h;
-  }
-  const needOf = f => FAM && f.c ? FAM.famNeeds(f.c, famH(), ateAt(f)) : { ene: 70, hun: 70 };
+  const needOf = f => FAM && f.c ? FAM.famNeeds(f.c, famH(), cur.kitchen.ateAt(f.c)) : { ene: 70, hun: 70 };
   let FAM = null; const BODYP = import(U('god/family.js')).then(m => { FAM = m; }, () => {});
   const famH = () => { const n = typeof G.npc === 'function' ? G.npc() : G.npc; return n?.simH ?? (+G.hour >= 0 ? +G.hour : (Date.now() / 36e5 + 9) % 24); };
   const street = () => typeof G.npc === 'function' ? G.npc() : G.npc;
@@ -1589,15 +1722,12 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   }
   // 같이 밥 먹기: 내가 식탁에서 밥을 다 먹었을 때 식탁 의자에 앉은 가족 수만큼
   const atTable = f => f.mode === 'sit' && f.seat?.id.startsWith('chair');
-  function familyMeal() {
-    const seated = cur.fam.filter(atTable);
+  function familyMeal(c, seated) {
     if (!seated.length) return;
     const before = G.life?.state?.afterWish;
     G.life?.apply?.([T.famMeal, { soc: 12 * seated.length }, 'family', null, 0], T.famMeal, 'family');
     doneToast(tr(T.famMealT), before);
     dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', icon: '👪' } }));
-    const h = famH(), day = FAM.dayKey();
-    for (const f of seated) ATE.set(f.c, { day, h });
     for (const f of c.fam) f.wait = 3 + random() * 6; // 다 먹고 나면 흩어진다
   }
   function talkFamily(f) {
@@ -1605,11 +1735,9 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const L = (LU.home.fam?.[f.m.k === 'ch' && f.c.age < 7 ? 'chS' : f.m.k] || []).filter(([a, b, t]) => h >= a && h < b && (f.m.k !== 'ch' || f.c.age < 20 || !/숙제/.test(t))), fem = /여/.test(me?.sex || ''), old = +me?.age >= 60;
     const call = tr(f.m.k === 'gc' ? (fem ? '할머니' : '할아버지') : old ? (fem ? '어머니' : '아버지') : (fem ? '엄마' : '아빠'));
     const nd = needOf(f), NL = nd.hun < 35 ? LU.home.famNeed?.hungry : nd.ene < 30 ? LU.home.famNeed?.tired : null; /* 배고프거나 지쳤으면 그 말부터 */
-    const since = h - ateAt(f);
     let line;
     if (f.leaving) line = tr(LU.home.famOut[/^(ch|gc|sb)$/.test(f.m.k) ? 'goY' : 'go']);
-    else if (since >= 0 && since < .75 && !ATE.get(f.c).said) {
-      ATE.get(f.c).said = true;
+    else if (c.kitchen.thank(f.c, h)) {
       line = tr(/^(ch|gc)$/.test(f.m.k) ? '같이 먹으니까 더 맛있어요. 잘 먹었습니다!' :
         f.m.k === 'sp' ? '오늘은 밥 먹으면서 얼굴도 보고, 좋았어.' : '같이 먹으니까 밥 한 그릇이 금방이네.');
     } else line = NL && random() < 0.7 ? tr(NL[floor(random() * NL.length)]) : L.length ? fill(tr(L[floor(random() * L.length)][2]), { me: call }) : tr('응?');
@@ -1651,6 +1779,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   const stopLabel = label => tr(fill(T.stop, { a: label }));
   function doAct(k, sp, quiet) {
     const c = cur, a = T.acts[k]; if (!c) return;
+    if (k !== 'cook') c.kitchen.cancel();
     if (c.act?.book) endAct(false);
     const seat = sp.seat, lie = sp.lie, stand = sp.stand;
     const startPose = (pose, at, dur, opt2 = {}) => {
@@ -1703,18 +1832,24 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
         startPose(seat || lie ? 'sit' : 'stand', homeReadingAt(sp), 6, { fx: 'read', done: () => { apply('read', a[0] + ' ' + a[1]); finish(T.done.read); } });
         return;
       case 'cook': {
-        const cost = LU.cookCost, owner = G.npc?.life;
-        const plates = !quiet && import(U('home/meal.js')).catch(() => null);
+        const offer = sp.offer || c.kitchen.quote(LU.cookCost), { cost } = offer;
+        const current = sp.current || visitor({ G: () => G });
+        if (!current() || c.kitchen.waiting) return;
+        if (c.meal && !quiet) return settle('eatHome', sp.live || (() => cur === c && current()), sp.together);
+        const plates = !quiet && loadDishes();
         startPose('stand', sp.at, 6, { lock: 1, fx: 'cook', steam: sp.steam, done: async () => {
-          const [q, dishes] = await Promise.all([G.ensureQuests?.().catch(() => null), plates]);
-          if (cur !== c || G.npc?.life !== owner) return;
-          if (!dishes) return G.toast?.(tr('상차림을 준비하지 못했어요. 다시 시도해 주세요.'));
-          if (!q?.addWon) return G.toast?.(tr('지갑을 열지 못했어요. 다시 시도해 주세요.'));
-          if (q.addWon(-cost) === false) return G.toast?.(LU.t.noMoney);
-          apply('cook', a[0] + ' ' + a[1]);
+          const live = () => input.valid(c) && !c.auto && !c.meal && st.seat === control && current();
+          const order = await c.kitchen.cook(live, plates, offer, () => {
+            if (cost) logSpend(a[0], a[1], cost);
+            apply('cook', a[0] + ' ' + a[1]);
+          });
+          if (!order || cur !== c) return;
+          if (order === 'plates') return G.toast?.(tr('상차림을 준비하지 못했어요. 다시 시도해 주세요.'));
+          if (order === 'wallet') return G.toast?.(tr('지갑을 열지 못했어요. 다시 시도해 주세요.'));
+          if (order === 'funds') return G.toast?.(LU.t.noMoney);
           c.meal = true;
-          serveMeal(dishes);
-          finish(fill(tr(T.done.cook), { p: cost.toLocaleString() }));
+          serveMeal(order.dishes, order.paid);
+          if (order.paid) finish(fill(tr(T.done.cook), { p: cost.toLocaleString() }));
           // Only the joint invitation continues to the dining table. Eating is a separate choice.
           if (sp.together && sp.live()) await settle('eatHome', sp.live, true);
         } });
@@ -1724,10 +1859,12 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
         if (!c.meal) { G.toast?.(T.noMeal); return startPose('sit', seat, 0); }
         startPose('sit', seat, 5, { fx: 'eat', done: () => {
           c.meal = false;
+          const seated = c.fam.filter(f => !f.leaving && atTable(f));
+          c.kitchen.eat(seated.map(f => f.c), famH());
           clearMeal();
           apply('eat', a[0] + ' ' + a[1]);
           finish(T.done.eatHome);
-          familyMeal();
+          familyMeal(c, seated);
         } });
         if (!quiet && c.act?.fx === 'eat') mealMesh?.arrange(sp);
         return;
@@ -1749,6 +1886,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   async function settle(k, ask, together) {
     const c = cur; if (!c || menuActs) return false;
     if (ask && (c.visit || c.auto || c.act)) return false;
+    if (ask && k === 'cook' && c.meal) k = 'eatHome';
     stopAuto();
     const spots = k === 'pet' ? c.cat ? [{ id: 'cat', x: c.cat.x, z: c.cat.z, r: 0.8 }] : [] : c.built.spots.filter(sp => sp.acts.includes(k) && !(c.fam || []).some(f => f.seat === sp || f.goal?.sp === sp));
     const sp = spots.find(q => q.id === (k === 'eatHome' ? 'chair0' : 'bed')) || spots[floor(random() * spots.length)]; if (!sp) return false;
@@ -1803,11 +1941,41 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     st.camYaw += turn(st.camYaw, c.yaw + PI) * min(1, dt * 1.6);
   }
   let mealMesh = null;
-  function serveMeal(dishes) {
+  // Only unpack at the player's own table. A second purchase such as
+  // a book stays in the other hand, on its original outdoor timer.
+  function bringHome(c) {
+    if (c.visit) return;
+    const offer = c.kitchen.quote(LU.cookCost);
+    if (!offer.name && !c.meal) return;
+    if (st.hands?.some(h => h.grocery)) {
+      const kept = st.hands.filter(h => !h.grocery);
+      st.hands = kept.length ? kept : null;
+    }
+    if (!offer.name) return;
+    import('../people/props.js').then(({ productGeometry }) => {
+      if (cur !== c || c.meal || !offer.current()) return;
+      const geo = productGeometry(THREE, offer.name), { x, z, h } = c.built.table;
+      const item = new THREE.Mesh(geo, mat('paint', {}));
+      item.name = 'home-grocery';
+      item.position.copy(c.O);
+      item.position.x += x;
+      item.position.y += h + .003 - geo.boundingBox.min.y;
+      item.position.z += z;
+      c.parcel = item;
+      c.scene.add(item);
+    }, () => {}); // Missing optional art cannot strand a dinner.
+  }
+  function serveMeal(dishes, hot) {
     clearMeal();
+    if (cur.parcel) {
+      cur.parcel.removeFromParent();
+      cur.parcel.geometry.dispose();
+      cur.parcel = null;
+    }
     const c = cur;
     for (const f of c.fam) toTable(f);
     mealMesh = dishes.setTable(THREE, c);
+    if (!hot) return;
     c.steam.at = mealMesh.steam;
     c.steam.until = c.t + 9;
   }
@@ -1823,11 +1991,18 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     const c = cur; if (!c) { st.seat = null; return false; }
     if (st.mode !== 'walk') { exit(true); return false; }
     if (c.px != null && hypot(st.pos.x - c.px, st.pos.z - c.pz) > 12) { exit(true, true); return false; } // 폰 순간이동, 택시 등으로 집 밖에 옮겨졌다
+    // Sleeping through midnight or changing bodies in the room must leave
+    // the same table as walking out and back in.
+    if (c.meal && c.kitchen.stale()) {
+      if (c.act?.fx === 'eat') endAct(false);
+      c.meal = false;
+      clearMeal();
+    }
     // A held stick or key must not walk us away from the chosen furniture.
     if (menuActs) { G.velVec?.set(0, 0, 0); return true; }
     dt = min(dt || 1 / 60, 0.25); c.t += dt;
     const k = G.keys, mv = G.mobile?.axes?.(), moving = input.moving(mv);
-    if (moving) stopAuto();
+    if (moving) { c.kitchen.cancel(); stopAuto(); }
     if (c.act) {
       const a = c.act;
       if (input.interrupts(a, moving)) { endAct(false); }
@@ -1951,20 +2126,19 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
   function near(out) {
     const c = cur; if (!c || menuActs) return;
     const a = c.act;
-    if (a) { out.push({ kind: 'home', d: 0, r: 1, icon: '⏹️', label: stopLabel(a.label), run: () => input.valid(c, a) && endAct(false) }); return; }
-    let best = null, bd = 9;
-    for (const sp of c.built.spots) { if (sp.seat && (c.fam || []).some(f => f.seat === sp || f.goal?.sp === sp)) continue; /* 가족이 앉은 자리 */ const d = hypot(c.lx - sp.x, c.lz - sp.z); if (d < sp.r && d < bd) { bd = d; best = sp; } }
-    for (const f of c.fam || []) { const d = hypot(c.lx - f.x, c.lz - f.z); if (d < 0.95 && d < bd) { bd = d; best = { id: 'fam', fam: f, r: 0.95 }; } }
-    if (best?.fam) { const f = best.fam; out.push({ kind: 'home', d: bd, r: 0.95, icon: '👪', label: fill(tr(T.famTalk), { l: `${tr(f.m.l)} ${tr(f.m.name || '')}`.trim() }), run: () => input.valid(c) && talkFamily(f) }); return; }
-    if (c.cat) { const d = hypot(c.lx - c.cat.x, c.lz - c.cat.z); if (d < 0.8 && d < bd) { bd = d; best = { id: 'cat', x: c.cat.x, z: c.cat.z, r: 0.8, icon: '🐈', acts: ['pet'] }; } }
-    if (!best) return;
-    const sp = best, acts = sp.acts.filter(k => k !== 'eatHome' || c.meal || !sp.acts.includes('sit'));
+    if (a) { out.push({ kind: 'home', inRoom: true, s: a, d: 0, r: 1, icon: '⏹️', label: stopLabel(a.label), run: () => input.valid(c, a) && endAct(false) }); return; }
+    const found = input.nearby(c);
+    if (!found) return;
+    const { sp: best, d: bd, target } = found;
+    if (best?.fam) { const f = best.fam; out.push({ kind: 'home', inRoom: true, s: target, d: bd, r: 0.95, icon: '👪', label: fill(tr(T.famTalk), { l: `${tr(f.m.l)} ${tr(f.m.name || '')}`.trim() }), run: () => input.canUse(c, target) && talkFamily(f) }); return; }
+    const sp = best.id === 'stove' ? { ...best, current: visitor({ G: () => G }) } : best;
+    const acts = sp.acts.filter(k => k !== 'eatHome' || c.meal || !sp.acts.includes('sit'));
     if (sp.id === 'door' && !c.visit && !G.scene.userData.curbBags?.personal?.waiting) {
       T.acts.trash = ['🗑️', tr(G.scene.userData.curbBags?.personal?.carrying ? '쓰레기봉투 집에 두기' : '쓰레기봉투 들고 나가기')];
       acts.push('trash');
     }
     const label = acts.length === 1 ? T.acts[acts[0]][1] : fill(T.many, { s: tr(T.spot[sp.id.replace(/\d+$/, '')] || ''), n: acts.length });
-    out.push({ kind: 'home', d: bd, r: sp.r, icon: acts.length === 1 ? T.acts[acts[0]][0] : sp.icon, label, run: () => input.valid(c) && (acts.length === 1 ? doAct(acts[0], sp) : openMenu({ ...sp, acts })) });
+    out.push({ kind: 'home', inRoom: true, s: target, d: bd, r: sp.r, icon: acts.length === 1 ? T.acts[acts[0]][0] : sp.icon, label, run: () => input.canUse(c, target) && (acts.length === 1 ? doAct(acts[0], sp) : openMenu({ ...sp, acts })) });
   }
   function exit(silent, keepPos) {
     const c = cur; if (!c) return; stopAuto(); if (c.act) { const a = c.act; c.act = null; if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; } }

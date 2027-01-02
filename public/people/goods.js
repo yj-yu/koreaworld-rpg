@@ -19,6 +19,30 @@ const box = (B, c, [x, y, z], band = '#f7f5ef') => B.ink(c, PAPER).box([0, 0, 0]
 const loaf = (B, o, [x, y, z], c, n = 14) => B.ink(c, CRUST).sheet(n, 8, (u, v) => { const a = 2 * PI * u, e = PI * v, s = sin(e); return { p: [o[0] + x * s * sin(a), o[1] + y * (-cos(e) > 0 ? -cos(e) : -cos(e) * .55), o[2] + z * s * cos(a)] }; }, { round: true, flip: true });
 
 export const GOODS = {
+  'pen-pack': ['cup', (B, c) => {
+    B.ink('#faf6e2', PAPER).box([0, 0, 0], [.006, .18, .046], .002);
+    B.ink(c || '#285e8b', PLASTIC).box([.006, -.003, 0], [.01, .139, .011], .004)
+      .box([.003, .075, 0], [.006, .022, .047], .001);
+    B.ink('#303438', GLOSS).box([.012, .037, .006], [.005, .04, .006], .002);
+  }],
+  'storage-box': ['cup', (B, c) => {
+    B.ink('#efe9d2', PLASTIC).box([0, 0, 0], [.124, .143, .114], .008);
+    B.ink(c || '#507989', PLASTIC).box([0, .071, 0], [.128, .014, .116], .003);
+  }],
+  'rice-sack': ['both', (B, c) => bag(B, c || '#ead39b', .278, .384, .11, .012)],
+  'apple-bag': ['both', (B, c) => {
+    for (const a of [-1, 1]) for (const b of [-1, 1])
+      loaf(B, [.044 * a, -.032, .044 * b], [.045, .058, .044], a === b ? c || '#bd3125' : '#d75137', 8);
+    loaf(B, [0, .021, 0], [.046, .053, .046], '#c72c24', 8);
+    B.ink('#f9e4ba', PAPER).box([0, -.026, 0], [.19, .029, .189], .008);
+  }],
+  'egg-tray': ['both', B => {
+    B.ink('#ceaf89', PAPER).box([0, -.013, 0], [.29, .054, .26], .006);
+    B.ink('#e0c8a3', PAPER).box([0, .007, 0], [.3, .02, .27], .004);
+    for (const a of [-1, 1]) for (let i = 0; i < 6; i++)
+      loaf(B, [(i - 2.5) * .047, .014, a * .104], [.021, .029, .021], '#ca8b56', 7);
+    B.ink('#f8efdd', PAPER).box([0, .029, 0], [.296, .026, .16], .003);
+  }],
   'snack-bag': ['cup', (B, c) => bag(B, c || '#d8432f', .165, .225, .060)],
   'candy-bag': ['cup', (B, c) => bag(B, c || '#d9569a', .105, .150, .030, .010)],
   'noodle-bag': ['cup', (B, c) => bag(B, c || '#c8321f', .125, .155, .042, .010)],
@@ -93,12 +117,14 @@ function fill(B, list, place, most, skip) {
 const pick = (list, name) => { let h = 0; for (let i = 0; i < name.length; i++) h = h * 31 + name.charCodeAt(i) >>> 0; return list[h % list.length]; };
 const BRIGHT = ['#d8432f', '#e0a52c', '#3c8a55', '#3872b0', '#8a4c9c', '#d2693a'];
 const RULES = [ // what a name on a shelf or a menu looks like: [pattern, shape, colour or null for one of BRIGHT, how it is used up]
+  [/^사과 한 봉지$/, 'apple-bag', '#b62a16'], [/^쌀 10kg$/, 'rice-sack', '#e4ce98'], [/^계란 한 판/, 'egg-tray', '#deb574'],
+  [/^볼펜$/, 'pen-pack', '#245781'], [/^생활용품 하나$/, 'storage-box', '#507989'],
   [/선물세트/, 'gift-box', '#8d2430'], [/컵라면/, 'cup-noodle', '#cf3a24', 'snack'], [/라면/, 'noodle-bag', null], [/즉석밥/, 'rice-bowl', '#3b78b8'], [/삼각김밥/, 'gimbap', null, 'snack'], [/도시락|샌드위치|팥빙수/, 'lunchbox', null],
-  [/바나나 우유/, 'carton', '#f0cf57', 'sip'], [/커피 우유/, 'carton', '#9a6a43', 'sip'], [/우유$/, 'carton', '#4b8fce', 'sip'], [/얼음컵/, 'cup-iced', null, 'sip'], [/탄산|맥주/, 'can', '#c23a35', 'sip'], [/드링크|비타민 음료/, 'drink', null, 'sip'], [/생수/, 'bottle', '#3d86c6', 'sip'], [/이온|음료|주스/, 'bottle', '#5aa7b8', 'sip'],
+  [/바나나 우유/, 'carton', '#f0cf57', 'sip'], [/커피 우유/, 'carton', '#9a6a43', 'sip'], [/^우유 1L$/, 'carton', '#4b8fce'], [/우유$/, 'carton', '#4b8fce', 'sip'], [/얼음컵/, 'cup-iced', null, 'sip'], [/탄산|맥주/, 'can', '#c23a35', 'sip'], [/드링크|비타민 음료/, 'drink', null, 'sip'], [/생수/, 'bottle', '#3d86c6', 'sip'], [/이온|음료|주스/, 'bottle', '#5aa7b8', 'sip'],
   [/아이스크림/, 'ice-bar', null, 'snack'], [/젤리|막대|사탕/, 'candy-bag', null, 'snack'], [/칩|과자|견과/, 'snack-bag', null, 'snack'],
   [/조각 케이크/, 'cake-plate', '#6b3a24'], [/케이크/, 'cake-box', '#d98a96'], [/바게트/, 'baguette', '#b8752f'], [/크루아상/, 'croissant', '#bd7a34', 'snack'], [/식빵|한 봉/, 'loaf-bag', '#c08039'], [/빵/, 'bun', '#b9742f', 'snack'],
   [/화분/, 'flower-pot', '#e6b73a'], [/꽃다발|바구니|한 단/, 'bouquet', null], [/송이/, 'flower-stem', null], [/안내서|책|소설|에세이|시집/, 'book-shut', null],
-  [/우산/, 'umbrella-closed', '#2b3a55'], [/핫팩|마스크|파스|밴드|봉투/, 'flat-pack', null], [/비타민/, 'med-box', '#e0862c'], [/약|소화제|진통제|소독/, 'med-box', null],
+  [/볼펜/, 'flat-pack', '#407db5'], [/두부 한 모/, 'lunchbox', '#f1ecd7'], [/우산/, 'umbrella-closed', '#2b3a55'], [/핫팩|마스크|파스|밴드|봉투/, 'flat-pack', null], [/비타민/, 'med-box', '#e0862c'], [/약|소화제|진통제|소독/, 'med-box', null],
 ];
 const SOFT = { 'med-box': ['#4f8fb8', '#5aa07a', '#c76a5a', '#7a78b8'], 'flat-pack': ['#dfe7ea', '#f0e2cf', '#d5e6d8'], 'book-shut': ['#2f5d7c', '#8c3b3a', '#46664a', '#c49a45', '#4a4766'], bouquet: ['#e58aa0', '#e8c15a', '#c9a3d8'], 'flower-stem': ['#c22b3c', '#e6b73a', '#d9667f'], lunchbox: ['#c9b48a', '#b7c49a'] };
 // { id, colour, use }: the shape of one thing somebody bought. use: 'snack' or 'sip' when it is eaten or drunk from the hand.

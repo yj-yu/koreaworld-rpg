@@ -55,28 +55,41 @@ function trust(blob, proof) {
 }
 
 // Several arrays become one file. Resolves with one reader per array, once the file is safe.
-async function store(arrays) {
-  let blob = new Blob(arrays); const url = '/koop-rest/' + ++seq, file = { users: 0, remove: null };
-  // A retiring road tile can transfer its buffers while Cache Storage
-  // writes the file. Record the layout and first read check with the Blob.
+async function store(arrays, picture = false) {
   const direct = !main()?.isWebGLRenderer, a = arrays[0];
   const proof = direct && !sure && { Type: a.constructor, bytes: a.byteLength, sum: sum(a) };
-  const sizes = arrays.map(x => x.byteLength);
+  const layout = arrays.map(x => ({ Type: x.constructor, bytes: x.byteLength }));
+  return writeFile(new Blob(arrays), layout, direct, proof, picture);
+}
+
+// Only pass the file and its layout. WebKit kept every original array alive through the readers
+// when the function that made them also held the arrays across the asynchronous write.
+async function writeFile(blob, layout, direct, proof, picture) {
+  const url = '/koop-rest/' + ++seq, file = { users: 0, remove: null };
   let from = () => blob.arrayBuffer(), last = null;
   try {
     const box = await (disk ||= open());
     await box.put(url, new Response(blob));
     from = async () => { const r = await box.match(url); if (!r) throw new Error('koop-rest file is gone'); return r.arrayBuffer(); };
-    if (direct) blob = await (await box.match(url)).blob(); // the browser's handle of the file
+    blob = direct ? await (await box.match(url)).blob() : null; // only direct reads need the handle after the write
     file.remove = () => box.delete(url).catch(() => {});
   } catch { /* no Cache Storage or no room there: the Blob stays */ }
   if (direct) try { trust(blob, proof); } catch (e) { file.remove?.(); throw e; }
+  // Each picture is one immutable file and gets a fresh buffer. No second copy waiting for the other readers.
+  if (picture) {
+    const { Type, bytes } = layout[0];
+    return { file, read: async () => {
+      const buffer = await from();
+      if (buffer.byteLength !== bytes) throw new Error('Incomplete picture');
+      return new Type(buffer);
+    } };
+  }
   // The whole file is read once for the arrays asked within 2 s. Each reader copies its part at once, so after that nobody holds the
   // file's buffer: it is emptied here, or it waits for the browser's next big clean up (27 MB of them behind a 40 s flight on a phone).
   const read = () => last ||= from().finally(() => later(() => { const was = last; last = null; was?.then(b => { if (b instanceof ArrayBuffer && b.byteLength) b.transfer?.(0); }, () => {}); }, 2000));
   let at = 0;
-  return { file, reads: arrays.map((x, i) => {
-    const start = at, end = at += sizes[i], Type = x.constructor;
+  return { file, reads: layout.map(({ Type, bytes }) => {
+    const start = at, end = at += bytes;
     const get = () => read().then(b => new Type(b.slice(start, end)));
     if (direct) get.now = () => now(blob.slice(start, end), Type);
     return get;
@@ -231,8 +244,9 @@ function load(a) {
 function remove(a, buffer) {
   const r = a._r;
   if (!r || r.buffer !== buffer) return false;
-  if (r.dead) { r.buffer = null; return false; } // thrown away for good (discard): nothing to bring back, three deletes the buffer now
-  if (!r.asleep) { r.buffer = null; return false; }
+  // A discarded shape is gone. An evicted model can stay on disk for
+  // late readers. Neither needs a copy just to delete the GPU buffer.
+  if (r.dead || r.laid || !r.asleep) { r.buffer = null; return false; }
   const { gl, ref } = r;
   later(async () => {
     const live = ref.deref();
@@ -290,13 +304,35 @@ function whole(g, pending) {
 // Parts that another module draws from a copy of its own (app-ext/block-draw.js) sit on a layer three does not draw.
 const drawn = o => (o.layers.mask & 1) !== 0;
 
+// A visit is over, but another builder may still be copying the model.
+// Leave the disk reader and all borrowed arrays intact. Only the private
+// copy restored from the same file can be emptied immediately.
+function putBack(a) {
+  if (a?.isInterleavedBufferAttribute) a = a.data;
+  const r = a?._r;
+  if (!r?.ref || !r.read || r.dead || r.hole || r.version !== a.version) return;
+  if (wide(r.mine) && !r.loading && !r.writing) sleep(a);
+  if (r.asleep) r.laid = true;
+}
+
 // For a model that is loaded ahead or stands out of view. Returns a check to call on every frame that is about to show it: true once
 // it can be drawn, else its numbers are on their way. When nobody has asked for a while, what the card does not hold goes to disk.
 function lay(group) {
   const entry = { asked: performance.now() }, ask = o => { if (o.geometry && drawn(o) && !whole(o.geometry)) entry.all = false; };
   groups.set(group, entry);
   tidy ||= later(layDown, HOLD);
-  return () => { entry.asked = performance.now(); entry.all = true; group.traverse(ask); return entry.all; };
+  const ready = () => { entry.asked = performance.now(); entry.all = true; group.traverse(ask); return entry.all; };
+  ready.release = () => {
+    if (groups.get(group) !== entry) return;
+    groups.delete(group);
+    group.traverse(o => {
+      const g = o.geometry;
+      if (!g || o.userData?.sharedGeo) return;
+      for (const k in g.attributes) putBack(g.attributes[k]);
+      putBack(g.index);
+    });
+  };
+  return ready;
 }
 
 let tidy = 0;
@@ -336,33 +372,48 @@ function hasData(a) {
 
 globalThis.__koopRest = { up, wake, remove, discard, whole, lay, type, hasData, stats, queue };
 
-// Only once three has sent the latest bytes. Asks again every second until then.
-function putPixels(t) {
-  const r = main(), image = t.image;
+// One file per finished picture, including across repeated context losses.
+const resting = new WeakSet();
+function forgetPicture(p) {
+  if (pictures.delete(p)) p.file.remove?.();
+}
+const gonePicture = globalThis.FinalizationRegistry && new FinalizationRegistry(forgetPicture);
+const retry = p => later(() => putPixels(p), 1000);
+function putPixels(p) {
+  const t = p.ref.deref(), r = main(), image = t?.image;
   if (!wide(image?.data)) return;
-  if ((r?.isWebGLRenderer ? r.properties.get(t).__version : r?._textures?.has(t) ? r._textures.get(t).version : NaN) !== t.version) return void later(() => putPixels(t), 1000);
-  const data = image.data, version = t.version;
-  listen();
-  store([data]).then(({ reads: [read] }) => {
-    if (image.data !== data || t.version !== version) return putPixels(t);
-    image.data = null; t.source.dataReady = false;
-    if (t.isDataArrayTexture) r.texPack?.stack?.(t).catch(e => console.warn('Stack not packed', e)); // smaller on phones (tex-pack.js)
-    pictures.add([new WeakRef(t), read]);
-  }).catch(e => console.warn('Picture stays in memory', e));
+  if ((r?.isWebGLRenderer ? r.properties.get(t).__version : r?._textures?.has(t) ? r._textures.get(t).version : NaN) !== t.version) return void retry(p);
+  if (!p.read) {
+    const data = image.data, version = t.version;
+    listen();
+    store([data], true).then(({ read, file }) => {
+      if (image.data !== data || t.image !== image || t.version !== version) { file.remove?.(); return putPixels(p); }
+      p.read = read; p.file = file;
+      pictures.add(p); gonePicture?.register(t, p);
+      putPixels(p); // the card may have lost its copy during the write
+    }).catch(e => console.warn('Picture stays in memory', e));
+    return;
+  }
+  image.data = null; t.source.dataReady = false;
+  if (t.isDataArrayTexture) r.texPack?.stack?.(t).catch(e => console.warn('Stack not packed', e)); // smaller on phones (tex-pack.js)
 }
 
-// For bytes that nobody writes or reads again.
-export function restPixels(t) { if (t?.isTexture) later(() => putPixels(t), 1000); return t; }
+// For bytes that nobody writes or reads again. An unseen picture can leave while waiting for its first upload.
+export function restPixels(t) {
+  if (t?.isTexture && !resting.has(t)) { resting.add(t); retry({ ref: new WeakRef(t) }); }
+  return t;
+}
 
 function restorePixels() {
-  for (const entry of pictures) {
-    pictures.delete(entry);
-    const t = entry[0].deref();
-    if (!t || t.image.data) continue;
-    entry[1]().then(data => {
+  for (const p of pictures) {
+    const t = p.ref.deref();
+    if (!t) { forgetPicture(p); continue; }
+    if (t.image.data || p.loading) continue;
+    p.loading = true;
+    p.read().then(data => {
       t.image.data = data; t.source.dataReady = true;
       t.dispose(); t.needsUpdate = true; // forget the empty picture made in between
-      putPixels(t);
-    }).catch(e => console.warn('Picture not restored', e));
+      putPixels(p);
+    }).catch(e => console.warn('Picture not restored', e)).finally(() => { p.loading = false; });
   }
 }

@@ -80,7 +80,8 @@ export function plan(THREE, K, A, { low, hour }) {
   let busy = false, t = 0, race = 0, aim = 0, armOn = 0, spin = null, seat = null;
   const say = (id, s, o) => A.say(staff[id], s, 5, o), stand = (id, u, d) => { const p = F[id].at(u, d); A.hall.move(p.x, p.z, 0, F[id].yaw + PI); };
   const stamped = async (id, xp) => {
-    st.has = true; const first = !st.got.has(id); st.got.add(id); await K.reward(id, xp, { fx: 'boost', icon: '🔖' }); if (A.closed || !first) return;
+    if (A.closed) return;
+    st.has = true; const first = !st.got.has(id); st.got.add(id); await K.reward(id, xp, { fx: 'fun', icon: '🔖' }); if (A.closed || !first) return;
     K.cue('note', .35); const n = st.got.size; if (n === 3) K.toast('도장 셋을 모았어요. 안쪽 끝 추첨 바퀴를 돌려 보세요'); else K.say('도장 카드에 도장 하나! 지금 {n}개예요', { n });
   };
   const act = (id, u, d, f) => async () => { if (busy) return; busy = true; if (id) stand(id, u, d); try { await f(); } finally { busy = false; if (!A.closed) A.doing(null); } };
@@ -108,7 +109,7 @@ export function plan(THREE, K, A, { low, hour }) {
       if (st.got.size < 3) { say('draw', '도장 셋이 있어야 해요. 지금은 {n}개네요', { n: st.got.size }); return; } if (st.spun) { say('draw', '오늘 추첨은 하셨어요. 내일 또 오세요'); return; }
       A.hall.move(0, wz - 1, .12, 0); A.doing('high_hand'); K.cue('switch', .4); const from = wheel.rotation.z, by = 14 + random() * 9; await A.run(5, k => { wheel.rotation.z = from + by * (1 - (1 - k) ** 3); }); if (A.closed) return; A.doing(null); const i = under(wheel.rotation.z);
       if (i === 7) { say('draw', '한 번 더! 다시 돌리세요'); return; } st.spun = 1; if (i === 4) { say('draw', '꽝이네요. 대신 귤 하나 드릴게요'); await K.reward('wheel', 30, { fx: 'eat', icon: '🍊' }); return; }
-      A.doing('cheer'); K.cue('race_fanfare', .45); say('draw', '축하해요!'); await K.reward('wheel', 60, { fx: 'boost', icon: '🎁' }); if (!A.closed) K.say('추첨 선물: {p}', { p: K.tr(PRIZE[i]) }); }) },
+      A.doing('cheer'); K.cue('race_fanfare', .45); say('draw', '축하해요!'); await K.reward('wheel', 60, { fx: 'fun', icon: '🎁' }); if (!A.closed) K.say('추첨 선물: {p}', { p: K.tr(PRIZE[i]) }); }) },
     { ...pressPrompt(K, A, run => act(null, 0, 0, run), st.got), ok: () => st.has },
   ];
   const pos = a => .5 - .47 * cos(a * PI * 2);

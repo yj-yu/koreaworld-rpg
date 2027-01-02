@@ -10,6 +10,7 @@ import { picture, troupe, indexCast } from '../public/grounds/kbo/scene.js';
 import { saveGame, resumeGame, totals } from '../public/grounds/kbo/book.js';
 import { Match } from '../public/grounds/kbo/session.js';
 import { encode, decode } from '../public/grounds/kbo/wire.js';
+import { checkArrival, checkDomeWatch } from './lib/kbo-arrival.mjs';
 
 // A normal seam and the boundary between two bones can share a position.
 const mesh=new T.BufferGeometry();
@@ -32,7 +33,8 @@ mesh.dispose();
 const parks = new Map(), dir = new URL('../src/landmarks/parks/',import.meta.url);
 for(const name of readdirSync(dir).filter(s=>s.endsWith('.js'))){
   const {default:site}=await import(new URL(name,dir));
-  const layout=matchLayout(site,planPark(site));
+  const plan=planPark(site),layout=matchLayout(site,plan);
+  await checkArrival(T,site,plan,layout);
   parks.set(site.id,{...layout,id:site.id,turn:0,seats:[]});
 }
 const doc=globalThis.document;
@@ -41,6 +43,7 @@ const dome=buildDome(T,{low:true},()=>null,{});
 const park=dome.diamond();
 globalThis.document=doc;
 parks.set(park.id,park);
+checkDomeWatch(T,park);
 assert.equal(parks.size,9);
 assert.equal(teams.length,10);
 assert.equal(new Set(teams.map(t=>t.code)).size,10);
@@ -455,6 +458,9 @@ assert.ok(!resumeGame(new Match(jamsil,0,0),0,{getItem:()=>'{bad'}));
   review.s=sprint;review.choose(11);review.pitch=126;review.bat=1;review.seed=3;
   review.tick(review.t+1000);
   assert.ok(!review.challenge());
+  // A teammate off the bases can still request a review at 8x.
+  assert.ok(review.choose(4));
+  assert.ok(review.canChallenge && review.hasControl);
   review.choose(2);
   assert.ok(review.challenge()&&!review.challenge());
   review.tick(review.t+2500);

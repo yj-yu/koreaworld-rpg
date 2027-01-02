@@ -187,3 +187,35 @@ assert.deepEqual(stored().railKm, checkpoint.railKm);
 assert.deepEqual(stored().hop.legs, checkpoint.hop.legs);
 
 console.log(`[PASS] rail travel: ${RAIL_DATA.lines.length} lines, ${RAIL_DATA.stations.length} stops, Seoul > Busan ${sb} min (estimated), card, stamps`);
+
+// The runtime records the requested coordinates as well as the landing.
+// A plain jump, a stale target or an unrelated search must not opt in.
+{
+  const a = st('문경'), b = st('안동');
+  function travel(kind, target = b, age = 0) {
+    G.st.tpFrom = [a.x, a.z, performance.now() - age, kind, target.x, target.z];
+    G.st.pos = { x: b.x, z: b.z };
+    return cd.checkRail(b.x, b.z);
+  }
+  const journey = travel('travel');
+  assert.deepEqual([journey.via, journey.onward], ['충주', '제천']);
+  assert.ok(card.innerHTML.includes('<span>문경</span> → <span>충주</span> → <span>제천</span> → <span>안동</span>'));
+  assert.ok(card.innerHTML.includes('<span>KTX 중앙선</span>'));
+  const distance = legKm('문경', '충주') + legKm('충주', '제천') + legKm('제천', '안동');
+  const after = stored(), rewards = paid.length;
+  assert.equal(after.railKm.n, checkpoint.railKm.n + 1);
+  assert.equal(after.railKm.km, Math.round((checkpoint.railKm.km + distance) * 10) / 10);
+  assert.ok(after.rail['안동'] && !after.rail['충주'] && !after.rail['제천']);
+  assert.equal(cd.checkRail(b.x, b.z), null);
+  assert.equal(travel('travel', seoul), null);
+  assert.equal(travel('travel', b, 10000), null);
+  assert.equal(travel('search'), null);
+  assert.equal(travel('spawn'), null);
+  assert.deepEqual(stored().railKm, after.railKm);
+  assert.equal(paid.length, rewards);
+  G.st.tpFrom = null;
+  const reload = createCityDiscovery({ toXZ, G, toast: () => {}, reward: (...r) => paid.push(r) });
+  assert.equal(reload.checkRail(b.x, b.z), null);
+  assert.deepEqual(reload.railSummary(), cd.railSummary());
+  assert.equal(paid.length, rewards);
+}

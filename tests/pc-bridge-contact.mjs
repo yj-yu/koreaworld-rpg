@@ -32,14 +32,18 @@ try {
   // Mapo's footways sit above the ground. Elsewhere the path itself
   // follows the metre survey. Check fractional samples on the riverbank,
   // the slope east of the centre and the top of Naksan's south steps.
-  for (const [x,z] of [[-3711.75,4774.11],[3743,2533.61],[2566,-1505.5]]) {
+  // The new entrance paving crosses the original sample at 2566. Keep that
+  // contact and a bare point on the same landing, 1.5 m to its west.
+  for (const [x,z,paved] of [[-3711.75,4774.11],[3743,2533.61],[2564.5,-1505.5],[2566,-1505.5,true]]) {
     await ground.load(x,z);
     const tile=ground.tiles.get(Math.floor(x/1000)+','+Math.floor(z/1000));
     const y=fineHeight(tile,x,z);
     assert.ok(Number.isFinite(y),'the route must hit a surveyed patch');
     assert.ok(Math.abs(ground.heightAt(x,z)-y)<.001,'detailed terrain at '+[x,z]);
-    assert.ok(Math.abs(ground.surfaceAt(x,z,y,.9)-y)<.001,'walking surface at '+[x,z]);
-    assert.ok(Math.abs(ground.collider.surfaceAt(x,z,y,.9)-y)<.001,'citizen at '+[x,z]);
+    const top=paved ? ground.collider.roadAt(x,z,y+.9,y) : y;
+    if(paved) assert.ok(Math.abs(top-y-.05934)<.001,'Naksan entrance paving');
+    assert.ok(Math.abs(ground.surfaceAt(x,z,y,.9)-top)<.001,'walking surface at '+[x,z]);
+    assert.ok(Math.abs(ground.collider.surfaceAt(x,z,y,.9)-top)<.001,'citizen at '+[x,z]);
   }
 } finally {
   ground.close();

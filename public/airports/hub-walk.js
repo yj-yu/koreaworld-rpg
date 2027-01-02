@@ -240,9 +240,12 @@ export function hubs(field, api) {
       const issued = J.flight, opened = visit;
       if (!issued) return s.kind === 'drop' ? null : { text: s.kind === 'kiosk' ? '셀프 체크인 하기' : '체크인 하기', line: s.kind === 'kiosk' ? '항공편과 좌석을 고르고 탑승권을 받습니다' : '탑승권을 받고 짐도 함께 부칩니다', run: () => desk(s, toast, J, issued, opened) };
       if (J.bag === 'with' && s.kind !== 'kiosk') {
+        // The pass stays visible for one more second. Check both the
+        // current offer and a tap queued before the gate closed.
+        if (issued.at - now() <= SHUT) return null;
         if (s.letter !== issued.letter) return { text: '', line: `이 항공편 수하물은 ${issued.letter} 카운터에서 받습니다` };
         return { text: '수하물 부치기', line: `${s.letter} 카운터, ${issued.number}`, run() {
-          if (api.ui.open || J.bag !== 'with' || !atDesk(s, J, issued, opened) || issued.at - now() <= SHUT - 1) return;
+          if (api.ui.open || J.bag !== 'with' || !atDesk(s, J, issued, opened) || issued.at - now() <= SHUT) return;
           handIn(s, toast);
         } };
       }

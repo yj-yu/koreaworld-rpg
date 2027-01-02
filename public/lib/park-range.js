@@ -45,6 +45,10 @@ export const estates = {
   'deungchon-walls': [1000, () => import('../nature/deungchon-walls.js'), [37.5489, 126.8598]],
   // 성동자이 리버뷰 (용답동 재개발)
   'yongdap-estate': [1700, () => import('../nature/yongdap-estate.js'), [37.5669, 127.04999]],
+  // 라체르보 푸르지오 써밋 (행당7구역)
+  'haengdang-estate': [1700, () => import('../nature/haengdang-estate.js'), [37.55708, 127.03706]],
+  // 래미안 트리니원 (반포주공1단지 3주구)
+  'trinione-estate': [1700, () => import('../nature/trinione-estate.js'), [37.50045, 126.98852]],
 };
 
 // One shared file for the courts, plazas, parking and riverside furniture.

@@ -204,7 +204,7 @@ export function createBypass(c, turnBack = null) {
     c.obs?.(m[4], m[6], r, b => {
       if (!b.kind || b.kind > 1 && b.kind < 4 || abs(b.y - m[5]) > LEVEL) return; // 플레이어(2, 3)는 아래에서 바로 본다
       const dx = b.x - m[4], dz = b.z - m[6]; if (abs(dx * m[7] + dz * m[8]) < ag.len / 2 - .3 && abs(dx * m[8] - dz * m[7]) < ag.wid / 2 - .1) return; // 타고 있는 사람
-      if (moving || hypot(b.vx || 0, b.vz || 0) < .35) L.push([b.x, b.z, max(PERSON, (b.r || .4) + .35), b.vx || 0, b.vz || 0, b.ref]);
+      if (moving || hypot(b.vx || 0, b.vz || 0) < .35) L.push([b.x, b.z, max(PERSON, (b.r || .4) + .35), b.vx || 0, b.vz || 0, b.ref?.rl ? b.ref : null]);
     });
     if (st.mode === 'walk' && !c.rider?.() && !inside(ag) && hypot(st.pos.x - m[4], st.pos.z - m[6]) < r && abs(st.pos.y - m[5]) < LEVEL) L.push([st.pos.x, st.pos.z, PERSON, 0, 0, null]);
     return L;
@@ -294,10 +294,24 @@ export function createBypass(c, turnBack = null) {
     // reverse trail. Keep just the part that the vehicle really travelled.
     else if (Y.i || Y.k) Y.trail = (Y.trail || []).concat(P.slice(0, Y.i + 1));
     Y.path = Y.retry = null;
-    Y.wait = 0;
+    Y.wait = 0; Y.waitForGap = false;
+  }
+  // A spare route is only useful for the original call. Give dispatch
+  // control again when the destination changes during the retry delay.
+  function retireRetry(run, Y) {
+    if (!Y?.retry && !Y?.waitForGap) return false;
+    if ((Y.retry && Y.retry !== run.search) || run.state !== 'drive' || run.turn || run.carry) {
+      dropPath(Y);
+    } else if (Y.waitForGap && (run.look === 1 || run.job || run.ag.edge?.dead || run.plan?.e?.dead)) {
+      if (Y.retry) run.search = null;
+      dropPath(Y);
+      leave(run, Y);
+      return true;
+    }
+    return false;
   }
   function drive(run, Y, ag, m, dt) {
-    if (Y.retry && (Y.retry !== run.search || run.state !== 'drive' || run.turn || run.carry)) dropPath(Y);
+    if (retireRetry(run, Y)) return;
     const P = Y.path; let v = 0;
     if (!P) { m[1] = 0; c.draw?.(ag); if (run.state === 'end') { leave(run, Y); if (ag.yard === Y && !Y.path) back(run, Y); } /* 비켜 가던 중에 출동이 끝났다: 길을 다시 찾지 않고 차도로 돌아간다 */ else if ((run.misses || 0) > 1) leave(run, Y); else if (!run.search && !(run.rest > 0)) begin(run); return; }
     const last = P.length - 1, dir = P[min(last, Y.i + 1)].d;
@@ -310,7 +324,11 @@ export function createBypass(c, turnBack = null) {
     v = min(cap, m[1] + 2.4 * dt); v = max(v, m[1] - 6 * dt, 0); if (f < .3) v = 0; m[1] = v;
     // The crossing can reopen while the planner is still working. Only
     // cancel that search when the normal live sweep lets us move again.
-    if (Y.retry && v > 0) { Y.retry = run.search = null; Y.wait = run.misses = 0; }
+    if ((Y.retry || Y.waitForGap) && v > 0) {
+      if (Y.retry) Y.retry = run.search = null;
+      Y.waitForGap = false;
+      Y.wait = run.misses = run.rest = 0;
+    }
     let go = v * dt; if (v < .15) Y.wait += dt; else Y.wait = max(0, Y.wait - dt * 2);
     while (go > 0 && Y.i < last) { const a = P[Y.i], b = P[Y.i + 1], L = hypot(b.x - a.x, b.z - a.z) || 1e-6, k = L * (1 - Y.k); if (go < k) { Y.k += go / L; go = 0; } else { go -= k; Y.i++; Y.k = 0; if (P[min(last, Y.i + 1)].d !== b.d) { m[1] = 0; break; } } }
     if (P[Y.i].w) stats.walk += v * dt;
@@ -322,11 +340,14 @@ export function createBypass(c, turnBack = null) {
     if (Y.stop && Y.wait > 3.5) { back(run, Y); return; }
     if (!Y.stop && !Y.retry && Y.wait > 2 + (ag.order || 0) % 5 * .3) {
       // A short bypass can bring the crew within walking distance.
-      // Return to normal dispatch only from a standstill in a matching lane.
-      // It checks the stop again and waits before opening the doors.
+      // Further out, a second crossing can block the last few metres of
+      // the bypass. Once the rear has passed its start, a stopped coach
+      // aligned with the lane can request signal priority again.
       if (!v && !P.home && !run.turn && !run.carry && run.state === 'drive' &&
-          run.waitOnFoot && aligned(m,lane) && run.waitOnFoot(run)) {
-        back(run, Y); return;
+          run.waitOnFoot && aligned(m, lane)) {
+        const rejoined = dir > 0 && ag.ru && ag._who === 0 && ag._wr?.active &&
+          lane.p > ag.len / 2 && hypot(m[4] - run.x, m[6] - run.z) >= run.walk;
+        if (rejoined || run.waitOnFoot(run)) { back(run, Y); return; }
       }
       begin(run);
       if (!v && ag._who === 0 && ag._wr?.active && ag.ru && !P.home && !run.turn && !run.carry && run.state === 'drive') Y.retry = run.search;
@@ -363,7 +384,7 @@ export function createBypass(c, turnBack = null) {
   function begin(run) { stats.tries++; run.search = search(run); }
   function watch(run, dt, searching = 1) {
     const { ag } = run, m = ag.motion, Y = ag.yard;
-    if (Y?.retry && (Y.retry !== run.search || run.state !== 'drive' || run.turn || run.carry)) dropPath(Y);
+    if (retireRetry(run, Y)) return;
     if (run.state !== 'drive' && !Y?.path) { run.search = null; run.jam = 0; return; }
     if (run.search) {
       // Blocked responders share a frame. Each advances at least one
@@ -371,7 +392,13 @@ export function createBypass(c, turnBack = null) {
       const t0 = performance.now(), slice = SLICE / searching;
       do {
         const r = run.search.next(); if (!r.done) continue; run.search = null; const w = r.value;
-        if (Y?.retry) dropPath(Y);
+        // The blocking car can leave just after the last search slice.
+        // Keep the live collision sweep during the first retry delay.
+        // A second miss takes the usual path back to the lane.
+        if (Y?.retry) {
+          if (w || run.misses) dropPath(Y);
+          else { Y.retry = null; Y.wait = 0; Y.waitForGap = true; }
+        }
         if (run.turn && !run.turn.set) { run.turn.set = true; begin(run); break; }
         run.misses = w ? 0 : (run.misses || 0) + 1; if (!w) { run.rest = min(5, 1 + run.misses); if (run.misses > 9 && !Y) { run.lostWay = true; stats.left++; } if (run.turn && !Y) { run.turn = null; run.rest = 8; } else if (!Y && run.misses === 2 && turnBack) run.search = turnBack(run); break; }
         if (hypot(m[4] - w[0].x, m[6] - w[0].z) > .6 || !ag.active) break; // 그새 움직였다

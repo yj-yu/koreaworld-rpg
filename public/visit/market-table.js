@@ -196,6 +196,9 @@ export function takeSeat(spot, { back = .46, up = null, ready = null } = {}) {
   const end = () => { if (st.seat === ctl) st.seat = null; if (!ctl.over) { ctl.over = true; up?.(); } return false; };
   function ctl(dt = 1 / 60) {
     if (ctl.over || st.mode !== 'walk' || hypot(P.x - spot.x, P.z - spot.z) > 5) return end(); if (last && hypot(P.x - last[0], P.z - last[1]) > 1) return end();          // carried off by something else
+    // First in-range tick only. A counter may already have charged for
+    // this meal, so a failed parking save must not revoke the seat.
+    if (!last) st.parkBike?.();
     const key = MOVE.some(k => g.keys?.has(k)); age += dt; let v = 0;
     if (key && phase === 'walk' && age > .15) return end(); if (key && phase !== 'walk') phase = 'leave';
     if (phase === 'walk') {
@@ -258,7 +261,24 @@ export function crowd() {
   };
 }
 export const block = (pts, top) => { const X = pts.map(p => p[0]), Z = pts.map(p => p[1]); return { pts: new Float32Array(pts.flat()), x0: min(...X), x1: max(...X), z0: min(...Z), z1: max(...Z), top }; };
-export function solids(list) { const ex = G()?.streamer?.collider; if (ex?.addExtra) ex.addExtra(list); else ex?.extra?.push(...list); return () => { const e = G()?.streamer?.collider?.extra; if (e) for (const c of list) { const i = e.indexOf(c); if (i >= 0) e.splice(i, 1); } }; }
+export function solids(list) {
+  let owner = G()?.streamer?.collider;
+  if (owner?.addExtra) owner.addExtra(list);
+  else owner?.extra?.push(...list);
+  // A visit can finish after another game has installed its own collider.
+  return () => {
+    const collider = owner;
+    owner = null;
+    if (!collider || !list.length) return;
+    if (collider.removeExtra) return collider.removeExtra(list);
+    const extra = collider.extra;
+    if (!extra) return;
+    const gone = new Set(list);
+    let n = 0;
+    for (const box of extra) if (!gone.has(box)) extra[n++] = box;
+    extra.length = n;
+  };
+}
 /** speech over the head of a street guest: E = await import('../street/encounters.js') */
 export function voices(L) { let E = null; const on = new Set(); import('../street/encounters.js').then(m => { E = m; }).catch(() => {}); return { tell(who, text, s = 4.5) { if (!E || !who) return; const A = who.voice ||= { x: who.x, y: who.floor ?? who.y, z: who.z, height: who.mode === 'sit' ? 1.2 : 1.6 }; E.speak(A, L(text), s); on.add(A); }, step(dt) { for (const A of on) { E.bubble(A, dt); if (!A.el) on.delete(A); } }, clear() { for (const A of on) A.el?.remove(); on.clear(); } }; }
 /** a line of [x, z] points: at(s) gives { x, z, yaw } with the local x along the line */

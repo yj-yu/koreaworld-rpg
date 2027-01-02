@@ -178,9 +178,9 @@ export async function createRegional({ THREE, scene, signal, assetUrl }, rides, 
     return visible(r) && st.mode === 'walk' && !player.ride && !st.seat && st.onGround !== false &&
       abs(st.pos.y - k.y) < 1.5 && hypot(x - k.x, z - k.z) <= k.r && grounded(r);
   }
-  async function board(r) {
+  async function board(r, valid) {
     // The terrain can change between a prompt and its wallet reply, before refresh().
-    const check = () => atGate(r, G.st.pos.x, G.st.pos.z) &&
+    const check = () => valid() && atGate(r, G.st.pos.x, G.st.pos.z) &&
       abs(surface(r.gate.x, r.gate.z) - r.gate.y) < .25;
     if (busy || !check()) return;
     const s = now(r.kind);
@@ -194,10 +194,10 @@ export async function createRegional({ THREE, scene, signal, assetUrl }, rides, 
     for (const r of sites) {
       if (!atGate(r, x, z)) continue;
       const { x: a, z: b, r: reach } = r.gate, name = tr(r.name), s = now(r.kind);
-      let label = s.shut ? tr('{r} 권능으로 한 번 돌리기', { r: name }) :
+      const label = s.shut ? tr('{r} 권능으로 한 번 돌리기', { r: name }) :
         s.on ? tr('{r} {n}초 뒤 탑승', { r: name, n: ceil(s.left / 5) * 5 }) : tr('{r} 타기', { r: name });
-      if (!s.on && !ticket.has()) label += ' (' + tr('종합이용권 {n}원', { n: ticket.price().toLocaleString() }) + ')';
-      out.push({ kind: 'ride', x: a, z: b, d: hypot(x-a, z-b) / 4, r: reach, icon: r.icon || '🎢', name, label, run: ticket.offer(() => board(r)) });
+      out.push({ kind: 'ride', x: a, z: b, d: hypot(x-a, z-b) / 4, r: reach, icon: r.icon || '🎢', name,
+        ...ticket.offer(tr, label, valid => board(r, valid), s, () => now(r.kind)) });
     }
   }
   // The camera may be outside the park. Do not import the mixer or fetch audio until audible.

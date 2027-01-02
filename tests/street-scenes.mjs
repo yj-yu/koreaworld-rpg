@@ -677,7 +677,44 @@ for (const how of ['throws', 'called off', 'flowers']) {
     const rest = () => { scenes.cancel(); for (let i = 0; i < 400; i++) scenes.step(t += .05, .05, [], 0, 0, 14); }, left = scenes.buying.length; rest(); assert.equal(doors.userData.doorsInUse?.size || 0, held);
     return { all, scenes, log, inside, left };
   };
-  const w = play(); assert.ok(w.log.in >= 3 && w.log.out >= 3 && w.log.hand > 20, JSON.stringify(w.log)); assert.ok(w.log.most <= 6); assert.equal(w.left, w.inside.size); console.log('8 minutes at a shop:', JSON.stringify(w.log));
+  const door = { x:WIDE, z:8, y:0, nx:-1, nz:0 };
+  const shop = { name:'한빛', clockId:'branch', sk:'conv', doors:[door] };
+  // A person already leaving off camera is reserved, but did not walk
+  // in through our door. They keep that exit time through another visit.
+  {
+    const a = walker(0, 45, 1, 42);
+    const scenes = createStreetScenes({ ok: pave, wall: x => x > WIDE, unseen: () => true,
+      weekend: () => false, wx: () => 'clear', harsh: () => false, quiet: () => true,
+      spots: () => [{ x: 3, z: 8, y: 0 }], rand: () => .5,
+      leaf: createShopDoor({ THREE, G }), shop: () => shop });
+    for (let i = 1; i < 400 && !scenes.buying.length; i++) scenes.step(i / 20, .05, [a], 0, 0, 14);
+    assert.equal(scenes.buying.length, 1);
+    const v = scenes.buying[0], due = v.at;
+    assert.equal(v.who, a.npc);
+    assert.equal(scenes.stats.bought, 0);
+    assert.deepEqual(scenes.shoppers(shop), []);
+    scenes.passShopTime(1);
+    assert.ok(Number.isFinite(v.seen));
+    assert.equal(v.at, due - 1);
+  }
+  let checked = false;
+  const w = play({ shop:()=>shop }, { gone:s=>{
+    if (checked || !s.buying.length) return;
+    const {a} = s.buying[0];
+    const from = patch => s.shoppers({...shop,...patch}).map(v=>v.a);
+    assert.deepEqual(from({}),[a]);
+    assert.deepEqual(from({clockId:'other'}),[]);
+    assert.deepEqual(from({doors:[{...door,y:3}]}),[]);
+    assert.deepEqual(from({doors:[{...door,nx:1}]}),[]);
+    assert.deepEqual(from({doors:[]}),[]);
+    const who = a.npc;
+    a.npc = {...who};
+    assert.deepEqual(from({}),[],'recycled walker');
+    a.npc = who;
+    checked = true;
+  } });
+  assert.ok(checked);
+  assert.ok(w.log.in >= 3 && w.log.out >= 3 && w.log.hand > 20, JSON.stringify(w.log)); assert.ok(w.log.most <= 6); assert.equal(w.left, w.inside.size); console.log('8 minutes at a shop:', JSON.stringify(w.log));
   // most leave a cafe with a cup in the hand, nobody a bank; what somebody holds already stays, and nobody carries anything in the street before
   const took = (sk, before) => { const seen = new Set(); let had = 0; const r = play({ shop: () => ({ sk }) }, { minutes: 16, gone: (s, all) => { if (before) for (const a of all) a.sbg = before; for (const a of all) if (a.buy) { assert.ok(a.ab || a.x < WIDE + 1); assert.equal(a.buy.who, a.npc); seen.add(a); } had = s.stats.carried; } }); return { n: seen.size, had, out: r.log.out, all: r.all }; };
   const cafe = took('cafe'), bank = took('bank'), full = took('cafe', 1); assert.ok(cafe.had >= cafe.n && cafe.n >= 6 && cafe.had <= cafe.out, JSON.stringify([cafe.had, cafe.n, cafe.out])); for (const a of cafe.all) if (a.buy) assert.equal(a.sbg, a.buy.code);

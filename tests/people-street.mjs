@@ -202,6 +202,12 @@ assert.equal(pickClip(1, citizen({ gaitMode: 1, carry: { h: .96, body: 1 } }), {
 const { BatchedMesh, ...lent } = THREE; assert.ok(BatchedMesh);          // the game lends out THREE without it
 const props = createProps({ THREE: lent }), group = new THREE.Group(), held = createHeld({ THREE: lent, props, group, vertices: 4000 }); group.position.set(16, 0, -16);
 const bodies = Object.values(rigs).map(rig => { const bones = {}, list = []; for (const [n, b] of Object.entries(rig.bones)) { const o = bones[n] = new THREE.Bone(); o.position.fromArray(b.at); list.push({ name: n, parent: b.parent, bindP: b.p, bindQ: b.q }); } return { bones, list, leg: rig.leg, bodyY: rig.bodyY, marks: rig.marks }; }), owners = bodies.map(b => held.owner(b)), spot = new THREE.Vector3(18, 1, -14);
+// The first prop may be picked up only after the room has started drawing.
+const samples = held.samples;
+assert.deepEqual(samples.map(o => o.material.customProgramCacheKey()), ['people-held-prop', 'people-held-prop-glass']);
+assert.ok(samples.every(o => o.isBatchedMesh && !o.parent));
+assert.equal(held.meshes.length, 0);
+assert.equal(group.children.length, 0);
 const names2 = Object.keys(HELD); for (let f = 0; f < names2.length; f++) { held.begin(.1); bodies.forEach((b, i) => { createPoser(bank, b).apply({ clip: 'stand', phase: .2 }, []); owners[i].show([{ name: names2[(f + i) % names2.length], side: i & 1 ? 'L' : 'R' }], i ? [] : [['stroller', '#1e3a5f', .45, .75, 1.5, 0]], spot, .4, 1); }); held.end(); assert.equal(held.count, bodies.length + 1); const m = held.meshes[0]; assert.equal(m._multiDrawCount, held.count); for (let k = 0; k < held.count; k++) assert.ok(m._multiDrawCounts[k] > 30 && m._multiDrawStarts[k] / 4 + m._multiDrawCounts[k] <= m.geometry.index.count); }
 const m = new THREE.Matrix4(), p = new THREE.Vector3(); held.begin(.1); owners[0].show([{ name: 'cup', side: 'R' }], [], spot, .4, 1); held.end(); m.fromArray(held.meshes[0]._matricesTexture.image.data); p.setFromMatrixPosition(m).add(group.position); assert.ok(p.distanceTo(spot) < 1.1 && p.y > 1.4, `the cup is ${p.toArray().map(x => x.toFixed(2))}`);
 // Check the actual bag and cane vertices on entry, while speaking and
@@ -266,6 +272,15 @@ for (const sign of [-1, 1]) {
     prev.copy(shaft);
   }
   assert.ok(helped && (habits.free.L || habits.free.R));
+}
+assert.equal(held.meshes.length, 2);
+for (const [i, mesh] of held.meshes.entries()) {
+  assert.equal(samples[i].material, mesh.material);
+  for (const key of ['position', 'normal']) {
+    assert.ok(mesh.geometry.hasAttribute(key));
+    assert.ok(samples[i].geometry.hasAttribute(key), `missing ${key} when ordering the hand program`);
+  }
+  assert.equal(held.samples[i], mesh);
 }
 for (const mesh of held.meshes) assert.equal(mesh.geometry.index.usage, THREE.DynamicDrawUsage, 'adding a new prop needs the existing indices');
 assert.ok(group.children.length <= 2 && held.meshes.every(x => x.isBatchedMesh)); owners.forEach(o => o.dispose()); held.begin(30); held.end(); assert.equal(held.count, 0);
@@ -538,6 +553,54 @@ for (const bag of [0, 1]) {
   for (let i = 0; i < 20; i++) frame();
   assert.ok(!active.some(a => a.name === 'talk_hand'), 'a stale bubble is silent');
   street.dispose();
+
+  // Fit only the people in this shop during the walk to the door.
+  // No second cast, no eviction. Use the bodies from the actual frame.
+  const guests = new Map(), seats = [0, 1];
+  let take, opacity, live = true;
+  (await import(stageURL)).set({
+    THREE, bank, far,
+    levels: {
+      seats, people: guests,
+      arriving(next) { take = next; },
+      add(look, id) {
+        assert.ok(seats.length && !guests.has(id));
+        const guest = { position: new THREE.Vector3(), ready: true, leg: .8, row: -1, distance: 4, seen: true, seat: seats.pop() };
+        guests.set(id, guest);
+        return guest;
+      },
+      fade(p, k) { if (p.roomGuest) opacity = k; },
+      remove(id) { seats.push(guests.get(id).seat); guests.delete(id); },
+    },
+    room() {}, dogs: { begin() {}, end() {} },
+  });
+  const door = createNearAvatars({ THREE, scene: new THREE.Scene() });
+  await door.ready;
+  const guestScene = new THREE.Scene();
+  const diner = uuid => ({ ...c, npc: { uuid, age: 32 }, inside: true, guestScene });
+  const first = diner('one'), second = diner('two');
+  door.step(.05, [c]);
+  const outside = guests.get('speaker');
+  door.arriving([first, second], () => live);
+  assert.equal(take, undefined);
+  assert.equal(seats.length, 1);
+  door.step(.05, [first, first]);
+  const fitted = take();
+  assert.ok(fitted.roomGuest && fitted.visible);
+  assert.equal(take(), undefined, 'never evict a returning walker to fit an unlisted guest');
+  assert.equal(guests.get('speaker'), outside);
+  assert.equal(guests.get('one'), fitted);
+  assert.equal(opacity, 1, 'show a ready diner on the very first room frame');
+  assert.equal(door.count, 1);
+  door.hideAll();
+  assert.ok(!fitted.visible);
+  door.arriving([first], () => live);
+  door.step(.05, [first]);
+  live = false;
+  assert.equal(take(), undefined);
+  door.dispose();
+  assert.equal(guests.size, 0);
+  assert.equal(seats.length, 2);
 }
 
 console.log(`people street ok: ${names2.length} things, one draw for all of them`);

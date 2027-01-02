@@ -20,7 +20,7 @@ export function setHanRiverData(d) {
   HAN_BRIDGES = d.bridges;
   railSpans = d.rail;
   hangang = d.hangang;
-  setHanBridgePacked(d.packed,d.rail);
+  setHanBridgePacked(d.packed,d.rail,d.bridges);
 }
 // Live view of the data above for the river builder (public/app-ext/han-river.js).
 // How far (m) the river mesh runs on under the land at one spine station, left (0) or right (1) bank. The shader fades the last 15 m of 80.

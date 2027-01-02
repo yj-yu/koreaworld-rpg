@@ -47,7 +47,7 @@ export function createRouteShields(deps, scene, heightAt) {
       const B = signPlates(deps);
       for (const row of D) if ((row[0] - px) ** 2 + (row[1] - pz) ** 2 <= R2) shield(B, G, heightAt, row);
       // 서울 지도 안으로 돌아와 가까운 전국 표지가 없으면 타일을 놓는다
-      if (reg?.fill && !reg.fill(B, G, heightAt, px, pz, shield) && !outside(G, px, pz)) { reg.dispose(); reg = null; }
+      if (reg?.fill && !reg.fill(B, G, heightAt, px, pz, shield, deps.mastSign) && !outside(G, px, pz)) { reg.dispose(); reg = null; }
       clear();
       if (mesh = B.mesh('route-shields')) scene.add(mesh);
     },

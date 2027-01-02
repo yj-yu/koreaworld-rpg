@@ -113,6 +113,43 @@ for (const line of [...sailings, ...land]) {
 export const edges = id => graph.get(id) || [];
 export const leg = (from, to) => edges(from).find(e => e.to === to);
 
+// Every crossing and on-island transfer runs in both directions and
+// resumes tomorrow. Reachability is static even when departure times move.
+const groups = new Map();
+for (const id of graph.keys()) {
+  if (groups.has(id)) continue;
+  const queue = [id];
+  groups.set(id, id);
+  for (const stop of queue) {
+    for (const edge of edges(stop)) {
+      if (groups.has(edge.to)) continue;
+      groups.set(edge.to, id);
+      queue.push(edge.to);
+    }
+  }
+}
+
+export function connected(from, to) {
+  return from !== to && groups.has(from) && groups.get(from) === groups.get(to);
+}
+
+// The journal needs one road departure per group, except where the
+// traveller can already board. Preserve pier order for equal distances.
+export function journalDepartures(pos) {
+  const local = nearest(pos)?.id;
+  const home = groups.get(local);
+  const best = new Map();
+  if (local) best.set(home, { id: local, metres: 0, local: true });
+  for (const id of graph.keys()) {
+    const group = groups.get(id);
+    if (group === home || piers[id].island) continue;
+    const limit = best.get(group)?.metres ?? Infinity;
+    const metres = meetingDistance(pos, piers[id], limit);
+    if (metres < limit) best.set(group, { id, metres, local: false });
+  }
+  return { local, departures: best.values() };
+}
+
 function boundedDistance(p, q, limit) {
   if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lon) ||
       !Number.isFinite(q?.lat) || !Number.isFinite(q?.lon)) return Infinity;
@@ -190,11 +227,10 @@ export function next(leg, time) {
 // paths. Service is FIFO, so a discarded arrival can never win downstream.
 function search(origin, time, target, exitOnly, summary) {
   if (!graph.has(origin) || !Number.isFinite(time) || origin === target) return [];
-  // A single destination only needs the winning itinerary. Keep one
-  // incoming crossing per queued stop until the search is finished.
+  // Retain a predecessor per improvement. A longer, faster prefix must
+  // never overwrite the shorter chain still used by another destination.
   const single = target !== undefined;
-  const compact = single || summary;
-  const start = { to: origin, end: time, legs: compact ? 0 : [] };
+  const start = { to: origin, end: time, legs: 0 };
   const trips = new Map([[origin, start]]);
   const queue = [start];
   let limit = Infinity;
@@ -204,25 +240,23 @@ function search(origin, time, target, exitOnly, summary) {
     // improved its arrival. Its shorter prefix may save a change later.
     const ready = current.end + (current === start ? 0 : 15);
     if (ready >= limit || (exitOnly && !piers[current.to].island)) continue;
-    const count = (compact ? current.legs : current.legs.length) + 1;
+    const count = current.legs + 1;
     for (const e of edges(current.to)) {
       const prior = trips.get(e.to);
       if (prior && prior.end <= ready + e.minutes) continue;
       const slot = next(e, ready);
       if (slot.end >= limit || (prior && prior.end <= slot.end)) continue;
-      const legs = compact ? count : [...current.legs, { ...e, ...slot }];
       if (e.to === target) limit = slot.end;
       let trip = prior;
-      if (prior && (compact ? prior.legs : prior.legs.length) === count) {
+      if (prior && prior.legs === count) {
         // This layer has not started yet. Reuse its queue entry.
         prior.end = slot.end;
-        prior.legs = legs;
       } else {
-        trip = { to: e.to, end: slot.end, legs };
+        trip = { to: e.to, end: slot.end, legs: count };
         trips.set(e.to, trip);
         queue.push(trip);
       }
-      if (single) {
+      if (!summary) {
         trip.previous = current;
         trip.edge = e;
         trip.departure = slot.start;
@@ -232,19 +266,44 @@ function search(origin, time, target, exitOnly, summary) {
   if (single) {
     const result = trips.get(target);
     if (!result) return [];
-    const legs = new Array(result.legs);
-    for (let step = result; step !== start; step = step.previous) {
-      legs[step.legs - 1] = { ...step.edge, start: step.departure, end: step.end };
-    }
-    return [{ to: target, end: result.end, legs }];
+    return [result];
   }
   trips.delete(origin);
-  if (summary) return trips.values();
-  return [...trips.values()].sort((a, b) => a.end - b.end);
+  return trips.values();
 }
 
+function unpack(result) {
+  const legs = new Array(result.legs);
+  for (let step = result; step.legs; step = step.previous) {
+    legs[step.legs - 1] = { ...step.edge, start: step.departure, end: step.end };
+  }
+  return { to: result.to, end: result.end, legs };
+}
+
+const byArrival = (a, b) => a.end - b.end;
+
 export function itineraries(origin, time, { target, exitOnly } = {}) {
-  return search(origin, time, target, exitOnly, false);
+  return Array.from(search(origin, time, target, exitOnly, false), unpack).sort(byArrival);
+}
+
+// The destination selector needs transfer counts for every option but
+// crossing details for just one. Never capture the search tree in the UI.
+export function destinationBoard(origin, time, destination, hasTrip) {
+  const rows = [...search(origin, time, undefined, false, hasTrip)].sort(byArrival);
+  const selected = !hasTrip && (rows.find(row => row.to === destination) ?? rows[0]);
+  const trip = selected ? unpack(selected) : null;
+  const options = hasTrip ? rows : rows.map(({ to, legs }) => ({ to, legs }));
+  return { options, trip };
+}
+
+// Stop at the first mainland port. Intermediate island calls remain
+// in the winning paths but never need their own expanded itineraries.
+export function mainlandTrips(origin, time) {
+  const exits = [];
+  for (const row of search(origin, time, undefined, true, false)) {
+    if (!piers[row.to].island) exits.push(unpack(row));
+  }
+  return exits.sort(byArrival);
 }
 
 // The journal only needs arrival times and leg counts. Avoid allocating

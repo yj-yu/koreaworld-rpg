@@ -242,7 +242,17 @@ export function start() {
     if (g.st.metro) return below();
     const now = performance.now();
     if (now - checked > 1000) { checked = now; look(x, z); }
-    for (const e of live.values()) e.part?.near?.(x, z, out);
+    // Overlapping sites share the street's list. Roll back a partial
+    // contribution, keep its scenery and try again on the next scan.
+    for (const e of live.values()) {
+      if (!e.part?.near) continue;
+      const before = out.length;
+      try { e.part.near(x, z, out); }
+      catch (err) {
+        out.length = before;
+        if (!e.warnedNear) { e.warnedNear = true; console.warn('[places]', e.s.id, err); }
+      }
+    }
   } });
   g.places = { live, look, step, below, SITES };
   return true;

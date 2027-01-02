@@ -1,7 +1,7 @@
 import { checkAbort } from '../abort.js';
-import { choices, kinds, loadBoard, loadDirectory, nearbyStops, ride } from './coach-data.js';
+import { boardChoices, kinds, loadBoard, loadDirectory, nearbyStops, ride } from './coach-data.js';
 import { button, itinerary } from './view.js';
-import { MAX_STOPS, units } from './plan.js';
+import { MAX_STOPS, samePlace, units } from './plan.js';
 
 const SIZE = 8;
 
@@ -19,6 +19,39 @@ function nav(command, page, length) {
 
 function item(command, title, detail) {
   return button(command, '<span>' + title + '<small>' + detail + '</small></span>');
+}
+
+// A previously visited kerb can make the shortest service impossible to
+// append. Keep one entry per destination and kind, using another actual
+// service only when it can be saved without deleting an earlier stop.
+export function appendChoices(data, rows, from, stops) {
+  const last = stops.at(-1);
+  const oneLeft = stops.length === MAX_STOPS - 1;
+  const anchor = oneLeft ? last : undefined;
+  if (stops.length >= MAX_STOPS || !stops.some(pin => pin[1].endsWith(', 추정 위치'))) {
+    return boardChoices(data, rows, anchor);
+  }
+
+  function blocked(id, type, x, z) {
+    for (const pin of stops) {
+      if (Math.abs(pin[3] - x) > 2 || Math.abs(pin[4] - z) > 2) continue;
+      if (samePlace(pin, [data.places[id][0], kinds[type] + ', 추정 위치', 'p', x, z])) return true;
+    }
+    return false;
+  }
+
+  function fits(row, at) {
+    const [type, , x, z, calls] = row;
+    const [id, u, v] = calls[at];
+    if (x !== last[3] || z !== last[4]) {
+      if (oneLeft || blocked(from, type, x, z)) return false;
+    }
+    return !blocked(id, type, u, v);
+  }
+
+  // Compare only competing services. Single-service destinations need
+  // no extra checks and the fetched board is never retained.
+  return boardChoices(data, rows, anchor, fits);
 }
 
 export async function coachGuide(command, value, state, context) {
@@ -63,8 +96,7 @@ export async function coachGuide(command, value, state, context) {
   if (command === 'coachfrom') {
     from = near[pick(value, near.length)].id;
     try {
-      const lastKerb = stops.length === MAX_STOPS - 1 ? anchor : undefined;
-      options = choices(data, await loadBoard(data, from, context), lastKerb);
+      options = appendChoices(data, await loadBoard(data, from, context), from, stops);
     } catch {
       checkAbort(signal);
       return show(back + origins + failure + button('coachfrom:' + value, '다시 시도'), list);

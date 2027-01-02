@@ -796,14 +796,15 @@ export function create(capBuf, o = {}) {
     if (!history) { history = local = ledger; saved = preview = undefined; }
     const topic = kind === 'talk' && pair.k === 'nb' ? pair.topic : undefined;
     const personal = kind === 'talk' && pair.k === 'nb' && !pair.conflict && pair.personal && onBreak(pair.a,0,pair.sa) && onBreak(pair.b,0,pair.sb);
-    const added = history.record(ua,ub,now,p,kind,topic,personal);
-    if (added && kind === 'talk') {
-      pair.complete = true;
+    const change = history.record(ua,ub,now,p,kind,topic,personal);
+    if (change && kind === 'talk') {
+      // Today's replacement changes the bond without a second card entry.
+      pair.complete = change === true;
       // The second real exchange can already change how they leave, even
       // if yesterday's plans took them in different directions.
       if (personal) pair.close = history.recognize(ua,ub,now,p) === 'friend';
     }
-    if (history === local && (added || topic !== undefined && past?.talks && past.topic !== topic)) {
+    if (history === local && (change || topic !== undefined && past?.talks && past.topic !== topic)) {
       markLocal(now,wall);
     }
     return past;
@@ -1086,6 +1087,10 @@ export function create(capBuf, o = {}) {
     startWalk(a,b);
     s.first = a.activity; s.second = b.activity;
     a._wt.onWalk = m.story?.walked;
+    // The normal story owns its stamp. Friends can also set off directly
+    // or after talking about their break instead of a district story.
+    if (!m.story && (m.moving || m.k === 'nb' && m.personal) && !nsOn && channel === null && o.cam && o.toLL)
+      a._wt.onWalk = localStories().watchWalk(a,b,kstDay(localTime()));
     a._wt.step = s; a._wt.ask = m.first; a._wt.topic = m.topic;
     a._wt.learned = m.learned;
     return true;

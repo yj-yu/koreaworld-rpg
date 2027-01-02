@@ -50,6 +50,13 @@ export const pierStations = (bi, { sa, sb }) => {
   for (let s = a; s < z; s += d) o.push(s);
   return o;
 };
+// Dongjak south bank. The first arch stands at 117 m. Before it
+// the slab widens for parking and the lift walks. Pile rows and sizes
+// are estimates from the Seoul observation-facilities photos. Leave
+// the cycle track, the paths across the bank and Olympic-daero clear.
+export const dongjakBank = [-27,9,48,70].map((s,i) => ({
+  s, columns: i===3 ? [-14,0,14] : [-25,-12,0,12,25], radius: 1.7
+}));
 // Rainbow fountain of Banpo: 570 m along each edge (ko.wikipedia.org), its place along the bridge is an estimate.
 export const JET = [350, 920];
 // Extra depth of the concrete boxes over a pier. Wonhyo is curved over its whole 100 m spans, on V shaped piers
@@ -135,6 +142,39 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt, rim, offsetAt }
 
   const type = TYPE[bi] || 'B', paint = PAINT[bi] || 0x68787f, conc = bi === 23 ? 0xa89f90 : 0x9b9c9a;
   const near = [], haunch = s => haunchAt(bi, s), reach = bi === 9 ? 50 : 32;
+  function bank(d, start, slab) {
+    // The existing longitudinal girders stay parallel under the road.
+    // An edge girder runs beneath each taper, ending at the main one.
+    for (const e of S) {
+      const {edge} = d.bays[+(e>0)];
+      const side = [nx*e,0,nz*e], c = mul(paint,.68);
+      const bottom = d.t+.035; // Step the flange below the main one where they meet.
+      let s0 = start, a = edge[0][1]-2.6;
+      for (const [s1,w] of edge) {
+        const z = w-2.6;
+        const A = (f,y) => pt(s0,e*(a+f),deckYAt(d,s0)-y);
+        const B = (f,y) => pt(s1,e*(z+f),deckYAt(d,s1)-y);
+        const tag = uv(STEEL,500+s0,500+s1);
+        q(A(.04,slab),B(.04,slab),B(.04,bottom),A(.04,bottom),[c,c,paint,paint],side,tag);
+        q(A(-.04,slab),B(-.04,slab),B(-.04,bottom),A(-.04,bottom),c,NEG(side),tag);
+        q(A(.3,bottom),B(.3,bottom),B(-.3,bottom),A(-.3,bottom),c,down,tag);
+        s0=s1; a=z;
+      }
+    }
+  }
+  function bankPiers(d) {
+    for (const {s,columns,radius:r} of dongjakBank) {
+      const y = deckYAt(d,s)-d.t, low = y-1.9;
+      const [a,z] = d.bays.map(({edge}) => offsetAt(edge,s)-2.35);
+      const h = (a+z)*.5;
+      for (const l of columns)
+        loft(s,l,waterY,r,r,low+.08,r,r,mul(conc,.88),mul(conc,.6));
+      const [base,cap] = loft(s,(z-a)*.5,low,h-1.7,1.4,y+.02,h,1.6,mul(conc,.61),mul(conc,.89));
+      lid(base,mul(conc,.45),down);
+      lid(cap,mul(conc,.67),up);
+    }
+  }
+
   const deck = (d, K0, piers = [], straight) => {
     const edge = cut(K0, 150), K = straight || edge;
     const h = d.w * .5, t = d.t, kind = t < 1.6 ? 'I' : type, col = kind === 'P' ? conc : paint, id = kind === 'P' ? DECK : STEEL;
@@ -175,6 +215,7 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt, rim, offsetAt }
         beams.push([l, w]);
       }
     }
+    if (d.bays) bank(d,K0[0][0],slab);
     near.push({ d, K, edge, h, out, slab, t, kind, col, beams, piers });
   };
 
@@ -304,7 +345,7 @@ export function bridgeParts({ q, pr, pt, b, bi, waterY, deckYAt, rim, offsetAt }
       if (sT - wT > 1.5) { box(pt(s + p, l, wT + .3), pt(s + p, l, yT + .3), .2, .2, 0x6d7274); box(pt(s + 1.4, l, wT + .35), pt(s + p + .1, l, wT + .35), .2, .2, 0x6d7274); }
     }
   };
-  return { deck, pier, splayed, columns, wallPier, archPier, bent, strip, cut, detail, haunch, station };
+  return { deck, bankPiers, pier, splayed, columns, wallPier, archPier, bent, strip, cut, detail, haunch, station };
 }
 const NEG = v => [-v[0], -v[1], -v[2]];
 
@@ -316,7 +357,7 @@ export const dongjakOutline = [[-1,-.39],[-.84,-.77],[-.49,-1],[.04,-1],[.24,-.7
 // roof terrace. Photos and floor count from Seoul Metropolitan Government,
 // english.seoul.go.kr/observation-facilities/. Heights, colours, window
 // divisions and the open stair flights are estimates.
-export function dongjakTowers({ pt, deck, deckYAt, offsetAt, quad, bar, glow, ax }) {
+export function dongjakTowers({ pt, deck, deckYAt, offsetAt, quad, bar, glazing, glow, ax }) {
   const white = 0x97968f, dark = 0x0a1014, zinc = 0x474e50;
   for (const side of S) {
     const {edge, cafe:[s,l,a,b]} = deck.bays[+(side>0)], y = deckYAt(deck,s);
@@ -330,7 +371,7 @@ export function dongjakTowers({ pt, deck, deckYAt, offsetAt, quad, bar, glow, ax
     const ring = (bottom,top,color) => {
       for (let i=0,j=bottom.length-1;i<bottom.length;j=i++) {
         const v = bottom[j], w = bottom[i], dx=w[0]-v[0], dz=w[2]-v[2];
-        quad(v,w,top[i],top[j],color,[-side*dz,0,side*dx]);
+        glazing(v,w,top[i],top[j],color,[-side*dz,0,side*dx]);
       }
     };
     const bottom=level(2.2,.708), lip=level(2.62,.738), sash=level(5.89,.852),

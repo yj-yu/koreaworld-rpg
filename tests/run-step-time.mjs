@@ -26,7 +26,7 @@ for (const dt of [1 / 120, 1 / 60, 1 / 30, 1 / 20]) { FRAMES[0] = FRAMES[1] = dt
 
 // ---- everybody who moves the player on foot hands the time of that step on
 for (const [file, call] of [
-  ['src/walking.js', 'st.onWalk?.(person, mv, dt)'],
+  ['src/walking.js', 'st.onWalk?.(person, mv, dt, pY, fall)'],
   ['public/traffic-ext/bus-boarding.js', 'st.onWalk?.(person, mv, dt)'],
   ['public/places/forest-park.js', 'st.onWalk?.(g.getPerson(), v > .1, dt)'],
   ['public/interact/hands.js', 'st.onWalk?.(person, !!(vx || vz), dt)'],
@@ -34,7 +34,7 @@ for (const [file, call] of [
 
 // ---- and the street contact uses it: never the time of the frame before
 {
-  const src = read('public/carjack/carjack.js'), at = src.indexOf('function onWalk(person, mv, dt)');
+  const src = read('public/carjack/carjack.js'), at = src.indexOf('function onWalk(person, mv, dt, fromY, fall)');
   assert.ok(at > 0, 'onWalk takes the time of the step');
   const body = src.slice(at, src.indexOf('\n', at));
   assert.ok(/const step = dt > 0 \?/.test(body), 'the step time comes first, the last frame only when none was given');

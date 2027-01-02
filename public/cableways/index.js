@@ -120,7 +120,7 @@ export function create(K, line) {
         sound('chae', .3);
         if (trip) line_(i, dir, trip);
         else K.say('🎫 표를 샀습니다. 오늘 {n}번 탈 수 있습니다', { n: k.rides });
-      });
+      }, !!trip);
     };
     if (t || trip) for (const dir of [1, -1]) {
       const end = dir > 0 ? O.at.length - 1 : 0; if (end === i) continue;

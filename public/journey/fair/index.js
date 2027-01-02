@@ -44,6 +44,23 @@ export function openFair({parent,districts,district,month,place,en}) {
   let storage;
   try { storage=window.localStorage; } catch { /* Session play below */ }
   const store=ledger(storage,districts);
+  let recovery;
+  async function reuse(run,leave) {
+    const signal=screen('reuse');
+    const page=element('section',root);
+    element('p',page,t('나눔 공방을 여는 중','Opening the reuse yard'));
+    try {
+      const {openYard,records}=await import('./reuse/index.js');
+      if(signal.aborted||!dialog.open)return;
+      recovery??=records(storage);
+      openYard({root:page,run,signal,t,leave,store:recovery,heading:heading(run)});
+    } catch {
+      if(signal.aborted||!dialog.open)return;
+      page.replaceChildren();
+      element('p',page,t('공방을 열지 못했습니다. 잠시 후 다시 시도하세요.','Could not open the yard. Please try again.'));
+      main(t('돌아가기','Back'),leave,'back');
+    }
+  }
   const levels=[t('마을 잔치','Village'),t('거리 축제','Street'),t('도시 축전','City')];
   let current,level=1;
   const entry=()=>store.data.active;
@@ -126,6 +143,8 @@ export function openFair({parent,districts,district,month,place,en}) {
     }
     element('p',root,t('완료한 행사장마다 자동 저장합니다. 진행 도중 나가면 해당 행사장은 처음부터 다시 시작합니다.','Saved after each venue. Leaving mid-game restarts that venue.'),'df-note');
     main(t('축제 포스터 모음','Poster collection')+' / '+store.data.book.length,()=>album(),'album');
+    const run=active||{district,month,level};
+    action(element('div',root,null,'df-row'),t('폐막 뒤 나눔 공방','After-hours reuse yard')+' / '+heading(run),()=>reuse(run,lobby),'reuse');
   }
   function discard() {
     screen('discard');
@@ -221,6 +240,7 @@ export function openFair({parent,districts,district,month,place,en}) {
         action(extras,label(key)+' / '+stars(best.encore?.[i] || 0),()=>play(key,best),key);
       });
     }
+    main(t('폐막 뒤 나눔 공방','After-hours reuse yard'),()=>reuse(run,()=>poster(run,fromBook)),'reuse');
     if (!fromBook) element('p',root,t('같은 지역, 달, 난이도에서는 최고 기록을 보관합니다.','Only the best score for each district, month and level is kept.'));
     main(t('축제 포스터 모음','Poster collection'),()=>album(),'album');
     action(element('div',root,null,'df-row'),t('‹ 기획실','‹ Studio'),lobby,'home');

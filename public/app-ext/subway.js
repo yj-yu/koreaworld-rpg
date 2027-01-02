@@ -129,12 +129,14 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   // 실제 출구 자리(data exits, scripts/build-station-exits.mjs): 첫째는 주 출구, 나머지는 캐노피만 추가 인스턴스로
   const XE = stations.flatMap(s => (s.exits || []).slice(1).map(e => ({ s, e, x: 0, y: 0, z: 0 }))), NS = stations.length, NI = NS + XE.length;
   for (const x of XE) (x.s._xe ||= []).push(x);
-  const aIx = n => Object.assign(new THREE.BufferAttribute(new Float32Array(n).fill(63), 1), { isInstancedBufferAttribute: true, meshPerAttribute: 1 });
+  const aIx = (n, blank = 63) => Object.assign(new THREE.BufferAttribute(new Float32Array(n).fill(blank), 1), { isInstancedBufferAttribute: true, meshPerAttribute: 1 });
   const mkI = (g, m, rs, n = NS) => Object.assign(new THREE.InstancedMesh(g, m, n), { frustumCulled: false, receiveShadow: !!rs });
   const sm = o => new THREE.MeshStandardMaterial(o), bm = o => new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false, ...o });
-  // 역명판 아틀라스: 384x60 칸 8x8 (3072x480). 가까운 역(syncS 2 km)만 칸을 빌려 그리고(오래 안 쓴 칸부터 돌려씀), 마지막 칸 63은 이름 없는 판.
-  // 전 역 300여 곳을 한 장에 그리면 3072x2340이라 칸 캐시로 바꿨다. 하늘에서는 글자가 안 보이므로 칸 없는 역은 빈 판
-  const FC = 8, FS = .75, FR = 8, BL = 63, [fCv, fc] = mkCv(3072, FR * 80 * FS), ff = 'px ' + MB.f, cell = new Map(), lru = [];
+  // 384 by 60 pixels per station. The 2 km neighbourhood fits in 31 cells even in
+  // central Seoul (tests/metro-view.mjs). Touch screens keep four rows instead of
+  // eight, including while a replacement sheet is uploading. The last cell is blank.
+  const compact = globalThis.__koopLean || globalThis.__game?.mobile?.lowSpecActive || globalThis.matchMedia?.('(pointer: coarse)').matches;
+  const FC = 8, FS = .75, FR = compact ? 4 : 8, BL = FC * FR - 1, [fCv, fc] = mkCv(FC * 512 * FS, FR * 80 * FS), ff = 'px ' + MB.f, cell = new Map(), lru = [];
   const fTx = (s,x,y,sz,cl,a='center',w) => {
     fc.fillStyle=cl; fc.textAlign=a; fc.font='700 '+sz+ff;
     const width=w && fc.measureText(s)?.width;
@@ -164,7 +166,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   // 출구 번호 아틀라스(OSM ref, 8x8 칸 64 px): 캐노피 판의 번호 칸만 이 칸으로 바꿔 그린다. 63은 번호 없음(판 그대로)
   const RF = [...new Set(stations.flatMap(s => (s.exits || []).map(e => e[3]).filter(Boolean)))].slice(0, 63), [nCv, nc] = mkCv(512, 512);
   RF.forEach((r, k) => { const x = (k % 8) * 64, y = Mf(k / 8) * 64; nc.fillStyle = '#ffca32'; nc.fillRect(x, y, 64, 64); nc.fillStyle = '#181e21'; nc.font = '900 ' + (r.length > 2 ? 30 : 46) + ff; nc.textAlign = 'center'; nc.textBaseline = 'middle'; nc.fillText(r, x + 32, y + 34, 60); });
-  const noT = cTex(nCv, 1), noOf = e => { const k = RF.indexOf(e?.[3]); return k < 0 ? BL : k; };
+  const noT = cTex(nCv, 1), noOf = e => { const k = RF.indexOf(e?.[3]); return k < 0 ? 63 : k; };
   // 역 s의 칸 번호 (없으면 빌려 그림). keep: 지금 필요한 역들(돌려쓰기에서 뺌)
   const cellFor = (s, keep) => {
     let c = cell.get(s); if (c != null) return c;
@@ -238,7 +240,7 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
   ]), totM = worn(mkM(.34, .45, 0)), totI = mkI(totG, totM);
   const bdgG = mBoxes([], [0, 1].map(k => new THREE.CircleGeometry(.345, 44).rotateY(k * PI).translate(0, 3.66, k ? -.053 : .053)));
   const bdgT = makeBadgeTex(), bdgM = wM(sm({ map: bdgT, roughness: .3, metalness: .08 }), SH.bdV, SH.bdF, SUB.k[2]), bdgI = mkI(bdgG, bdgM);
-  const aI = aIx(NI), aT = aIx(NS), aN = aIx(NI); canG.setAttribute('aIdx', aI); totG.setAttribute('aIdx', aT); canG.setAttribute('aNo', aN); totG.setAttribute('aNo', aIx(NS));
+  const aI = aIx(NI, BL), aT = aIx(NS, BL), aN = aIx(NI); canG.setAttribute('aIdx', aI); totG.setAttribute('aIdx', aT); canG.setAttribute('aNo', aN); totG.setAttribute('aNo', aIx(NS));
   // 원거리(고도 60 m 위) 캐노피: 가장 큰 상자 8개만(약 100 삼각형, 원본 976). 비행 화면에서 전 역 320개가 31만 삼각형이었다. 토템,배지는 숨김
   const canFar = mBoxes(MG.canopy.slice(0,6).concat([[3.88,.12,5.68,0,2.8,0,0x72838a]]));
   const farTag=new THREE.BufferAttribute(new Float32Array(canFar.attributes.position.count),1);
@@ -373,7 +375,11 @@ function createSubwaySystem({ scene, walk, isDriving, origin = SEOUL_ORIGIN, hei
     const R2 = farS || !pos ? Infinity : 4e6, L = R2 === Infinity ? stations : stations.filter(s => (s.exitX - pos.x) ** 2 + (s.exitZ - pos.z) ** 2 < R2);
     if (L.length === SL.length && L.every((s, k) => s === SL[k])) return false;
     SL = L; XB = L.length; for (const s of stations) s._slot = -1;
-    const keep = new Set(R2 === Infinity ? [] : L.slice().sort((a, b) => (a.exitX - pos.x) ** 2 + (a.exitZ - pos.z) ** 2 - (b.exitX - pos.x) ** 2 - (b.exitZ - pos.z) ** 2).slice(0, BL)); for (const s of stations) s._c = keep.has(s) ? cellFor(s, keep) : cell.get(s) ?? BL;
+    const keep = new Set(R2 === Infinity ? [] : L.length <= BL ? L : L.slice().sort((a, b) => (a.exitX - pos.x) ** 2 + (a.exitZ - pos.z) ** 2 - (b.exitX - pos.x) ** 2 - (b.exitZ - pos.z) ** 2).slice(0, BL));
+    // Assign slots after all evictions. An outlying exit must never inherit the
+    // name of the station that just took its former cell.
+    for (const s of keep) cellFor(s, keep);
+    for (const s of stations) s._c = cell.get(s) ?? BL;
     L.forEach((s, j) => { s._slot = j; upInst(s); });
     totI.count = bdgI.count = XB; xN = []; canI.count = glI.count = XB; syncX(pos);
     aI.needsUpdate = aT.needsUpdate = aRoof.needsUpdate = aN.needsUpdate = true; for (const m of owners) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }

@@ -29,6 +29,21 @@ function renderProvince(root,dialog,rows,options,en,province,records) {
     }
   });
   launch.style.cssText = 'display:block;width:100%;margin-top:10px;background:#a3ebcc;color:#102e2b;font-size:16px;font-weight:650';
+  const pottery = button(root,en ? 'Moonware studio' : '달그릇 공방',async () => {
+    if (!pottery.isConnected || !dialog.open || pottery.disabled) return;
+    pottery.disabled = true;
+    try {
+      const {openCourt} = await import('./kiln/court.js');
+      if (pottery.isConnected && dialog.open) openCourt({parent:dialog,rows,en,province,options,trigger:pottery});
+    } catch {
+      pottery.textContent = en ? 'Retry Moonware studio' : '달그릇 공방 다시 시도';
+    } finally {
+      pottery.disabled = false;
+    }
+  });
+  pottery.className = 'kc-door';
+  pottery.translate = false;
+  pottery.style.cssText = launch.style.cssText + ';background:#ffe0ad';
   const hasHeritage = provinces.some(([key])=>key===province);
   const form = element('form',root,null,'md-filters');
   form.onsubmit = event=>event.preventDefault();

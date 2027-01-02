@@ -9,6 +9,10 @@ import { createCityLight } from './skyline-light.js';
 import { accumulation, createTemporal } from './temporal-light.js';
 import { rushShader, createRush } from './rush-blur.js';
 
+// How much contrast the enlarged world gets back (composite below): none at full size, all of the lost part from 0.6 down.
+// globalThis.__koopCrisp overrides it for a comparison.
+export const crispFor = shrink => shrink >= 1 ? 0 : globalThis.__koopCrisp ?? Math.min(1, (1 - shrink) * 2.5);
+
 const vertexShader = `
 varying vec2 vUv;
 void main() {
@@ -322,6 +326,7 @@ vec3 printGrade(vec3 rgb){
 `;
 const composite = depth + display + `
 uniform sampler2D image, obscurance;
+uniform float crisp;
 #ifndef TEMPORAL
 ${rushShader}
 #endif
@@ -360,6 +365,15 @@ bool emptyLight(vec2 first, vec2 size){
 #endif
 void main() {
   vec4 color = texture2D(image, vUv);
+  // The world was drawn smaller than the canvas (renderer.viewScale, a frame guard step). Enlarging it softens every edge:
+  // give back that contrast, but never beyond what the four neighbours show, so that no edge grows a halo.
+  if(crisp>0.){
+    vec2 px=1./vec2(textureSize(image,0));
+    vec3 n=textureLod(image,vUv+vec2(0.,px.y),0.).rgb, s=textureLod(image,vUv-vec2(0.,px.y),0.).rgb;
+    vec3 e=textureLod(image,vUv+vec2(px.x,0.),0.).rgb, w=textureLod(image,vUv-vec2(px.x,0.),0.).rgb;
+    vec3 lo=min(color.rgb,min(min(n,s),min(e,w))), hi=max(color.rgb,max(max(n,s),max(e,w)));
+    color.rgb=clamp(color.rgb+(color.rgb-(n+s+e+w)*.25)*crisp,lo,hi);
+  }
   vec3 sourceLight=sceneLight(color.rgb);
   float rawDepth = texture2D(sceneDepth, vUv).x;
   float z = linearDepth(rawDepth);
@@ -620,7 +634,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
   }
   const ao = pass(occlusion, { samplePhase: { value:0 }, image: { value: scene.texture }, projection: { value: projection }, gatherSize: { value: gatherSize } });
   const sparse = { value:false };
-  const resolve = pass(composite, { sparse, image: { value: scene.texture }, obscurance: { value: half.texture },
+  const resolve = pass(composite, { sparse, crisp: { value: 0 }, image: { value: scene.texture }, obscurance: { value: half.texture },
     ...(bounce && { reflections: { value: half.textures[1] } }) });
   const motion = createRush(T, camera, city?.flight);
   Object.assign(resolve.uniforms, motion.uniforms);
@@ -711,6 +725,7 @@ export function createStreetAO(T, renderer, camera, tracePass = { value: 0 }, ci
   return {
     render(draw, cinematic = city?.env.quality === 'cinematic', indoor = false) {
       const shrink = Math.min(1, renderer.viewScale || 1);
+      resolve.uniforms.crisp.value = crispFor(shrink);
       const width = Math.max(1, Math.floor(renderer.domElement.width*shrink)), height = Math.max(1, Math.floor(renderer.domElement.height*shrink));
       if (cinematic) {
         hdrSamples ??= supportedSamples();

@@ -36,11 +36,40 @@ export const MELT = 185, DARK = 200, BURNT = 222;
 export function createDalgona() {
   const d = {
     part: 'melt', heat: 60, melted: 0, foam: 0, cool: 0, colour: 0, stars: 0, why: null,
+    /** Which action is available and how it will turn out if pressed now. */
+    get timing() {
+      if (d.part === 'melt') {
+        if (d.melted < .5) return 'unmelted';
+        if (d.melted < .97) return 'gritty';
+        if (d.heat > DARK + 6) return 'bitter';
+      }
+      if (d.part === 'cool') {
+        if (d.cool < 1.6) return 'sticky';
+        if (d.cool >= 5) return 'cracked';
+      }
+      if (d.part === 'flat' && d.cool >= 4) return 'hard';
+      return d.part;
+    },
     /** what E does now: soda while it melts, press while it cools, stamp right after. Returns the new part or null */
     next() {
-      if (d.part === 'melt') { if (d.melted < .5) return null; d.why = d.melted < .97 ? 'gritty' : d.heat > DARK + 6 ? 'bitter' : null; d.part = 'foam'; return 'foam'; }
-      if (d.part === 'cool') { d.press = d.cool < 1.6 ? 'sticky' : d.cool < 5 ? null : 'cracked'; d.why ||= d.press; d.part = 'flat'; d.cool = 0; return 'flat'; }
-      if (d.part === 'flat') { d.stars = d.why ? (d.why === 'bitter' ? 1 : 2) : d.cool < 4 ? 3 : 2; if (!d.why && d.cool >= 4) d.why = 'hard'; d.part = 'done'; return 'done'; } return null;
+      const when = d.timing;
+      if (d.part === 'melt') {
+        if (when === 'unmelted') return null;
+        d.why = when === 'melt' ? null : when;
+        return d.part = 'foam';
+      }
+      if (d.part === 'cool') {
+        d.press = when === 'cool' ? null : when;
+        d.why ||= d.press;
+        d.cool = 0;
+        return d.part = 'flat';
+      }
+      if (d.part === 'flat') {
+        if (when === 'hard') d.why ||= 'hard';
+        d.stars = d.why === 'bitter' ? 1 : d.why ? 2 : 3;
+        return d.part = 'done';
+      }
+      return null;
     },
     step(dt) {
       if (d.part === 'melt') { d.heat += dt * 16; d.melted = min(1, max(0, (d.heat - 150) / (MELT - 150))); d.colour = max(0, min(1, (d.heat - DARK) / (BURNT - DARK))); if (d.heat > BURNT + 12) { d.part = 'lost'; return 'lost'; } }

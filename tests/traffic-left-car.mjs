@@ -50,6 +50,9 @@ function pick(skip) {
   for (const a of traffic.agents) {
     const m = a.motion, e = a.edge;
     if (!a.active || !e || skip.has(a) || a.isBus || a.sr || !(m[1] > 7) || m[2] > 0 || a.swT > 0 || a.cv || e.ring || e.ly || !(e.L - m[0] > 75) || Math.abs(m[5]) > 1) continue;
+    // A car signalling a lane change can leave this lane before reaching
+    // the control 30 m ahead, even when there is nothing to avoid.
+    if (a.sigT > 0 || a.shiftE === e) continue;
     if (Math.hypot(m[4] - HOME[0], m[6] - HOME[1]) > 320) continue;
     if (traffic.agents.some(b => b !== a && b.active && b.edge === e && b.lane === a.lane && b.motion[0] > m[0] && b.motion[0] < m[0] + 55)) continue;
     if (!best || m[1] > best.motion[1]) best = a;

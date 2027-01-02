@@ -115,6 +115,20 @@ for (const e of edges) {
   }
   const P0 = nodes[Vn], key = Vn + ':' + best.u;
   if (bestD < 6 || bestD > 70 || seenPair.has(key) || (nodes[Vn][3] || []).some(i => edges[i].v === best.u || edges[i].v === best.v)) { noTarget++; continue; }
+  // A slip can join a one-way approach before the stop line (Hajung).
+  // If its sole exit already feeds this exact left turn, a cubic from
+  // the merge would cut diagonally through the island and viaduct.
+  const exits = nodes[Vn][3];
+  if (exits.length === 1 && a.ow) {
+    const lane = edges[exits[0]];
+    // Same heading tolerance as the through lane search above.
+    if (lane.ow && !lane.dead && !lane.ys && lane.L <= 120 && turnOf(a, lane) === 2 &&
+      lane.dx0 * a.dx1 + lane.dz0 * a.dz1 > .8 &&
+      nodes[lane.v][3].some(i => {
+        const c = edges[i];
+        return c.v === best.u && !c.dead && !c.ys && turnOf(lane, c) === 1 && turnOf(c, best) === 0;
+      })) { already++; continue; }
+  }
   // 진입 방향과 나갈 방향을 잇는 3차 곡선(교차로 안 좌회전 궤적 추정). 시작과 끝은 기존 노드 좌표 그대로.
   const D = bestD * 0.4, line = [P0[0], P0[1]];
   const ax = P0[0] + a.dx1 * D, az = P0[1] + a.dz1 * D, bx = U[0] - best.dx0 * D, bz = U[1] - best.dz0 * D;

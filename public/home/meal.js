@@ -32,8 +32,53 @@ export function setTable(THREE, room) {
     mesh.setMatrixAt(i, m);
     mesh.setColorAt(i++, color.setHex(tint));
   }
+  // The last shared dish uses the staple brought home. Every serving
+  // reuses the same seven instances as a plate of omelette.
+  function dish(x, kind) {
+    if (kind === 'milk') {
+      // A glass of milk, two blue bands around a white enamel tumbler.
+      piece(x, 0, 0, .036, .008, 0x254775);
+      piece(x, .008, 0, .037, .089, 0xd0e9ff);
+      piece(x, .069, 0, .037, .013, 0x257ace);
+      piece(x, .087, 0, .038, .004, 0x257ace);
+      piece(x, .097, 0, .038, .004, 0xd4e4f2);
+      piece(x, .101, 0, .034, .001, 0xfff8e9);
+      piece(x - .016, .102, .005, .011, .001, 0xffffff, .004);
+    } else if (kind === 'apple' || kind === 'tofu') {
+      const apple = kind === 'apple';
+      piece(x, 0, 0, .073, .021, porcelain);
+      for (const side of [-1, 0, 1]) {
+        piece(x + .032 * side, .021, 0, .018, .024, apple ? 0xce291a : 0xffefd2, .045);
+        piece(x + .032 * side, .045, 0, apple ? .017 : .008, .002, apple ? 0xfff3c4 : 0x803614, apple ? .041 : .02);
+      }
+    } else if (kind === 'eggs') {
+      piece(x, 0, 0, .071, .018, 0x385f74);
+      for (const s of [-1, 1]) {
+        piece(x + s * .028, .018, 0, .034, .01, 0xfffcdd, .046);
+        piece(x + s * .028, .028, 0, .019, .009, 0xff8d14);
+        piece(x + s * .028, .037, .006, .008, .002, 0xffbf40);
+      }
+    } else if (kind === 'noodles') {
+      piece(x, 0, 0, .078, .061, 0xe2ab3c);
+      piece(x, .061, 0, .069, .005, 0xbf4116);
+      for (let j = -1; j <= 1; j++) piece(x + j * .011, .066, .021 * j, .042, .006, 0xffda6e, .007);
+      piece(x + .029, .072, .005, .012, .004, 0x7db54b);
+      piece(x - .036, .073, -.018, .009, .003, 0x4f8e32);
+    } else if (kind === 'rice') {
+      // A raised metal bowl of freshly cooked rice for second helpings.
+      piece(x, 0, 0, .052, .009, steel);
+      piece(x, .009, 0, .072, .063, 0x8e999d);
+      piece(x, .072, 0, .074, .005, steel);
+      piece(x, .077, 0, .07, .009, 0xfff9e9);
+      piece(x, .086, 0, .057, .009, 0xfffcf3);
+      piece(x, .095, 0, .042, .006, 0xfffcf3);
+      piece(x, .101, 0, .024, .004, 0xfffcf3);
+    } else return false;
+    return true;
+  }
   // Kimchi, greens and rolled omelette on the cloth between the diners.
   for (const [x, food, top] of [[.16,0xb53513,0xf27532],[0,0x315838,0x78a543],[-.16,0xe29f2b,0xffdb62]]) {
+    if (x < 0 && dish(x, room.kitchen?.ingredient)) continue;
     piece(x, .001, 0, .066, .023, porcelain);
     piece(x, .024, 0, .056, .003, food);
     if (x < 0) {

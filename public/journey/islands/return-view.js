@@ -1,6 +1,7 @@
 import { displayTime, remaining } from './connections.js';
 import { hold, minute, nearest } from './network.js';
 import { localPier, mainlandOptions, matchingExit, visitWindow } from './return-window.js';
+import { alightingGuide } from './alighting-guide.js';
 
 // Panels are transient. Only an explicit selection enters the actor's
 // existing book, and no timer runs when the player leaves the phone.
@@ -22,6 +23,11 @@ export function returnView(sheet, ctx, ui, state, handlers) {
       // Each road connection changes piers. Give the next sailing's
       // departure pier only when boarding resumes, including after midnight.
       if (line.land) {
+        const guide = alightingGuide(trip.legs[i - 1], line);
+        if (guide) {
+          title(t(guide.title));
+          note(t(guide.body) + ' / ' + name(guide.to), panel);
+        }
         note(wait + t('선착장 간 이동') + ' / ' + times + ' / ' + name(line.from) + ' → ' + name(line.to), panel);
       } else if (i && trip.legs[i - 1].land) {
         note(wait + t('다음 배 출발 예정') + ': ' + name(line.from) + ' ' + times + ' / ' + name(line.to), panel);

@@ -4,17 +4,21 @@
 
 Read this before you change anything, whichever model or tool you are. Repository details (data rules, performance budgets, checks) are in [CLAUDE.md](CLAUDE.md), and the direction of the project is in [docs/VISION.md](docs/VISION.md).
 
-Before editing, use `node scripts/game-skills.mjs --find "cave rails"` with a short symptom or place name. Read the matching example and check its prerequisites.
+Before editing, use `node scripts/game-skills.mjs --find "cave rails"` with a short symptom or place name. Read the matching example and check its prerequisites. Codex can discover the same skills through `.agents/skills/koop`. Edit the originals in `.claude/skills/` so both tools pick up the correction.
 
 For asset comparisons, environmental audio, music timing and gameplay video checks, use [KO-OP game media](.claude/skills/korea-game-media/SKILL.md).
 
 For game work, start with the symptom. Use [playtesting](.claude/skills/koop-playtest/SKILL.md) for missing controls or rewards, [collision](.claude/skills/koop-collision/SKILL.md) for walking and landing, or [WebGL performance](.claude/skills/koop-webgl-performance/SKILL.md) for stalls and memory. For a missing northern scene or search result, follow [northern scenes](.claude/skills/koop-north-scenes/SKILL.md). Run `node scripts/game-skills.mjs --changed` for suggestions. If a repeatable failure reveals a missing step, [update the skill and its check](docs/GAME-SKILLS.md#english) together.
 
+For missed taps, stuck keys or sudden camera turns, use [input and camera](.claude/skills/koop-game-input/SKILL.md). Replay a press through release and cancellation.
+
+For vehicles that collide or keep replanning, use [traffic and dispatch](.claude/skills/koop-traffic/SKILL.md). Check a fixed crossing first and record the fleet size on the real route.
+
 For double charges, missing tickets or controls that survive a change of player, use [visits and payments](.claude/skills/koop-visit-state/SKILL.md). Check both sides of payment acceptance.
 
 Shaders and traffic tables: `public/data/streamer-shaders.json` and `traffic-meta.json` are built files outside git. Edit the lines in `data/shaders/`, or let a `scripts/patches/*.mjs` script write the JSON, then run `npm run shaders` and commit `data/shaders`. Merging main into a branch that still changed the one-line JSON stops on that file: run `npm run shaders` and commit, and the edits are carried over.
 
-Files under `public/` keep their names, and browsers may reuse them for ten minutes after a deploy. The build adds a content key to every module and data table (`scripts/vite-public-modules.mjs`), so load modules with `import()` or a literal `new URL('./x.js', import.meta.url)`, never with a hand-made `<script src>`. `tests/module-versions.mjs` and the boot smoke fail on an address without a key. At start the page compares its build with the uncached `index.html.id` and reloads before play if a newer one is out. For ten minutes after a build change, files without a key are revalidated. A reader that meets a format it does not know should `dispatchEvent(new Event('koop:skew'))`, which covers a tab left open during a deploy.
+Files under `public/` keep their names, and browsers may reuse them for ten minutes after a deploy. The build adds a content key to every module and data table (`scripts/vite-public-modules.mjs`), so load modules with `import()` or a literal `new URL('./x.js', import.meta.url)`, never with a hand-made `<script src>`. `tests/module-versions.mjs` and the boot smoke fail on an address without a key. For ten minutes after a build change, files without a key are revalidated. The new build starts on the next visit. A deploy, returning to the tab or `koop:skew` must never reopen the page. On an unfamiliar format, skip or retry just that resource. After WebGL context loss, wait for the same canvas to recover.
 
 For each new local feature, [attach on approach and detach on departure](docs/LOCAL-FEATURES.md#english). Keep only a cheap proximity check active at a distance. Load the local code and assets on demand. Stop local work and release its resources on exit, including late loads. Exercise an unvisited area, a departure during loading and repeated visits on the web client.
 
@@ -175,17 +179,21 @@ Who contributed how much is recorded in [CONTRIBUTORS.md](CONTRIBUTORS.md), with
 
 셰이더와 교통 표: `public/data/streamer-shaders.json`과 `traffic-meta.json`은 git에 넣지 않는 빌드 결과입니다. `data/shaders/`의 줄을 고치거나 `scripts/patches/*.mjs`로 JSON을 쓴 뒤 `npm run shaders`를 돌리고 `data/shaders`를 커밋합니다. 예전 한 줄 JSON을 고친 브랜치에 main을 병합하면 그 파일에서 멈추는데, `npm run shaders`를 돌리고 커밋하면 고친 내용이 옮겨집니다.
 
-`public/` 파일은 이름이 그대로라 배포 뒤 10분 동안 브라우저가 옛 파일을 다시 쓸 수 있습니다. 빌드가 모든 모듈과 데이터 표 주소에 내용 번호를 붙이므로(`scripts/vite-public-modules.mjs`) 모듈은 `import()`나 글자 그대로 쓴 `new URL('./x.js', import.meta.url)`로 부르고, `<script src>`를 직접 만들지 않습니다. 번호 없는 주소는 `tests/module-versions.mjs`와 부트 스모크가 실패시킵니다. 시작할 때 캐시를 쓰지 않는 `index.html.id`로 새 빌드가 있는지 보고, 있으면 놀이 전에 다시 불러옵니다. 빌드가 바뀐 뒤 10분 동안은 번호 없는 파일도 서버에 바뀌었는지 묻습니다. 모르는 형식을 만난 코드는 `dispatchEvent(new Event('koop:skew'))`를 보냅니다. 배포 도중 열려 있던 탭은 이것으로 막습니다.
+`public/` 파일은 이름이 그대로라 배포 뒤 10분 동안 브라우저가 옛 파일을 다시 쓸 수 있습니다. 빌드가 모든 모듈과 데이터 표 주소에 내용 번호를 붙이므로(`scripts/vite-public-modules.mjs`) 모듈은 `import()`나 글자 그대로 쓴 `new URL('./x.js', import.meta.url)`로 부르고, `<script src>`를 직접 만들지 않습니다. 번호 없는 주소는 `tests/module-versions.mjs`와 부트 스모크가 실패시킵니다. 빌드가 바뀐 뒤 10분 동안은 번호 없는 파일도 서버에 바뀌었는지 묻습니다. 새 빌드는 다음 방문부터 씁니다. 배포, 앱 복귀, `koop:skew` 신호 때문에 페이지를 다시 열지 않습니다. 모르는 형식을 만난 코드는 해당 자료만 건너뛰거나 다시 요청합니다. WebGL 연결이 끊기면 같은 캔버스에서 복구를 기다립니다.
 
 새 지역 기능은 [가까이 갈 때 연결하고 벗어나면 해제합니다](docs/LOCAL-FEATURES.md#한국어). 멀리서는 가벼운 거리 판정만 하고, 필요한 시점에 해당 지역 코드와 에셋을 불러옵니다. 떠나면 그 지역의 연산을 멈추고 늦게 도착한 자원까지 정리합니다. 브라우저에서 방문 전, 로딩 중 이탈, 반복 방문을 확인합니다.
 
 도로 작업은 [가공 자료](data/ngii/README.md#한국어)와 [3D 자료 및 API](docs/ROAD-SOURCES.md#한국어)에서 시작합니다. 별도 브랜치 `data-hdmap`은 유지합니다.
 
-수정 전에는 `node scripts/game-skills.mjs --find 난간`처럼 짧은 증상이나 장소명으로 검색한다. 찾은 사례에서 재현 조건을 먼저 확인한다.
+수정 전에는 `node scripts/game-skills.mjs --find 난간`처럼 짧은 증상이나 장소명으로 검색한다. 찾은 사례에서 재현 조건을 먼저 확인한다. Codex는 `.agents/skills/koop`를 통해 같은 스킬을 찾는다. 두 도구에 수정이 반영되도록 `.claude/skills/`의 원본을 고친다.
 
 에셋 비교, 환경음, 음악 동기화, 플레이 영상 검수에는 [게임 미디어 작업 절차](.claude/skills/korea-game-media/SKILL.md)를 사용한다.
 
 게임 작업은 증상에 맞는 절차부터 읽는다. 조작이나 보상이 빠지면 [플레이 검증](.claude/skills/koop-playtest/SKILL.md), 보행과 착지는 [충돌](.claude/skills/koop-collision/SKILL.md), 끊김과 메모리는 [WebGL 성능](.claude/skills/koop-webgl-performance/SKILL.md)을 본다. 북부 장면이나 검색 결과가 빠지면 [북부 장면과 검색](.claude/skills/koop-north-scenes/SKILL.md)을 확인한다. `node scripts/game-skills.mjs --changed`로 변경 경로에 맞는 안내를 찾을 수 있다. 반복해서 재현되는 문제로 빠진 단계가 드러나면 [스킬과 검사 방법](docs/GAME-SKILLS.md#한국어)을 함께 갱신한다.
+
+터치가 빠지거나 키가 눌린 채 남거나 시점이 튀면 [조작과 카메라](.claude/skills/koop-game-input/SKILL.md)에서 누르기부터 해제와 취소까지 재현한다.
+
+차량이 겹치거나 우회만 반복하면 [차량과 배차](.claude/skills/koop-traffic/SKILL.md)를 따른다. 고정 교차로를 먼저 확인한 뒤 실제 경로에서 교통량을 기록한다.
 
 중복 청구, 입장권 유실, 시민을 바꿔도 남는 조작은 [방문자와 결제](.claude/skills/koop-visit-state/SKILL.md)에서 확인한다. 결제 승인 전과 후에 각각 중단해 본다.
 

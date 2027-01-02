@@ -35,7 +35,15 @@ function sheet(cv) {
   for (const [k, a, b] of [['tuho', '투호', '선 뒤에서 던져 항아리에 넣기'], ['jegi', '제기차기', '떨어지는 제기를 발로 차기'], ['neol', '널뛰기', '']]) { const [x, y, w, h] = CELL[k]; g.fillStyle = '#efe3c4'; g.fillRect(x, y, w, h); g.strokeStyle = '#6b3b20'; g.lineWidth = 5; g.strokeRect(x + 4, y + 4, w - 8, h - 8); ink(a, x + w / 2, y + (b ? 48 : 34), b ? 44 : 38); if (b) ink(b, x + w / 2, y + 96, 17, '#4a3524', 600, 230); }
   g.fillStyle = '#ffe2ae'; g.fillRect(...CELL.lamp); return true;
 }
-const CSS = '.ng-m{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));z-index:4;width:220px;margin-left:-110px;pointer-events:none;font:600 13px/1.3 system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 1px 3px #000}.ng-m i{position:relative;display:block;height:12px;margin-top:5px;border-radius:6px;background:rgba(20,16,12,.62);overflow:hidden}.ng-m u{position:absolute;top:0;bottom:0;left:51%;width:22%;background:#6fbf73}.ng-m.ear u{left:56.5%;width:11%;background:#e2b34a}.ng-m.off u{opacity:.25}.ng-m b{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff}@media(max-width:700px) and (orientation:portrait){.ng-m{left:12px;margin:0;width:164px;bottom:calc(168px + env(safe-area-inset-bottom))}}';
+const CSS = `.ng-m{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;width:min(224px,88vw);pointer-events:none;font:600 13px/1.3 system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 1px 3px #000;background:#0c1829bf;border-radius:6px;box-shadow:0 0 0 6px #0c1829bf}
+.ng-m i{position:relative;display:block;height:12px;margin-top:5px;border-radius:6px;background:rgba(20,16,12,.62);overflow:hidden}
+.ng-m u{position:absolute;top:0;bottom:0;left:51%;width:22%;background:#6fbf73}
+.ng-m.ear u{left:56.5%;width:11%;background:#e2b34a}
+.ng-m.off u{opacity:.25}
+.ng-m b{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff}
+/* The hand action and a folded wish occupy the two rows below. */
+.mb-port .ng-m{bottom:calc(296px + var(--mb-b,0px))}
+.mb-land .ng-m{bottom:calc(146px + var(--mb-b,0px))}`;
 
 export function create(K) {
   const { THREE } = K, D = document, P = () => K.G().st.pos, uGlow = { value: 0 }, V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), Z = new THREE.Vector3(0, 0, 1), Y = new THREE.Vector3(0, 1, 0);
@@ -250,9 +258,9 @@ export function create(K) {
       }
       const done = K.kept.done || {};
       if (!open()) return { ...LINE, r: 1.7, label: K.L('놀이 도구를 거둬 두었어요. 화요일부터 일요일, 9시부터 {h}시까지 놀 수 있어요', { h: R.closing(K.kst().getUTCMonth() + 1) }) };
-      if (done.tuho && !done.jegi) return { ...JEGI, r: 1.7, label: K.L('제기차기') };
-      if (done.tuho && !done.neol) return { x: NEOL.x, z: NEOL.z + 1.1, r: 1.6, label: K.L('널뛰기') };
-      return { ...LINE, r: 1.7, label: K.L('투호 던지기') };
+      if (done.tuho && !done.jegi) return { ...JEGI, r: 1.7, suggestion: true, label: K.L('제기차기') };
+      if (done.tuho && !done.neol) return { x: NEOL.x, z: NEOL.z + 1.1, r: 1.6, suggestion: true, label: K.L('널뛰기') };
+      return { ...LINE, r: 1.7, suggestion: true, label: K.L('투호 던지기') };
     },
     get state() { return { game, kept: K.kept, tri, G, part, listed }; }, get mesh() { return mesh; }, tuho, throwIt, jegi, kick, neol, push, stop, rules,
     near(x, z, out) {

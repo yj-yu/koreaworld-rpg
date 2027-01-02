@@ -115,6 +115,20 @@ function world({ pay = true, service, routes = [], regionalStop, fareAreaAt } = 
   w.run = async (sec, until) => { for (let i = 0; i < sec * 30; i++) { await w.step(); if (until?.()) return true; } return false; };
   return w;
 }
+{ // Let time advance without moving the bus. Neither route search nor
+  // dispatching a spare should bring the stalled bus straight back.
+  const w = world();
+  assert.ok(await w.run(3, () => w.api.call));
+  const wait = n => { for (let i = 0; i < n; i++) { w.t += .5; w.api.frame(.5); } };
+  wait(190);
+  assert.equal(w.api.call, null);
+  assert.equal(w.bus.way, null);
+  wait(160);
+  assert.equal(w.api.call, null);
+  wait(30);
+  assert.equal(w.api.call?.bus, w.bus);
+  w.api.dispose();
+}
 {
   const w = world(), { st, bus: b, api } = w;
   b.motion[3] = 1e6; // 방금 다른 정류장에 섰던 버스도 부른 정류장에는 선다

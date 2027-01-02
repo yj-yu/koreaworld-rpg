@@ -802,7 +802,7 @@ try {
   // The outdoor cast remains active while the interior is on screen.
   // A cafe table spans 1.70 m. Only its actual occupant can hear us.
   await page.addStyleTag({path:'public/interact/city-interact.css'});
-  await page.evaluate(() => {
+  const joinTable = () => {
     const {actor,S,pos} = window.bonds;
     const bar = document.createElement('div');
     bar.id='ci-ui'; document.body.appendChild(bar); document.body.classList.add('ci-inside');
@@ -810,7 +810,8 @@ try {
     S.room=[{npc:actor.npc,guestScene:{},target:{label:'카페돌담콩'},activity:'cafe_break',
       x:pos.x+1.7,y:pos.y,z:pos.z,table:{again:true,last:'카페라테'}}];
     window.meet(0);
-  });
+  };
+  await page.evaluate(joinTable);
   assert.match(await replies.last().innerText(),/지난번에도 우리 이 자리/);
   assert.match(await page.locator('#ni-act').innerText(),/카페/);
   assert.ok(!(await page.locator('#ni-ride').isVisible()));
@@ -1102,6 +1103,37 @@ try {
   assert.equal(await page.evaluate(() => window.bonds.trust()),0);
   assert.deepEqual(errors,[]);
   console.log('[PASS] Social drawer: four sizes, ordinary chat, reconciliation, map, notes, body switch and distance');
+
+  // The phone shell moves the play-as button into its footer on the
+  // street and puts it back at the table. Its CSS caption must still
+  // identify the tone picker, never the adjacent citizen action.
+  await page.goto(base);
+  for (const file of ['src/ui/ui.css','src/npc/npc.css','src/mobile-touch.css','src/ui/panels.css',
+    'public/interact/city-interact.css','public/ui/controls.css','public/ui/screens.css']) await page.addStyleTag({path:file});
+  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(setupDrawer,{bonds:true});
+  await page.evaluate(async () => {
+    const {screens} = await import('./ui/screens.js');
+    const game = window.__game ||= {};
+    game.place = () => [];
+    game.screens = screens(game, () => '');
+    window.meet(0);
+  });
+  await page.waitForSelector('.world-foot #ni-live',{state:'attached'});
+  await page.evaluate(joinTable);
+  await page.waitForSelector('.npc-bar #ni-live',{state:'visible'});
+  for (const [w,h] of [[390,844],[320,568],[568,320]]) {
+    await mobileSize(w,h);
+    await touchRow('#ni-live,#ni-rel');
+    assert.ok(await page.evaluate(() => {
+      const rect = id => document.getElementById('ni-'+id).getBoundingClientRect();
+      const caption = rect('reg'), picker = rect('rel'), play = rect('live');
+      return caption.width > 0 && caption.left >= picker.left-1 && caption.right <= picker.right+1 &&
+        caption.top >= picker.top && caption.bottom <= picker.bottom-12 && play.right <= picker.left;
+    }), 'speech style over its own control at '+w);
+  }
+  await mobileSize(initialSize.width,initialSize.height);
+  assert.deepEqual(errors,[]);
 
   // An explicit introduction belongs only to this pair's short local chat.
   // Reload with exactly the eight saved messages, never a separate name field.
@@ -1892,7 +1924,7 @@ try {
       await page.addStyleTag({ path });
     }
     await page.addStyleTag({ content: fallback ? routeCSS.replaceAll('anchor(', 'unsupported-anchor(') : routeCSS });
-    for (const [width, height, inset = 0] of [[873, 393, 46], [568, 320], [402, 874], [390, 844], [320, 568]]) {
+    for (const [width, height, inset = 0] of [[873, 393, 46], [844, 390], [667, 375], [667, 375, 22], [568, 320], [402, 874], [390, 844], [320, 568]]) {
       await page.setViewportSize({ width, height });
       const metrics = await page.evaluate(inset => {
         const $ = s => document.querySelector(s), box = s => $(s).getBoundingClientRect();
@@ -1926,14 +1958,17 @@ try {
           // Older Chromium returns unscaled coordinates inside a zoomed element.
           const scale = box('#explore-plan').height / box('#hud').height;
           trips.push([hit('#npc-life-btn'), btn.left - km.right * scale, innerWidth - inset - btn.right,
-            Math.min(btn.bottom, km.bottom * scale) - Math.max(btn.top, km.top * scale), btn.height]);
+            Math.min(btn.bottom, km.bottom * scale) - Math.max(btn.top, km.top * scale), btn.height,
+            btn.right - box('#explore-plan').right]);
         }
         $('.time')?.remove();
         return { actions, trips };
       }, inset);
       const detail = JSON.stringify({ width, fallback, metrics });
       assert.ok(metrics.actions.every(Boolean), detail);
-      for (const [tap, distance, right, row, height] of metrics.trips) {
+      for (const [tap, distance, right, row, height, overflow] of metrics.trips) {
+        // Keep the full button inside the card bounds used to place the bus line after rotation.
+        assert.ok(overflow <= 1, detail);
         assert.ok(tap && distance >= 4 && right >= 0 && row > 4 && height < 55, detail);
       }
     }

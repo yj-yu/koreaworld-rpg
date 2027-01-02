@@ -1,6 +1,6 @@
 // A failed dispatch can use the old trip. Once boarded, only AP arrival
 // can complete a missing stretch of road. A player action never does.
-export async function boardPhoneTaxi(G, destination, toggleCar, current = () => true) {
+export async function boardPhoneTaxi(G, destination, toggleCar, current = () => true, retryBike) {
   if (G.online?.hour == null) return null;
   let traffic, fleet;
   try {
@@ -10,11 +10,16 @@ export async function boardPhoneTaxi(G, destination, toggleCar, current = () => 
   } catch {
     return null;
   }
-  if (!current() || !traffic.apm || !fleet.boardTaxi()) return null;
+  if (!current() || G.st.seat || !traffic.apm || !fleet.boardTaxi()) return null;
+  // No rental pause while waiting for models or an unavailable car.
+  // A refused stop must not fall through to the instant trip.
+  const park = G.st.parkBike;
+  if (park?.() === false) { fleet.returnTaxi(); return false; }
   toggleCar(true);
   if (G.st.mode !== 'drive' || !traffic.autopilot(true, destination.x, destination.z)) {
     if (G.st.mode === 'drive') G.setMode('walk');
     fleet.returnTaxi();
+    if (park) retryBike?.();
     return null;
   }
   return (cancel = false) => {

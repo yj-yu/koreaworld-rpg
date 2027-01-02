@@ -1,6 +1,6 @@
 // Outdoor action picker. Each system still decides whether its action is in range
 // and handles activation. Never forward a delayed tap to a different target.
-import { visitor } from '../lib/visitor.js';
+import { visitOffer, visitor } from '../lib/visitor.js';
 
 const $ = id => document.getElementById(id);
 const local = s => globalThis.__i18n?.tr?.(s) ?? s;
@@ -24,7 +24,7 @@ export function nearbyActions(game, doc = document) {
   const flight=game.st.airRide;
   if(flight?.canExit)out.push({id:'airliner',target:flight,d:0,icon:'hand',text:local('비행기에서 내리기'),run:()=>flight.leave()});
   if (game.st.metro || flight) return out;
-  if (game.st.activityTrip?.pending?.() || game.visit?.settling) return out;
+  if (game.interact?.checkingOffer || game.st.activityTrip?.pending?.() || game.visit?.settling) return out;
   const gate=game.streamer?.collider?.airport;
   if (gate?.inside) {
     const target=gate.cabin(game.st);
@@ -39,10 +39,20 @@ export function nearbyActions(game, doc = document) {
   const c = game.interact?.current, person = game.npc?.nearest;
   if (active(city) && c) {
     // Subway, cab and crossing coordinates follow the player as they walk.
-    const target = c.quick ? game.st.activityTrip : c.s ?? c.L ?? (c.kind === 'taxi' || c.kind === 'down'
+    const target = c.quick ? game.st.activityTrip : c.homeId ?? c.s ?? c.L ?? (c.kind === 'taxi' || c.kind === 'down'
       ? c.kind : [c.kind, c.x, c.z, c.label].join('|'));
     out.push({ id: 'city', target, d: c.activity ? 0 : c.d ?? 0,
       icon: symbols[c.kind] || 'hand', text: caption(city), run: () => city.click() });
+    // The primary action stays on the door. Its free board is a second
+    // choice whether we walked here or used the activity list.
+    if (c.board?.run && distance(p, c) <= c.r) {
+      const trip = game.st.activityTrip, same = visitor({ G: () => game });
+      const here = () => same() && game.st.activityTrip === trip && !trip?.pending?.() &&
+        game.st.mode === 'walk' && !game.st.seat && distance(game.st.pos, c) <= c.r &&
+        game.interact?.current?.board?.name === c.board.name;
+      out.push({ id: 'board', d: c.activity ? 0 : c.d, icon: 'book', target: trip || target,
+        text: c.board.label, run: () => { if (here()) return c.board.run(here); } });
+    }
   }
   if (active(npc) && person) {
     out.push({ id: 'npc', target: person, d: distance(p, person), icon: 'talk',
@@ -81,7 +91,7 @@ export function mountNearby(game) {
   const context = { G: () => game };
   const walking = () => game.st.mode === 'walk' && !game.traffic?.riding &&
     !document.body.matches('.hm-in,.ci-inside');
-  const blocked = () => game.map.bigOpen || game.subway?.modalOpen || game.cj?.busy ||
+  const blocked = () => game.st.seat?.reservesKey || game.map.bigOpen || game.subway?.modalOpen || game.cj?.busy ||
     game.interact?.open || game.npc?.open || document.body.matches('.ui-modal,.ui-quiet,.photo-mode,.map-open') ||
     $('hud')?.classList.contains('xp') || $('ui-menu')?.classList.contains('open') ||
     $('koop-me') || $('god-wish')?.matches(':not(.min)');
@@ -174,11 +184,18 @@ export function mountNearby(game) {
     },
     use() {
       if (!walking()) return false;
-      if (blocked() || game.visit?.settling) return true;
+      if (blocked() || game.interact?.checkingOffer || game.visit?.settling) return true;
       if (game.streamer?.collider?.airport?.inside) refresh();
       // Only accept the offer already shown. When the site loads between
       // scans, show it first instead of acting on the earlier passer-by.
-      if (game.interact?.current?.activity && actions[0]?.id !== 'city') { refresh(); return true; }
+      const offer = game.interact?.current;
+      if ((visitOffer(offer) || offer?.kind === 'home' && !offer.inRoom) && actions[0]?.id !== 'city') {
+        const shown = actions[0];
+        refresh();
+        // A genuinely closer action can still win on foot. If anything
+        // changed, let the player see the new price before accepting it.
+        if (!shown || shown !== actions[0] || offer.activity) return true;
+      }
       // While riding, even an empty prompt between reel-in taps belongs
       // to the ride. Returning false binds the same F to call a vehicle.
       if (!actions.length) return game.st.seat?.jump === true || !!game.visit?.reservesKey || !!game.st.activityTrip?.preparing?.();

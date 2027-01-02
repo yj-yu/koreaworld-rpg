@@ -31,8 +31,10 @@ export function segDist(x, z, ax, az, bx, bz) {
 }
 
 export function createFestivalCore(data, toXZ) {
-  const fests = data.fests.map(([id, name, icon, la, lo, d, rule]) => { const [x, z] = toXZ(la, lo); const f = { id, name, icon, x, z, d, rule }; f.season = seasonText(f); return f; });
+  const fests = data.fests.map(([id, name, icon, la, lo, d, rule, byYear]) => { const [x, z] = toXZ(la, lo); const f = { id, name, icon, x, z, d, rule, byYear: byYear || null }; f.season = seasonText(f); return f; });
   function activeOn(f, K) {
+    const ov = f.byYear?.[K.key.slice(0, 4)];
+    if (ov) return ov[0] <= ov[1] ? K.md >= ov[0] && K.md <= ov[1] : K.md >= ov[0] || K.md <= ov[1];
     if (f.d) return f.d[0] <= f.d[1] ? K.md >= f.d[0] && K.md <= f.d[1] : K.md >= f.d[0] || K.md <= f.d[1];
     const [dows, [nth, mm]] = f.rule;
     return dows.includes(K.dow) && String(K.m).padStart(2, '0') === mm && Math.floor((K.d - 1) / 7) + 1 === nth;

@@ -100,6 +100,41 @@ g.ensureQuests = () => wait.promise;
 to(top); const paying = nearby()[0].run(); st.pos.x += 20;
 wait.resolve(await normal()); await paying;
 assert.equal(won, 300000); assert.ok(!st.seat); g.ensureQuests = normal;
+
+// A single tap is consent only for what the park actually offered.
+// End of the countdown, an age change, afternoon pricing and a return
+// to the same physical gate can all happen before the next city scan.
+to(top);
+seconds = 107.95; step();
+const countdown = nearby()[0];
+assert.match(countdown.label, /5초 뒤 탑승/);
+seconds += .1; step();
+assert.match(nearby()[0].label, /52,000/);
+await countdown.run();
+assert.ok(!st.seat && won === 300000);
+g.clockH = 16;
+const discount = nearby()[0];
+assert.match(discount.label, /45,000/);
+g.clockH = 11;
+await discount.run();
+assert.ok(!st.seat && won === 300000);
+const old = nearby()[0];
+st.tpFrom = {};
+await old.run();
+assert.ok(!st.seat && won === 300000);
+const full = nearby()[0];
+g.npc = { life: { n: { age: 8, uuid: 'child' } } };
+await full.run();
+assert.ok(!st.seat && won === 300000);
+delete g.npc;
+const gate = Promise.withResolvers();
+g.ensureQuests = () => gate.promise;
+g.clockH = 16;
+const pending = nearby()[0].run();
+g.clockH = 11;
+gate.resolve(await normal()); await pending;
+assert.ok(!st.seat && won === 300000);
+g.ensureQuests = normal;
 const shifts = [[top, 0, 84], [shot, 37, 36], [horse, 74, 51]];
 for (const [gate, offset, duration] of shifts) {
   const stay = gate === shot ? 34 : 24;
@@ -125,6 +160,16 @@ for (const [gate, offset, duration] of shifts) {
   assert.ok(st.pos.equals(back) && !st.airView && !st.seat && who.visible && st.camDist === 4.5);
 }
 assert.equal(won, 248000); assert.equal(fun, 3);
+// With yesterday's pass the last offer at 23:59:59.950 had no price.
+// At midnight a new fare must be shown before another charge is possible.
+seconds = 15 * 3600 - .05; g.clockH = 23.99; step(); to(top);
+const covered = nearby()[0];
+assert.doesNotMatch(covered.label, /종합이용권/);
+seconds += .1; g.clockH = 0; step();
+assert.match(nearby()[0].label, /52,000/);
+await covered.run();
+assert.ok(!st.seat && won === 248000);
+g.clockH = 11;
 seconds = 0; step(); to(top); await nearby()[0].run(); g.keys.add('KeyW');
 assert.equal(st.seat(), false); g.keys.clear(); assert.equal(fun, 3);
 seconds = 41; step(); await nearby()[0].run(); assert.ok(!st.seat);

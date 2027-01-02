@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as THREE from 'three';
 import { setTrafficMeta } from '../src/props/streetlights.js';
+import { buildRoadSignAtlas, paintRoadTile } from '../src/traffic/road-signs.js';
 import { trafficDeck } from '../public/traffic-ext/ramp-traffic.js';
 import { fuseSignals, parseSeoulSignals } from '../public/traffic-ext/regional.js';
 import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js';
@@ -18,6 +19,28 @@ import {
   SIGNAL_FLAG,
 } from '../src/traffic/index.js';
 import { epsg5186ToWgs84 } from '../scripts/build-seoul-signals.mjs';
+
+// The drawing code stays on the same grid, even when the device stores fewer pixels.
+{
+  const original = globalThis.document;
+  try {
+    globalThis.document = {};
+    for (const low of [false, true]) {
+      const t = buildRoadSignAtlas(low), k = low ? .5 : 1, width = t.image.width / 4, height = t.image.height / 16;
+      assert.deepEqual([width, height, t.userData.q.size], [512 * k, 128 * k, 64]);
+      const seen = [], ctx = { canvas: { width, height }, setTransform(...t) { seen.push(t); }, fillRect(...r) { seen.push(r); } };
+      const value = ['강남대로', 'Gangnam-daero', [1, 2]];
+      paintRoadTile(ctx, value, (c, i, ...v) => { assert.equal(c, ctx); seen.push([i, ...v]); });
+      paintRoadTile(ctx, null);
+      const m = [k, 0, 0, k, 0, 0];
+      assert.deepEqual(seen, [m, [0, ...value], m, [0, 0, 512, 128]]);
+      t.dispose();
+    }
+  } finally {
+    if (original === undefined) delete globalThis.document;
+    else globalThis.document = original;
+  }
+}
 
 // Give the same mid-block signal coarse, split and reversed centrelines.
 // The first vertex inside the search radius can be 12 m short of the stop.

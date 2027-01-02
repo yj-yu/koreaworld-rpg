@@ -276,6 +276,38 @@ st.mode = 'walk'; vehicles.isAircraft = false; ui.refreshContextLabels();
 ui.clearVirtualInputs(); st.mode = 'fly'; ui.update(.016); st.camYaw = 0;
 boost.onpointerdown(event(70, 100, 100)); boost.onpointermove(event(70, 120, 100)); approx(st.camYaw, -.092); assert.ok(keys.has('ShiftLeft'));
 boost.onpointermove(event(71, 300, 100)); approx(st.camYaw, -.092); release(boost, 70); assert.ok(!keys.has('ShiftLeft'));
+// Holding a flight button with two fingers must not rotate by the distance between them.
+for (const [button, code] of [[boost, 'ShiftLeft'], [buttons.jump, 'Space'], [buttons.descend, 'ControlLeft']]) {
+  ui.clearVirtualInputs();
+  st.camYaw = st.camPitch = 0;
+  button.onpointerdown(event(72, 100, 110));
+  button.onpointerdown(event(73, 142, 135));
+  button.onpointermove(event(72, 102, 112));
+  approx(st.camYaw, -.0092);
+  approx(st.camPitch, .0076);
+  button.onpointermove(event(73, 146, 134));
+  approx(st.camYaw, -.0276);
+  approx(st.camPitch, .0038);
+  release(button, 73, 'pointercancel');
+  release(button, 73, 'lostpointercapture');
+  button.onpointermove(event(73, 40, 40));
+  button.onpointermove(event(72, 103, 113));
+  approx(st.camYaw, -.0322);
+  approx(st.camPitch, .0076);
+  assert.ok(keys.has(code));
+  release(button, 72);
+  assert.ok(!keys.has(code));
+  button.onpointerdown(event(74, 10, 40));
+  button.onpointerdown(event(75, 60, 45));
+  button.onpointermove(event(74, 11, 40));
+  release(button, 74);
+  const yaw = st.camYaw;
+  button.onpointermove(event(75, 62, 45));
+  approx(st.camYaw - yaw, -.0092);
+  assert.ok(keys.has(code));
+  release(button, 75);
+  assert.ok(!keys.has(code));
+}
 // A tap with the second finger presses a button while the first thumb holds the stick. Browsers make no click for it.
 {
   globalThis.MouseEvent ||= class extends Event {};
@@ -284,6 +316,28 @@ boost.onpointermove(event(71, 300, 100)); approx(st.camYaw, -.092); release(boos
   tap('pointerdown', 0); tap('pointerup', 90); assert.equal(n, 1);
   tap('pointerdown', 0, true); tap('pointerup', 90, true); assert.equal(n, 1, 'the browser clicks for the first finger');
   tap('pointerdown', 0); tap('pointerup', 90, false, 60); assert.equal(n, 1, 'a drag is no tap');
+  // Loss of input during a second-finger tap must not activate a stale offer.
+  for (const reset of [() => tap('pointercancel', 1010), () => page.dispatchEvent(new Event('blur')),
+    ui.clearVirtualInputs, () => page.dispatchEvent(new Event('pagehide'))]) {
+    tap('pointerdown', 1000); reset(); tap('pointerup', 1050);
+    assert.equal(n, 1, 'a cancelled tap must not reach the action button');
+  }
+  // A few browsers also deliver a click for the secondary touch. Ignore
+  // that duplicate only, preserving a new tap or keyboard activation.
+  function browserClick(at, detail = 1) {
+    const e = new Event('click', { cancelable: true });
+    Object.defineProperties(e, { target: { value: b }, timeStamp: { value: at },
+      detail: { value: detail }, isTrusted: { value: true } });
+    return page.dispatchEvent(e);
+  }
+  tap('pointerdown', 1100); tap('pointerup', 1150);
+  assert.equal(n, 2);
+  assert.ok(browserClick(1170, 0), 'keyboard activation stays available');
+  assert.ok(!browserClick(1180), 'ignore the duplicate click');
+  tap('pointerdown', 1200); tap('pointerup', 1250);
+  assert.equal(n, 3);
+  tap('pointerdown', 1300, true); tap('pointerup', 1340, true);
+  assert.ok(browserClick(1350), 'the next finger is a fresh tap');
 }
 ui.dispose();
 assert.equal(st.touchDrive, null);

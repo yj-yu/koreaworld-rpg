@@ -306,8 +306,12 @@ function journey(f, t) {
   w.offer.run(); tick();
   assert.ok(follow(() => w.offer?.text === '수하물 부치기'));
   const beforeDrop = passes, beforeMessages = said.length;
-  aim(J().flight.at - 11.5);
+  // Start half a second before closure, then advance the clock while
+  // the suitcase is still on the belt. A new tap at this point is late.
+  aim(J().flight.at - SHUT - .5);
   w.offer.run();
+  assert.ok(J().tag);
+  aim(J().flight.at - SHUT + .5);
   assert.ok(J().tag);
   for (let i = 0; i < 40; i++) tick();
   assert.equal(J().flight, null);

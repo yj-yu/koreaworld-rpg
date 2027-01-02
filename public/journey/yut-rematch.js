@@ -1,3 +1,4 @@
+import { forecast } from './yut-forecast.js';
 // The first match is unchanged. After a player wins in a town, the
 // opponent starts considering combinations of throws already on the mat.
 // These are game styles, not claims about real local rules or customs.
@@ -23,7 +24,7 @@ function preview(game, choice, apply) {
   // The simulator gets no access to saves, logs or the source of the
   // next stick throw. Keep 'prev' for a back-do from an inner junction.
   const copy = {
-    pieces: game.pieces.map(side => side.map(p => ({ pos: p.pos, prev: p.prev }))),
+    pieces: game.pieces.map(side => side.map(p => ({ pos: p.pos, prev: p.prev, trail: p.trail }))),
     queue: game.queue.slice(),
     canThrow: game.canThrow,
     winner: game.winner,
@@ -113,7 +114,7 @@ export function createPlanner(stepPath, odds) {
     return average;
   }
 
-  function rank(game, style, options, choices, apply) {
+  function rank(game, style, options, choices, apply, wins = 0) {
     const side = game.turn;
     const roots = distinct(options);
     if (roots.length < 2) return roots[0] ?? null;
@@ -149,6 +150,25 @@ export function createPlanner(stepPath, odds) {
     const starts = roots.map(choice => preview(game, choice, apply));
     const immediate = starts.findIndex(state => state.winner === side);
     if (immediate >= 0) return roots[immediate];
+    // Short mats can afford a probability-weighted counterplay search.
+    // With more than three stored throws keep the bounded combo planner.
+    if (wins >= 4 && game.queue.length <= 3) {
+      const projection = forecast({
+        starts, side, rolls: throws,
+        moves: state => distinct(choices(state)),
+        simulate: (state, move) => preview(state, move, apply),
+        horizon: wins >= 5 ? 2 : 1,
+        limit: 640,
+        score(state) {
+          if (state.winner >= 0) return state.winner === side ? win : -win;
+          const own = sideValue(state.pieces[side], style);
+          const rival = sideValue(state.pieces[1 - side], style);
+          const initiative = state.turn === side ? style.pressure : -style.safety;
+          return own - rival + (state.canThrow ? 3 * initiative : 0);
+        },
+      });
+      if (projection) return roots[projection.index];
+    }
     let result = roots[0];
     const horizon = Math.min(game.queue.length, style.depth);
     for (let depth = 1; depth <= horizon; depth++) {

@@ -91,7 +91,7 @@ const files = ['tickets.js', 'tickets-core.js'].map(f => 'public/visit/' + f).fi
     globalThis.setTimeout = fn => timers.push(fn);
     site = create(K); game.visit = {get: id => id === 'tickets' ? site : null};
     K.reward = () => { rewards++; };
-    const tick = async () => { flush(); site.step(8); flush(); await Promise.resolve(); };
+    const tick = async (dt = 8) => { flush(); site.step(dt); flush(); await Promise.resolve(); };
     const pick = () => {
       const out = []; site.near(pos.x,pos.z,out);
       return st.activityTrip.select(out.map(o => ({ ...o, placeId:'tickets' })));
@@ -111,7 +111,8 @@ const files = ['tickets.js', 'tickets-core.js'].map(f => 'public/visit/' + f).fi
       assert.ok(trip.pending(), 'the palace still owns input immediately after its own move');
       await moving;
       assert.ok(st.activityTrip && st.activityTrip !== trip, 'next palace action is attached');
-      await tick();
+      // Arrive in the first frame, while the previous ticket can still be visible.
+      await tick(.05);
       return pick();
     };
 
@@ -130,19 +131,28 @@ const files = ['tickets.js', 'tickets-core.js'].map(f => 'public/visit/' + f).fi
       assert.equal(ticket?.s, palace.windows[0], id);
       assert.ok(ticket.d < .02 && ticket.label.includes(price.toLocaleString('en-US')), ticket.label);
       assert.equal(spent,before);
+      if (id === 'gyeongbokgung') {
+        player.uuid = 'other'; await press(ticket); player.uuid = 'one';
+        assert.equal(spent,before,'the window still belongs to the visitor who saw the price');
+      }
       await press(ticket);
       assert.equal(spent,before+price);
       assert.equal(K.kept.day[id],'2026-12-24');
       await ticket.run();
       assert.equal(spent,before+price,'a stale ticket cannot charge twice');
-      await tick();
+      assert.ok(site.show.card);
+      assert.equal(pick()?.icon,'📍','no dead time behind the ticket receipt');
       const show = await follow();
+      assert.equal(site.show.card,null,'put away the receipt on arrival at the gate');
       assert.equal(show?.label,en?'Show your ticket':'표 보여 주기');
-      await press(show); await tick();
+      await press(show);
+      assert.equal(pick()?.icon,'📍','the torn ticket already points to the stamp');
+      await tick(.05);
       assert.equal(K.kept.shown[id],'2026-12-24');
       const after = rewards;
       await show.run(); assert.equal(rewards,after);
       const stamp = await follow();
+      assert.equal(site.show.card,null,'put away the torn ticket on arrival at the desk');
       if (id === 'gyeongbokgung') assert.ok(Math.hypot(stamp.s.X - stamp.s.x, stamp.s.Z - stamp.s.z) >= 2.5);
       assert.equal(stamp?.label,en?'Press the stamp':'기념 도장 찍기');
       assert.equal(fun.length,initial,'a fare and gate check are not stamps');
@@ -199,10 +209,104 @@ const files = ['tickets.js', 'tickets-core.js'].map(f => 'public/visit/' + f).fi
     await abandoned;
     assert.equal(spent, total, 'leaving before card contact cancels payment');
     player.age = 20;
-    const free = await jump(pins[0]); assert.equal(free.label,'무료 입장권 받기');
+    const freePath = await jump(pins[0]);
+    assert.equal(freePath.icon,'📍','a qualifying visitor can bypass the window');
+    assert.match(freePath.label,/검표원/);
+    const windowOffers = [];
+    site.near(pos.x,pos.z,windowOffers);
+    const free = windowOffers.find(o => o.label === '무료 입장권 받기');
+    assert.ok(free,'a visitor can still choose a paper ticket in person');
     player.age = 32; await press(free); assert.equal(spent,total,'a stale free offer must not charge');
-    player.age = 20; await press(pick()); assert.equal(spent,total);
+    player.age = 20; await press(free); assert.equal(spent,total);
     assert.equal(K.kept.day.gyeongbokgung,'2027-02-04');
+
+    // The combined ticket covers each palace once. Go through the real
+    // attendant on free visits, then use that same ticket on a paying day.
+    await tick();
+    C.buyCombi(K.kept, '2027-02-18');
+    for (const [day, age, hanbok, label] of [
+      ['2027-02-19', 24, false, '신분증 보여 주기'],
+      ['2027-02-20', 65, false, '신분증 보여 주기'],
+      ['2027-02-21', 32, true, '한복 입고 들어가기'],
+      ['2027-02-24', 32, false, '무료로 들어가기'],
+    ]) {
+      Date.now = () => at(day);
+      player.age = age;
+      globalThis.__god.s.visit.hanbok = { on: hanbok ? at(day, 13) : 0 };
+      await jump(pins[0]);
+      const gate = await follow();
+      assert.equal(gate.label, label, day);
+      await press(gate);
+      assert.equal(K.kept.shown.gyeongbokgung, day);
+      assert.deepEqual(K.kept.combi.used, [], day);
+    }
+    Date.now = () => at('2027-02-25');
+    globalThis.__god.s.visit.hanbok.on = Date.now() + 1000;
+    await jump(pins[0]);
+    const inHanbok = await follow();
+    assert.equal(inHanbok.label, '한복 입고 들어가기');
+    Date.now = () => at('2027-02-25', 12.01);
+    await press(inHanbok);
+    assert.deepEqual(K.kept.combi.used, [], 'a stale free prompt must not redeem a ticket');
+    const paid = pick();
+    assert.equal(paid.label, '표 보여 주기');
+    await press(paid);
+    assert.equal(K.kept.shown.gyeongbokgung, '2027-02-25');
+    assert.deepEqual(K.kept.combi.used, ['gyeongbokgung']);
+    assert.equal(spent, total);
+
+    // Losing the attendant's model must not strand a visitor who just paid.
+    await tick();
+    let loads = 0;
+    const gestures = [];
+    K.person = async p => ++loads === 1 ? null : { ...p, y:0, step() {}, leave() {},
+      d:{ acts:{ start: name => gestures.push(name) } } };
+    Date.now = () => at('2027-02-26');
+    await press(await jump(pins[0]));
+    await tick();
+    const post = await follow();
+    assert.equal(post.label, '표 보여 주기');
+    player.uuid = 'other'; await press(post); player.uuid = 'one';
+    clock = 8; await press(post); clock = 12;
+    assert.equal(K.kept.shown.gyeongbokgung, '2027-02-25');
+    await press(post);
+    assert.equal(K.kept.shown.gyeongbokgung, '2027-02-26');
+    assert.equal(spent, total + 3000);
+    site.step(1);
+    assert.equal(loads, 1, 'no retry every frame');
+    await tick();
+    assert.equal(loads, 2);
+    Date.now = () => at('2027-02-27');
+    C.buyDay(K.kept, 'gyeongbokgung', '2027-02-27');
+    await press(pick());
+    assert.deepEqual(gestures, ['nod', 'take'], 'recovered attendant receives the ticket by hand');
+    assert.equal(K.kept.shown.gyeongbokgung, '2027-02-27');
+    await tick();
+
+    // A lasting failure is bounded. Neither leaving nor disposal may let
+    // a late model take the place of a new attendant at the same gate.
+    loads = 0;
+    K.person = async () => { loads++; throw Error('model unavailable'); };
+    Date.now = () => at('2027-02-28');
+    C.buyDay(K.kept, 'gyeongbokgung', '2027-02-28');
+    await jump(pins[0]); await follow();
+    for (let i = 0; i < 5; i++) await tick();
+    assert.equal(loads, 3);
+    assert.equal(pick().label, '표 보여 주기');
+    let released = 0;
+    for (const dispose of [false, true]) {
+      const pending = Promise.withResolvers();
+      loads = 0;
+      K.person = () => { loads++; return pending.promise; };
+      await jump(pins[0]); await follow();
+      await tick();
+      assert.equal(loads, 1, 'only one load in progress');
+      if (dispose) { site.dispose(); site = null; }
+      else { move(0, 0); await tick(); }
+      pending.resolve({ leave: () => released++ });
+      await Promise.resolve();
+      assert.equal(released, dispose ? 2 : 1);
+    }
   } finally {
     site?.dispose(); Date.now=real; env.forEach((key,i)=>{ globalThis[key]=old[i]; });
   }

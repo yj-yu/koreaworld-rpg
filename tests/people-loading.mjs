@@ -9,6 +9,57 @@ import { createShelf, createStore, openPack } from '../public/people/pack.js';
 import { useOf } from '../public/people/pictures.js';
 import { WEAVES } from '../public/people/art.js';
 import { readPack, writePack } from '../scripts/people/kpl.mjs';
+import * as THREE from 'three';
+import { roomProbe } from '../public/people/stage.js';
+
+// In a room without a picture of its own people should not require a shader
+// compilation or a render target just to get their reflection. Check the small
+// cube against the former room colours integrated over the GGX lobe.
+{
+  const t = roomProbe({ Texture: THREE.Texture });
+  assert.ok(t.isCubeTexture && t.isCompressedCubeTexture && t.isCompressedTexture && t.isPMREMTexture);
+  assert.equal(t.mapping, THREE.CubeReflectionMapping);
+  assert.equal(t.format, THREE.RGBAFormat);
+  assert.equal(t.generateMipmaps, false);
+  assert.ok(t.version > 0);
+  assert.equal(t.image.length, 6);
+  for (const k of [1, 4, 5]) assert.equal(t.image[k].mipmaps, t.image[0].mipmaps);
+  // For V = N and a GGX half vector, L is its reflection of V. The old
+  // 8 rows, sampled linearly, had three for the floor and two for the ceiling.
+  function reference(height, roughness) {
+    const a = roughness ** 4, bands = [[67, 57, 49], [152, 140, 128], [240, 227, 208]];
+    const rgb = [0, 0, 0];
+    let weight = 0;
+    for (let r = 0; r < 96; r++) {
+      const u = (r + .5) / (96 * (1 + a)), h2 = (1 - u) / (1 + (a - 1) * u), cos = 2 * h2 - 1;
+      for (let p = 0; p < 48; p++) {
+        const y = cos * height + Math.sqrt((1 - cos * cos) * (1 - height * height)) * Math.cos((p + .5) * Math.PI / 48);
+        const row = 3.5 + Math.asin(y) * (8 / Math.PI);
+        const mix = offset => Math.max(0, Math.min(1, row - offset));
+        for (let c = 0; c < 3; c++) rgb[c] += cos * ((1 - mix(2)) * bands[0][c] + (mix(2) - mix(5)) * bands[1][c] + mix(5) * bands[2][c]);
+        weight += cos;
+      }
+    }
+    return rgb.map(x => x / weight);
+  }
+  for (const k of [0, 2, 3]) {
+    const mips = t.image[k].mipmaps;
+    assert.equal(mips.length, 5);
+    for (const [lod, { data, width: n, height }] of mips.entries()) {
+      assert.equal(n, 128 >> lod); assert.equal(height, n);
+      assert.ok(data instanceof Uint8Array && data.length === 4 * n * n);
+      for (const y of [0, n / 4, n / 2, n - 1]) {
+        const x = n >> 1, v = (2 * y + 1) / n - 1;
+        const up = (k === 2 ? 1 : k === 3 ? -1 : -v) / Math.sqrt(1 + 1 / (n * n) + v * v);
+        const rgb = reference(up, THREE.PMREMGenerator.lodToRoughness(lod, mips.length - 1));
+        const o = (y * n + x) * 4;
+        assert.equal(data[o + 3], 255);
+        for (let c = 0; c < 3; c++) assert.ok(Math.abs(data[o + c] - rgb[c]) < 3, [k, lod, y, c, data[o + c], rgb[c]].join('/'));
+      }
+    }
+  }
+  t.dispose();
+}
 
 // ---- pictures: read the blocks back the way a chip does
 const bits = (b, o) => { let at = 0; return n => { let v = 0; for (let i = 0; i < n; i++, at++) v |= (b[o + (at >> 3)] >> (at & 7) & 1) << i; return v; }; };

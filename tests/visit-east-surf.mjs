@@ -196,6 +196,10 @@ first().run(); assert.match(w.said.at(-1), /빌려주지 않습니다/); assert.
   assert(!w.P.me && w.won === cash, 'do not charge a surfer for paddling if the waves go flat before debit');
   weather.liveData = savedWaves;
   assert(offer.quick && offer.label.includes(R.RENT.toLocaleString('en-US')));
+  w.G.st.parkBike = () => false;
+  await offer.run();
+  assert(!w.P.me && !w.G.st.seat && w.won === cash, 'no charge if the bike must stay on the road');
+  delete w.G.st.parkBike;
   await Promise.all([offer.run(), offer.run()]);
   assert(w.P.me && w.G.st.seat && w.won === cash - R.RENT, 'one tap starts surf, one charge');
   w.G.st.seat(.05); w.run(.1);
@@ -205,7 +209,12 @@ first().run(); assert.match(w.said.at(-1), /빌려주지 않습니다/); assert.
   // A passenger can take over the seat without calling the board's
   // controller again. The new seat and arrival must survive cleanup.
   await goThing(w.G, name, pin);
+  w.G.st.parkBike = () => false;
   await first().run();
+  assert(!w.P.me && !w.G.st.seat && w.K.kept.rent === w.P.day.n, 'keep the paid board when parking fails');
+  delete w.G.st.parkBike;
+  await first().run();
+  assert.equal(w.won, cash - R.RENT, 'use the same board without paying again');
   const board = w.G.st.seat;
   board(.05); w.run(.1);
   const passenger = w.G.st.seat = () => true;
@@ -278,6 +287,12 @@ w.P.dispose(); assert.equal(w.shown.size, 0);
   await pick().run();
   const cash = walk.won;
   assert.ok(P.me && st.seat);
+  const { nearbyActions } = await import('../public/ui/nearby.js');
+  const target = current => nearbyActions({ st, interact: { current } }, {
+    querySelector: () => ({ style: { display: 'block' }, childNodes: [{ textContent: current.label }] }),
+    getElementById: () => null,
+  })[0].target;
+  let previous;
   function finishWave() {
     P.me.v = 11.2972;
     P.me.mode = 'out';
@@ -285,6 +300,12 @@ w.P.dispose(); assert.equal(w.shown.size, 0);
     assert.ok(!st.seat && !P.me && P.free(st.pos.x, st.pos.z));
     const [u, v] = P.uv(st.pos.x, st.pos.z);
     assert.ok(Math.abs(u + 13) < .01, 'last dry strip on the recorded approach');
+    const prompt = () => walk.offers().find(o => o.icon === '🌊');
+    const pressed = target(prompt());
+    assert.notEqual(pressed, previous, 'a new landing on the same sand is a new prompt');
+    walk.go(...P.world(u - .02, v));
+    assert.equal(target(prompt()), pressed, 'a tap crosses two scans as the surfer comes to a stop');
+    previous = pressed;
     walk.go(...P.world(u - 2.4, v + 1.55));
     assert.ok(P.free(st.pos.x, st.pos.z));
   }
@@ -296,13 +317,18 @@ w.P.dispose(); assert.equal(w.shown.size, 0);
   assert.ok(st.seat && P.me);
   assert.equal(walk.won, cash, 'a second wave on the same board costs nothing');
   finishWave();
+  again.run();
+  assert.ok(!st.seat, 'a late key from the last landing cannot start another ride');
   const old = pick();
   assert.equal(old?.icon, '🌊');
   st.tpFrom = {};
   assert.ok(!walk.offers().some(o => o.icon === '🌊'), 'a new arrival cannot use the old beach point');
   old.run(); assert.ok(!st.seat);
   walk.go(...P.world(-3, 0));
-  walk.offers().find(o => o.icon === '🌊').run();
+  const onSand = walk.offers().find(o => o.icon === '🌊');
+  walk.go(...P.world(-3.1, 0));
+  assert.equal(target(walk.offers().find(o => o.icon === '🌊')), target(onSand), 'carry a rented board on foot');
+  onSand.run();
   finishWave();
   const onFoot = walk.offers().find(o => o.icon === '🌊');
   assert.ok(onFoot);

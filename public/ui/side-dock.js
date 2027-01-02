@@ -51,6 +51,8 @@ body.mb-touch #city-quiz .qz-f{margin-top:3px}
 body.mb-touch:has(#toast[style*='opacity: 1']) #ui-nearby:not([open]){visibility:hidden}
 body.mb-touch #ui-nearby:has(#journey-skip.on) summary,
 body.mb-touch #ui-nearby #journey-skip button{min-height:44px}
+#ui-nearby #journey-skip button:disabled{cursor:default;opacity:.75}
+body.mb-touch #ui-nearby[open]>div:has(>#journey-skip.on.casting)>:not(#journey-skip){display:none!important}
 #journey-post:not(.on){display:none}
 #journey-post.on{padding:8px 12px;border-radius:10px}
 #journey-post button{font:inherit;color:#fff;background:#28579d;cursor:pointer;border:none;border-radius:9px;padding:5px 10px}
@@ -254,7 +256,13 @@ function activityTray() {
   update();
   // 22차 비평: 접힌 목록 안의 놀이 단추 8개가 Tab으로 닿았다(화면 밖). 접힌 동안은 inert, 펼치면 그대로
   list.inert = true;
-  tray.addEventListener('toggle', () => { list.inert = !tray.open; if (tray.open) D.exitPointerLock?.(); });
+  tray.addEventListener('toggle', () => {
+    list.inert = !tray.open;
+    if (tray.open) D.exitPointerLock?.();
+    // On phones keep the hand and water visible until the score fades.
+    // Closing and reopening the tray always restores the other games.
+    else list.querySelector('#journey-skip')?.classList.remove('casting');
+  });
   function reveal(card) {
     for (const other of list.children) other.style.order = other === card ? '-1' : '';
     tray.open = true;

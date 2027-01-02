@@ -1,3 +1,5 @@
+import { observeCountyLife } from './county-life-events.js';
+
 // One compact itinerary per district. Keep completed stamps even when an
 // unfinished pair has left the crowd. No stored positions or display names.
 const valid = s => typeof s === 'string' && s.length > 0 && s.length <= 128;
@@ -7,7 +9,10 @@ export function neighborhoodQuests(notify) {
     if (!valid(region?.id) || !Number.isSafeInteger(day) || !valid(a) || !valid(b) || a === b) return;
     const id = region.id, name = region.name;
     const old = rows.get(id);
-    if (old && (old.stage === 4 || day < old.day)) return;
+    if (old && day < old.day) return;
+    // The original stamp remains a prerequisite, not a second payout.
+    // Only subsequent witnessed events feed the optional revisit journal.
+    if (old?.stage === 4) { observeCountyLife(region,day,a,b,event); return; }
     function record(stage,message) {
       if (!old && rows.size >= 256) return;
       const row = stage === 1 ? {stage,day,a,b} : {stage,day};

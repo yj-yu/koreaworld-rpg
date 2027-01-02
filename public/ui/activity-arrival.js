@@ -32,7 +32,7 @@ export function atLandmark(g, label, from, toXZ) {
   if (distance({ x, z }, st.pos) <= 145) return arrive(g, p[0], label, st.pos);
 }
 
-export function arrive(g, id, name, at, shop) {
+export function arrive(g, id, name, at, shop, board = false) {
   const { st } = g, origin = st.pos;
   if (!valid(origin) || !valid(at) || distance(origin, at) > 81) return;
   const context = { G: () => g }, same = samePlayer(context);
@@ -49,6 +49,8 @@ export function arrive(g, id, name, at, shop) {
   const sight = id === 'pedalo' || id === 'picnic' || id === 'seoulham' || id === 'neungdong-zoo';
   const entrance = !id || id === 'rides';
   let until = !shop && id !== 'swim' && id !== 'naro' ? performance.now() + 15000 : 0;
+  let scanned = false;
+  const canWait = () => until && trip.close() && performance.now() < until && distance(st.pos, start) <= 1;
   // The previous offer disappears as soon as it is accepted. Its action
   // still owns input while a payment or the local jump is in flight.
   function pending() {
@@ -58,13 +60,17 @@ export function arrive(g, id, name, at, shop) {
       return false;
     }
     if (entering) return trip.close();
+    // A return visit can be loaded before the city replaces the previous
+    // street's actions. Reserve E and F without queuing a purchase.
+    if (!scanned && canWait()) return true;
     if (entrance || shop || !trip.close()) return false;
-    const site = g.visit?.get?.(id);
+    // Walk-in halls such as Gocheok live in the places registry.
+    const site = g.visit?.get?.(id) ?? g.places?.live?.get?.(id)?.part;
     return !!(site?.busy || site?.settling);
   }
   function preparing() {
     if (pending()) return true;
-    if (!until || !trip.close() || performance.now() >= until || distance(st.pos, start) > 1) return false;
+    if (!canWait()) return false;
     if (entrance) return true;
     if (sight) return !g.scene?.userData?.sights?.destination?.(id);
     const site = g.visit?.get(id);
@@ -83,6 +89,7 @@ export function arrive(g, id, name, at, shop) {
       trip.waypoint = null;
       if (!alive() || moving && st.seat) return clear();
       if (moving || st.seat) return;
+      scanned = true;
       const away = distance(st.pos, start);
       if (away >= 24) left = true;
       if (away > 650) return clear();
@@ -106,15 +113,15 @@ export function arrive(g, id, name, at, shop) {
         // Only the selected park's actual boarding point or marked entrance.
         // Ignore unrelated gates and never activate anything at a distance.
         if (left) return clear();
-        const door = out.find(o => o.d <= o.r && (id === 'rides'
-          ? o.rideGate || o.kind === 'ride' : o.kind === 'visit'));
+        const door = out.find(o => o.d <= o.r && (board ? o.board?.name === name :
+          id === 'rides' ? o.rideGate || o.kind === 'ride' : o.kind === 'visit'));
         if (!door) return waiting();
         until = 0;
         if (id || !door.run) return door;
         // Caves and museums have no visit ID. Their offer vanishes
         // between accepting admission and the room taking over input.
         return { ...door, async run(action) {
-          if (entering || !trip.close()) return;
+          if (entering || !trip.close() || board && distance(st.pos, door) > door.r) return;
           entering = true;
           try { return await door.run(action); }
           finally { entering = false; }
@@ -130,7 +137,7 @@ export function arrive(g, id, name, at, shop) {
       if (direct && trip.close()) { until = 0; return direct; }
       const dest = () => shop ? shop.entry() : id === 'swim' ? g.swim?.on ? null : { x: -3920, z: 4124, r: 2, label: tr('물가에서 수영 시작') }
         : sight ? g.scene?.userData?.sights?.destination?.(id)
-        : g.visit?.get(id)?.destination?.();
+        : g.visit?.get(id)?.destination?.() ?? g.places?.live?.get(id)?.part?.destination?.(start);
       const target = dest();
       const d = valid(target) ? distance(st.pos, target) : Infinity;
       // Keep the route for a player walking to the sign. Do not replace
@@ -146,6 +153,12 @@ export function arrive(g, id, name, at, shop) {
       if (target.walkOnly && d <= target.r) return clear();
       if (d <= target.r) return !shop && out.find(o => o.d <= o.r && (o.label === target.label || o.placeId === id));
       trip.waypoint = { x: target.x, z: target.z, kind: 'pin' };
+      // A suggested next game keeps its pin. At another playable spot,
+      // let the visitor play again until they step away.
+      if (target.suggestion) {
+        const ready = out.find(o => o.placeId === id && o.d <= o.r);
+        if (ready) return ready;
+      }
       if (target.walkOnly || !g.teleport || !target.label || d < 1) return;
       // A newly packed mat gets a shortcut back to its rack. Taking a
       // step leaves the marker and restores the normal spread action.
@@ -156,7 +169,7 @@ export function arrive(g, id, name, at, shop) {
       // A press moves to the actual entrance. Payment and play still
       // require the live action at the new location.
       const shown = { x: target.x, z: target.z, label: target.label };
-      const label = packed ? tr('반납하러 가기') : tr('{action} 위치로 이동').replace('{action}', shown.label);
+      const label = packed ? tr('반납하러 가기') : target.via ? tr(target.via) : tr('{action} 위치로 이동').replace('{action}', shown.label);
       return { kind: 'visit', icon: '📍', label, x: target.x, z: target.z, d: 0, r: 1, low: -3,
         async run() {
           if (!canJump()) return;

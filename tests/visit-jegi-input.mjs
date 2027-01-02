@@ -6,13 +6,13 @@ import { createCityInteract } from '../public/interact/city-interact.js';
 import { createVisit } from '../public/visit/index.js';
 import { PLACES, xz } from '../public/visit/places.js';
 import { interruptVisitors } from '../public/lib/visitor.js';
-import { ARROWS } from '../public/visit/namsangol-core.js';
+import { ARROWS, PERIOD_MS } from '../public/visit/namsangol-core.js';
 import { mountNearby } from '../public/ui/nearby.js';
 
 const ids = nearbyDom();
 const place = PLACES.find(p => p.id === 'namsangol');
 PLACES.splice(0, PLACES.length, place);
-const [{ JEGI, LINE }] = await Promise.all([import('../public/visit/namsangol.js'), import('../public/visit/kit.js')]);
+const [{ JEGI, LINE, NEOL }] = await Promise.all([import('../public/visit/namsangol.js'), import('../public/visit/kit.js')]);
 const pos = new THREE.Vector3(JEGI.x, 0, JEGI.z), st = { pos, mode:'walk', yaw:0, camYaw:0, camPitch:0, onGround:true };
 const scene = new THREE.Scene(), acts = [];
 const coll = { extra:[], kindAt:()=>0, hits:()=>false, warmAt:()=>true, roofAt:()=>-Infinity, roadAt:()=>0, hasRoad:()=>true };
@@ -98,7 +98,19 @@ assert.equal(ci.current,null);
 assert.notEqual(button.dataset.action,'city');
 assert.deepEqual(acts,['fun']);
 // The same prompt may stay for the next throw. A double input cannot spend two arrows.
-yard.stop(); pos.set(LINE.x,0,LINE.z+.28);
+yard.stop();
+const { goThing, THINGS } = await import('../public/ui/things-to-do.js');
+const tour = THINGS.flatMap(t => t[1]).find(row => row[0] === '골목 구경');
+let moves = 0;
+g.teleport = (x, z, _, opt) => {
+  st.tpFrom = [pos.x, pos.z];
+  pos.set(x,0,z); moves++; opt?.onMove?.(); return true;
+};
+g.ensureSearch = async () => ({visit: q => g.teleport(q[3], q[4])});
+assert.ok(await goThing(g, tour[0], tour[2].find(p => p[1] === place.id)));
+frame(.16);
+assert.match(button.title,/투호 던지기 위치로 이동/);
+assert.ok(hud.use()); await flush();
 frame(.16);
 assert.match(button.title,/투호 던지기/);
 assert.ok(hud.use() && g.hands.busy);
@@ -106,6 +118,7 @@ for (let n=0; n<100 && g.hands.busy; n++) st.seat(1/30);
 await flush();
 frame(.16);
 for (let i=1; i<=ARROWS; i++) {
+  now = yard.state.game.t0 + (i - 1 + .29) * PERIOD_MS;
   assert.match(button.title,/화살 놓기/);
   assert.ok(hud.use());
   assert.equal(yard.state.game.i,i);
@@ -116,5 +129,22 @@ for (let i=1; i<=ARROWS; i++) {
 }
 assert.equal(ci.current,null);
 assert.notEqual(button.dataset.action,'city');
+// Keep the next challenge pinned. The arrow rack still accepts another try.
+for (let j=0; j<15; j++) { now += 100; frame(.1); }
+assert.ok(K.kept.done.tuho && K.kept.done.jegi);
+assert.equal(yard.destination().label, '널뛰기');
+assert.equal(st.activityTrip.waypoint.x, NEOL.x);
+assert.match(button.title,/투호 던지기/);
+tap();
+assert.ok(g.hands.busy);
+for (let n=0; n<100 && g.hands.busy; n++) st.seat(1/30);
+await flush(); frame(.16);
+assert.equal(yard.state.game.k,'tuho');
+yard.stop(); pos.x -= 2.5; frame(.16);
+assert.match(button.title,/널뛰기 위치로 이동/);
+pos.x = LINE.x; frame(.16);
+assert.ok(ci.use() && g.hands.busy);
+assert.equal(moves,2);
+g.hands.stop(); await flush();
 api.dispose();
 console.log('[PASS] Namsangol pickup, F, touch and E between scans, ten kicks, tuho cooldown, reward and release');

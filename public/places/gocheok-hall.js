@@ -67,7 +67,7 @@ export function buildDome(T, { low }, getHall, st) {
           icon: '💺',
           label: '관중석에 앉기',
           run() {
-            const { camDist, camPitch, camYaw, tpFrom } = st;
+            const { camDist, camPitch, camYaw, tpFrom, seat: control } = st;
             // Start just behind the seated eye. The hall hides the avatar at
             // this distance. Zoom and orbit still work while watching the field.
             st.camYaw = a.yaw + Math.PI;
@@ -78,6 +78,7 @@ export function buildDome(T, { low }, getHall, st) {
               doing: 'hands_lap',
               stop: '일어나기',
               onEnd() {
+                if (st.seat !== control) return;
                 st.camDist = camDist;
                 st.camPitch = camPitch;
                 // Hall teardown also ends the pose. Never pull a player who

@@ -253,6 +253,28 @@ export function within(commit, base) {
   try { git('merge-base', '--is-ancestor', commit, base); return true; } catch (e) { if (e.status === 1) return false; throw e; }
 }
 
+// A clean merge can silently undo a range of main (#2920, #2978). The
+// branch began by merging a newer topic onto an old main, but the result
+// used the old tree for paths that neither side needed to resolve.
+// Check only this ancestry shape. A normal topic merge or a separate
+// revert on top of a correct merge is not evidence of a lost update.
+export function lostUpdates(base, head) {
+  const first = git('rev-list', '--first-parent', '--parents', '--merges', head, '^' + base).split('\n').at(-1);
+  const [merge, old, topic, extra] = first.split(' ');
+  if (!topic || extra || !within(old, base) || !within(old, topic)) return;
+  const shared = git('merge-base', '--all', base, topic);
+  if (shared === old || shared.includes('\n') || !within(old, shared)) return;
+  const paths = (a, b) => git('diff', '--name-only', '--no-renames', '-z', a, b, '--').split('\0').filter(Boolean);
+  const lost = new Set(paths(old, shared));
+  // The topic kept the new version. Both the merge and today's PR still
+  // have the old version, and main has not changed this path since.
+  for (const file of paths(shared, topic)) lost.delete(file);
+  for (const file of paths(old, merge)) lost.delete(file);
+  if (merge !== head) for (const file of paths(old, head)) lost.delete(file);
+  if (shared !== base) for (const file of paths(shared, base)) lost.delete(file);
+  if (lost.size) return { merge, old, shared, count: lost.size };
+}
+
 export { sayOnce };
 // Count shared entries even if Git joined the lines cleanly. Read no new
 // registry blob when the result is already the file of one side.
@@ -763,6 +785,14 @@ function run() {
       for (const [n, pr] of ready) {
         // The workflow token may not change workflows, and a change to the checks deserves a person.
         const files = git('diff', '--name-only', base + '...' + pr.head.sha).split('\n');
+        const lost = lostUpdates(base, pr.head.sha);
+        if (lost) {
+          ready.delete(n);
+          const range = lost.old.slice(0, 12) + '..' + lost.shared.slice(0, 12);
+          sendBack(pr, `Merge ${lost.merge.slice(0, 12)} restored the old version of ${lost.count} paths from main. Compare \`git diff --stat ${range}\` with the PR. Restore the missing changes and join again.`,
+            `병합 과정에서 메인의 파일 ${lost.count}개가 이전 상태로 돌아갔습니다. \`git diff --stat ${range}\`와 PR을 대조해 빠진 변경을 되살린 뒤 다시 합류하세요.`);
+          continue;
+        }
         const cost = !pr.labels.some(l => l.name === urgent) && tooCostly(pr.body, files);
         if (cost) { ready.delete(n); sendBack(pr, cost, '설명에 `Cost:` 줄이 없거나 더하는 비용이 큽니다. 고른 60 fps가 될 때까지는 `Cost: none` 또는 잰 값이 작은 변경만 태웁니다.'); continue; }
         if (!files.some(f => f.startsWith('.github/'))) continue;

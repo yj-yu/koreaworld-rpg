@@ -1,5 +1,6 @@
 // Naganeupseong: season, hours, the houses of the map with room before them, the roof that is worked on, the weaving.
 import assert from 'node:assert/strict';
+import { ChunkCollider, walkSupport } from '../src/streamer.js';
 import { game, landmark, open, sound } from './visit-west-kit.mjs';
 import * as R from '../public/visit/west/nagan/rules.js';
 import { yard } from '../public/visit/west/nagan/build.js';
@@ -18,8 +19,12 @@ const weave = gaps => { const m = R.createMat(); let t = 0, got; for (let i = 0;
 assert.equal(weave(() => .8), 2); assert.ok(weave(i => (i % 2 ? .4 : 2)) < 2); { const m = R.createMat(); m.add(1); assert.equal(m.add(1.1), 'soon'); assert.equal(m.n, 1); }
 
 const real = Date.now, at = iso => { Date.now = () => Date.parse(iso + '+09:00'); }, map = R.HOUSES.map(P => { const X = P.map(p => p[0]), Z = P.map(p => p[1]); return { k: 2, x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), top: 43, pts: P.flat() }; });
-async function day(iso, hour) { at(iso + 'T12:00:00'); const g = game({ x: 31900, z: 295150, ground: () => 40, hour }); g.streamer.collider.byChunk = new Map([['63,590', map]]); return [g, await open('nagan', create)]; }
+async function day(iso, hour) { at(iso + 'T12:00:00'); const g = game({ x: 31900, z: 295150, ground: () => 40, hour }); g.streamer.collider = new ChunkCollider(() => 40); g.streamer.collider.byChunk = new Map([['63,590', map]]); return [g, await open('nagan', create)]; }
 { const [g, v] = await day('2026-12-26', 13); assert.equal(v.it.people.list.length, 5, 'the crew'); const up = v.it.people.list.filter(q => q.floor > 43); assert.equal(up.length, 2, 'two on the roof'); const S = v.it.c.spots; v.go(...S.mat); const clock = performance.now; let t = 1000; performance.now = () => t;
   for (let i = 0; i < R.HANDFULS; i++) { await v.press(i ? '한 줌' : '엮어 보기'); t += 700; } assert.ok(g.said.at(-1).includes('촘촘한'), g.said.at(-1)); v.run(.2); await v.press('올리기'); v.run(2); assert.equal(globalThis.__god.s.visit.nagan.rows, 1); performance.now = clock; const porter = v.it.people.list.find(q => q.id === 'nagan-e'), x = porter.x; v.run(4); assert.notEqual(porter.x, x, 'one carries'); sound(v, 'nagan'); console.log(`${v.triangles} triangles`); }
-{ const [g, v] = await day('2026-07-04', 11); assert.equal(v.it.people.list.length, 1); v.go(...v.it.c.spots.mat); await v.press('새끼'); g.hour = 21; v.run(1); assert.equal(v.it.people.list.length, 0); v.it.dispose(); }
+{ const [g, v] = await day('2026-07-04', 11); assert.equal(v.it.people.list.length, 1); v.go(...v.it.c.spots.mat);
+  const { x, z } = g.st.pos;
+  const y = walkSupport(g.streamer.collider, g.st, x, z, 0, 40, -Infinity);
+  assert.ok(Math.abs(y - 40.055) < .001, 'step onto the straw mat');
+  await v.press('새끼'); g.hour = 21; v.run(1); assert.equal(v.it.people.list.length, 0); v.it.dispose(); }
 Date.now = real; console.log('visit-west-nagan ok');

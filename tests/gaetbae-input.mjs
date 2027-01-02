@@ -53,6 +53,66 @@ function cross(side) {
   assert.ok(ferry.aboard);
 }
 
+// A second app trip can start before settling the first landing.
+cross(1);
+assert.match(ci.current.label,/뱃삯/);
+assert.ok(await goThing(g,name,pins.find(a=>a[3]===p.id)));
+frame(.16);
+assert.match(ids['use-action'].title,/이전 뱃삯 500원/);
+assert.deepEqual(charges,[]);
+assert.ok(hud.use() && api.settling && ci.use());
+await flush();
+frame(.16);
+assert.ok(hud.use());
+assert.deepEqual(charges,[FARE]);
+assert.ok(!ferry.aboard);
+// A newcomer can wait in real time. Only a separate press at the
+// actual dock skips the empty return, and only in the local world.
+assert.equal(ferry.raft.side,1);
+for (let i=0;i<8;i++) frame(.16);
+assert.match(ci.current.label,/대기 건너뛰기/);
+const skip = ci.current, bank = pos.clone();
+g.online = { hour: 0 };
+skip.run();
+frame(.16);
+assert.equal(ferry.raft.side, 1);
+assert.doesNotMatch(ci.current.label,/건너뛰기/);
+delete g.online;
+pos.z += 6;
+skip.run();
+assert.equal(ferry.raft.side, 1, 'outside the ramp even though the app trip is still active');
+pos.copy(bank);
+frame(.16);
+// A parked car and then the vehicle shortcut are both available
+// before the city is ready to offer the next action.
+const car = { motion: [0,0,0,0,pos.x,0,pos.z] };
+g.cj = { nearCar:car, nearest:()=>car };
+ids['cj-prompt'] = { style:{ display:'block' }, childNodes:[{ textContent:'F Car' }], click:assert.fail };
+hud.update(.16);
+assert.ok(hud.use());
+assert.equal(ferry.raft.side,0, 'see the last part of the approach');
+assert.equal(ferry.raft.way,-1);
+assert.deepEqual(charges, [FARE]);
+assert.ok(!ferry.aboard && bank.equals(pos), 'a wait never boards or moves the visitor');
+const approach = ferry.raft.x;
+skip.run();
+assert.equal(ferry.raft.x, approach, 'a repeated shortcut never advances the next sailing');
+for (let i=0; i<6; i++) frame(1/60);
+hud.update(.01);
+assert.ok(!ci.current && !ids['use-action'].dataset.action);
+assert.ok(ci.use() && hud.use(), 'no car takeover before the next offer');
+delete g.cj; delete ids['cj-prompt'];
+assert.ok(hud.use(), 'no vehicle shortcut either');
+let ticks = 1;
+while (ticks < 41 && !ferry.raft.side) { tick(.1); ticks++; }
+assert.ok(ticks >= 25 && ticks <= 35, 'the last three seconds run in real time');
+assert.equal(ferry.raft.side,-1);
+frame(.16);
+assert.match(ci.current.label,/도착 후 500/);
+assert.deepEqual(charges,[FARE]);
+assert.ok(!ferry.aboard);
+assert.ok(ci.use() && ferry.aboard);
+
 for (const booth of [false,true]) {
   cross(1);
   if (booth) { pos.set(x + BOOTH.x - 1, 1.4, z + BOOTH.z); frame(.16); }
@@ -69,12 +129,12 @@ for (const booth of [false,true]) {
     if (!ci.current) assert.ok(ci.use(), 'E gap at frame ' + i);
     if (!ids['use-action'].dataset.action) assert.ok(hud.use(), 'F gap at frame ' + i);
   }
-  assert.deepEqual(charges, booth ? [FARE,FARE,FARE] : [FARE]);
+  assert.deepEqual(charges, booth ? [FARE,FARE,FARE,FARE] : [FARE,FARE]);
   assert.equal(api.reservesKey, !booth, 'only the deck keeps F after the booth pause');
   assert.match(ids['use-action'].title,/표 사기/);
   if (!booth) {
     assert.ok(hud.use()); await flush();
-    assert.deepEqual(charges,[FARE,FARE]);
+    assert.deepEqual(charges,[FARE,FARE,FARE]);
     cross(-1);
   }
 }

@@ -11,6 +11,8 @@ description: Check KO-OP northern scenes, search pins and concurrent atlas edits
 
 [북부 자료](../../../docs/NORTH.md)와 [지역 기능](../../../docs/LOCAL-FEATURES.md#한국어)을 먼저 본다. 아래 명령은 저장소 루트에서 실행한다.
 
+북한에서 건물 이름을 검색했는데 평양의 위치가 다르면 `python3 .claude/skills/koop-north-scenes/scripts/check_places.py`로 원본, 아틀라스와 검색 자료를 비교한다. 좌표가 같으면 도착 방향과 실제 건물을 확인한다.
+
 1. 검색 결과에서 한글과 영문 이름, 추정 위치 표시, 위도와 경도를 확인한다. `scripts/north/atlas.py`의 장소 행과 `public/app-ext/north-world.js`의 도착 방향을 대조한다. 예를 들어 운봉리 김장마당을 검색해 도착하면 의도한 길에서 마당이 보여야 한다. 이름이 맞아도 시선과 발밑이 다를 수 있다.
 2. 처음에는 멀리서 시작하고, 접근한 뒤 로딩 중 이탈한다. 다시 들어가 장면이 한 번만 나타나는지 본다. `streetDisplays`는 진입 거리보다 멀리 나가야 해제된다. 해제 거리 밖에서는 발판과 충돌도 사라져야 한다. 날씨, 계절, 주변 차량이 있는 장면이면 해당 갱신도 확인한다.
 3. 장소를 수정한 뒤 아래 [기본 검사](scripts/check_places.py)를 사용한다. 원본 장소 목록, `public/north/atlas.bin`, `public/data/peninsula.json`의 행 전체와 순서를 대조한다. 좌표의 실제 정확성은 사진과 출처로 따로 확인한다.
@@ -26,6 +28,8 @@ description: Check KO-OP northern scenes, search pins and concurrent atlas edits
 ## English
 
 Read [northern sources](../../../docs/NORTH.md) and [local features](../../../docs/LOCAL-FEATURES.md#english). Run the commands below from the repository root.
+
+If a street in North Korea looks empty or a building search lands in the wrong part of Pyongyang, compare the source, atlas and search pins with `python3 .claude/skills/koop-north-scenes/scripts/check_places.py`. If the coordinates agree, check the arrival view and building.
 
 1. Check both search names, any approximate location qualifier and the coordinates. Compare the survey row in `scripts/north/atlas.py` with the arrival view in `public/app-ext/north-world.js`. For example, after a search jump to the Unbong kimchi yard the player should see the yard from the approach. Check the direction and the ground underfoot.
 2. Start far away, approach, leave during loading and return. Expect a single scene. The release radius of `streetDisplays` exceeds the entry radius. Cross the outer radius and check that support surfaces and collisions disappear. Exercise seasonal, weather and vehicle updates where applicable.

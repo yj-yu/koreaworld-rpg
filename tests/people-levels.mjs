@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { Store, chipBuffer, createBatches, inShadow, layoutOf, dataTexture, rowUploads } from '../public/people/batch.js';
 import { createMaterials } from '../public/people/materials.js';
 import { SHARE } from '../public/people/parts.js';
-import { QUALITY, createCastQueue, createGuestQueue, placeRange } from '../public/people/levels.js';
+import { QUALITY, createCastQueue, createDoorQueue, createGuestQueue, placeRange } from '../public/people/levels.js';
 import { patternPoints } from '../public/people/props.js';
 import { panelsOf } from '../public/people/shape.js';
 import { SLOTS } from '../public/people/parts-layout.js';
@@ -26,6 +26,37 @@ import { arrival, canMeet, castLooks } from '../public/people/walkers.js';
   assert.equal(arrival(mid, 0, 24), .5);
   assert.equal(arrival(mid, .1, 35), .5);
   assert.equal(arrival(mid, .2, 14), 1);
+}
+
+// The first shapes can arrive while we still see the street, before
+// there is a room frame to rank them in. Leave one regular slot free.
+{
+  const guest = () => ({ roomGuest: true, shape: { asking: -1, failed: 0 } });
+  const [out, walking, inFlight, made, failed, a, b, c, d] = Array.from({ length: 9 }, guest);
+  out.dead = true; walking.roomGuest = false; inFlight.shape.asking = 3; made.shape.mesh = {}; failed.shape.failed = 30;
+  let busy = 2, finish, atDoor = true;
+  const log = [], queue = createDoorQueue(() => busy < 2, (s, n) => {
+    assert.equal(n, 3); assert.ok(++busy <= 2);
+    log.push(s); s.asking = 3;
+    return new Promise(ok => { finish = () => { s.mesh = {}; s.asking = -1; busy--; ok(); }; });
+  });
+  const line = [out, walking, inFlight, made, failed, a, a, b, c];
+  queue.open(() => atDoor && line.shift());
+  assert.equal(line.length, 9);
+  busy = 0; queue.resume(); queue.resume();
+  assert.deepEqual(log, [a.shape]);
+  finish(); await Promise.resolve();
+  assert.deepEqual(log, [a.shape, b.shape]);
+  atDoor = false;
+  finish(); await Promise.resolve();
+  assert.equal(log.length, 2);
+  queue.open(() => line.shift());
+  queue.open(() => log.includes(d.shape) ? null : d);
+  assert.equal(log.length, 3);
+  finish(); await Promise.resolve();
+  assert.deepEqual(log, [a.shape, b.shape, c.shape, d.shape]);
+  queue.open(null); finish(); await Promise.resolve();
+  assert.equal(busy, 0);
 }
 
 // A room can already have its full cast before a slow frame is over.

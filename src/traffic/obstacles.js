@@ -75,7 +75,23 @@ export function createObstacleGrid() {
     }
   }
 
+  // A driver reports the exact walker until the end of the tick. Cars and
+  // level crossings can still be needed for the next right-of-way decision.
+  const yielding = [];
+  function waitFor(car, obstacle) {
+    car._wr = obstacle.ref;
+    if (obstacle.kind === 1 && obstacle.ref && !obstacle.ref.rl) yielding.push(car, obstacle);
+  }
+
   function clear() {
+    for (let i = 0; i < yielding.length; i += 2) {
+      const car = yielding[i];
+      if (car._wr === yielding[i + 1].ref) car._wr = null;
+    }
+    yielding.length = 0;
+    // The next street may need fewer entries, or none inside a room.
+    // Reuse the records without holding on to officers, cars or walkers.
+    for (let i = 0; i < count; i++) pool[i].ref = null;
     rows.fill(0);
     for (let i = 0; i < used; i++) {
       const cell = cells[i];
@@ -89,5 +105,5 @@ export function createObstacleGrid() {
     used = count = 0;
   }
 
-  return { add, at, clear, visit, walkers, occupied };
+  return { add, at, clear, visit, walkers, occupied, waitFor };
 }

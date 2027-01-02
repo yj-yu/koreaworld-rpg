@@ -2,7 +2,7 @@ import { asJourney, indexMarkets } from './market-records.js';
 
 const source = new URL('../../data/regional-pass/market-circuits.json', import.meta.url);
 // Keep saves when an older pack lacks the route.
-const releasedRoutes = 127;
+const releasedRoutes = 133;
 
 async function readCatalogue(url, signal) {
   if (url.protocol === 'file:' && globalThis.process?.getBuiltinModule) {

@@ -174,15 +174,12 @@ vSa = 1.0;
   const MAX = [8000, 1200];
   const create = o => {
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
-    let cv = null;
-    let ext = EXT0;
-    try { cv = globalThis.document?.createElement('canvas'); if (cv) { cv.width = AW; cv.height = AH; const g = cv.getContext('2d'); if (g) ext = drawAtlas(g); } } catch { cv = null; }
-    const tex = restCanvas(cv ? new THREE.CanvasTexture(cv) : null);
-    // 비스듬히 볼 때 글자 번짐 줄임(렌더러가 최대값으로 자름)
-    if (tex) tex.anisotropy = 4;
-    const U = { uGlow: { value: 0 }, uPal: { value: PAL.map(c => new THREE.Vector3(...c)) }, uWe: { value: new Float32Array(ext.flat()) } };
+    // Warm the same map shader without drawing or uploading a regional atlas in Seoul.
+    const standby = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    standby.needsUpdate = true;
+    const U = { uGlow: { value: 0 }, uPal: { value: PAL.map(c => new THREE.Vector3(...c)) }, uWe: { value: new Float32Array(EXT0.flat()) } };
     // map이 있어야 vMapUv,USE_MAP 경로가 켜짐(글자 칸 고르기는 셰이더가 직접), vSu = 평면 uv
-    const pmat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: tex, emissive: 0xffffff });
+    const pmat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: standby, emissive: 0xffffff });
     pmat.onBeforeCompile = sh => patch(sh, U);
     pmat.customProgramCacheKey = () => 'rooftop-signs-2';
     const pm = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), pmat, MAX[1]);
@@ -190,6 +187,30 @@ vSa = 1.0;
     pm.setColorAt(0, C.setRGB(0.5 / 16, 0.5 / 8, 0.5 / 4));
     pm.count = 0; pm.instanceMatrix.setUsage(THREE.DynamicDrawUsage); pm.name = 'rooftop-signs-panels'; o.scene.add(pm); warm(pm);
     let all, view;
+    let idle = 0;
+    function attach() {
+      idle = 0;
+      if (api.atlas || !globalThis.document) return;
+      const cv = document.createElement('canvas');
+      cv.width = AW; cv.height = AH;
+      const g = cv.getContext('2d');
+      if (!g) { cv.width = cv.height = 1; return; }
+      U.uWe.value.set(drawAtlas(g).flat());
+      const tex = restCanvas(new THREE.CanvasTexture(cv));
+      // The panel shader only samples .r. Keep the full resolution and all mips.
+      // WebGPU copies external images into a colour texture.
+      if (globalThis.__game?.renderer?.isWebGLRenderer) tex.format = THREE.RedFormat;
+      tex.anisotropy = 4;
+      pmat.map = tex; pmat.needsUpdate = true;
+      api.atlas = cv;
+    }
+    function detach() {
+      if (!api.atlas) return;
+      pmat.map.dispose();
+      pmat.map = standby; pmat.needsUpdate = true;
+      api.atlas.width = api.atlas.height = 1;
+      api.atlas = null;
+    }
     const glow = () => o.streamer.mats?.shop?.emissiveIntensity ?? 0;
     const draw = placed => {
       const n = [0, 0];
@@ -199,24 +220,26 @@ vSa = 1.0;
         m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), S.set(...it.s)));
         m.setColorAt(i, it.t ? C.setRGB((it.w + 0.5) / 16, (it.c + 0.5) / 8, (it.m + 0.5) / 4) : C.setRGB(...it.col));
       }
+      if (n[1]) attach();
       placedBatches(all, n);
     };
     const api = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX[0], radius: [700, 420], move: 80, target: 'coll', withShop: true, col: true,
       compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? yield* placeSteps(ctx) : []; }, write: () => {},
       onRebuild: placed => { draw(placed); view?.changed(); },
-      onDispose: () => { view?.dispose(); o.scene.remove(pm); pm.dispose(); pm.geometry.dispose(); pmat.dispose(); tex?.dispose(); },
+      onDispose: () => { view?.dispose(); o.scene.remove(pm); pm.dispose(); pm.geometry.dispose(); detach(); pmat.dispose(); standby.dispose(); },
     });
     const up = api.update;
     api.update = (dt, p) => {
       up(dt, p);
+      if (api.atlas && !pm.count && (idle += dt) >= 3) detach();
       // warm() drops its temporary render hook on the first draw.
       if (!view && api.mesh.frustumCulled && api.mesh.count) view = cullBoxes(o.scene, api.mesh);
       U.uGlow.value = Mmin(1.4, glow());
     };
     api.meshes = all = [api.mesh, pm];
     api.mesh.name = 'rooftop-signs';
-    api.uniforms = U; api.panelMat = pmat; api.atlas = cv;
+    api.uniforms = U; api.panelMat = pmat; api.atlas = null;
     return api;
   };
   return { WORDS, PAL, NW, ROWS, EXT0, placeSteps, place: o => run(placeSteps(o)), drawAtlas, patch, create };

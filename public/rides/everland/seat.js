@@ -28,7 +28,7 @@ export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, s
      park.seats[kind].forEach((_, k) => { if (riders.taken(kind, k)) return; const { p } = seat(kind, k), d = park.isWay(kind) ? k : hypot(p.x - st.pos.x, p.z - st.pos.z); if (d < best) { best = d; i = k; } });
     const at = gateOf[kind], r = ride = { kind, i, ends, inside: true, went: false, current, from: [st.pos.x, st.pos.y, st.pos.z], back: atan2(st.pos.x - at.x, st.pos.z - at.z), yaw: null, dist: st.camDist, q: new THREE.Quaternion(), p: new THREE.Vector3() };
     r.view = { model: null, inside: true, act: () => true, step() {}, next() { if (ride === r) nextSeatView(g, r, 9); }, dispose: () => { if (ride === r) leave(); }, apply(cam, tgt) {
-      if (ride !== r || !r.inside) return; const a = st.camYaw - r.yaw, cp = cos(st.camPitch);
+      if (ride !== r || !r.inside || !atSeat(st, r)) return; const a = st.camYaw - r.yaw, cp = cos(st.camPitch);
       eye.set(0, EYE, .12).applyQuaternion(r.q).add(r.p); look.set(-sin(a) * cp, -sin(st.camPitch), -cos(a) * cp).applyQuaternion(r.q); cam.position.copy(eye); tgt.copy(eye).addScaledVector(look, 10); cam.up.set(0, 1, 0).applyQuaternion(r.q);
     } };
     st.camPitch = .1;
@@ -38,6 +38,9 @@ export function createSeat({ THREE, g, say, park, gateOf, ticket, riders, now, s
       if (finishRide(r, now(kind), G.keys, leave)) return false;
       step(st); return true;
     };
+    // The phone can return to the player's own body without teleporting.
+    globalThis.addEventListener?.('koop:body', r.view.dispose);
+    r.ctl.reservesKey = true; // Keep F on the ride without allowing a map jump.
     r.ctl.focusY = 1.15; r.ctl.doing = { sit: SIT }; st.seat = r.ctl; st.airView = r.view; step(st); st.camYaw = r.yaw + PI;
     const touch = globalThis.document?.body?.classList?.contains('mb-touch');
     const hint = touch ? '{n}초 뒤에 출발해요. 눈 모양 버튼으로 밖에서 볼 수 있고, 출발 전에 움직이면 내려요.'

@@ -280,11 +280,18 @@ export function sharedHistory(saved, now, utcOffset = 9) {
     const subject = kind === 'talk' && Number.isInteger(topic) && topic >= 0 && topic < 256;
     // Walking away together after a conversation can count on the same
     // outing. Repeatedly crossing the same person, even at midnight, cannot.
-    if (last && (day(at) === day(last[0]) || at - last[0] < 6 * HOUR)) {
+    const today = last && day(at) === day(last[0]);
+    // Let the first personal exchange replace a commute chat in today's
+    // slot. A second break or a short gap across midnight earns no day.
+    // A walk can also refresh the link. Only the matching talk proves
+    // that this slot already holds a personal exchange.
+    const replace = today && kind === 'talk' && personal &&
+      (!row.link?.[2] || row.link[0] !== last[0] || row.link[1] !== last[1]);
+    if (last && !replace && (today || at - last[0] < 6 * HOUR)) {
       if (subject) last[3] = topic;
       return false;
     }
-    const next = past.filter(e => at - e[0] < WEEK);
+    const next = past.filter(e => at - e[0] < WEEK && !(replace && e === last));
     let link = live(row?.link,at) ? row.link : undefined;
     if (kind === 'talk' && personal) link = [at,place,link?.[2] ? 2 : 1];
     // A real walk can maintain a friendship. It cannot create one.
@@ -300,19 +307,24 @@ export function sharedHistory(saved, now, utcOffset = 9) {
     if (last?.length === 4) last.pop();
     next.push(subject ? [at,place,kind,topic] : [at,place,kind]);
     put(key,next,link);
-    return true;
+    return replace ? 'replaced' : true;
   }
   function recall(a,b,at,place,greeting=false) {
     if (!pairs.size || !time(at) || !tile(place) || a === b || !citizen(a) || !citizen(b)) return null;
-    const past = pairs.get(pair(a,b))?.events;
+    const row = pairs.get(pair(a,b)), past = row?.events;
     if (!past?.length) return null;
     const last = past.at(-1), ageMs = at - last[0];
     if (ageMs < 0 || ageMs >= WEEK) return null;
     const result = {talks:0,walks:0,familiar:false,ageMs};
-    // A walk elsewhere and a conversation here do not establish a walk
-    // here. Only recall the latest completed outing, on a different day.
-    if (greeting && last[1] === place && ageMs >= 6*HOUR && day(at) !== day(last[0]))
-      result.lastHere = last[2];
+    if (greeting) {
+      // Today's passing chat elsewhere can occupy the slot for a later
+      // break. Look back just one event when returning to a personal tie.
+      const passing = last[2] === 'talk' && last[1] !== place && day(at) === day(last[0]) &&
+        row.link?.[2] && row.link[1] === place && day(at) !== day(row.link[0]);
+      const outing = passing ? past.at(-2) : last;
+      if (outing?.[1] === place && at - outing[0] >= 6*HOUR && at - outing[0] < WEEK && day(at) !== day(outing[0]))
+        result.lastHere = outing[2];
+    }
     for (const [t,p,k,topic] of past) {
       if (at - t >= WEEK) continue;
       if (k === 'walk') result.walks++; else result.talks++;

@@ -75,7 +75,11 @@ assert.equal(w.won, 1e6 - 2 * R.PRICE); w.go(runway.x, runway.z); prompt().run()
 w.go(bx, bz); w.G.st.activityTrip = { id: w.P.K.place.id, name: '패러글라이딩', close: () => true };
 const start = prompt(); assert.ok(start.quick); assert.match(start.label, /110,000/);
 w.hour = 17; await start.run(); assert.equal(w.won, 1e6 - 2 * R.PRICE); assert.equal(w.P.flight, null);
-w.hour = 13; await Promise.all([prompt().run(), start.run()]); assert.equal(w.won, 1e6 - 3 * R.PRICE);
+w.hour = 13; w.G.st.parkBike = () => false;
+await start.run();
+assert.equal(w.won, 1e6 - 2 * R.PRICE); assert.ok(!w.K.kept.paid && !w.P.flight && !w.G.st.seat);
+delete w.G.st.parkBike;
+await Promise.all([prompt().run(), start.run()]); assert.equal(w.won, 1e6 - 3 * R.PRICE);
 assert.ok(w.P.flight && w.G.st.seat); assert.equal(w.P.flight.x, runway.x); assert.equal(w.P.flight.z, runway.z);
 sit(.05); assert.ok(Math.hypot(w.pos.x - runway.x, w.pos.z - runway.z) < 2); sit(120); assert.equal(w.P.flight, null);
 delete w.G.st.activityTrip;

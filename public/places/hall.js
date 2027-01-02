@@ -40,16 +40,31 @@ function disposePlan(plan) {
 export async function openHall(K, o) {
   const g = K.g, st = g.st, THREE = K.THREE, R = g.renderer;
   const signal = K.signal, here = visitor({ G: () => K.g, signal }), priorSeat = st.seat ?? null;
-  const blocked = () => K.closed || !here() || (st.seat ?? null) !== priorSeat || st.home?.active || g.interact?.inside || st.mode !== 'walk';
+  // The visitor, the seat or the entrance can change during the fade and shader warmup.
+  const blocked = () => K.closed || !here() || (st.seat ?? null) !== priorSeat || st.home?.active ||
+    g.interact?.inside || st.mode !== 'walk' || o.canEnter?.() === false;
   if (cur || blocked()) return null;
   const fade = curtain(), H = cur = { K, active: true, closed: false };
-  const cancel = () => {
+  const unlisten = () => {
     signal?.removeEventListener('abort', leave);
+    globalThis.removeEventListener?.('koop:body', changeBody);
+  };
+  const cancel = () => {
+    unlisten();
     if (cur === H) { H.active = false; H.closed = true; cur = null; fade.style.opacity = 0; }
     return null;
   };
   const leave = () => H.exit ? H.exit(true, true) : cancel();
+  // Returning to yourself in the phone feed does not teleport. Exit before
+  // life changes hands, but never replace a position another action set.
+  const changeBody = () => {
+    if (!H.exit) return cancel();
+    const atRoom = st.home === H && st.seat === control && st.mode === 'walk' &&
+      here() && hypot(st.pos.x - px, st.pos.y - O.y - y, st.pos.z - pz) < .1;
+    H.exit(true, !atRoom);
+  };
   signal?.addEventListener('abort', leave, { once: true });
+  globalThis.addEventListener?.('koop:body', changeBody);
   fade.style.opacity = 1; K.cue('door', .5); await wait(360);
   // 화면이 어두워지는 동안 이미 떠났으면 실내를 만들지 않는다.
   if (cur !== H || blocked()) return cancel();
@@ -175,8 +190,9 @@ export async function openHall(K, o) {
   H.exit = (quick, keep) => {
     if (cur !== H) return;
     company?.();
-    signal?.removeEventListener('abort', leave);
-    const p = pose; pose = null; p?.onEnd?.(); cur = null; H.active = false; H.closed = true;
+    unlisten();
+    // Close the room before a seat's stand-up callback can move the player.
+    const p = pose; pose = null; cur = null; H.active = false; H.closed = true; p?.onEnd?.();
     if (N && N.guests === guests) { N.guests = []; N.guestOnly = false; }
     if (R.render?.__hall) R.render = R0;
     if (cam.layers.mask === (1 << LAYER)) cam.layers.mask = mask;

@@ -1,7 +1,7 @@
 // 도시 뉴스,이벤트 (public/news/news.js): 달력, 시뮬레이션 정체, 결정성, 데이터 모양
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { dayEvents, kstDay, pulseAt } from '../public/news/news.js';
+import { dayEvents, kstDay, pulseAt, wxCityFactor } from '../public/news/news.js';
 
 const J = JSON.parse(fs.readFileSync('public/data/news/events.json', 'utf8'));
 const PU = JSON.parse(fs.readFileSync('public/data/news/pulse.json', 'utf8'));
@@ -69,8 +69,14 @@ for (const f of KR.fest) assert.ok(KR.sido[f.sd], 'fest sido ' + f.id);
 for (const o of KR.o5) assert.ok(KR.sido[o[1]] && o[4].length === 2 && (o[4][1] - o[4][0] + 10) % 10 === 5, 'five-day market ' + o[0]);
 const jinhae = kv('2027-03-28T12:00');
 assert.ok(jinhae.some(e => e.id.startsWith('fest:jinhae') && e.sd === '경남'), 'jinhae festival');
-assert.ok(kv('2027-01-15T10:00').some(e => e.id.startsWith('fest:hwacheon')), 'hwacheon ice festival');
-assert.ok(kv('2026-11-14T19:00').some(e => e.id.startsWith('fest:busan-fireworks')), 'busan fireworks 2nd Saturday of November');
+assert.ok(kv('2027-01-09T10:00').some(e => e.id.startsWith('fest:hwacheon') && e.crowd === 3), 'hwacheon ice festival 2027 start (TourAPI)');
+assert.ok(!kv('2027-02-01T10:00').some(e => e.id.startsWith('fest:hwacheon')), 'hwacheon ice festival ends Jan 31 in 2027');
+assert.ok(kv('2026-11-07T19:00').some(e => e.id.startsWith('fest:busan-fireworks')), 'busan fireworks 2026 TourAPI verified date (Nov 7)');
+assert.ok(!kv('2026-11-14T19:00').some(e => e.id.startsWith('fest:busan-fireworks')), 'no false positive on Nov 14 in 2026');
+assert.ok(kv('2028-11-11T19:00').some(e => e.id.startsWith('fest:busan-fireworks')), 'busan fireworks falls back to 2nd Saturday of November in other years');
+assert.ok(kv('2026-11-21T19:00').some(e => e.id.startsWith('fest:pohang-light')), 'pohang light 2026 rescheduled date (Nov 21)');
+assert.ok(kv('2026-09-24T15:00').some(e => e.id.startsWith('fest:andong-mask')), 'andong mask 2026 verified opening (Sep 24)');
+assert.ok(kv('2026-02-01T14:00').some(e => e.id.startsWith('fest:taebaek-snow')), 'taebaek snow 2026 verified closing (Feb 1)');
 const d4 = kv('2026-12-14T10:00'), d9 = kv('2026-12-19T10:00');
 assert.ok(d4.some(e => /모란/.test(e.n)) && d9.some(e => /모란/.test(e.n)) && !kv('2026-12-15T10:00').some(e => /모란/.test(e.n)), 'moran market on 4 and 9');
 assert.ok(kv('2027-02-06T10:00').filter(e => e.hw && /하행/.test(e.n)).length === KR.hw.out.length, 'seollal eve expressway outbound');
@@ -155,6 +161,8 @@ assert.equal(kv('2026-11-19T09:00').filter(e => e.k === 'stockday').length, 0, '
   const a = g('2027-01-01T06:30'); assert.equal(a.length, 7, 'sunrise spots ' + a.length); for (const e of a) { assert.equal(e.fk, 'sunrise'); const s0 = (e.s - Date.parse('2027-01-01T00:00+09:00')) / 36e5, t0 = (e.t - Date.parse('2027-01-01T00:00+09:00')) / 36e5; assert.ok(s0 > 5.6 && s0 < 6.1 && Math.abs(t0 - s0 - 2.5) < 1e-6, e.id + ' ' + s0 + ' ' + t0); assert.ok(e.crowd >= 2 && e.x != null && e.sd); }
   assert.equal(g('2027-01-02T06:30').length, 0);
   const S = Object.fromEntries(a.map(e => [e.id.split(':')[1], (e.s - Date.parse('2027-01-01T00:00+09:00')) / 36e5 + 1.75])); assert.ok(S['sunrise-ganjeolgot'] < S['sunrise-jeongdongjin'] && S['sunrise-jeongdongjin'] < S['sunrise-achasan'], JSON.stringify(S)); /* 간절곶 7:31, 정동진 7:39, 아차산 7:46 */
+  const eve = g('2026-12-31T18:00'); assert.equal(eve.length, 6, 'east coast and jeju sunrise eve spots ' + eve.length);
+  assert.ok(eve.every(e => e.id.includes(':eve:') && e.crowd > 1.5 && e.sd !== '서울'), 'sunrise eve arrival excludes Seoul Achasan');
   console.log('new year sunrise OK'); }
 // 제야의 종(korea.json fest bell-*, 추정): 12월 31일 22시부터 부산, 대구, 광주(서울 보신각은 events.json)
 { const a = kv('2027-12-31T22:30').filter(e => e.k === 'fest' && /^fest:bell-/.test(e.id)); assert.equal(a.length, 3, 'bells ' + a.length); for (const e of a) assert.ok(e.sd && e.x != null && e.crowd > 2);
@@ -211,3 +219,14 @@ assert.equal(kv('2026-11-19T09:00').filter(e => e.k === 'stockday').length, 0, '
   const g0 = globalThis.__game; globalThis.__game = { weather: { liveData: { planDay: '2026-12-16' } } }; assert.equal(kv('2026-12-15T09:00').find(e => e.k === 'dplan').fk, 'dplanEve'); globalThis.__game = g0; }
 // 서울 연말 막차 연장 소식(12/15~31 월~토, 공휴일 빼고)
 { const n = d => kv(d + 'T21:00').filter(e => e.k === 'yeBus'); assert.equal(n('2026-12-16').length, 1); assert.equal(n('2026-12-16')[0].sd, '서울'); assert.equal(n('2026-12-20').length, 0, '일요일'); assert.equal(n('2026-12-25').length, 0, '성탄절'); assert.equal(n('2026-12-10').length, 0); console.log('news yeBus ok'); }
+// 실황 강수 용량 반응(Hill, k=1.5 mm/h) 및 평일/주말 상호작용(wxCityFactor)
+{ const we1 = wxCityFactor('wxRain', { live: true, precipMm: 1, rest: true });
+  const we15 = wxCityFactor('wxRainL', { live: true, precipMm: 15, rest: true });
+  const wd1 = wxCityFactor('wxRain', { live: true, precipMm: 1, rest: false });
+  const wd15 = wxCityFactor('wxRainL', { live: true, precipMm: 15, rest: false });
+  assert.ok(we15 < we1 && we1 < 1, `weekend rain dose: ${we15} < ${we1}`);
+  assert.ok(wd15 < wd1 && wd1 < 1, `weekday rain dose: ${wd15} < ${wd1}`);
+  assert.ok(we1 < wd1 && we15 < wd15, 'weekday rain elasticity is smaller than weekend');
+  assert.ok(wxCityFactor('wxCold', { rest: true }) < wxCityFactor('wxCold', { rest: false }) && wxCityFactor('wxCold', { rest: false }) < 1);
+  assert.equal(wxCityFactor('wxDust', { rest: false }), .8);
+  console.log('wxCityFactor dose-response OK', { we1, we15, wd1, wd15 }); }

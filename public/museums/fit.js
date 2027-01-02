@@ -7,7 +7,7 @@ import { SHAPES } from './shapes/index.js';
 const { ceil, cos, max, min, sin } = Math;
 const TONES = [[.8, .79, .75], [.33, .35, .38], [.42, .33, .27], [.27, .34, .33], [.36, .31, .36]], CEIL = [.1, .1, .11], OAK = [.5, .38, .26], STONE = [.62, .6, .56], CASE = [.2, .2, .21], WHITE = [.86, .85, .82], STEEL = [.5, .5, .52];
 const WARM = [1, .86, .66], CLEAR = [1, .95, .86];
-const cells = (from, to, size, f) => { const n = max(1, ceil((to - from) / size)); for (let i = 0; i < n; i++) f(from + (to - from) * i / n, from + (to - from) * (i + 1) / n); };
+export const cells = (from, to, size, f) => { const n = max(1, ceil((to - from) / size)); for (let i = 0; i < n; i++) f(from + (to - from) * i / n, from + (to - from) * (i + 1) / n); };
 
 /** Lamps of the halls and the light that is everywhere. The lobby is bright, halls keep to their pieces */
 export function lampsOf(P) {
@@ -24,16 +24,16 @@ export function lampsOf(P) {
   return { lamps, base };
 }
 
-/** A wall face in a hall: from a to b along x (z fixed) or along z (x fixed), looking along `out`, open where doors are */
-function wallFace(F, axis, fixed, a, b, out, gaps, colour) {
+/** A wall face in a hall: from a to b along x (z fixed) or along z (x fixed), looking along `out`, open where doors are. gaps: middle of a door, or [middle, half its width] */
+export function wallFace(F, axis, fixed, a, b, out, gaps, colour, high = HIGH) {
   const p = (t, y) => (axis === 'x' ? [t, y, fixed] : [fixed, y, t]), flip = axis === 'x' ? out > 0 : out < 0;
   const patch = (t0, t1, y0, y1, c = colour) => { const Q = [p(t0, y0), p(t1, y0), p(t1, y1), p(t0, y1)]; F.quad(...(flip ? Q : [Q[1], Q[0], Q[3], Q[2]]), c); };
-  const run = (t0, t1, low) => cells(t0, t1, .9, (u, v) => cells(low, HIGH, .75, (y0, y1) => patch(u, v, y0, y1)));
+  const run = (t0, t1, low) => cells(t0, t1, .9, (u, v) => cells(low, high, .75, (y0, y1) => patch(u, v, y0, y1)));
   let at = a;
-  for (const g of [...gaps].sort((x, y) => x - y)) {
-    run(at, g - DOOR.half, 0); at = g + DOOR.half;
-    cells(g - DOOR.half, g + DOOR.half, .9, (u, v) => cells(DOOR.high, HIGH, .75, (y0, y1) => patch(u, v, y0, y1)));
-    for (const e of [-1, 1]) { const t = g + e * DOOR.half, d = -out * .15; F.quad(...(((axis === 'x') === (e * out > 0)) ? [0, 1, 2, 3] : [1, 0, 3, 2]).map(k => { const y = k > 1 ? DOOR.high : 0, z = k === 0 || k === 3 ? 0 : d; return axis === 'x' ? [t, y, fixed + z] : [fixed + z, y, t]; }), STEEL); }
+  for (const [g, half] of gaps.map(q => (Array.isArray(q) ? q : [q, DOOR.half])).sort((x, y) => x[0] - y[0])) {
+    run(at, g - half, 0); at = g + half;
+    cells(g - half, g + half, .9, (u, v) => cells(DOOR.high, high, .75, (y0, y1) => patch(u, v, y0, y1)));
+    for (const e of [-1, 1]) { const t = g + e * half, d = -out * .15; F.quad(...(((axis === 'x') === (e * out > 0)) ? [0, 1, 2, 3] : [1, 0, 3, 2]).map(k => { const y = k > 1 ? DOOR.high : 0, z = k === 0 || k === 3 ? 0 : d; return axis === 'x' ? [t, y, fixed + z] : [fixed + z, y, t]; }), STEEL); }
   }
   run(at, b, 0);
 }
@@ -57,7 +57,7 @@ function* shell(F, S, P) {
   }
 }
 
-function lampHeads(F, S, lamps) {
+export function lampHeads(F, S, lamps) {
   for (const l of lamps) {
     S.in(l.hall);
     if (l.panel) F.as('glow').box(l.x, HIGH - .03, l.z, 1.2, .025, 1.2, [1, .96, .88]);
@@ -67,7 +67,7 @@ function lampHeads(F, S, lamps) {
   }
 }
 /** Five panes of a hood over (x, z) */
-function hood(G, x, y, z, w, h, d) {
+export function hood(G, x, y, z, w, h, d) {
   const [a, b] = [w / 2, d / 2], C = [[-a, b], [a, b], [a, -b], [-a, -b]].map(([u, v]) => [x + u, z + v]), c = [1, 1, 1];
   for (let i = 0; i < 4; i++) { const [p, q] = [C[i], C[(i + 1) % 4]]; G.quad([p[0], y, p[1]], [q[0], y, q[1]], [q[0], y + h, q[1]], [p[0], y + h, p[1]], c); }
   G.quad(...C.map(p => [p[0], y + h, p[1]]), c);

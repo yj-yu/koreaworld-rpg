@@ -3,7 +3,19 @@
 // edge: 0 (the ring is the line of the hoarding, so lanes stop in front of it), soil: 4 (sandy earth up to the hoarding)
 import { readFileSync } from 'node:fs';
 
-export const readSeoulSites = () => JSON.parse(readFileSync(new URL('../../data/seoul-sites/sites.json', import.meta.url))).sites;
+const json = f => JSON.parse(readFileSync(new URL('../../' + f, import.meta.url)));
+export const readSeoulSites = () => json('data/seoul-sites/sites.json').sites;
+/** All outlines of a zone: a street may run between two halves of it */
+export const ringsOf = s => [s.ring, ...(s.more || [])];
+/** Zones without their old houses, each outline for itself: the building sites and those where people have moved in */
+export const clearedZones = () => { const d = json('data/seoul-sites/sites.json'); return [...d.sites, ...(d.finished || [])].flatMap(s => ringsOf(s).map(ring => ({ ...s, ring }))); };
+
+/** Is this outline [x, z, ...] one of the new towers that stand on the zone (rows of seoul-new-estates.json whose id begins with s.towers)? */
+export const newTowers = () => {
+  const { add } = json('scripts/lib/seoul-new-estates.json'), by = new Map(), at = (x, z) => Math.round(x) + ',' + Math.round(z);
+  for (const [, , id, P] of Object.values(add).flat()) { let x = 0, z = 0; for (let i = 0; i < P.length; i += 2) { x += P[i] * 2 / P.length; z += P[i + 1] * 2 / P.length; } by.set(at(x, z), { id, x, z }); }
+  return (s, x, z) => !!s.towers && [0, -1, 1].some(i => [0, -1, 1].some(j => { const t = by.get(at(x + i, z + j)); return t && t.id.startsWith(s.towers) && Math.hypot(t.x - x, t.z - z) < 1; }));
+};
 
 export const inRing = (x, z, R) => {
   let odd = false;

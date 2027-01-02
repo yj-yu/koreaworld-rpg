@@ -28,6 +28,37 @@ const drive = (c, v, turn = 0) => { c.yaw += turn * DT; c.vx = Math.sin(c.yaw) *
   const c = car(), w = world(c, 1.8, 0, 1.3); for (let i = 0; i < 60; i++) w.step(); near(w.P.y, topOf(c, 1.8, 0), .001, 'on the bonnet'); assert.ok(w.st.onGround && w.S.on);
   let last = w.P.y; for (let i = 0; i < 90; i++) { w.step(0, -1.4); assert.ok(Math.abs(w.P.y - last) < .04, `no jolt on the windscreen ${w.P.y - last}`); last = w.P.y; } near(w.P.y, 1.41, .03, 'walked up to the roof');
 }
+// A long downward step can straddle a roof. Starting alongside the car,
+// jumping into its side and being below a parked car are different contacts.
+for (const a of [-.4, 1.75]) {
+  const c = car(), h = topOf(c, a, 0);
+  for (const [from, to, vy, want] of [
+    [h + .1, h - .4, -10, 'on'], [h - .1, h - .4, -6, 'beside'],
+    [h - .6, h - .4, 4, 'beside'], [h + .6, h + .1, -10, 'over'],
+  ]) {
+    const w = world(c, a, 0, to);
+    w.st.vy = vy;
+    w.S.begin(from, -vy);
+    assert.equal(w.S.step(c, .05), want);
+    near(w.P.y, want === 'on' ? h : to, 1e-6, 'only land from above');
+    w.P.y = h - .4; w.st.vy = -2;
+    w.S.begin();
+    assert.equal(w.S.step(car(), .05), 'beside', 'a step without a fall starts fresh');
+  }
+}
+for (const turn of [-.21, .21, 1]) {
+  const c = car();
+  c.yaw = Math.sign(turn) * Math.PI - turn / 2;
+  const w = world(c, -.4, 0, topOf(c, -.4, 0));
+  w.S.put(c, -.4, 0);
+  w.st.yaw = 1.3; w.st.camYaw = -.64;
+  c.yaw += turn - Math.sign(turn) * 2 * Math.PI;
+  assert.equal(w.step().at, 'on');
+  const change = Math.abs(turn) < .5 ? turn : 0;
+  near(w.st.camYaw, -.64 + change, 1e-6, 'camera across the heading boundary');
+  near(w.st.yaw, 1.3 + change, 1e-6, 'body across the heading boundary');
+  near(w.S.on.a, -.4, 1e-6, 'feet stay on the same patch');
+}
 { // a steady turn takes the feet along, a hard stop does not
   const c = car(), w = world(c, -.4, 0, 1.45); for (let i = 0; i < 30; i++) w.step(); let v = 0; for (; v < 9; v += 2 * DT) { drive(c, v, .1); w.step(); } for (let i = 0; i < 300; i++) { drive(c, v, .3); w.step(); }
   assert.ok(w.S.on, 'still up there'); near(w.S.on.a, -.4, .08, 'place'); near(w.S.on.s, 0, .1, 'place'); near(w.st.yaw, c.yaw, .02, 'turned with it'); assert.ok(Math.hypot(w.st.carried.x, w.st.carried.z) > 10, 'the legs learn that the car did it');

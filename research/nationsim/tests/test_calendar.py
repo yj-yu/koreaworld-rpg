@@ -108,10 +108,15 @@ def test_lunar_dates_match_new_moons_in_kst():
 
 def test_vacations_festivals_daylight():
     assert calendar_kr.school_vacation("2026-08-03") and not calendar_kr.school_vacation("2026-10-03")
+    assert calendar_kr.school_vacation("2026-12-26") and not calendar_kr.school_vacation("2026-12-20")
     assert calendar_kr.school_vacation("2027-02-15")
-    f = calendar_kr.festivals_on("2026-11-14")          # second Saturday of November
-    assert [x[0] for x in f] == ["부산"]
-    assert calendar_kr.festivals_on("2026-11-07") == []
+    # 2026 TourAPI/DataLab verified dates override the recurring rule; other years keep the fallback rule
+    assert [x[0] for x in calendar_kr.festivals_on("2026-11-07")] == ["부산"]
+    assert calendar_kr.festivals_on("2026-11-14") == []
+    assert [x[0] for x in calendar_kr.festivals_on("2028-11-11")] == ["부산"]  # 2nd Saturday of November fallback
+    assert [x[0] for x in calendar_kr.festivals_on("2026-11-21")] == ["경북"]  # 2026 Pohang International Fireworks
+    assert any(x[0] == "경북" and "탈춤" in x[1] for x in calendar_kr.festivals_on("2026-09-24"))
+    assert any(x[0] == "강원" and "해맞이" in x[1] for x in calendar_kr.festivals_on("2026-12-31"))
     assert {x[0] for x in calendar_kr.festivals_on("2026-03-30")} == {"경남"}
     # Seoul: sunrise about 05:11 and sunset 19:57 at the June solstice, 07:43 and 17:17 in December (KASI)
     r, s = sun_times("2026-06-21", 37.566, 126.978)

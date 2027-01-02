@@ -52,6 +52,56 @@ export async function inspect(id, create, venue, build, counts, seats, dimension
   assert.equal(name, gate);
   assert.equal(type, 'p');
   assert.ok(Math.hypot(px - (lon - 126.978) * 88237.38, pz - (37.5665 - lat) * 110950) < 1);
+  // Keep the published front gate and its viewing direction. A second
+  // action can take the visitor to the door, but never into a hall.
+  {
+    assert.equal(pin[3], id, `${gate} must select this building while its entrance loads`);
+    const { g } = K;
+    Object.assign(g.st, { mode: 'walk', pos: p });
+    g.ensureSearch = async () => ({ visit(row) { p.set(row[3], 0, row[4]); return true; } });
+    g.places = { live: new Map() };
+    let jumps = 0;
+    const door = venue.doors.find(d => Math.abs(yaw - d.yaw) < .001 &&
+      Math.abs((px - x - d.x) * d.nz - (pz - z - d.z) * d.nx) < d.half);
+    assert.ok(door);
+    g.teleport = (tx, tz, _, opts) => {
+      jumps++;
+      g.st.tpFrom = [];
+      opts.onMove();
+      p.set(tx, door.y, tz);
+      return true;
+    };
+    assert.ok(await goThing(g, what, pin));
+    assert.equal(g.st.activityTrip.id, id);
+    const other = { placeId: 'other', kind: 'visit', d: 0, r: 1 };
+    assert.equal(g.st.activityTrip.select([other]).icon, '⌛');
+    g.places.live.set(id, { part: visit });
+    for (let pass = 1; pass <= 2; pass++) {
+      if (pass === 2) assert.ok(await goThing(g, what, pin));
+      const trip = g.st.activityTrip;
+      const step = trip.select([other]);
+      assert.ok(step?.label.includes('정문') && trip.waypoint);
+      const hop = Math.hypot(p.x - step.x, p.z - step.z);
+      if (id === 'ueco') {
+        assert.equal(door.bay, 1, 'the UECO plaza faces A2');
+        assert.ok(Math.abs(hop - 2.95) < .05, 'from the plaza at 4.95 m to 2 m outside the door');
+      } else if (id === 'bexco' || id === 'bexco-2') {
+        assert.equal(door.bay, 2, 'the arrival faces the middle bay');
+        assert.ok(Math.abs(hop - (id === 'bexco' ? 7 : 6)) < .05, 'stop 2 m outside the selected hall');
+      } else assert.ok(hop > 3);
+      await Promise.all([step.run(), step.run()]);
+      assert.equal(jumps, pass);
+      const at = [];
+      visit.near(p.x, p.z, at);
+      assert.equal(at.length, 1, 'the correct door is now in reach');
+      const action = { ...at[0], kind: 'place', d: 1, placeId: id };
+      assert.equal(g.st.activityTrip.select([other, action]), action);
+      assert.equal(action.label, venue.label);
+      assert.equal(g.st.activityTrip.waypoint, null);
+      await step.run();
+      assert.equal(jumps, pass, 'a stale shortcut cannot teleport again');
+    }
+  }
   let landing = false;
   for (const d of venue.doors) {
     p.set(x + d.x + d.nx, d.y, z + d.z + d.nz);
@@ -114,9 +164,21 @@ export async function inspect(id, create, venue, build, counts, seats, dimension
           const c = rows[0],
             near = [];
           plan.near({ x: c.x, z: c.z + 0.75, y: c.y }, near);
-          near.find((a) => a.label === '자리에 앉기').run();
+          const st = h.K.g.st;
+          Object.assign(st, { mode: 'walk', pos: c, home: h, seat: null, camDist: 4.15, camPitch: .16, camYaw: Math.PI });
+          const sit = near.find((a) => a.label === '자리에 앉기');
+          sit.run();
           assert.equal(pose.o.seat, 0.46);
           assert.equal(pose.c, c);
+          pose.o.onEnd();
+          assert.deepEqual([st.camDist, st.camPitch, st.camYaw], [4.15, .16, Math.PI]);
+          assert.deepEqual(moved, [c.x, c.z + .75, c.y]);
+          moved = null;
+          sit.run();
+          Object.assign(st, { seat: () => true, camDist: 8.45, camPitch: .48, camYaw: .75 });
+          pose.o.onEnd();
+          assert.equal(moved, null, 'an old seat cannot move a new controller');
+          assert.deepEqual([st.camDist, st.camPitch, st.camYaw], [8.45, .48, .75]);
         }
       }
     }

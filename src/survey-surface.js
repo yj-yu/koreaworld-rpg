@@ -147,6 +147,14 @@ export function replacesBuilding(ch,P,n,h){
       [4,-3454.4,4592.4],[4,-3423.9,4625.1]
     ].some(([count,x,z])=>n===count && abs(P[0]-x)<.1 && abs(P[1]-z)<.1)) return true;
 }
+// One predicate per surveyed tile. Keep the HD station override and
+// the worker's procedural road markings on the same side of the boundary.
+export function streetMask(ch,hd,structures,surveyed){
+  if(hd && structures?.stationPaint?.(ch,hd))return;
+  const inside=([x,z])=>surveyed(x,z);
+  return {hd:clipPaint(hd,surveyed),covers:path=>path.every(inside)};
+}
+
 export function clipPaint(hd,surveyed){
   // The survey overlay clips ground paint to mapped carriageways and
   // crosswalk outlines. Preserve elevated/deck paint and unrelated HD layers.
@@ -160,7 +168,7 @@ export function clipPaint(hd,surveyed){
 
 const {round}=Math;
 const clamp=(x,a,b)=>min(b,max(a,x));
-export function bridgeHit(I,overlaps){
+export function bridgeHit(I,overlaps,segN){
   function hanHit(x, z, ux, uz, m) {
   for (const b of I.hanBridges || []) {
     if (m == 1 && b.railOnly || !overlaps(x, z, 0, b.x0, b.z0, b.x1b, b.z1b) || m != 3 && abs(ux * b.ux + uz * b.uz) <= (m == 1 ? .3 : .72)) continue;
@@ -189,6 +197,12 @@ export function bridgeHit(I,overlaps){
   }
   return null;
   }
+  // Use the same segment normal as the approach ribbon, including a
+  // taper or a precomputed join. Mode 1 excludes rail-only spans.
+  hanHit.end = (P,i)=>{
+    const [nx,nz]=segN(P,i);
+    return hanHit(P[i][0],P[i][1],nz,-nx,1);
+  };
   hanHit.dongjak = I.hanBridges?.[12];
   return hanHit;
 }

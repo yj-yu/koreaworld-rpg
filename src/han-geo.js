@@ -10,18 +10,21 @@ import {mapoPath,mapoCycleEdge} from '../public/app-ext/mapo-bridge.js';
 
 // Fittings read the same live profiles as the deck, after the map loads.
 export function hanDecks() {
-  return { profiles: HAN_BRIDGE_PROFILES, offsetAt, deckYAt, mapoEdge };
+  return { profiles: HAN_BRIDGE_PROFILES, names: bridgeNames, offsetAt, deckYAt, mapoEdge, slabHalf };
 }
 export const HAN_RIVER_URL = 'data/han-river.json';
 const STYLES = ['beam', 'arch', 'cable', 'truss', 'double'];
 export let HAN_BRIDGE_PACKED = [];
 export let HAN_BRIDGE_PROFILES = [];
-let BR = [], surfaces = [];
+let BR = [], surfaces = [], bridgeNames = [];
 // Centreline offsets in metres sampled between the two directed map roads.
 // Axis and stations stay in the original local coordinates. Widths estimated.
 // Corners of the line only. smooth() turns every corner into an arc before anything reads it.
 export const corners = {
   5: [[-40,54],[252,4],[352,-4],[415,-4],[880,22],[1002,34]],
+  // Seogang. Midpoints of NGII B2 501 with short transitions into
+  // the two carriageways at c_-10_6 and c_-10_5.
+  7: [[-92,-.05],[-62,-.29],[600,-.99],[850,-1.15],[890,-.95]],
   // Midpoint of the opposed innermost A2 lanes, blended into the ramp axes.
   8: [[-75,1],[1142,2.6],[1448,4.3]],
   9: [[-113,-4.5],[85,-4.1],[1258,3.25],[1380,5.4]],
@@ -102,7 +105,8 @@ export function jamsilEntryDrop(s,l) {
 export let HAN_MASK_BBOX = [Infinity, Infinity, -Infinity, -Infinity];
 const MASK_TOL = 80; // 수면 중복 도로 띠 마스킹 횡방향 여유 (m)
 
-export function setHanBridgePacked(packed, rail) {
+export function setHanBridgePacked(packed, rail, names = []) {
+  bridgeNames = names;
   HAN_BRIDGE_PACKED = packed || [];
   HAN_BRIDGE_PROFILES = HAN_BRIDGE_PACKED.map(unpackProfile);
   BR = HAN_BRIDGE_PROFILES.map(maskBounds);

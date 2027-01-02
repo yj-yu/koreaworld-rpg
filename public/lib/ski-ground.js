@@ -1,11 +1,13 @@
 // Ski runs as the land cover knows nothing of them: it calls the open ones fields. No crop, haystack or greenhouse stands on a run.
 //   The circles come from data/landmark-tree-clear.json (scripts/ski/resort.py); the streamer hands on what stands in the
-//   fourth place: 1 for a run in the packed file of a build, the note of the row while developing.
+//   fourth place: 1 for a run in the packed file of a build, the note of the row while developing. The trodden yard of an open-air stage
+//   is marked in the same way (its note begins with 맨땅): no plant at all grows there.
 const CELL = 100;
 let from = null, grid = null;
 
 /** is (x, z) on a mapped ski run? circles: streamer.treeClear, [x, z, r, 1 or the note of a run] */
-export const isRun = c => c[3] === 1 || /^스키/.test(c[3]);
+export const BARE = /^(스키|맨땅)/;
+export const isRun = c => c[3] === 1 || BARE.test(c[3]);
 export function onSkiRun(circles, x, z) {
   if (!circles?.length) return false;
   if (from !== circles) {

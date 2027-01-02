@@ -10,6 +10,7 @@ import { SECONDS_PER_HOUR, hourSeconds, walkLate, walkHours } from './daily-life
 import { baseHeight, heightScale } from '../avatar/look.js';
 import { logSpend } from '../lib/spend-log.js';
 import { gameDay } from '../lib/game-day.js';
+import { cityRules } from '../lib/city-rules.js';
 import { createCountyLife } from './county-life.js';
 import { nextAtHome, homeDoor, familiarAtHome } from '../home/homebody.js';
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
@@ -305,20 +306,31 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   box.style.cssText = 'position:fixed;left:50%;bottom:164px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;z-index:30;pointer-events:none;font:700 12px system-ui,sans-serif';
   const btn = box.firstChild, th = box.lastChild, countyBtn = D.createElement('button');
   countyBtn.type = 'button';
-  box.append(countyBtn, th);
+  // A fixed button must not live below the transformed thought bubble.
+  // Its previous containing block collapsed the label on narrow screens.
+  box.append(th);
   // 자동 생활 버튼은 왼쪽 아래 구석, 기분 표시(#life-pill) 위에 작게 둔다 (가운데 말풍선과 따로). z 7: 큰 지도(#bigmap z 8) 위로 비치지 않게
   btn.id = 'npc-life-btn';
   countyBtn.id = 'npc-county-life-btn';
-  countyBtn.style.cssText = 'position:fixed;left:12px;bottom:208px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#0f766eb3;font:700 11px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
+  countyBtn.style.cssText = 'position:fixed;left:12px;bottom:208px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#0f766e;font:700 14px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
   btn.style.cssText = 'position:fixed;left:12px;bottom:176px;z-index:7;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#6d28d9b3;font:700 11px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
   th.style.cssText = 'max-width:min(420px,86vw);padding:8px 14px;border-radius:18px;color:#1f2937;background:#fffffff0;box-shadow:0 4px 14px #0003;opacity:0;transition:opacity .4s';
-  D.body.append(box);
+  D.body.append(box, countyBtn);
   (D.getElementById('explore-plan') || D.body).append(btn);
-  const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}#npc-life-btn .nlb-t{display:inline-block;max-width:26vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}body.mb-touch.mb-land #npc-life-btn .nlb-t{display:none}body:has(#toast[style*="opacity: 1"]) #npc-life,body.mb-touch:has(#hud.xp) #npc-life,body.mb-touch:has(:is(#god-vg,#god-q,#god-wake,#god-me-peek,#city-quiz,#koop-me)) #npc-life{visibility:hidden}'; D.head.append(bs);
+  const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}#npc-life-btn .nlb-t{display:inline-block;max-width:26vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}body.mb-touch.mb-land #npc-life-btn .nlb-t{display:none}body:has(#toast[style*="opacity: 1"]) #npc-life,body.mb-touch:has(#hud.xp) #npc-life,body.mb-touch:has(:is(#god-vg,#god-q,#god-wake,#god-me-peek,#city-quiz,#koop-me)) #npc-life{visibility:hidden}';
+  bs.textContent += `
+body.mb-touch #npc-county-life-btn{min-height:44px;left:max(8px,env(safe-area-inset-left,0px))!important;bottom:calc(env(safe-area-inset-bottom,0px) + 276px)!important}
+body.mb-touch.mb-land #npc-county-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 226px)!important}
+body:has(#toast[style*="opacity: 1"]) #npc-county-life-btn,
+body.mb-touch:has(#hud.xp) #npc-county-life-btn,
+body.mb-touch:has(:is(#god-vg,#god-q,#god-wake,#god-me-peek,#city-quiz,#koop-me,#god-wish:not(.min))) #npc-county-life-btn,
+body:has(#ui-coach.open,#keys-toggle[aria-expanded=true]) #npc-county-life-btn,
+body:is(.map-open,.ui-modal,.photo-mode,.held-in,.hm-in,.ci-inside) #npc-county-life-btn{visibility:hidden!important}
+`; D.head.append(bs);
   // Let the translator own the text node between quest state changes.
-  const county = createCountyLife({ g, data: J, toast, onLabel: text => { countyBtn.textContent = text; } });
+  const county = createCountyLife({ toast, onLabel: text => { countyBtn.textContent = text; } });
   county.restore();
-  countyBtn.onclick = () => county.start('meal');
+  countyBtn.onclick = () => county.current() ? county.stop() : county.start();
   let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
   const U = p => new URL(p, D.baseURI).href;
   let waitS = 0, WL = null, wlP = null, task = null, decT = 0, wallet = null, stn = null;
@@ -351,7 +363,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   // 의지(will.js)는 처음 켤 때 한 번 준비한다: 가게 분류, 성격
   const ensureWill = n => wlP ||= Promise.all([
     import(U('npc/will.js')),
-    fetch(U('data/city-interact.json')).then(r => r.json()).catch(() => null),
+    cityRules().catch(() => null),
     import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => P.state(n)?.p?.b5).catch(() => null),
     Promise.resolve(g.ensureQuests?.()).then(q => { wallet = q; }, () => {}),
   ]).then(([m, cj, b5]) => m.createWill({ g, n, affinity,
@@ -743,7 +755,6 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     manual(kind,matched) { if (matched || task?.q?.do.shop?.k === kind) go(false); },
     owns: act => !!pendingFx && last?.b[2] === act || on && /lunch_local|cafe_break|errand_shop|social_chat|exercise_run/.test(act),
     step(dt, c) {
-      county.step(dt);
       { const t = st.mode !== 'walk' && c.b ? L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]) : ''; if (t !== btnT) { btnT = t; paintBtn(); } }
       // 같은 근무/수면 구간에 접속하거나 나가도 남은 대기 시간의 단위를 다시 맞춘다.
       if (task?.ph === 'stay' && task.t === Infinity && last?.online !== c.online)
@@ -833,6 +844,6 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
       }
     },
     countyLife: county,
-    end() { county.end(); go(false); D.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', blur); removeEventListener('blur', blur); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); btn.remove(); bs.remove(); D.getElementById('hud-th')?.remove(); },
+    end() { county.end(); go(false); D.removeEventListener('visibilitychange', hide); removeEventListener('pagehide', blur); removeEventListener('blur', blur); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); btn.remove(); countyBtn.remove(); bs.remove(); D.getElementById('hud-th')?.remove(); },
   };
 }

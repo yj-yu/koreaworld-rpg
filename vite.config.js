@@ -136,9 +136,9 @@ export default {
             { name: 'districts', includeDependenciesRecursively: false, test: /[\\/]src[\\/]districts\.js$/ },
             // Load the atlas painter and the authored finishes together with the landmark manager.
             { name: 'glass-paint', includeDependenciesRecursively: false, test: /[\\/]src[\\/](?:landmarks[\\/]glass-paint|surface-highlights)\.js$/ },
-            // The clock, palace collision and hall light are already on the first walk.
-            // Keep them in the initial graph without three additional module requests.
-            { name: 'streamer', includeDependenciesRecursively: true, test: /[\\/]src[\\/](?:streamer|session-time|hall|landmarks[\\/]palace-live)\.js$/ },
+            // The first walk needs the clocks, sun, palace collision and hall light.
+            // Sharing motion-clock with lazy-entry here avoids another module preload.
+            { name: 'streamer', includeDependenciesRecursively: true, test: /[\\/]src[\\/](?:streamer|session-time|motion-clock|sun-pos|hall|landmarks[\\/]palace-live)\.js$/ },
           ],
         },
       },

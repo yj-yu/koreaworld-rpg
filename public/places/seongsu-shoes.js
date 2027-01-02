@@ -110,7 +110,7 @@ export async function create(K) {
     const good = r >= .75; say(craft, good ? '처음 맞아요? 못자리가 고르네요.' : r > .4 ? '이만하면 십 년은 신어요.' : '몇 개는 제가 다시 박을게요. 그래도 잘했어요.', 5); act(craft, good ? 'thumb_up' : 'nod'); await pause(2.2);
     // on they go
     K.drop(mine); mine = null; const h = me.hold; if (g.st.seat) { g.st.seat.job = null; g.st.seat.doing = { do: 'tie_shoe', sit: .42, still: true }; } void h; const old = await shoes(list[a][1], LEATHER[b][1]); alive(me); await pause(3); me.hold.stop();
-    if (old && !memo().old) note({ old }); if (again) { coupon = 0; note({ coupon }); } await K.reward('pair', 60, { fx: 'boost' }); alive(me);
+    if (old && !memo().old) note({ old }); if (again) { coupon = 0; note({ coupon }); } await K.reward('pair', 60, { fx: 'fun' }); alive(me);
     if (old) K.say('새 구두를 신었어요: {a}, {b}', { a: T(LEATHER[b][0]), b: T(list[a][0]) }); else K.toast('구두는 완성됐는데 지금은 갈아 신을 수 없어요');
     craft.face = P(); say(craft, '일주일은 집에서 길들이세요. 구두도 발을 외워야 해요.', 6); await pause(5);
   }
@@ -118,11 +118,11 @@ export async function create(K) {
     const i = await ask(me, '구두 닦음', '앉으시든가, 솔 한번 잡아 보시든가.', ['내 구두 맡기기 (5,000원)', '직접 닦아 보기']); if (i < 0) return;
     if (!i) {
       if (!await K.pay(5000)) return; alive(me); stand(me, 40.52, 8.78, Y.shine + .36, YAW.out, { seat: .45, focusY: 1.0 }); view(YAW.out + .5, .12, 3.4); const w = ['날이 추우면 약이 잘 안 먹어요. 입김을 불어야지.', '구두는 앞코만 봐도 주인을 알아요.', '자, 거울이다. 얼굴 비치죠?'];
-      for (const t of w) { K.cue('puddle', .06); say(shiner, t, 4.4); await pause(4.6); } me.hold.stop(); await K.reward('shined', 20, { fx: 'boost' }); return;
+      for (const t of w) { K.cue('puddle', .06); say(shiner, t, 4.4); await pause(4.6); } me.hold.stop(); await K.reward('shined', 20, { fx: 'talk' }); return;
     }
     stand(me, 40.52, 10.42, Y.shine, YAW.in, { seat: .34, focusY: .9 }); view(YAW.out + 2.35, .22, 2.8); say(shiner, '융을 팽팽하게. 끝에서 탁, 소리가 나야 해요.', 5); me.cloth = 1; swing = 0;
     const r = await play(K, { kind: 'cloth', panel: q => { me.panel = q; }, move: k => { swing = k; }, strike: q => K.cue('switch', q === 2 ? .4 : .18, P().x, P().z) }); me.panel = null; me.cloth = 0; alive(me); if (r == null) return;
-    me.hold.stop(); say(shiner, r >= .7 ? '손목이 살아 있네. 이건 품삯이에요.' : '광은 급하면 안 나요. 그래도 수고했어요.', 5); const now = Date.now(), paid = r >= .4 && now - (memo().shine || 0) > 6e5; if (paid) { note({ shine: now }); K.say('품삯 {n}원을 받았어요', { n: '3,000' }); } await K.reward('shine', 40, { won: paid ? 3000 : 0 }); await pause(3);
+    me.hold.stop(); say(shiner, r >= .7 ? '손목이 살아 있네. 이건 품삯이에요.' : '광은 급하면 안 나요. 그래도 수고했어요.', 5); const now = Date.now(), paid = r >= .4 && now - (memo().shine || 0) > 6e5; if (paid) { note({ shine: now }); K.say('품삯 {n}원을 받았어요', { n: '3,000' }); } await K.reward('shine', 40, { won: paid ? 3000 : 0, fx: 'fun' }); await pause(3);
   }
   async function errand(me) {
     me.far = 60; say(seller, '그거 오십년 구두 어르신께 좀 갖다주세요!', 6); const top = at(.9, 13.4); await g.hands?.do?.('pick_up', { x: top.x, y: Y.pallet + .55, z: top.z }, { arg: { two: true, wide: .16 }, away: .75, reach: .5, hold: .15 }); alive(me);

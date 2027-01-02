@@ -39,12 +39,14 @@ export function ledge(c, P, dx, dz, reach = .9) {
 // The player on top of cars. step() is called once a frame for every car near the player, after the walk of that frame.
 //   { at: 'on' | 'over' | 'beside', ... }  on: stands there. over: in the air above it or rising past it. beside: keep the body out.
 export function createStanding({ P, st, slip = () => {} }) {
-  let on = null, last = null, vx = 0, vz = 0; const q = {}, w = {};
+  let fromY, speed, on = null, last = null, vx = 0, vz = 0; const q = {}, w = {};
   const carry = (x, z) => { const o = st.carried ||= { x: 0, z: 0 }; o.x += x; o.z += z; };       // moved without a step: people/player.js keeps the legs still
   return {
     get on() { return on; }, get was() { return last?.who; }, get vx() { return vx; }, get vz() { return vz; },
     // before the cars of this frame
-    begin() { last = on; on = null; },
+    // Only ordinary walks supply a fall. A swim, ride or relocation
+    // must never inherit the height of a previous step.
+    begin(y, fall) { last = on; on = null; fromY = y; speed = fall; },
     step(c, dt) {
       const mine = last?.who === c.who, rising = st.vy > .01;
       if (mine && !rising) {                                                            // the car has moved on under the feet
@@ -54,7 +56,10 @@ export function createStanding({ P, st, slip = () => {} }) {
           // The body's own speed follows the car's as fast as shoes can hold; what is left over by more than .4 m/s is a slide.
           const gx = (c.vx || 0) - vx, gz = (c.vz || 0) - vz, g = hypot(gx, gz), most = GRIP * dt, k = g > most && hypot(vx, vz) > .5 ? most / g : 1; vx += gx * k; vz += gz * k;
           const free = g * (1 - k) > .4 ? dt * (1 - k) : 0, sx = mx - gx * free, sz = mz - gz * free; P.x += sx; P.z += sz; carry(sx, sz);
-          const turn = c.yaw - last.yaw; if (abs(turn) < .5) { st.yaw += turn; st.camYaw += turn; }
+          // Traffic headings wrap at +/- pi. Keep a small turn across
+          // that boundary and still ignore an abrupt change of heading.
+          const delta = c.yaw - last.yaw, turn = abs(delta) > Math.PI ? atan2(sin(delta), cos(delta)) : delta;
+          if (abs(turn) < .5) { st.yaw += turn; st.camYaw += turn; }
         }
       }
       const { a, s } = local(c, P.x, P.z, q), here = mine && last;
@@ -62,11 +67,14 @@ export function createStanding({ P, st, slip = () => {} }) {
       if (abs(a) > c.hl + .05 || abs(s) > c.hw + .05) return P.y + 1.7 < c.y || P.y > topOf(c, a, s) - (st.onGround && !here ? 0 : .02) ? 'over' : 'beside';
       const top = topOf(c, a, s), up = here ? .5 : .25;
       if (P.y > top + (here && !rising ? .35 : 0)) return 'over';
-      if (P.y < top - up) {
+      // For a fast descent test the whole vertical step at these feet.
+      // Keep the usual step height for an approach from the side.
+      const crossed = !here && speed > 0 && fromY >= top && P.y <= top;
+      if (!crossed && P.y < top - up) {
         if (!here) return P.y + 1.7 < c.y ? 'over' : 'beside';
         spot(c, last.a, last.s, w); P.x = w.x; P.z = w.z; q.a = last.a; q.s = last.s;                // the wall of a van body, seen from its cab
       } else if (rising) return 'over';
-      const y = topOf(c, q.a, q.s), [ga, gs] = slopeAt(c.model, q.a, q.s, c.hl, c.hw), g = hypot(ga, gs), fall = here ? 0 : -st.vy;
+      const y = topOf(c, q.a, q.s), [ga, gs] = slopeAt(c.model, q.a, q.s, c.hl, c.hw), g = hypot(ga, gs), fall = here ? 0 : crossed ? speed : -st.vy;
       if (g > STEEP) { const d = min(2.2, .9 * g) * dt / g; spot(c, q.a + ga * d, q.s + gs * d, w); P.x = w.x; P.z = w.z; slip(c, g); }   // too steep for shoes
       local(c, P.x, P.z, q); P.y = min(y, abs(q.a) > c.hl || abs(q.s) > c.hw ? y : topOf(c, q.a, q.s)); st.vy = 0; st.onGround = true;
       on = { who: c.who, a: q.a, s: q.s, x: c.x, z: c.z, yaw: c.yaw, model: c.model, hl: c.hl, fall, fresh: !here }; return 'on';

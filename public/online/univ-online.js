@@ -730,7 +730,7 @@ export function createOnline(g) {
         // An outgoing stroke still eases out with its own arguments while the boarder stands.
         if (e.gearArg?.is !== geared || e.gearArg.do !== e.act.do) e.gearArg = { is: geared, do: e.act.do, ...e.act.arg };
         ease(e.gearArg, e.act.arg, dt);
-        const own = alongWith(e, dt); gears?.step(e, dt, own);
+        const own = alongWith(e, dt); gears?.step(e, dt, own, now);
       } else if (e.gearArg) { gears?.off(e); e.gearArg = null; }
       const sp = dt > 0 ? Math.hypot(e.x - ox, e.z - oz) / dt : 0;
       if (settle(e, dt)) { if (geared) gears?.draw(e); if (e.dist < 120) requestAv(e, now); continue; }

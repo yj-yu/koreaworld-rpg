@@ -27,7 +27,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   let gpuCache = null, enabled = qT === '1' ? true : qT === '0' ? false : !!cq.matches;
   let small = ''; // the pick behind the present mode
   let lowSpecActive = false, lowSpecReason = '', disposed = false, lookDrag = null, pinchDist = 0;
-  let running = false, runTap = null, lastMode;
+  let running = false, runTap = null, tap2 = null, made = null, lastMode;
   // What the player picked in the settings (ui/menu.js) counts on a phone too. Without a pick, and with Low, the phone keeps to
   // its small ranges and one pixel per point. Medium keeps the ranges with its own resolution, High has everything.
   const picked = () => { if (forceLow) return ''; try { const { q } = JSON.parse(localStorage.getItem('seoulworld.ui.v1')) || {}; return q === 'high' || q === 'med' ? q : ''; } catch { return ''; } };
@@ -42,7 +42,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   const resetFloat = () => { LEl.style.left = LEl.style.top = LEl.style.bottom = ''; LEl.classList.remove('mb-float'); };
   const clearVirtualInputs = () => {
     drive.clear();
-    runTap = null;
+    runTap = tap2 = null;
     if (running) setRun(false);
     L.x = L.y = L.mag = pinchDist = 0; L.id = lookDrag = null; pinch.clear();
     boostHeld = jumpHeld = descendHeld = false;
@@ -172,13 +172,17 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   onTap(btnSubway, () => subway?.toggleModal?.());
 
   const bindHold = (btn, set, code) => {
-    const fingers = new Set();
-    let lx = 0, ly = 0;
+    // Two thumbs can hold the same button. Track the drag from each
+    // contact's own last position, including after its neighbour lifts.
+    const fingers = new Map();
     held.set(btn, fingers);
     // In flight the thumb that holds a button can also turn the view by sliding.
     btn.onpointermove = e => {
-      if (st?.mode !== 'fly' || !fingers.has(e.pointerId)) return;
-      applyLookDelta(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY;
+      if (st?.mode !== 'fly') return;
+      const finger = fingers.get(e.pointerId);
+      if (!finger) return;
+      applyLookDelta(e.clientX - finger.x, e.clientY - finger.y);
+      finger.x = e.clientX; finger.y = e.clientY;
     };
     const end = e => {
       e.stopPropagation();
@@ -188,7 +192,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     btn.onpointerdown = e => {
       if (!enabled || btn.hidden) return;
       e.stopPropagation(); e.preventDefault(); cap(btn, e.pointerId);
-      fingers.add(e.pointerId); lx = e.clientX; ly = e.clientY;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (fingers.size === 1) {
         set(true, e); btn.classList.add('held');
         if (code) { buzz(); setKey(code, true); }
@@ -381,8 +385,13 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   };
   // A browser makes no click from a second finger, so buttons did nothing while the other thumb held the stick or a pedal.
   // Controls that act on pointerup themselves stop the event before it gets here.
-  let tap2 = null, made = null;
   const onTap2 = e => {
+    // A new press starts a new action, even inside the duplicate-click window.
+    if (e.type === 'pointerdown') made = null;
+    if (e.type === 'pointercancel') {
+      if (tap2?.id === e.pointerId) tap2 = null;
+      return;
+    }
     if (!enabled || e.pointerType !== 'touch' || e.isPrimary) return;
     const b = e.target.closest?.('button, [role=button]');
     if (e.type === 'pointerdown') tap2 = b && { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, b };
@@ -392,8 +401,8 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     }
   };
   // Should a browser click for that finger after all, one tap must not count twice.
-  const onOwn = e => { if (made && e.isTrusted && e.timeStamp - made.at < 500 && made.b.contains(e.target)) { made = null; e.preventDefault(); e.stopImmediatePropagation(); } };
-  addEventListener('pointerdown', onTap2); addEventListener('pointerup', onTap2); addEventListener('click', onOwn, true);
+  const onOwn = e => { if (made && e.isTrusted && e.detail && e.timeStamp - made.at < 500 && made.b.contains(e.target)) { made = null; e.preventDefault(); e.stopImmediatePropagation(); } };
+  addEventListener('pointerdown', onTap2); addEventListener('pointerup', onTap2); addEventListener('pointercancel', onTap2); addEventListener('click', onOwn, true);
   addEventListener('touchend', onTE, true); addEventListener('touchcancel', onTE, true);
   addEventListener('resize', syncClasses); addEventListener('blur', clearVirtualInputs); addEventListener('pagehide', clearVirtualInputs); D.addEventListener('visibilitychange', onVis);
   D.addEventListener('gesturestart', noZoom, { passive: false }); // 32차: iOS Safari는 maximum-scale을 무시해 두 손가락 벌리기가 페이지를 확대했다 (게임 핀치는 pointer 이벤트로 따로 받는다)
@@ -405,7 +414,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     update, setEnabled, toggle, setLeftStick, releaseLeftStick, dragLook: applyLookDelta, clearVirtualInputs, applyLowSpecSafeguard, followPick, evaluateFpsSample, refreshContextLabels,
     dispose() {
       if (disposed) return; disposed = true; adoptMo?.disconnect(); clearVirtualInputs(); drive.show(false); style.remove();
-      removeEventListener('pointerdown', onTap2); removeEventListener('pointerup', onTap2); removeEventListener('click', onOwn, true);
+      removeEventListener('pointerdown', onTap2); removeEventListener('pointerup', onTap2); removeEventListener('pointercancel', onTap2); removeEventListener('click', onOwn, true);
       removeEventListener('touchend', onTE, true); removeEventListener('touchcancel', onTE, true);
       removeEventListener('resize', syncClasses); removeEventListener('blur', clearVirtualInputs); removeEventListener('pagehide', clearVirtualInputs); D.removeEventListener('visibilitychange', onVis); D.removeEventListener('gesturestart', noZoom);
       cq.removeEventListener?.('change', onCq); topBtn?.removeEventListener('click', onTop);

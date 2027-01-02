@@ -1,4 +1,4 @@
-// No WebGPU, a failed start and a lost device must all end in the normal game, at the same place.
+// Start failures fall back before play. A later failure can only offer a switch, at the same place.
 // node tests/webgpu-guard.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -186,9 +186,24 @@ try {
     await page.waitForFunction('window.started');
     assert.equal(new URL(page.url()).pathname, '/play', 'a working device stays');
     await page.evaluate(() => { window.__game = { worldFrames: 9, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
-    await page.waitForURL('**/classic?gl=1');
-    assert.equal(await page.evaluate(k => JSON.parse(sessionStorage.getItem(k)).z, BACK), 4);
-    // In the game itself (index.html) nothing leaves in play by itself: a card waits for a press.
+    await page.waitForTimeout(350);
+    assert.equal(new URL(page.url()).pathname, '/play', 'a missing card cannot grant permission');
+    assert.equal(await page.evaluate(k => sessionStorage.getItem(k), BACK), null);
+    // Even without a first frame, a device loss waits for a press.
+    await page.evaluate(() => {
+      window.asked = []; window.__koopOffer = go => asked.push(go);
+      __game.worldFrames = 0;
+      r.onDeviceLost({ api: 'WebGPU', message: 'early' });
+    });
+    assert.deepEqual(await page.evaluate(() => [location.pathname, asked.length]), ['/play', 1]);
+    // The callback for a shader that fails after startup also needs the card, regardless of frame count.
+    await page.evaluate(async () => {
+      __game.worldFrames = 10;
+      const guard = await import('/src/webgpu/guard.js');
+      guard.offerFallback('shader test');
+    });
+    assert.deepEqual(await page.evaluate(() => [location.pathname, asked.length]), ['/play', 2]);
+    // In the game itself a card waits for a press.
     page = await open(real);
     await page.waitForFunction('window.started');
     await page.evaluate(() => { window.asked = []; window.__koopOffer = go => asked.push(go); window.__game = { worldFrames: 9, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
@@ -197,31 +212,32 @@ try {
     await page.evaluate(() => { asked[0](); }).catch(() => {});
     await page.waitForURL('**/classic?gl=1');
     assert.equal(await page.evaluate(k => JSON.parse(sessionStorage.getItem(k)).z, BACK), 4);
-    // Short of memory in play: one step down in place, and only a second shortage leaves.
+    // Short of memory in play: one step down in place, and a second shortage offers a switch.
     page = await open(real);
     await page.waitForFunction('window.started');
     const short = () => page.evaluate(() => { r.onError({ api: 'WebGPU', type: 'GPUOutOfMemoryError', message: 'test' }); return [location.pathname, __game.env.quality, __game.said]; });
-    await page.evaluate(() => { window.__game = { worldFrames: 9, said: 0, toast() { this.said++; }, env: { quality: 'cinematic', setQuality(q) { this.quality = q; } }, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; });
+    await page.evaluate(() => { window.asked = []; window.__koopOffer = go => asked.push(go); window.__game = { worldFrames: 9, said: 0, toast() { this.said++; }, env: { quality: 'cinematic', setQuality(q) { this.quality = q; } }, st: { pos: { x: 3, z: 4 }, yaw: 1, camYaw: 1, camPitch: 0 } }; });
     assert.deepEqual(await short(), ['/play', 'high', 1]);
     await page.waitForTimeout(2200);
     assert.deepEqual(await page.evaluate(() => [location.pathname, localStorage.length]), ['/play', 0], 'nothing is remembered against the device');
-    await short().catch(() => {});
+    assert.equal(await page.evaluate(() => asked.length), 0);
+    await short();
+    assert.deepEqual(await page.evaluate(() => [location.pathname, asked.length]), ['/play', 1]);
+    await page.evaluate(() => { asked[0](); }).catch(() => {});
     await page.waitForURL('**/classic?gl=1');
-    // Lost in the background: the same page opens again, once somebody looks.
+    // Lost in the background: returning to the tab must keep the original document.
     page = await open(real);
     await page.waitForFunction('window.started');
     const hide = hidden => page.evaluate(h => { Object.defineProperty(document, 'hidden', { get: () => h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
     await hide(true);
-    await page.evaluate(() => { window.old = true; window.__game = { worldFrames: 9, st: { pos: { x: 5, z: 6 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
+    await page.evaluate(() => { window.old = true; window.asked = []; window.__koopOffer = go => asked.push(go); window.__game = { worldFrames: 9, st: { pos: { x: 5, z: 6 }, yaw: 1, camYaw: 1, camPitch: 0 } }; r.onDeviceLost({ api: 'WebGPU', message: 'test' }); });
     assert.equal(await page.evaluate('window.old'), true, 'waits in the background');
-    const loaded = page.waitForNavigation();
-    await hide(false).catch(() => {});
-    await loaded;
-    await page.waitForFunction('window.started && !window.old');
-    assert.deepEqual(await page.evaluate(k => { const p = JSON.parse(sessionStorage.getItem(k)); return [location.pathname, p.x, p.again]; }, BACK), ['/play', 5, true]);
-    // A loss in full view is remembered.
-    await page.evaluate(() => r.onDeviceLost({ api: 'WebGPU', message: 'test' }));
+    await hide(false);
+    await page.waitForTimeout(500);
+    assert.deepEqual(await page.evaluate(k => [location.pathname, window.old, asked.length, sessionStorage.getItem(k)], BACK), ['/play', true, 1, null]);
+    await page.evaluate(() => { asked[0](); }).catch(() => {});
     await page.waitForURL('**/classic?gl=1');
+    assert.equal(await page.evaluate(k => JSON.parse(sessionStorage.getItem(k)).x, BACK), 5);
     await page.goto(at + '/play');
     await page.waitForURL('**/classic?gl=1');
     await page.goto(at + '/play?tier=high');

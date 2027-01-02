@@ -130,7 +130,7 @@ export const tuckIcon = k => (made[k] ||= url(DRAW[k] || DRAW.info));
 /** 글에 쓰는 그림 글자 > DRAW의 이름. 변형 문자(U+FE0F)는 뺀 모양 */
 export const OF = {
   '🪨': 'stone', '💦': 'splash', '🐈': 'cat', '📦': 'errand', '📍': 'pin', '✋': 'hand', '🖐': 'hand', '➡': 'go', '⌛': 'glass', '🌀': 'top', '🪶': 'jegi',
-  '🥢': 'yut', '🎉': 'cheer', '✨': 'cheer', '🪁': 'kite', '💨': 'wind', '🪢': 'rope', '🌧': 'rain', '🐟': 'bite', '🪝': 'hook', '🎣': 'rod', '🎸': 'busk', '🔇': 'mute', '👏': 'clap',
+  '🥢': 'yut', '🎉': 'cheer', '✨': 'cheer', '🪁': 'kite', '💨': 'wind', '🪢': 'rope', '🌧': 'rain', '🐟': 'bite', '🪝': 'hook', '🎣': 'rod', '🎸': 'busk', '🎶': 'busk', '🔇': 'mute', '👏': 'clap',
   '🔥': 'flame', '❄': 'flake', '🎒': 'picnic', '📜': 'note', '⛄': 'snow', '🎆': 'fire', '☔': 'puddle', '🫧': 'bubble', '✈': 'plane', '🌬': 'pinwheel', '🏺': 'tuho', '🏹': 'arrow',
   '🎯': 'aim', '🌠': 'meteor', '🌌': 'stars', '🔔': 'bell', '⛵': 'boat', '〰': 'wave', '🏔': 'echo', '🐚': 'shell', '🥬': 'leaf', '🍎': 'apple', '🧺': 'basket', '🫙': 'jar', '🌶': 'pepper',
   '⛰': 'echo', '🏆': 'trophy', '🏅': 'medal', '🥇': 'medal', '🥈': 'medal', '🥉': 'medal', '👑': 'crown', '✅': 'check', '✔': 'check', '⬜': 'empty', '❌': 'cross', '🚫': 'ban',

@@ -4,6 +4,7 @@
 //   inside the outline, clear of the pavement of the bigger road. At most three per estate, 70 m apart, those near a main road first.
 //   Size: lengths of single gates come from data/estate-gate-looks.json (press reports). All others are 추정, and every gate is
 //   cut to the ground that is free of buildings and other roads.
+//   Estates with "site": true are still being built and get none.
 //   node scripts/add-estate-gates.mjs [--check] [--list]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { decodeChunk, CHUNK_SIZE } from '../src/chunk-format.js';
@@ -91,7 +92,8 @@ function room(g, side, want) {
 }
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const taken = [], rows = [], put = v => round(v * 10) / 10;
-for (const { n, wall, dark, areas } of estates) {
+for (const { n, wall, dark, areas, site } of estates) {
+  if (site) continue; // still being built: no gate yet
   let found = [];
   for (const P of areas) {
     const all = crossings(P), drives = all.filter(c => c.r.c === 5), list = drives.length ? drives : all.filter(c => c.r.w >= 5 && !runsThrough(c, all, P));

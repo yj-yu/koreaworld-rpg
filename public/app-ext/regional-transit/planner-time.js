@@ -200,6 +200,27 @@ export function latestOrigin(service, index, deadline, query) {
   return origin;
 }
 
+// An interpolated departure can hide a documented run on the same line.
+// Search only fully published tables and the first/last exceptions. Keep
+// the calendar on the query axis, including yesterday's overnight service.
+export function latestPublishedOrigin(service, index, deadline, query) {
+  const { times, previous, next, publishedOrigins, elapsed } = service;
+  const limit = deadline - elapsed[index];
+  let best = service.estimated ? -Infinity : lastAtMost(times, limit);
+  if (!service.previousEstimated) best = Math.max(best, lastAtMost(previous, limit + DAY) - DAY);
+  if (next && !service.nextEstimated && evening(query) && limit >= DAY) {
+    best = Math.max(best, lastAtMost(next, limit - DAY) + DAY);
+  }
+  if (publishedOrigins) {
+    for (let j = 0; j < publishedOrigins.length; j++) {
+      const time = publishedOrigins[j];
+      if (time > best && time <= limit &&
+          latestOrigin(service, index, time + elapsed[index], query) === time) best = time;
+    }
+  }
+  return best;
+}
+
 export function boardEntry(route, index, service, minute) {
   const { elapsed, travelEstimated, times, previous, next } = service;
   const offset = elapsed[index];

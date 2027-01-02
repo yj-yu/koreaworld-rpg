@@ -5,7 +5,7 @@ import { jointsOf, measurePerson } from './poser.js';
 import { mulQ, conj, turn } from './shape.js';
 import { NEARER } from './materials.js';
 import { costumeProps } from './costume-props.js';
-import { GOODS } from './goods.js';
+import { GOODS, goodOf } from './goods.js';
 
 const { sin, cos, PI, min, max, abs, hypot, floor, sqrt } = Math, TAU = 2 * PI;
 const clamp = (x, a, b) => min(b, max(a, x)), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k;
@@ -525,6 +525,17 @@ export const HELD = {
 
 // ---- putting it on a person ----------------------------------------------------------------------------------------
 export const NAMES = [...Object.keys(WORN), ...Object.keys(HELD)];
+// Use exactly the same item for the hands, the till and the dinner table.
+export function productGeometry(THREE, item) {
+  const { id, colour } = typeof item === 'string' ? goodOf(item) : item;
+  const a = shapeOf(id, colour), geo = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'color']) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a[k]), 3));
+  geo.setIndex(a.index);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 // One held thing by itself, as plain arrays: a counter, a shelf (interact/till.js).
 export function shapeOf(name, colour, side = 'R') { const B = builder(); HELD[name][1](B, colour, side, [], 0); return { position: B.v, normal: shading(B.v, B.idx), color: B.col, index: B.idx }; }
 // What a prop hangs on: { name, worn, joint, grip }. Spots inside the hand come from the finger joints at run time.

@@ -1,6 +1,7 @@
 // Farm and village animals outside Seoul: Hanwoo and dairy cows at the sheds and in small pens, sheep, cattle and horses on the pastures of real ranches, black
 // goats on slopes in the south, and in the farmyards hens, dogs on a chain and cats.
 //   safari/  the animals of Everland: shapes, coats, herds and hours      public/gardens/zoo/  those of the public zoos
+//   zoo/  additional species at mapped enclosures; their herds: ../../zoos/herds.js
 //   sheds.js, farmyards.js, ranches.js, goats.js, yards.js  which herds there are and where they stand      pen.js, ground.js  fences, slopes, free ground
 //   calendar.js  season and hours             member.js  one animal and what it does next      species.js, coats.js  kinds, sizes, colours
 //   loft.js, beasts.js, small.js, shapes.js   the shapes and the texture they are kept in      motion.js, shader.js  walking, grazing, lying on the GPU
@@ -24,7 +25,9 @@ import { shedHerd, shedsOf } from './sheds.js';
 import { between } from '../between.js';
 import { MOST, choose, fill } from './slots.js';
 import { yardHerds } from './yards.js';
+import { usesGardenPens } from '../../gardens/places.js';
 import { createZoos } from '../../gardens/zoo/herds.js';
+import { zooHerds } from '../../zoos/herds.js';
 
 const { abs, hypot, max, min, round } = Math;
 export const SEEN = 260;
@@ -41,6 +44,7 @@ export function createCountryAnimals(env, scene) {
   const ofVillage = new WeakMap(); // village -> plans of its herds
   const ofShed = new Map(); // key -> plan
   let ranches = [];
+  let mapped = [];
   let zoos = null; // (x, z) -> plans, once asked for
   let request = null, failures = 0, retryAt = 0, loaded = false;
 
@@ -186,7 +190,7 @@ export function createCountryAnimals(env, scene) {
   // ---- herds ----
 
   function plansNear(px, pz) {
-    const out = [...ranches, ...safariHerds(), ...zoos(px, pz), ...parkHerds(px, pz, SEEN), ...farmHerds(px, pz, SEEN, env)];
+    const out = [...ranches, ...mapped, ...safariHerds(), ...zoos(px, pz), ...parkHerds(px, pz, SEEN), ...farmHerds(px, pz, SEEN, env)];
     farm = farm?.parent ? farm : scene.getObjectByName('farmland');
     for (const p of shedsOf(farm, px, pz, SEEN + 60)) {
       const key = `${round(p.x)},${round(p.z)}`;
@@ -277,7 +281,12 @@ export function createCountryAnimals(env, scene) {
 
   /** Every 500 ms. glow: 0 by day to 1 at night, light of the sky and the towns on the animals */
   function tick(px, pz, glow = 0) {
-    zoos ??= createZoos(env);
+    if (!zoos) {
+      zoos = createZoos(env, usesGardenPens);
+      env.json('country/zoos.json').then(d => {
+        if (Array.isArray(d?.zoos)) mapped = zooHerds(d);
+      }, () => {});
+    }
     pollRanches();
     if (!herds.size && !mesh?.parent) start = performance.now() / 1000; // seconds stay small, for the sake of 32 bit numbers
     const time = moment(globalThis.__game);

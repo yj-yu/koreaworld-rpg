@@ -6,7 +6,7 @@
 // One band a frame for all pictures together. Code that shows the texture waits for the promise (a band not sent yet reads as
 // transparent black).
 const ROW_PX = 131072; // pixels in one band: 1024 x 128 (512 KB)
-const NEAREST = 1003, LINEAR = 1006, RGBA = 1023, UBYTE = 1009; // three's NearestFilter, LinearFilter, RGBAFormat, UnsignedByteType
+const NEAREST = 1003, LINEAR = 1006, RGBA = 1023, RED = 1028, UBYTE = 1009; // three's filters, RGBAFormat, RedFormat and UnsignedByteType
 const later = f => (globalThis.requestAnimationFrame || (g => setTimeout(g, 16)))(f);
 
 // the card has the texture's current picture
@@ -30,7 +30,8 @@ export function sendInStrips(texture, { renderer = globalThis.__game?.renderer, 
   if (!image || !gl || !state?.pixelStorei || !state.bindTexture || !renderer.properties?.has || !renderer.initTexture) return Promise.resolve(false);
   if (onCard(renderer, texture)) return Promise.resolve(true);
   const W = image.width, H = image.height, max = renderer.capabilities?.maxTextureSize || 4096;
-  const plain = typeof gl.texStorage2D === 'function' && texture.isCanvasTexture && texture.format === RGBA && texture.type === UBYTE
+  const plain = typeof gl.texStorage2D === 'function' && texture.isCanvasTexture && texture.type === UBYTE
+    && (texture.format === RGBA || texture.format === RED && texture.colorSpace === '' && gl.RED !== undefined)
     && !texture.mipmaps?.length && texture.internalFormat === null && !texture.premultiplyAlpha && !texture.onUpdate
     && ['', 'srgb', 'srgb-linear'].includes(texture.colorSpace) && W > 0 && H > 0 && W <= max && H <= max
     && (globalThis.HTMLCanvasElement && image instanceof HTMLCanvasElement || globalThis.OffscreenCanvas && image instanceof OffscreenCanvas);
@@ -63,7 +64,7 @@ export function sendInStrips(texture, { renderer = globalThis.__game?.renderer, 
       state.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
       state.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
       state.pixelStorei(gl.UNPACK_SKIP_ROWS, y); // with a flipped picture rows count in the flipped picture, so source and target rows match
-      try { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, W, h, gl.RGBA, gl.UNSIGNED_BYTE, image); }
+      try { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, W, h, texture.format === RED ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, image); }
       finally { state.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); }
       y += h;
       if (y < H) return false;

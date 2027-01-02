@@ -146,7 +146,7 @@ const q = pressPrompt({
     const i = choices.shift();
     return typeof i === 'function' ? i() : i ?? -1;
   },
-  async reward(id, xp) { prizes.push([id, xp]); },
+  async reward(id, xp, effect) { prizes.push([id, xp, effect?.fx]); },
 }, A, fn => fn);
 const pending = q.run();
 hall.at.x = 0;
@@ -165,7 +165,7 @@ assert.equal(prizes.length, 0);
 A.closed = false;
 choices = [0, 0];
 await q.run();
-assert.deepEqual(prizes, [[editionKey(stories[0]), 35]]);
+assert.deepEqual(prizes, [[editionKey(stories[0]), 35, 'fun']]);
 choices = [0, 0, 1, 0];
 await q.run();
 assert.equal(prizes.length, 1);

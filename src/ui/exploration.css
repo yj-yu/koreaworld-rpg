@@ -146,6 +146,24 @@ html body.explore #npc-life-btn {
   text-shadow: var(--hud-edge); box-shadow: 0 2px 5px #08142333 !important;
 }
 .explore #hud-me .hm-a[data-route] .hm-d { anchor-name: --route-distance; }
+/* Keep the departure time and the next errand on the first line.
+   The direction, distance and Follow button share the second line. */
+body.explore.mb-touch #hud:not(.xp):has(.hm-a[data-route]) {
+  max-width: min(calc(100vw - var(--edge-x) - var(--end-x)), max(228px, 54vw));
+}
+body.explore.mb-land #hud:not(.xp):has(.hm-a[data-route]) { max-width: max(228px, 30vw); }
+html body.explore.mb-touch #hud:not(.xp) #hud-me .hm-a[data-route]:has(> .hm-e + .hm-r) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+html body.explore.mb-touch #hud:not(.xp) #hud-me .hm-a[data-route] > .hm-e + .hm-r ~ .hm-t {
+  grid-area: 1 / 2;
+  min-width: 0;
+}
+html body.explore.mb-touch #hud:not(.xp) #hud-me .hm-a[data-route] > .hm-e + .hm-r ~ .hm-d {
+  grid-area: 2 / 2;
+  justify-self: start;
+}
 html body.explore:has(#hud-me:not([hidden]) .hm-a[data-route]) #npc-life-btn {
   /* Keep Follow on the distance row when the district wraps above it. */
   top: max(var(--hud-top) + 54px, var(--follow-y, 0px) - 27px) !important;
@@ -161,6 +179,7 @@ html body.explore:has(#hud-me:not([hidden]) .hm-a[data-route]) #npc-life-btn {
    bottom of its shared wrapper, and allow for a next-activity start time. */
 @supports not (left: anchor(--route-distance right, 0px)) {
   #explore-plan:has(.hm-a[data-route] > .hm-e + .hm-r) { --follow-left: 162px; }
+  body.mb-touch #explore-plan:has(.hm-a[data-route] > .hm-e + .hm-r) { --follow-left: 141px; }
   body.explore:where(:not(:has(#explore-marker:not([hidden]), #speed[style*="block"])))
     #explore-plan:has(#hud-me:not([hidden]) .hm-a[data-route]) #npc-life-btn {
     position: absolute !important;
@@ -736,10 +755,10 @@ html body.explore.mb-land #god-vg.folded .vg-copy > span { -webkit-line-clamp: 1
 /* Home dock. Preserve dragging, folding, reset and furniture submenus. */
 body.hm-in #hm-ui {
   color: var(--ink); border: 1px solid var(--line-hi); background: rgba(10,13,20,.9);
-  box-shadow: 0 6px 22px #0004; padding: 5px; border-radius: 15px; gap: 4px;
+  box-shadow: 0 6px 22px #0004; padding: 5px; border-radius: 15px; gap: 6px;
 }
 body.hm-in #hm-ui button {
-  font: 650 13px/1.35 "Pretendard Variable",system-ui,sans-serif;
+  font: 650 14px/1.35 "Pretendard Variable",system-ui,sans-serif;
   border-radius: 9px; background: transparent; color: var(--ink-2);
 }
 body.hm-in #hm-ui button:hover, body.hm-in #hm-ui button:active { color: white; background: #ffffff19; }
@@ -752,7 +771,7 @@ body.hm-in #hm-ui:not(.compact,.mini,.choosing) button[data-u] {
   display: flex; align-items: center; gap: 6px; padding: 6px 9px;
 }
 body.hm-in #hm-ui:not(.compact) button[data-u] span { display: none; }
-body.hm-in #hm-ui:not(.compact) button[data-u] :is(svg,small) { display: block; font-size: 13px; }
+body.hm-in #hm-ui:not(.compact) button[data-u] :is(svg,small) { display: block; font-size: inherit; }
 body.hm-in #hm-ui button[data-tool] { color: #aebdd0; }
 body.hm-in #hm-ui #hm-menu button { background: #ffffff0d; }
 body.hm-in #hm-ui #hm-menu button:hover { background: #ffffff1f; }

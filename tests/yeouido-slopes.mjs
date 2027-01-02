@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {seogangRoad,seogangGrade} from '../public/structs/seogang-walk.js';
 import {heightAt} from '../scripts/bake-props.mjs';
 import {setHanRiverData} from '../src/hanriver.js';
 import {HAN_BRIDGE_PROFILES, deckYAt} from '../src/han-geo.js';
@@ -34,12 +35,38 @@ function ground(x,z){
   const t=cache.get(key);
   return t&&fineHeight(t,x,z);
 }
+// The source rows for the Seogang approach span two levels. Use the
+// worker's split and deck heights over the underpass. A height difference
+// from the top of a slab to the road below is the clearance there.
+let raised=0;
+function* profiles(roads,i,j){
+  for(const r of roads){
+    if(r.c>=8 || r.flags&1)continue;
+    if(i===-10 && j===7 && r.c===1){
+      const bridge=HAN_BRIDGE_PROFILES[7];
+      const points=Array.from({length:r.pts.length/2},(_,k)=>[r.pts[2*k],r.pts[2*k+1]]);
+      const pieces=seogangRoad(bridge,r,points);
+      if(pieces){
+        for(const path of pieces){
+          if(!path.arm){ yield {c:r.c,pts:path.flat()}; continue; }
+          const ys=[];
+          seogangGrade(bridge,path,ys,{pts:path},ground);
+          assert.equal(ys.length,path.length);
+          assert.ok(ys.every(Number.isFinite));
+          raised++;
+          yield {c:r.c,pts:path.flat(),ys};
+        }
+        continue;
+      }
+    }
+    yield r;
+  }
+}
 const samples=[[],[]], nodes=new Map();
 for(let i=-13;i<=-6;i++)for(let j=6;j<=11;j++){
   const data=binary('c_'+i+'_'+j);
   if(!data)continue;
-  for(const {c,flags,pts} of decodeChunk(data).roads){
-    if(c>=8 || flags&1)continue;
+  for(const {c,pts,ys} of profiles(decodeChunk(data).roads,i,j)){
     for(let k=2;k<pts.length;k+=2){
       const x=pts[k-2],z=pts[k-1],dx=pts[k]-x,dz=pts[k+1]-z;
       const length=Math.hypot(dx,dz),u=dx/length,v=dz/length;
@@ -48,7 +75,10 @@ for(let i=-13;i<=-6;i++)for(let j=6;j<=11;j++){
         const key=a+','+b;
         nodes.set(key,(nodes.get(key)||0)+1);
       }
+      // Each elevated strip is flat across its width, linear between stations.
+      const slope=ys && Math.abs(ys[k/2]-ys[k/2-1])/length;
       for(let s=.5;s<length;s++){
+        if(ys){ samples[0].push(slope); continue; }
         const a=x+s*u,b=z+s*v;
         const h=[ground(a+u,b+v),ground(a-u,b-v),ground(a-v,b+u),ground(a+v,b-u)];
         if(h.every(y=>y>3.55))samples[+(c>=6)].push(Math.max(Math.abs(h[0]-h[1]),Math.abs(h[2]-h[3]))/2);
@@ -56,6 +86,7 @@ for(let i=-13;i<=-6;i++)for(let j=6;j<=11;j++){
     }
   }
 }
+assert.equal(raised,4,'two through lanes and two turns over the underpass');
 const joins=[];
 for(const [key,count] of nodes){
   if(count<3)continue;

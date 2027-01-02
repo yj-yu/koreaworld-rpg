@@ -129,5 +129,47 @@ warm.dispose(); warm.dispose();
 assert.deepEqual(retired,[first.geometry,...active,last]);
 assert.equal(deleted.length,3);
 assert.ok(blocks.every(b=>b.children.every(o=>o.layers.mask===1&&o.geometry.attributes.position.array.byteLength)));
+// A real loss keeps the WebGL context object but changes Three's property store.
+// Check a finished array and a replacement still waiting on a shader.
+for (const b of blocks) root.add(b);
+const gl = renderer.getContext();
+renderer.getContext = () => gl;
+const tables = [];
+function nextStore() {
+  const map = new Map();
+  tables.push(map);
+  renderer.properties = { get: key => {
+    if (!map.has(key)) map.set(key, {});
+    return map.get(key);
+  }, remove: key => map.delete(key) };
+}
+nextStore();
+const live = createBlockDraw({ THREE, scene, renderer });
+const visit = () => { for (let i = 0; i < 3; i++) live.tick(now += 1000); };
+const sheet = table => [...table].find(([t]) => t.isDataArrayTexture);
+for (const warming of [false, true]) {
+  visit();
+  if (warming) {
+    for (let i = 0; i < 500 && !page(); i++) await next();
+    assert.ok(page() && live.busy);
+  } else { await settle(); assert.equal(live.pages.length, 2); }
+  const owner = tables.at(-1), [tex] = sheet(owner);
+  renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+  visit(); await settle();
+  assert.ok(!live.busy && !page() && !live.pages.length);
+  assert.ok(!owner.has(tex) && !sheet(owner));
+  assert.ok(blocks.every(b => b.children.every(o => o.layers.mask === 1)));
+  nextStore();
+  renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+  assert.equal(deleted.length, 3, 'no attempt to delete an invalid texture');
+}
+visit(); await settle();
+const [sheetTexture, record] = sheet(tables.at(-1));
+assert.equal(live.pages.length, 2);
+live.dispose();
+sheetTexture.dispose();
+assert.equal(deleted.length, 4);
+assert.equal(deleted.at(-1), record.__webglTexture);
+assert.ok(!sheet(tables.at(-1)));
 console.log('[PASS] Gangnam blocks: same numbers, no reads from the card, no sheet packed twice');
 process.exit(0);

@@ -8,6 +8,7 @@ import { bank } from './rooms/bank.js';
 import { hosp } from './rooms/hosp.js';
 import { laundry } from './rooms/laundry.js';
 import { conv } from './rooms/conv.js';
+import { market } from './rooms/market.js';
 import { bakery } from './rooms/bakery.js';
 import { flower } from './rooms/flower.js';
 import { book } from './rooms/book.js';
@@ -31,7 +32,7 @@ export const LAYER = 5;
 // Rooms built with room-kit.js, one file each. The others are still lists of simple parts below.
 // Files a room is drawn with. Whoever opens a door waits a little for them; without them the room draws its own shapes.
 export const ready = kind => (['rest', 'cafe', 'bakery'].includes(kind) ? loadGoods() : undefined);
-const ROOMS = { conv, bakery, flower, book, pharm, hair, cloth, photo, bank, hosp, laundry, gym, pc, kara, rest, cafe, ski };
+const ROOMS = { mart: market, stat: market, conv, bakery, flower, book, pharm, hair, cloth, photo, bank, hosp, laundry, gym, pc, kara, rest, cafe, ski };
 
 // 상차림은 실제 가게 실측이 아닌 주문별 예시. 건물 밖에서는 로드하지 않는다.
 // pack당 메시 3개, 메뉴당 한 메시. 일반 접시로 그리던 손님 한 명당 280삼각형 이내.
@@ -1895,11 +1896,17 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     // 로드가 늦거나 오프라인이면 같은 자리에 간이 그릇을 쓴다. 입장이나 배식은 기다리지 않는다.
     reset(new THREE.CylinderGeometry(1, 1, 1, 14), mat, rows.length);
     const id = eats === 'rest' && !drink && !riceOnly && plateKind(dish);
-    if (id) plateFor(id)?.then(geo => {
-      if (!geo || !mesh || closed) return;
-      dispose(); plated = true;
-      reset(geo.clone(), SH.plate, 1); place(seats);
-    });
+    const later = id && plateFor(id);
+    if (later) {
+      // The detailed dish has its colours in its vertices. Order that
+      // program alongside the simple bowls without waiting for the model.
+      mesh.userData.nextTray = SH.traySample ||= new THREE.InstancedMesh(new THREE.PlaneGeometry(), SH.plate, 0);
+      later.then(geo => {
+        if (!geo || !mesh || closed) return;
+        dispose(); plated = true;
+        reset(geo.clone(), SH.plate, 1); place(seats);
+      });
+    }
     // Nominal utensil tip on each food, in seat coordinates [right, forward, up].
     // Use the simple bowls until the detailed tray actually replaces them.
     function bite(side) {

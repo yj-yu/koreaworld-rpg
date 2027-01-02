@@ -83,6 +83,13 @@ const real = document.createElement, made = []; document.createElement = () => {
     assert.ok(!w.P.rider && !w.G.st.seat);
     w.set(2026, 10, 10, 13).run(1);
   }
+  let parks = 0;
+  w.G.st.parkBike = () => { parks++; return false; };
+  await w.P.go();
+  assert.equal(parks, 1, 'try to dismount only at a valid departure');
+  assert.equal(w.won, 1e6, 'no zip line charge if parking the bicycle failed');
+  assert.ok(!w.P.rider && !w.G.st.seat);
+  delete w.G.st.parkBike;
   const { x, z } = w.P.spot.top;
   const walked = first().run();
   w.go(x + 2.7, z);
@@ -241,6 +248,56 @@ assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
   assert.ok(first()?.quick && first().label.includes(R.PRICE.toLocaleString('en-US')), 'show the next fare without charging');
   assert.equal(w.won, remaining - R.PRICE);
   assert.equal(w.xp, points);
+  // A free return waits for the destination's ground before moving, then
+  // streams the scenery after it has handed the controls back at the top.
+  const balance = w.won;
+  let release, moved, waitingForGround = false;
+  const pause = () => new Promise(resolve => { release = resolve; });
+  w.G.teleport = async (x, z, prepared, hooks) => {
+    if (waitingForGround) await pause();
+    if (hooks?.beforeMove?.() === false) return false;
+    w.G.st.tpFrom = [];
+    w.go(x, z);
+    moved = hooks?.onMove;
+    moved?.();
+    if (!waitingForGround) await pause();
+  };
+  await first().run(); sit(120);
+  const returning = first().run();
+  assert.equal(first()?.icon, '🎫');
+  const retry = first(), wallet = Promise.withResolvers();
+  let attempts = 0;
+  w.K.pay = async (price, valid) => { attempts++; await wallet.promise; return valid() && pay(price); };
+  const buying = retry.run();
+  assert.equal(attempts, 1, 'landing releases the old return even though tpFrom changed');
+  moved(); // a late notification cannot release the new ticket
+  const second = retry.run();
+  assert.equal(attempts, 1, 'the pending purchase still owns the counter');
+  wallet.resolve();
+  await Promise.all([buying, second]);
+  w.K.pay = pay;
+  assert.ok(w.P.rider, 'the ticket works while the scenery is still loading');
+  release(); await returning;
+  assert.equal(w.won, balance - 2 * R.PRICE, 'one fare per ride');
+  sit(120);
+  const atDeck = w.pos.clone();
+  waitingForGround = true;
+  const late = first().run();
+  w.G.npc = { life: { n: { uuid: 'other' } } };
+  release(); await late;
+  assert.deepEqual(w.pos, atDeck, 'a delayed return must not move the next visitor');
+  assert.equal(w.won, balance - 2 * R.PRICE);
+  w.G.npc = null;
+  w.go(top.x+1, top.z);
+  await first().run(); sit(120);
+  const delayed = first().run();
+  w.pos.x += 4;
+  const leftDeck = w.pos.clone();
+  release(); await delayed;
+  assert.deepEqual(w.pos, leftDeck, 'walking away cancels a delayed return');
+  assert.equal(w.won, balance - 3 * R.PRICE);
+  assert.equal(w.xp, points);
+  delete w.G.teleport;
 }
 // a jump on the map during the ride lets go; nothing runs in the evening
 w.go(w.P.spot.top.x + 1, w.P.spot.top.z); await first().run(); assert.ok(w.P.rider); sit(8); const far = w.pos.x + 900; w.G.st.pos.x = far; w.G.st.seat?.(.05); assert.equal(w.P.rider, null); assert.equal(w.G.st.pos.x, far);

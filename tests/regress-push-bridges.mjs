@@ -91,7 +91,19 @@ for (const multi of [true, false]) {
 
 const scene = new THREE.Scene();
 const river = buildHanRiverSystem(scene, SEOUL_ORIGIN);
-const countVisible = () => river.group.children.filter(mesh => mesh.isMesh && mesh.visible).length;
+// The deck proxy belongs to both light layers. Count the main pass
+// through its own camera and budget the extra caster separately.
+const view = new THREE.OrthographicCamera();
+const proxy = river.group.getObjectByName('han-deck-shadow');
+assert.ok(proxy?.castShadow && !view.layers.test(proxy.layers));
+assert.equal(proxy.layers.mask, (1 << 28) | (1 << 29));
+const countVisible = () => {
+  const on = river.group.children.filter(mesh => mesh.isMesh && mesh.visible);
+  const main = on.filter(mesh => view.layers.test(mesh.layers));
+  assert.equal(on.length, main.length + 1);
+  assert.ok(on.includes(proxy));
+  return main.length;
+};
 assert.equal(river.bridgeCount, 27);
 assert.ok(river.fountainMesh);
 river.update(0, null, 'noon');

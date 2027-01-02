@@ -6,6 +6,7 @@
 // Afterwards: node scripts/build-playgrounds.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import { onPlot } from '../public/lib/imun-range.js';
 import { greenAt, readGreen, TILE } from '../public/props-ext/park-planting.js';
 
 const PUBLIC = path.resolve(import.meta.dirname, '../public'), check = process.argv.includes('--check');
@@ -21,6 +22,7 @@ for (const key of terrain.tiles) {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     if (buf[cover + j * n + i]) continue;
     const x = tx * 1000 + (i - halo) * cell, z = tz * 1000 + (j - halo) * cell, a = Math.floor(x / TILE), b = Math.floor(z / TILE);
+    if (onPlot(x, z, x, z)) continue; // these grounds have a plan of their own
     if (!lists.some(l => { const yard = l.get(`e${a},${b}`); return yard && greenAt(yard, x - a * TILE, z - b * TILE); })) continue;
     buf[cover + j * n + i] = 32;
     changed++;

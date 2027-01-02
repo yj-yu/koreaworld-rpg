@@ -65,7 +65,21 @@ export function plan(THREE, K, A, { low, hour }) {
 
   // ---- what one does
   let busy = false, press = 0, live = null, t = 0; const count = () => Object.keys(st.stamps).length, show = () => marks.forEach((m, i) => { m.visible = !!st.stamps[['mill', 'weigh', 'nap'][i]]; });
-  async function stamp(k) { if (st.stamps[k]) return; st.stamps[k] = 1; show(); K.cue('switch', .5); const n = count(); if (n < 3) K.say('도장 {n}개째예요. 셋이면 캡슐 한 번!', { n }); else { st.coin++; K.toast('도장 셋 완성! 캡슐 기계를 돌리고, 입구에서 쌀도 받아 가세요'); await K.reward('stamps', 45, { fx: 'boost', icon: '🌾' }); } }
+  function stamp(k) {
+    // A successful game is repeatable. Its stamp and the full-card prize are not.
+    const first = !st.stamps[k], nap = k === 'nap';
+    K.reward(k, nap && first ? 25 : 0, { fx: 'fun', icon: nap ? '🛏️' : '🌾' });
+    if (!first) return;
+    st.stamps[k] = 1;
+    show(); K.cue('switch', .5);
+    const n = count();
+    if (n < 3) K.say('도장 {n}개째예요. 셋이면 캡슐 한 번!', { n });
+    else {
+      st.coin++;
+      K.toast('도장 셋 완성! 캡슐 기계를 돌리고, 입구에서 쌀도 받아 가세요');
+      K.reward('stamps', 45);
+    }
+  }
   const off = at => A.closed || hypot(A.hall.at.x - at.x, A.hall.at.z - at.z) > 1.1, key = { icon: '✋', r: 3, label: '멈추기', run: () => { press = 1; } };
   const mill = { x: mx + 1.5, z: mz, r: 1.5, icon: '🌾', label: '정미기 돌리기', run: async () => {
     if (busy) return; busy = true; const want = 1 + (random() * 3 | 0), at = { x: mx + 1.12, z: mz + .1 }; A.hall.move(at.x, at.z, 0, -PI / 2); A.say(staff[1], '{g}로 부탁해요. 쌀 색을 보다가 멈추면 돼요', 7, { g: K.tr(GRADES[want]) }); await A.pause(.8); press = 0; live = { ...key, ...at, label: '멈추기' }; A.doing('valve'); fall.visible = true; let u = 0, last = -1; K.cue('switch', .3);
@@ -79,7 +93,7 @@ export function plan(THREE, K, A, { low, hour }) {
   const nap = { x: 0, z: 13, r: 99, icon: '🛏️', label: '베개에 몸 던지기', run: async () => {
     if (busy) return; busy = true; const p = A.hall.at, yaw = K.g.st.yaw, s = sin(yaw), c = cos(yaw), to = { x: max(-5.4, min(5.4, p.x + s * 1.7)), z: max(Z0 + 1.2, min(Z1 - 1.3, p.z + c * 1.7)) }, a = { x: p.x, z: p.z, y: p.y, yaw }, y1 = pile(to.x, to.z) - .05, fly = { v: 1, kind: 2 }, pose = A.hall.pose(a, { lock: true, stop: '일어나기' }); A.doing('leap', fly);
     await A.run(.75, u => { a.x = p.x + (to.x - p.x) * u; a.z = p.z + (to.z - p.z) * u; a.y = p.y + (y1 - p.y) * u + 2.6 * u * (1 - u); fly.v = 1 - 2 * u; }); if (A.closed) return; hitAt = { ...to, k: 1.5 }; A.doing('knocked_down'); K.cue('wings', .5); K.g.st.camPitch = .5; await A.run(.5, u => { hitAt.k = 1.5 - .55 * u; }); if (A.closed) return;
-    V.list.filter(q => q.mode === 'sit').slice(0, 2).forEach((q, i) => A.say(q, ['저도 아까 그렇게 떨어졌어요', '여기서 십 분만 자도 돼요?'][i], 4)); await A.pause(2.6); if (A.closed) return; K.toast('쌀알처럼 푹 꺼졌어요. 움직이면 일어나요'); pose.lock = false; pose.onEnd = () => { A.doing(null); hitAt = null; busy = false; }; if (!st.stamps.nap) { K.reward('nap', 25, { fx: 'boost', icon: '🛏️' }); stamp('nap'); } } };
+    V.list.filter(q => q.mode === 'sit').slice(0, 2).forEach((q, i) => A.say(q, ['저도 아까 그렇게 떨어졌어요', '여기서 십 분만 자도 돼요?'][i], 4)); await A.pause(2.6); if (A.closed) return; K.toast('쌀알처럼 푹 꺼졌어요. 움직이면 일어나요'); pose.lock = false; pose.onEnd = () => { A.doing(null); hitAt = null; busy = false; }; stamp('nap'); } };
   const card = { x: -4.4, z: 2.45, r: 1.5, icon: '🎫', label: '도장표 보기', run: async () => {
     if (count() < 3) { A.say(staff[0], '깎기, 달기, 눕기. 도장이 지금 {n}개예요', 5, { n: count() }); A.hall.pose({ x: -4.4, z: 2.5, yaw: 0 }, { doing: 'listen' }); if (await A.pause(1.6)) A.hall.stand(); return; } if (st.bag) { A.say(staff[0], '밥은 불리기 전에 한숨 재우세요. 또 오세요', 5); return; }
     busy = true; A.hall.move(-4.4, 2.5, 0, 0); A.doing('take'); A.say(staff[0], '도장 셋이네요! 한숨 잔 쌀 500g이에요', 5); await A.pause(1.5); A.doing(null); busy = false; if (A.closed) return; st.bag = true; K.toast('쌀이 든 가방을 받았어요. 나가면 손에 들고 있어요'); K.reward('bag', 20); } };

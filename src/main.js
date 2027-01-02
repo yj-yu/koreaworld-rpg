@@ -12,7 +12,7 @@ import { SEOUL_DONGS, SEOUL_HERO_LANDMARKS, detectSeoulDistrictStrict } from './
 import { work as frameWork } from './frame-work.js';
 import { part, piece, fault, faults, throwFaults, steadyBody } from './steady.js';
 import { chunkCoords, chunkKey } from './chunk-format.js';
-import { firstStreet, faceArrival, afterStartPaint, firstFrames, gpuLead, hideStandIn, startWhenReady } from './startup.js';
+import { firstStreet, firstPlaces, faceArrival, afterStartPaint, firstFrames, gpuLead, hideStandIn, startWhenReady } from './startup.js';
 import { createEnvironment } from './environment.js';
 import { makeMap } from './map.js';
 import { createBuildingLookup, nearestStation } from './hud-proximity.js';
@@ -30,7 +30,7 @@ import { getJ, loadSeoulBootData } from './seoul-boot.js';
 import { cgcFloorAt, cgcUnder } from './cheonggyecheon.js';
 import { createWalking } from './walking.js';
 import { nightRoads } from './night-flight.js';
-import { landmarkModule, modelModule, modelTask } from './model-module.js';
+import { bufferedDecoder, landmarkModule, modelModule, modelTask } from './model-module.js';
 import { createAutoFly, FLY_MAX, createFlightStep } from './autofly.js';
 import { createSuitUp } from './suit-up.js';
 import { cityTime } from './motion-clock.js';
@@ -290,7 +290,7 @@ const ensKeys = UI.ensK.split(','), ensFns = ensKeys.map(k => {
   return k === 'fleet' || k === 'traffic' ? modelTask(load) : once(load);
 });
 const [ensureFleet, ensureAvatar, ensureTraffic, ensureWeather, ensureSubway, ensureQuests, ensureMobile, ensureRooftops, ensureRacing, ensureZones, ensureSearch, ensureCommunity] = ensFns;
-const ensureLandmarks = once(() => (R.landmarks ? Promise.resolve(R.landmarks) : Promise.all([landmarkModule(), streamer.ensurePbrTextures()]).then(([{ landmarkSteps }]) => frameWork.run(landmarkSteps({ scene, renderer, shadowMap: renderer.shadowMap, origin: O, heightAt: streamer.terrainHeightAt, hasTerrainAt: streamer.hasTerrainAt, coll, zeroHitch, pbrSource: streamer, onToast: toast, nearScale: () => isLow() ? .6 : 1, mergeParts: () => true })))).then(m => {
+const ensureLandmarks = once(() => (R.landmarks ? Promise.resolve(R.landmarks) : Promise.all([landmarkModule(), streamer.ensurePbrTextures()]).then(([{ landmarkSteps }]) => frameWork.run(landmarkSteps({ scene, renderer, focus: P, shadowMap: renderer.shadowMap, origin: O, heightAt: streamer.terrainHeightAt, hasTerrainAt: streamer.hasTerrainAt, coll, zeroHitch, pbrSource: streamer, onToast: toast, nearScale: () => isLow() ? .6 : 1, mergeParts: () => true })))).then(m => {
   R.landmarks = m; env?.syncLandmarks?.(); return R.landmarks.ensureNear(P);
 }).then(() => (R.landmarks.update(P, camera, clock.elapsedTime), R.landmarks)));
 // All callers wait for the same ready manager, including during prefetch.
@@ -310,7 +310,10 @@ const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
 const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen);
 const ensureUi = once(() => import(/* @vite-ignore */ new URL('ui/menu.js', D.baseURI).href).then(m => (R.ui = m.createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r), toLL, toXZ, anyOpen, openSearch, P, snap: () => (renderer.render(scene, camera), renderer.domElement), getPerson: () => person }))));
 // E 키 도시 상호작용: 번들 밖 모듈(public/interact), 시작 버튼 뒤 한 번 받음
-const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/city-interact.js', D.baseURI).href).then(m => m.createCityInteract({
+const cityModule = modelModule('interact/city-interact.js');
+// The street and phone can ask together while the module is cooling down.
+// Share one retry instead of keeping their failed request for four seconds.
+const ensureInteract = bufferedDecoder(() => cityModule().then(m => m.createCityInteract({
   st, keys, scene, streamer, env, getPerson, coll, heightAt, avatar: () => avatar, THREE, camera, velVec, toLL, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
   guAt: (x, z) => detectSeoulDistrictStrict(...toLL(x, z))?.name, phone: () => window.__game.phone?.(),
 })).then(i => (R.interact = i)));
@@ -427,9 +430,10 @@ function cruiseAction() {
   if (used && trip.goal) trip.stop();
   return used;
 }
+// F and the touch button share the displayed offer. Only fall back to the vehicle shortcut when there is no offer.
 const kH = [
   () => (R.npc?.open ? R.npc.closeDrawer() : cruiseAction() || R.interact?.use() || ensureNpc().then(n => n?.interactNearest())),
-  () => { if (!coll.airport?.inside && R.cj?.nearCar && R.cj.f()) return; if (!exploration?.useNearby()) toggleCar(); } /* 차 빼앗기 안내가 떠 있으면 그것이 먼저 */, () => traffic.toggleBusRide(),
+  () => { if (!exploration?.useNearby()) toggleCar(); }, () => traffic.toggleBusRide(),
   e => st.mode === 'fly' && !e?.shiftKey && !fleet.garageOpen && R.cj ? R.cj.setFp(!R.cj.fp) : fleet.toggleGarage() /* 날 때 C 는 하강이라 시점은 V 차고는 Shift+V */,
   () => ensureRacing().then(r => r.toggleModal()), () => subway.toggleModal(), () => quests.toggle(),
   e => !e?.shiftKey && !C.raceMode && weather.cycleWeather(), () => fleet.toggleSiren(), triggerActionG, e => !e?.shiftKey && map.toggleBig(st),
@@ -577,6 +581,7 @@ function setMode(m, launching = false) {
 }
 
 function toggleCar(force = false) {
+  if (st.seat?.reservesKey) return; // The ride can start while the fleet loads.
   if(st.airRide)return st.airRide.leave();
   if (st.metro) return st.metro.action();
   if (!force && !coll.airport?.inside && R.cj?.f()) return;
@@ -615,6 +620,13 @@ async function teleport(x, z, prepared = false, options) {
       if (tripEnded(id, options)) return false;
     }
   }
+  const skyline = R.landmarks?.prepareFar?.(x, z);
+  if (skyline) {
+    await skyline;
+    if (tripEnded(id, options)) return false;
+  }
+  // The caller can still refuse after terrain loads, before the travel marker or fare changes.
+  if (options?.beforeMove?.() === false) return false;
   // A walking surface may stream in after snapY. Keep the exact requested
   // point on this trip so a late deck can tell an arrival from a swimmer.
   st.tpFrom = [P.x, P.z, performance.now(), options?.search ? 'search' : options?.spawn ? 'spawn' : 'travel', x, z];
@@ -686,7 +698,7 @@ async function land(x, z, label, options, onP) {
     if (!inCore(tx, tz) && !(transition && streamer.korea?.north && tx === x && tz === z))
       await streamer.ensureInitial(tx, tz, onP);
     if (tripEnded(id, options)) return false;
-    await teleport(tx, tz, true, options);
+    if (await teleport(tx, tz, true, options) === false) return false;
     if (tripEnded(id, options)) return false;
   } finally {
     if (id === travelId) changingWorld = false;
@@ -1062,7 +1074,9 @@ function enterCity(pk, bs, named, loading) {
   ldEl.classList.add('ld-go'); showP(0); $('ld-scene').textContent = '주변 거리와 건물을 불러오는 중…';
   const crossing = pk && $('ld-north').getAttribute('aria-pressed') === 'true';
   if (crossing) $('ld-scene').textContent = '북한 지도와 주변 지형을 불러오는 중입니다.';
+  const warmFallback = firstPlaces(firstPin, ensureZones, ensureLandmarks, landmarkModule);
   void startWhenReady(async () => {
+    warmFallback?.();
     if (pk && !crossing && !streamer.korea?.north) faceArrival(st, pk, qP, toXZ);
     // 첫 렌더가 버퍼를 다시 잡기 전에 선택한 위치의 도로와 건물을 올린다.
     try { await streamer.prime?.(renderer, camera); }
@@ -1096,8 +1110,6 @@ function enterCity(pk, bs, named, loading) {
     };
     if (fade) fade.finished.then(enter, enter); else requestAnimationFrame(enter);
   }, prepare, !pk && bs?.u ? { ensureReady: ensureAvatar } : avatar, /* liveAs dresses the citizen, not my own outfit first */ crossing ? 90000 : undefined).catch(e => console.warn('[spawn]', e));
-  // 시작 직후 모듈 생성이 한 프레임에 몰려 멈추지 않게 180 ms 간격으로 차례로 시작한다
-  [ensureZones, ensureLandmarks /* the first picture waits for these two */].forEach((f, i) => setTimeout(() => void f(), i * 180));
   // 인구 시뮬레이션 대시보드와 폰 앱(번들 밖 public/population), 생활 사건은 뉴스가 구독
   const ensurePopulation = () => import(/* @vite-ignore */ new URL('population/population.js', D.baseURI).href).then(m => m.createPopulation({ toast })).catch(() => {});
   const ensureLife = once(() => import(/* @vite-ignore */ new URL('life/life.js', D.baseURI).href).then(m => m.createLife({ toast })));
@@ -1105,6 +1117,9 @@ function enterCity(pk, bs, named, loading) {
   void mayBuild.then(async () => {
     const rest = ms => new Promise(ok => setTimeout(ok, ms)), full = () => { const q = streamer.stats(); return !q.inFlight && !q.queued; };
     void ensureUi();
+    // Resolve the interaction imports while the fleet loads. Keep scene
+    // creation and input binding in their original turn below.
+    void cityModule().catch(noop);
     if (worldFrames) for (let i = 0; i < 8 && !full(); i++) await rest(150);
     for (const f of [later('body', 8e3, ensureTraffic) /* an empty street is what one sees first */, ensureFleet, ensureInteract, later('cars', 12e3, ensureRooftops), later('body', 9e3, ensureSubway), ensureCj, ensureNews, ensureSwim, ensureEcon, ensurePopulation, ensureLife, built]) {
       const hidden = loading.style.display !== 'none';

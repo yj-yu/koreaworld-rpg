@@ -239,13 +239,17 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
   const fromCenter = ([x,z]) => max(abs(x-hcx0-250),abs(z-hcz0-250));
   const ways = [], [gAdd, gAt] = grid25();
   for (const r of ch.roads) {
-    const pts = [], f = r.flags;
+    const pts = [];
     eachPt(r.pts, (x,z) => pts.push([x,z]));
     let parts = SM?.curve(r, pts, isNear) || [pts];
     if (hanHit) parts = survey.clipDeck(r, pts, hanHit, ht, sdir, lp, SM, parts);
     // Han deck clipping resamples even untouched roads every 8 m.
     // Retain the source for the paint key, including both outside cuts.
-    for (const p of parts) ways.push({ paintPath: p !== pts && pts, c: r.c, w: r.w, f, b: !!(f & RFLAG_BRIDGE), o: f >> 1 & 1, u: f >> 1 & 2 || f < 128 && f & 8 && 6, pts: p });
+    for (const p of parts) {
+      // A fitted approach can change level and width at an underpass.
+      const f = p.flags ?? r.flags;
+      ways.push({ paintPath: p !== pts && pts, c: r.c, w: p.w ?? r.w, f, b: !!(f & RFLAG_BRIDGE), o: f >> 1 & 1, u: f >> 1 & 2 || f < 128 && f & 8 && 6, pts: p });
+    }
   }
   // Trees use both street and footprint indices at either density. Only
   // near tiles transfer road segments and collision data to the renderer.
@@ -684,8 +688,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
       if (g[9] || i===wi) continue;
       // An access zebra interrupts only the facing kerb line. Beyond
       // either end the through lanes and opposite kerb must continue.
-      if (c>4 && !(edge && ways[i].entrance && (x-g[0])*g[5]+(z-g[1])*g[6]>=0 &&
-          (x-g[2])*g[5]+(z-g[3])*g[6]<=0)) continue;
+      if (c>4 && !(edge && SM?.entrance(ways[i],g,x,z))) continue;
       const dt=abs(ux*g[5]+uz*g[6]), o=ways[i],w=g[4];
       const over=o.y>me.y || o.y===me.y && i>wi;
       if (dt>=.85 && !over) continue;
@@ -738,11 +741,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
     // 높이 상한 0인 교대는 주변 평균 지형 대신 접속 차로와 같은 지면에서 시작한다.
     const endC = ends.map((idx, e) => {
       const p=P[idx], k=sk(p), cap=grade?.[e], joint=brE[k];
-      let hy=null;
-      if(hanHit) {
-        const [nx,nz]=segN(P,idx);
-        hy=hanHit(p[0],p[1],nz,-nx,1);
-      }
+      const hy=hanHit ? hanHit.end(P,idx) : null;
       E[e] = cap ?? SM?.e(k) ?? PROFILE[17]?.[k];
       return [cap!=null ? cap>0 : exp ? hy != null || E[e] !== 0 && !!(r.f & RFLAG_CONT0 << e) : fromCenter(p) > 228 || joint?.[0] > 1, hy, joint?.[1]];
     });
@@ -779,8 +778,8 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
   }
   const extPt = (a, b, e) => { const t = e / (dst(a, b) || 1); return [...lp(a, b, -t), t]; };
   // 입체 도로 구조물(public/structs/road-structs.js, 번들 밖): 육교,계단,터널 입구를 그리고, 걸을 수 있는 상판,계단 길은 아래 roadSegs의 ways.filter에 더한다
-  const streetPaint = !survey || hd && SM?.stationPaint?.(ch, hd);
-  if (!streetPaint) hd = survey.clipPaint(hd, surveyed);
+  const coverage = survey?.streetMask(ch, hd, SM, surveyed);
+  if (coverage) hd = coverage.hd;
   SM?.(ch, roadB, isNear && ways, hd, nbHit.at, segDist, gAt, crossing);
   const node = {};
   // Complete portal cuts and ramp inserts before ranking overlaps.
@@ -806,7 +805,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
     // Use the dedicated survey markings on ground streets inside the mapped area.
     // Bridges and tunnels still need their own lane markings above or below it.
     const rCode = c <= 4 && w >= 5 ?
-      (r.b || r.t || streetPaint || !P.every(([x, z]) => surveyed(x, z)) ?
+      (r.b || r.t || !coverage?.covers(P) ?
         min(round(w * 5), 200) * 16 + (r.o | r.u | (r.t ? 4 : 0) | (!(c + r.u) || r.b) * 8) : 0) :
       c == 6 && r.u ? w / 50 : 0; // 비트: 버스 2 = 중앙, 2|4 = 가로변(회전교차로와 겹치지 않음). 등급 6의 버스 비트 = 초가 마을 흙길 (korea-stream.js folkLanes): 산책로처럼 가장자리가 녹는 길
     const rCol = lin(c == 6 && rCode ? [.8, .7, .6] : TB[4][c != 7 ? c : atCh(TR0) && pts.every(([x, z]) => overlaps(x, z, 0, TR0[2], TR0[4], TR0[3], TR0[5])) ? 6 : pts.every(([x, z]) => ht(x, z, 1) % 6 != 1 || ht(x, z) < 15) ? 5 : c]); // 숲(cover 1, 7) 밖 보행로(도시, DDP,여의도공원 같은 도심 공원)와 강변 둔치(해발 15m 미만)는 흙색 대신 포장색, 산길만 흙
@@ -910,12 +909,13 @@ function buildChunkMesh({ch, structures, lod, roofParts, caps, shops, arch:skip,
   SM?.bank?.(roadB);
   if (isNear) SM?.barriers(roadB, ways, nbHit, ramps, profileFor, grid25, eAt);
   for (const [P, ys, w, lowBr, wi, rCol, rCode] of elevList) {
-    ribbon(P, w, ys, rCol, rCode);
+    const r=ways[wi];
+    ribbon(P, w, ys, rCol, rCode, r.zebra?.mask);
     const hw = w * .5, bw = hw * .64, d1 = lowBr ? -.58 : -1.38;
-    extrude(P, ys, [[hw, 0], [hw, -.48], [bw, d1], [-bw, d1], [-hw, -.48], [-hw, 0]], ways[wi].g || TB[8]);
+    if (!r.zebra) extrude(P, ys, [[hw, 0], [hw, -.48], [bw, d1], [-bw, d1], [-hw, -.48], [-hw, 0]], r.g || TB[8]);
     // 난간,방음벽은 그리지 않는다 (차로를 막거나 꼬이는 버그가 잦아 빼기로 함)
     // 바다를 건너는 긴 다리(public/structs/sea-decks.js)는 상판이 높아 중간 거리에서도 교각을 그린다
-    if (lowBr || ways[wi].piers) continue;
+    if (lowBr || r.piers) continue;
     SM?.piers(roadB, P, ys, w, wi, isNear && eAt, hanHit, street); // 교각: 입체 구조물 모듈(public/structs)
   }
 
@@ -1051,7 +1051,7 @@ self.onmessage = async ({ data: m }) => {
       : null;
     activeTiles=buffers.map(b=>survey?survey.tile(b,decodeBaseTile,m.low):decodeBaseTile(b,1));
     ht.low = activeTiles.low = m.low; // the river banks as drawn
-    const [res, tr] = buildChunkMesh(m, maskHan && survey.bridgeHit(I, overlaps));
+    const [res, tr] = buildChunkMesh(m, maskHan && survey.bridgeHit(I, overlaps, segN));
     if (I.ready) finish?.(res, tr);
     self.postMessage({ type: 'built', id, key, ...res }, tr);
   } catch ({ message }) {

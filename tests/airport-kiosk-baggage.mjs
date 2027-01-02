@@ -207,14 +207,17 @@ for (const left of [SHUT, SHUT - .5, SHUT - 1, SHUT - 1.001, -1, SHUT + .001]) {
   const printed = passes;
   now = flight.at - left;
   delayed();
-  if (left > SHUT - 1) {
+  if (left > SHUT) {
     assert.equal(walker.trip.bag, 'sent');
     assert.match(walker.trip.tag, /^KO\d{6}$/);
   } else {
     assert.equal(walker.trip.bag, 'with', 'a closed flight accepted a bag');
     assert.equal(walker.trip.tag, null);
     tick();
-    assert.equal(walker.trip.flight, null);
+    assert.ok(!walker.offer?.run, 'a closed flight cannot offer another drop');
+    assert.equal(walker.trip.flight, left > SHUT - 1 ? flight : null);
+    delayed();
+    assert.notEqual(walker.trip.bag, 'sent');
   }
   view.spots = [kiosk];
   now = flight.at + 1;

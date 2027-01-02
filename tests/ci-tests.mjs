@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutPaths } from '../tools/review/fresh.mjs';
-import { extraQueue, shards, testsFor, splitChecks, browserChecks, executionPlan, leftToTrain, rides, overnight, plan as buildPlan, phaseFor, regressionGroups, flightGroups, webgpuScenes } from '../scripts/ci-tests.mjs';
+import { extraQueue, shards, narrow, testsFor, splitChecks, browserChecks, executionPlan, leftToTrain, rides, overnight, plan as buildPlan, phaseFor, regressionGroups, flightGroups, webgpuScenes } from '../scripts/ci-tests.mjs';
 import { representativeStations, sampled, spread } from './helpers/coverage.mjs';
 
 const pool = executionPlan(['traffic-drive.mjs', 'unknown.mjs', 'regional-late-taxis.mjs', 'fixture-writer.mjs']);
@@ -132,7 +132,11 @@ for (const path of ['README.md', 'public/npc/npc.js', 'public/phone/phone.js', '
 assert.deepEqual(splitChecks(plan(['README.md'])), []);
 assert.deepEqual(splitChecks(plan(['public/app-ext/street-ao.js'])), ['render']);
 assert.equal(plan(['scripts/ci-tests.mjs']).ui, false, 'a new mapping line needs no screen check');
-assert.ok(['render', 'flight', 'ui'].every(k => plan(['.github/workflows/ci.yml'])[k]));
+for (const workflow of ['.github/workflows/ci.yml', '.github/actions/verify/action.yml']) {
+  const checks = plan([workflow]);
+  assert.ok(['render', 'flight', 'ui'].every(k => checks[k]), workflow);
+}
+assert.deepEqual(browserChecks(['.github/actions/verify/fonts.sh']), { render: false, flight: false });
 const main = plan(['src/main.js']);
 assert.deepEqual(main, buildPlan(['src/main.js']), 'same selection as the default file reader');
 // The tests that read src/main.js grow as features land. Exercise the
@@ -174,7 +178,35 @@ assert.deepEqual(splitChecks({ selected: pick('regional-beach-nights') }), ['tes
   assert.deepEqual(testsFor('build', { selected }), [...fixed.keys()]);
   assert.deepEqual(testsFor('tests-1', { selected }).sort(), movable.sort());
 }
-// Every selected test runs in exactly one job, frame budgets stay on one runner, and only build has a dist.
+// A combined build can hit its deadline when a flight, scene and
+// memory checks and two people starts all wait for the same runner.
+{
+  const action = readFileSync('.github/actions/verify/action.yml', 'utf8');
+  const renderStep = action.split(/^ +- name: /m).find(step => step.includes("if: inputs.job == 'render'"));
+  assert.ok(renderStep?.includes('node scripts/ci-tests.mjs related HEAD^1 render'), 'run the shared checks on the render build');
+  const homeStep = action.split(/^ +- name: /m).find(step => step.includes("inputs.job == 'ui' && inputs.areas == 'home'"));
+  assert.ok(homeStep?.includes('node scripts/ci-tests.mjs related HEAD^1 ui'), 'run the sample on the home build');
+  const heavy = ['scene-cost', 'memory-growth', 'flight-waste', 'people-fallback'];
+  for (const areas of ['', 'home', 'home,screens', 'all']) for (const render of [false, true])
+  for (let bits = 0; bits < 16; bits++) for (const sharded of [false, true]) {
+    const selected = pick(...heavy.filter((_, i) => bits & (1 << i)), 'temple-bell', ...(sharded ? ['autopilot-drive'] : []));
+    const checks = { render, ui: !!areas, areas, selected };
+    const jobs = splitChecks(checks);
+    assert.deepEqual(jobs, [...(render ? ['render'] : []), ...(areas ? ['ui'] : []), ...(sharded ? ['tests-1'] : [])]);
+    const moved = render && (bits & 3) === 3
+      ? ['flight-waste.mjs', 'people-fallback.mjs'].filter(name => selected.has(name)) : [];
+    assert.deepEqual(testsFor('render', checks), moved);
+    const home = !render && areas === 'home' && bits === 15;
+    assert.deepEqual(testsFor('ui', checks), home ? ['flight-waste.mjs'] : []);
+    if (home && !sharded) {
+      const again = narrow(checks, 'Only: ' + JSON.stringify({ phases: [], tests: [...selected.keys()], build: true }));
+      assert.ok(testsFor('build', again).includes('flight-waste.mjs'), 'a narrowed run has no UI job');
+    }
+    const ran = ['build', ...jobs].flatMap(job => testsFor(job, checks));
+    assert.deepEqual(ran.sort(), [...selected.keys()].sort(), 'each selected check exactly once');
+  }
+}
+// Every selected test runs in exactly one job. Frame budgets stay on one runner.
 const everything = readdirSync('tests').filter(f => f.endsWith('.mjs') && !['asset-audit.mjs', 'perf-budget.mjs'].includes(f));
 for (const selected of [new Map(), pick('phone'), pick('public-loading', 'phone'), main.selected, new Map(everything.map(n => [n, 1]))]) {
   const jobs = ['build', ...splitChecks({ selected })];
@@ -195,7 +227,7 @@ for (const selected of [new Map(), pick('phone'), pick('public-loading', 'phone'
   const graphics = ['webgpu-hooks.mjs', 'webgpu-pipeline.mjs'];
   const batches = shards(graphics);
   assert.equal(batches.length, 4);
-  for (const flag of ['--first', '--usual']) {
+  for (const flag of ['--first', '--frames', '--models']) {
     assert.equal(batches.filter(group => group.some(unit => unit.endsWith(flag))).length, 2, flag);
   }
   const expected = executionPlan(graphics).map(e => [e.name, ...e.args].join(' '));
@@ -400,6 +432,7 @@ for (const [file, expected] of [
   ['public/chunks/terrain_overview.bin', ['regress-playgrounds']],
   ['public/data/landmarks-meta.json', ['han-reflections', 'project-atlas']],
   ['public/project/img/landmarks-full.webp', ['project-atlas']],
+  ['public/project/img/landmarks-24.webp', ['project-atlas']],
   ['public/data/traffic-meta.json', ['regional-night-lights']],
   ['public/models/traffic-pack.fmb', ['regional-night-lights']],
   ['scripts/lib/fleet-bake/models.js', ['regional-night-lights']],
@@ -418,6 +451,20 @@ for (const file of ['scripts/build-bank-heights.mjs', 'scripts/lib/bank-heights-
   assert.ok(selected.includes('bank-heights.mjs'), file);
 }
 assert(!names(['public/chunks/height_notes.txt']).includes('bank-heights.mjs'));
+for (const module of ['index', 'skyline', 'glass-paint']) {
+  const checks = names(['src/landmarks/' + module + '.js']);
+  for (const test of ['landmark-far-residency', 'landmark-skyline'])
+    assert.ok(checks.includes(test + '.mjs'), module + ' ' + test);
+  if (module !== 'glass-paint') assert.ok(checks.includes('landmark-far-sleep.mjs'));
+  if (module === 'index') assert.ok(checks.includes('dmc-mbc.mjs'));
+}
+assert.ok(names(['public/lib/corner-rows.js']).includes('landmark-far-residency.mjs'));
+const highlights = names(['src/surface-highlights.js']);
+assert.ok(highlights.includes('landmark-skyline.mjs') && highlights.includes('evening-walls.mjs'));
+assert.ok(highlights.includes('dmc-mbc.mjs'));
+for (const file of ['src/region-travel.js', 'src/streamer.js', 'public/app-ext/crossing.js', 'public/data/frontier.bin'])
+  assert.ok(names([file]).includes('region-no-answer.mjs'), file);
+assert.ok(names(['src/startup.js']).includes('first-street.mjs'));
 for (const file of ['scripts/vite-glsl-minify.mjs', 'src/surface-highlights.js', 'src/street-surfaces.js']) {
   assert.ok(names([file]).includes('vite-glsl-minify.mjs'), file);
 }
@@ -543,7 +590,7 @@ const taxi = 'regional-taxi-stands.mjs', queue = 'regional-ktx-taxi-queue.mjs';
 assert.equal(phaseFor(queue), phaseFor(taxi));
 assert.deepEqual(executionPlan([taxi, queue]), [{ name: taxi, args: ['--with-queue'] }]);
 assert.deepEqual(executionPlan(['webgpu-pipeline.mjs']).map(e => e.args.join(' ')).sort(), ['webgl2', 'webgpu'].flatMap(m => ['cold', 'first', 'high', 'still', 'top'].map(p => `--${m} --${p}`)), 'every part runs on both backends, each with its own time limit');
-assert.deepEqual(executionPlan(['webgpu-hooks.mjs']).map(e => e.args.join(' ')).sort(), ['--gl --thin', '--gl --usual', '--target --thin', '--target --usual']);
+assert.deepEqual(executionPlan(['webgpu-hooks.mjs']).map(e => e.args.join(' ')).sort(), ['--gl --frames', '--gl --models', '--target --frames', '--target --models']);
 {
   // No part may be named in one file only.
   const known = /\^--\(([\w|]+)\)\$/.exec(readFileSync('tests/webgpu-pipeline.mjs', 'utf8'))[1].split('|');

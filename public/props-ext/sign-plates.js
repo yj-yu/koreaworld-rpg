@@ -52,6 +52,8 @@ export function signPlates({ atlas, line, legendMesh }) {
         for (let i = 0; i < idx.length; i += 3) I.push(o + idx[i], o + idx[i + (back ? 2 : 1)], o + idx[i + (back ? 1 : 2)]);
       }
     },
+    // for a drawing that fills the buffers itself: position, uv, index, colour, reflection (app-ext/guide-signs.js mastSign)
+    raw(draw) { draw({ P, U, I, C, E }); },
     mesh(name) {
       if (!P.length) return null;
       const m = legendMesh(atlas, P, U, I, name);

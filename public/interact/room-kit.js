@@ -103,8 +103,16 @@ export function createKit(THREE, o) {
   const groups = {}, occ = [], big = [], lamps = [], windows = [], jobs = [], blocks = [], rnd = random(seed), linear = new Map();
   const G = name => groups[name] ||= { p: [], n: [], u: [], c: [], i: [], hard: [] };     // hard: vertices lit one by one
   const lin = col => { let v = linear.get(col); if (!v) { C.set(col); linear.set(col, v = [C.r, C.g, C.b]); } return v; };
-  // The plain cell is white all over. One point of it is enough, and a thin rail far away cannot pick up its neighbours on the sheet.
-  const PLAIN = [.5 / N8, 1 - .5 / N8], cellUV = (art, a, b) => art === SURF.plain ? PLAIN : inCell(art, a, b), inCell = ([cx, cy, w, h], a, b) => [(cx + .012 + a * (w - .024)) / N8, 1 - (cy + .012 + (1 - b) * (h - .024)) / N8];
+  // A whole triangle at one UV can turn black with anisotropic filtering.
+  // Use a few texels near the centre of the cell so a distant, thin
+  // rail still won't pick up a neighbouring picture.
+  const centre = ([x, y, w, h], u, v) => [(x + w / 2 + (u - .5) / 64) / N8, 1 - (y + h / 2 - (v - .5) / 64) / N8];
+  // A bevel shares the corners of two faces. Mirrored grain can put both
+  // ends of each face at one texel. Inset a different direction on each
+  // axis so the strip still has a texture footprint, without extra vertices.
+  const cellUV = (art, a, b, axis) => art === SURF.plain ? centre(art, a, b)
+    : inCell(art, axis === 1 ? .002 + .996 * a : a, axis === 2 ? .002 + .996 * b : b);
+  const inCell = ([cx, cy, w, h], a, b) => [(cx + .012 + a * (w - .024)) / N8, 1 - (cy + .012 + (1 - b) * (h - .024)) / N8];
   const look = tag => FINISH[tag] || FINISH[''];
   const shadow = (x0, y0, z0, x1, y1, z1) => occ.push(min(x0, x1), min(y0, y1), min(z0, z1), max(x0, x1), max(y0, y1), max(z0, z1));
 
@@ -126,7 +134,8 @@ export function createKit(THREE, o) {
       const flip = (ax === 0 ? -sg : ax === 1 ? -sg : sg) > 0;
       for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
         const q = [0, 0, 0], a = i / nu, e = j / nv; q[ax] = h[ax] * sg; q[u] = (a * 2 - 1) * du; q[v] = (e * 2 - 1) * dv;
-        const wave = (t, n) => n < 2 ? t : 1 - abs((t * n) % 2 - 1), au = wave(a, ru), ev = wave(e, rv), a2 = (ax === 0 ? -sg : ax === 1 ? 1 : sg) > 0 ? au : 1 - au, [U, V] = turn ? cellUV(art, ev, a2) : cellUV(art, a2, ax === 1 ? 1 - ev : ev);
+        const wave = (t, n) => n < 2 ? t : 1 - abs((t * n) % 2 - 1), au = wave(a, ru), ev = wave(e, rv), a2 = (ax === 0 ? -sg : ax === 1 ? 1 : sg) > 0 ? au : 1 - au;
+        const [U, V] = cellUV(art, turn ? ev : a2, turn ? a2 : ax === 1 ? 1 - ev : ev, b && ax);
         base.push(put(q[0], q[1], q[2], n[0], n[1], n[2], U, V, big));
         if ((i === 0 || i === nu) && (j === 0 || j === nv)) { const s = [0, 0, 0]; s[ax] = sg; s[u] = i ? 1 : -1; s[v] = j ? 1 : -1; corner[nm.toLowerCase() + s.join()] = base[base.length - 1]; }
       }
@@ -143,11 +152,16 @@ export function createKit(THREE, o) {
   }
   // Turned shapes: profile [[radius, height], ...] from bottom to top. dir: 'y' upright, 'x' or 'z' lying. sq: squash across.
   function lathe(x, y, z, profile, col, tag = '', { seg = low ? 10 : 14, dir = 'y', cell, ry = 0, sq = 1, cap = true } = {}) {
-    const [name, surf] = look(tag), g = G(name), c = lin(col), art = cell || SURF[surf], cs = cos(ry), sn = sin(ry), n = profile.length, y0 = profile[0][1], y1 = profile[n - 1][1] - y0 || 1;
+    const [name, surf] = look(tag), g = G(name), c = lin(col), art = cell || SURF[surf], cs = cos(ry), sn = sin(ry), n = profile.length, y0 = profile[0][1], end = profile[n - 1][1];
+    // A bowl or an umbrella stand can turn back down on the inside.
+    // Fit the entire rim in the same patch, even if it ends near the base.
+    let lo = y0, hi = y0;
+    for (let k = 1; k < n; k++) { const at = profile[k][1]; lo = min(lo, at); hi = max(hi, at); }
+    const from = end < y0 ? hi : lo, span = (end < y0 ? lo - hi : hi - lo) || 1;
     const put = (vx, vy, vz, nx, ny, nz, u, v) => { if (dir === 'x') [vx, vy, nx, ny] = [vy, -vx, ny, -nx]; else if (dir === 'z') [vz, vy, nz, ny] = [vy, -vz, ny, -nz]; const [U, V] = cellUV(art, u, v); g.p.push(x + vx * cs + vz * sn, y + vy, z - vx * sn + vz * cs); g.n.push(nx * cs + nz * sn, ny, -nx * sn + nz * cs); g.u.push(U, V); g.c.push(...c); return g.p.length / 3 - 1; };
     for (let k = 0; k < n - 1; k++) {
       const [r0, a0] = profile[k], [r1, a1] = profile[k + 1], dr = r1 - r0, dh = a1 - a0, l = hypot(dr, dh) || 1, nr = dh / l, ny = -dr / l, first = g.p.length / 3;
-      for (let i = 0; i <= seg; i++) { const t = i / seg * PI * 2, s = sin(t), q = cos(t); put(s * r0, a0, q * r0 * sq, s * nr, ny, q * nr, i / seg, (a0 - y0) / y1); put(s * r1, a1, q * r1 * sq, s * nr, ny, q * nr, i / seg, (a1 - y0) / y1); }
+      for (let i = 0; i <= seg; i++) { const t = i / seg * PI * 2, s = sin(t), q = cos(t); put(s * r0, a0, q * r0 * sq, s * nr, ny, q * nr, i / seg, (a0 - from) / span); put(s * r1, a1, q * r1 * sq, s * nr, ny, q * nr, i / seg, (a1 - from) / span); }
       for (let i = 0; i < seg; i++) { const a = first + i * 2; if (r0 > 1e-4) g.i.push(a, a + 2, a + 1); if (r1 > 1e-4) g.i.push(a + 1, a + 2, a + 3); }
     }
     const [rt, at] = profile[n - 1]; if (cap && rt > .004) { const first = g.p.length / 3; put(0, at, 0, 0, 1, 0, .5, .5); for (let i = 0; i <= seg; i++) { const t = i / seg * PI * 2; put(sin(t) * rt, at, cos(t) * rt * sq, 0, 1, 0, .5 + sin(t) * .3, .5 + cos(t) * .3); } for (let i = 0; i < seg; i++) g.i.push(first, first + 1 + i, first + 2 + i); }
@@ -156,12 +170,12 @@ export function createKit(THREE, o) {
   const cyl = (x, y, z, r, h, col, tag, opt) => lathe(x, y, z, [[r, -h / 2], [r, h / 2]], col, tag, opt);           // centre at x, y, z like the old lists
   // A bent pipe through points.
   function tube(pts, r, col, tag = 'metal', seg = low ? 6 : 8) {
-    const [name, surf] = look(tag), g = G(name), c = lin(col), art = SURF[surf]; let prev = -1, side = [1, 0, 0];
+    const [name, surf] = look(tag), g = G(name), c = lin(col), art = SURF[surf], uv = r < .03 ? centre : cellUV; let prev = -1, side = [1, 0, 0];
     pts.forEach((p, k) => {
       const a = pts[max(0, k - 1)], b = pts[min(pts.length - 1, k + 1)], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = hypot(...d) || 1, t = d.map(v => v / l);
       let s = side; const f = s[0] * t[0] + s[1] * t[1] + s[2] * t[2]; s = [s[0] - t[0] * f, s[1] - t[1] * f, s[2] - t[2] * f]; if (hypot(...s) < .1) s = abs(t[1]) < .9 ? [-t[2], 0, t[0]] : [0, -t[2], t[1]]; const m = hypot(...s); s = s.map(v => v / m); side = s;
       const u = [t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0]], first = g.p.length / 3;
-      for (let i = 0; i <= seg; i++) { const q = i / seg * PI * 2, nx = [0, 1, 2].map(j => s[j] * cos(q) + u[j] * sin(q)); g.p.push(p[0] + nx[0] * r, p[1] + nx[1] * r, p[2] + nx[2] * r); g.n.push(...nx); g.u.push(...(r < .03 ? cellUV(art, .5, .5) : cellUV(art, i / seg, k / (pts.length - 1)))); g.c.push(...c); }
+      for (let i = 0; i <= seg; i++) { const q = i / seg * PI * 2, nx = [0, 1, 2].map(j => s[j] * cos(q) + u[j] * sin(q)); g.p.push(p[0] + nx[0] * r, p[1] + nx[1] * r, p[2] + nx[2] * r); g.n.push(...nx); g.u.push(...uv(art, i / seg, k / (pts.length - 1))); g.c.push(...c); }
       if (prev >= 0) for (let i = 0; i < seg; i++) g.i.push(prev + i, prev + i + 1, first + i + 1, prev + i, first + i + 1, first + i);
       prev = first;
     });

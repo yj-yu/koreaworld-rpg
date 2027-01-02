@@ -75,6 +75,43 @@ try {
     res.after = [workers, stopped];
     hideDuring = false; hide(false);
     res.direct = direct;
+    // Drop one reply during a busy frame. Neither the retried texture nor the next picture
+    // should read back a GPU canvas on the main thread. Speed up only the missing reply.
+    let drop = 1, interrupted;
+    const schedule = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => schedule(fn, drop && ms === 10000 ? 5 : ms, ...args);
+    window.Worker = class extends Worker {
+      postMessage(...args) {
+        if (drop) { drop--; args[0].close(); if (!drop) interrupted?.(); return; }
+        super.postMessage(...args);
+      }
+    };
+    const restore = async () => {
+      M.redraw(map); paint(120); map.needsUpdate = true;
+      if (!await rests()) return false;
+      map.needsUpdate = true;
+      return await until(() => shot(scene) === next) && await rests();
+    };
+    res.retry = await restore() && await restore();
+    res.recovered = [workers, stopped, direct];
+    // A persistent hang still saves this picture, without disabling the next worker.
+    drop = 2;
+    res.bounded = await restore() && await restore();
+    res.next = [workers, stopped, direct];
+    // The second missing reply can race with a new sign or a discarded one.
+    // Neither should ever start a fallback readback of the old texture.
+    drop = 2;
+    interrupted = () => { M.redraw(map); paint(120); map.needsUpdate = true; };
+    M.redraw(map); paint(0); map.needsUpdate = true;
+    res.changed = await rests() && shot(scene) === next;
+    res.redrawDirect = direct;
+    drop = 2;
+    interrupted = () => map.dispose();
+    M.redraw(map); paint(0); map.needsUpdate = true;
+    const ends = stopped;
+    res.disposed = await until(() => stopped === ends + 2);
+    res.disposeDirect = direct;
+    window.setTimeout = schedule;
     // A worker that cannot read back an image must release the slot and leave the same fallback file.
     const F = await import('/fallback.js');
     const fallback = F.restCanvas(new T.CanvasTexture(plain), { after: 60, renderer: () => renderer });
@@ -82,6 +119,6 @@ try {
     return res;
   });
   assert.deepEqual(errors, []);
-  assert.deepEqual(out, { unseen: true, same: true, stays: true, copy: true, back: true, size: 64, redrawn: true, latest: true, reused: 1, hidden: 1, during: 1, resumed: true, after: [2, 2], direct: 0, fallback: true });
+  assert.deepEqual(out, { unseen: true, same: true, stays: true, copy: true, back: true, size: 64, redrawn: true, latest: true, reused: 1, hidden: 1, during: 1, resumed: true, after: [2, 2], direct: 0, retry: true, recovered: [4, 3, 0], bounded: true, next: [6, 5, 1], changed: true, redrawDirect: 1, disposed: true, disposeDirect: 1, fallback: true });
   console.log('canvas rest ok');
 } finally { await browser.close(); server.close(); }

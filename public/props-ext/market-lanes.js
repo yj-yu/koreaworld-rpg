@@ -28,6 +28,7 @@ export const LOOKS = {
   arch: { arch: 1 },
   ribs: { arch: 1, side: [.3, .32, .33], crown: CLEAR, steel: [.2, .21, .22] },
   film: { arch: 1, side: [.74, .75, .73], crown: [.8, .82, .82], steel: [.5, .51, .5] },
+  glass: { arch: 1, side: [.70, .74, .70], crown: [.80, .83, .78], steel: [.07, .19, .2], slats: [GREY] },
   mint: { arch: 1, side: [.60, .74, .62], crown: [.80, .84, .76], steel: [.10, .42, .27], slats: [GREY, GREY, GREY] },
   // Gwanak Sinsa: read by eye from road view at its three crossings, 2026-08: dark steel, milky sheets, grey louvres over the boards
   louvre: { arch: 1, side: [.66, .69, .7], crown: CLEAR, steel: [.055, .07, .085], slats: [GREY, GREY, GREY, GREY] },
@@ -67,6 +68,10 @@ export const LANES = [
   { id: 'yeongdeungpo-d', w: 5.6, eave: 5, line: [[-6219.6, 5111.8], [-6208.5, 5161.9]] },
   { id: 'yeongdeungpo-g1', look: 'cream', w: 5, eave: 5, line: [[-6245.5, 5162], [-6256.3, 5199]] },
   { id: 'yeongdeungpo-g2', alley: 1, look: 'cream', w: 5, eave: 5, line: [[-6333, 5143], [-6342.2, 5175]] },
+  // Dongwon traditional market (동원전통종합시장) at Myeonmok station: an aerial picture, road view at its four mouths (June and July 2026) and under the east part (April 2013). Own roof: ../markets/dongwon-roof.js
+  { id: 'dongwon', look: 'glass', w: 6.4, eave: 6.6, open: [0, 104, 177, 229, 245], was: [[9911.4, -2568.2], [10014.3, -2597.5], [10086.5, -2618], [10136.6, -2632.2], [10197.2, -2649.3]], hold: [[9911.4, -2568.2], [10197.2, -2649.3]], line: [[9915, -2570.7], [9960, -2583.3], [9985, -2590.7], [10013, -2597.6], [10050, -2608.4], [10085, -2619.4], [10115, -2627.9], [10136, -2634], [10165, -2641.9], [10183.2, -2646.3]] },
+  { id: 'dongwon-s', look: 'glass', w: 6.4, eave: 6.6, was: [[10014.3, -2597.5], [10032.8, -2529.1]], hold: [[10032.8, -2529.1]], line: [[10014.9, -2595], [10026.9, -2541]] },
+  { id: 'nammun', look: 'white', w: 7, eave: 5.6, open: [57, 113, 164, 215], line: [[-6804, 10150.4], [-6806.1, 10177.1], [-6808.5, 10207], [-6812.9, 10262.8], [-6817, 10313.9], [-6821.1, 10364.9], [-6824.4, 10406.5]] }, // 별빛남문시장, Doksan-dong
   { id: 'yongmun', look: 'mint', w: 6, eave: 4.9, open: [18], was: [[-1646.9, 3275.6], [-1638.7, 3285], [-1635.2, 3292.2], [-1629.8, 3297.8], [-1623.4, 3302.5], [-1572.5, 3360.7], [-1561.2, 3366.4]], line: COVERED },
   { id: 'yongmun-side', look: 'mint', w: 4.4, eave: 4.6, line: [[-1636.6, 3283.6], [-1623.6, 3277.4]] },
   { id: 'yongmun-open', sky: 1, whole: 1, w: 8.4, eave: 5, line: OPEN },

@@ -6,6 +6,7 @@
  *                 Other ground of the yard keeps its cover, what lies there is not mapped.
  *   parking:      urban ground -> 14 asphalt under baked stall plates (slot 149), or 16 + stall direction where no plate stands (estimated stalls).
  *   construction: urban ground -> 12 bare soil, away from roads and buildings. Sites that still hold many buildings are skipped.
+ *                 The ground of estates that are finished since (lots of scripts/lib/seoul-new-estates.json) keeps its own.
  *                 Redevelopment zones that are building sites today (data/seoul-sites/sites.json) are bare all over, gardens of the old houses too.
  *                 `soil`: 4 there paints sandy earth, which shows between houses as well, where 12 is drawn as paving,
  *                 up to the hoarding.
@@ -16,7 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { readSeoulSites, toRing } from './lib/seoul-sites.mjs';
+import { readSeoulSites, ringsOf, toRing } from './lib/seoul-sites.mjs';
 import { trackPoints } from './lib/track-points.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), PUB = path.join(ROOT, 'public'), CHECK = process.argv.includes('--check');
@@ -56,6 +57,10 @@ function stalls(p) {
   return Math.round(((best[1] % q + q) % q) / q * 16) % 16;
 }
 
+// Flat outlines [x, z, x, z ...] of new estates: the map still shows some of them as building sites
+const lots = Object.values(read('scripts/lib/seoul-new-estates.json').lots).flat().map(l => l.reduce((o, v, i) => (i % 2 ? o.at(-1).push(v) : o.push([v]), o), []));
+const finished = q => { const x = x0 + q % nx * cell, z = z0 + Math.floor(q / nx) * cell; return lots.some(l => inside(x, z, [l])); };
+
 const want = new Uint8Array(nx * nz), stats = { yards: 0, lots: 0, sites: 0, builtSites: 0 };
 for (const [kind, raw] of read('data/overture-yards.json').rows) {
   const rings = raw.map(r => r.reduce((o, v, i) => (i % 2 ? o.at(-1).push(-(v - O.lat) * O.kz) : o.push([(v - O.lon) * O.kx]), o), []));
@@ -69,12 +74,12 @@ for (const [kind, raw] of read('data/overture-yards.json').rows) {
     const id = plates.some(p => inside(p[0], p[1], rings)) ? 14 : 16 + stalls(rings[0]);
     for (const q of cells) if (!want[q]) want[q] = id;
   } else if (cells.filter(q => taken[q]).length > .4 * cells.length) stats.builtSites++;
-  else { stats.sites++; for (const q of cells) if (!want[q] && !taken[q]) want[q] = 12; }
+  else { stats.sites++; for (const q of cells) if (!want[q] && !taken[q] && !finished(q)) want[q] = 12; }
 }
 
 // A finished estate has paving and lawns again, so its ground stays. Behind a hoarding known from pictures the earth reaches to its foot
 const cleared = new Uint8Array(nx * nz);
-for (const { ring: whole, down, share, fence, soil = 12 } of readSeoulSites()) {
+for (const { ring: whole, down, share, fence, soil = 12 } of readSeoulSites().flatMap(s => ringsOf(s).map(ring => ({ ...s, ring })))) {
   const ring = down || whole; // where houses still stand the ground stays too
   if (share > .9) continue;
   const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]), [i0, i1] = near(Math.min(...xs), Math.max(...xs), x0, nx), [j0, j1] = near(Math.min(...zs), Math.max(...zs), z0, nz);

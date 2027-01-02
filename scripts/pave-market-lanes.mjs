@@ -5,6 +5,7 @@
 // Side streets ended in the middle of the market. Now their surface ends at the edge of the floor, and a path (class 7), a hand wide,
 // hidden under the paving, keeps them joined for people on foot. A street that crosses the market stays whole, unless the lane is `whole`.
 // A lane with `was` has its line moved off the line of the map (to the middle between the house fronts): the street goes along with it.
+// A junction in `hold` stays where the map has it: only the street of the lane is led from there to the end of `line`.
 // A lane with `alley` is no street of the map: its floor is added.
 //   node scripts/pave-market-lanes.mjs [--check]
 // Afterwards, in this order: add-river-paths, build-turn-links, build-playgrounds, build-station-paint --write, bake-real-shops,
@@ -55,10 +56,19 @@ function foot(x, z, line) {
   return best;
 }
 // Moves the streets of one tile from the line `was` to `line`. Side streets that an earlier run cut at the old floor are joined again first.
-function move(roads, { was, line, w }) {
-  const old = (x, z) => foot(x, z, was).d < .3 && foot(x, z, line).d > .2;
+function move(roads, { was, line, w, hold = [] }) {
+  const held = (x, z) => hold.some(h => Math.hypot(h[0] - x, h[1] - z) < .3);
+  let led = 0;
+  for (const r of roads) for (const end of [0, 1]) {
+    const n = r.pts.length, e = end ? n - 2 : 0, b = end ? n - 4 : 2, x = r.pts[e], z = r.pts[e + 1];
+    if (!held(x, z) || foot(r.pts[b], r.pts[b + 1], line).d > 4) continue;
+    const f = foot(x, z, line);
+    if (Math.hypot(f.x - r.pts[b], f.z - r.pts[b + 1]) < .3) continue;
+    r.pts = [...r.pts]; r.pts.splice(end ? n - 2 : 2, 0, f.x, f.z); led = 1;
+  }
+  const old = (x, z) => !held(x, z) && foot(x, z, was).d < .3 && foot(x, z, line).d > .2;
   const on = r => { for (let i = 0; i < r.pts.length; i += 2) if (old(r.pts[i], r.pts[i + 1])) return true; return false; };
-  if (!roads.some(on)) return 0;
+  if (!roads.some(on)) return led;
   for (let i = roads.length - 1; i >= 0 && roads[i].c === PATH && roads[i].w < .2; i--) {
     const p = [...roads[i].pts], [x, z] = p.slice(-2), near = (a, b) => Math.hypot(a - x, b - z) < .1;
     if (foot(p[0], p[1], was).d > .3) continue;
@@ -74,7 +84,7 @@ function move(roads, { was, line, w }) {
     if (!on(r)) continue;
     const pts = []; let last = null;
     for (let i = 0; i < r.pts.length; i += 2) {
-      const x = r.pts[i], z = r.pts[i + 1], f = foot(x, z, line), hit = foot(x, z, was).d < .3;
+      const x = r.pts[i], z = r.pts[i + 1], f = foot(x, z, line), hit = !held(x, z) && foot(x, z, was).d < .3;
       // between two points of the lane the bends of its line
       if (hit && last) { const mid = at.filter(q => q[0] > Math.min(last.s, f.s) + .5 && q[0] < Math.max(last.s, f.s) - .5); for (const q of last.s < f.s ? mid : mid.reverse()) pts.push(q[1], q[2]); }
       pts.push(...hit ? [f.x, f.z] : [x, z]); last = hit ? f : null;

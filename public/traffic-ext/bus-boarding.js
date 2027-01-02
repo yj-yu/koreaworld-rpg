@@ -66,6 +66,11 @@ export function upstreamRoute(route, e) {
   return tree;
 }
 
+export function coachRetryActive(clock, retries, stop, bus) {
+  return Array.isArray(retries) && retries.some(retry =>
+    retry.stop === stop && retry.bus === bus && clock < retry.until);
+}
+
 export function createBusBoarding(c) {
   const { st } = c, fleet = () => c.fleet(), P = st.pos, G = () => globalThis.__game, now = c.now;
   // 막대 글자는 채운 한국어로 두면 i18n이 화면에서 바꾼다. 번호 없는 버스(노선 추정)는 앞의 문구를 쓴다
@@ -78,6 +83,9 @@ export function createBusBoarding(c) {
   const open = a => doorOpen(a, now());
   let stop = null, call = null, step = null, armed = false, scan = 0, stay = 0, gap = 0, none = false, idle = 0, gone = 0, served = 0;
 
+  // Only retry a stalled bus at this stop after 90 seconds. Keep
+  // different buses and different stops independent.
+  let retries = [];
   // ---- 정류장과 버스 부르기 ----
   function nearEdges(x, z, r) { const L = []; c.eachNear(x, z, e => { if (e.b && !e.dead) L.push(e); }, r); return L; }
   const at = (e, s) => { const o = [0, 0, 0, 0]; c.sample(e, [s], o); return o; };
@@ -142,7 +150,14 @@ export function createBusBoarding(c) {
       bus.nf = bus.n2e = bus.n3e = null;
   }
   function claim() {
-    const e = stop, S = c.service?.(), buses = fleet();
+    const e = stop, S = c.service?.();
+    let buses = fleet();
+    if (retries.length) {
+      const clock = now();
+      retries = retries.filter(r => clock < r.until);
+      // The search and its spare-vehicle fallback must use the same list.
+      if (retries.length) buses = buses.filter(a => !coachRetryActive(clock, retries, e, a));
+    }
     let active;
     if (S && e.nbs) {
       for (const a of buses) {
@@ -157,9 +172,9 @@ export function createBusBoarding(c) {
     for (const [k, tree] of T3) for (const a of buses) {
       if (k >= 0 && a.krt !== k || !usable(a) || guided(a) || !fits(a) || a.edge === e && a.servedStop) continue;
       const d = left(a, tree, e) + (tree.get(a.edge)?.q || 0) * RED;
-      if (d >= 0 && d < bd && !(call?.bad === a)) { bd = d; best = [a, tree, k]; }
+      if (d >= 0 && d < bd) { bd = d; best = [a, tree, k]; }
     }
-    if (S) { if (!best) { gap = 1; return; } } else if (bd > FAR) best = send(e, T3) || best;
+    if (S) { if (!best) { gap = 1; return; } } else if (bd > FAR) best = send(e, T3, buses) || best;
     if (!best) { gap = 4; none = !fleet().some(a => a.active && !a.off) && ++idle > 2; return; }
     idle = 0;
     const [bus, tree, k] = best; none = false;
@@ -167,8 +182,8 @@ export function createBusBoarding(c) {
     call = { e, bus, tree, k, route: k >= 0 ? c.routes()[k] : null, spawn: bus.spawnN, t: 0, d0: 0, still: 0, came: false };
   }
   // 안 보이는 길 위에, 멀리 있고 안 보이는 버스를 놓는다. 눈앞에서 생기거나 사라지지 않는다
-  function send(e, T3) {
-    const spare = fleet().filter(a => (a.active ? usable(a) && !guided(a) && !(a.motion[2] > 0) && !c.inShot(a) && c.unseen(a.motion[4], a.motion[6], P.x, P.z) : !a.off) && !a.c0)
+  function send(e, T3, buses) {
+    const spare = buses.filter(a => (a.active ? usable(a) && !guided(a) && !(a.motion[2] > 0) && !c.inShot(a) && c.unseen(a.motion[4], a.motion[6], P.x, P.z) : !a.off) && !a.c0)
       .sort((a, b) => (b.active ? hypot(b.motion[4] - P.x, b.motion[6] - P.z) : 1e9) - (a.active ? hypot(a.motion[4] - P.x, a.motion[6] - P.z) : 1e9));
     if (!spare.length) return null;
     const spots = [];
@@ -227,7 +242,11 @@ export function createBusBoarding(c) {
     const d = left(bus, tree, e);
     if (Number.isNaN(d)) return;
     call.d = d;
-    if (abs(d - call.d0) > 3) { call.d0 = d; call.still = 0; } else if (!call.came && (call.still += dt) > 90) { const bad = bus; release(); call = null; gap = 1; bad.way = null; }
+    if (abs(d - call.d0) > 3) { call.d0 = d; call.still = 0; }
+    else if (!call.came && (call.still += dt) > 90) {
+      retries.push({ bus, stop: e, until: now() + 90 });
+      release(); gap = 1;
+    }
   }
   /** 시간표로 이 정류장에 올 다음 버스들 */
   let soon = [];

@@ -23,11 +23,13 @@ function usesBoth({ row, at }, a, b) {
 export function legServices(data, rows, from, to, stops, leg) {
   const a = stops[leg], b = stops[leg + 1];
   const options = choices(data, rows, undefined, to, a, b);
-  if (stops.length < MAX_STOPS - 1) return options;
+  // Even with two free slots a previous visit can block a kerb.
+  const tight = stops.length >= MAX_STOPS - 1;
+  if (!tight && !stops.some(pin => pin[1].endsWith(', 추정 위치'))) return options;
   function fits(option) {
     const { row, at } = option, [, x, z] = row[4][at];
     if (stops.length === MAX_STOPS) return usesBoth(option, a, b);
-    if ((row[2] !== a[3] || row[3] !== a[4]) && (x !== b[3] || z !== b[4])) return false;
+    if (tight && (row[2] !== a[3] || row[3] !== a[4]) && (x !== b[3] || z !== b[4])) return false;
     try {
       insertRide(stops, leg, ridePoints(data, from, option));
       return true;

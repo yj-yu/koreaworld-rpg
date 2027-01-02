@@ -237,7 +237,7 @@ export function visit(T, { hour, low }, place, entry, current, design, make) {
           label: '자리에 앉기',
           run() {
             const st = h.K.g.st,
-              { camYaw, camPitch, camDist } = st;
+              { camYaw, camPitch, camDist, seat: control } = st;
             st.camYaw = seat.yaw + Math.PI;
             // Seated eye height and a clear sight line over the next row.
             st.camDist = 0.045;
@@ -247,6 +247,7 @@ export function visit(T, { hour, low }, place, entry, current, design, make) {
               doing: 'hands_lap',
               stop: '일어나기',
               onEnd() {
+                if (st.seat !== control) return;
                 st.camDist = camDist;
                 st.camPitch = camPitch;
                 if (h.closed || h.K.closed || st.home !== h || st.mode !== 'walk') return;

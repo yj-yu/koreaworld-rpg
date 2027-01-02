@@ -213,3 +213,44 @@ for (const [id, from, to, seconds, skipped] of [
   assert.deepEqual(network.trip(0, 0, 40000, 0),
     { from: 'A', to: 'C', via: 'B', line: '0', nextLine: '31', min: 23 });
 }
+
+// Independent reference: relax a complete ride on each corridor three
+// times. Do not use the routing masks, position index or junction order.
+function relax(previous) {
+  const next = new Float64Array(core.stations.length).fill(Infinity);
+  for (const { st, seconds } of core.lines) {
+    for (let i = 0; i < st.length; i++) {
+      const start = previous[st[i].i];
+      if (!Number.isFinite(start)) continue;
+      for (let j = 0; j < st.length; j++) {
+        if (i === j) continue;
+        const end = st[j].i;
+        next[end] = Math.min(next[end], start + Math.abs(seconds[j] - seconds[i]));
+      }
+    }
+  }
+  return next;
+}
+
+let extended = 0;
+for (const a of core.stations) {
+  const seed = new Float64Array(core.stations.length).fill(Infinity);
+  seed[a.i] = 0;
+  const best = relax(relax(relax(seed)));
+  for (const b of core.stations) {
+    const trip = core.travel([a.x, a.z, 0, 'travel', b.x, b.z], b.x, b.z);
+    const old = ride(a, b);
+    if (old || !Number.isFinite(best[b.i]) || Math.hypot(a.x - b.x, a.z - b.z) < JUMP_M) {
+      assert.deepEqual(trip, old);
+      continue;
+    }
+    const x = stations.get(trip.via), y = stations.get(trip.onward);
+    assert.equal(new Set([a, x, y, b]).size, 4);
+    const rideSeconds = seconds(trip.line, a, x) + seconds(trip.nextLine, x, y) + seconds(trip.lastLine, y, b);
+    assert.equal(rideSeconds, best[b.i], a.name + ' to ' + b.name);
+    assert.equal(trip.min, Math.round((data.access + 2 * data.transfer + rideSeconds) / 60));
+    extended++;
+  }
+}
+assert.ok(extended > 0);
+console.log('[PASS] two-change rail journeys', extended);

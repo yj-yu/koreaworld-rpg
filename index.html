@@ -114,47 +114,72 @@
       addEventListener('pagehide', () => { run.end = 1; save(); });
       addEventListener('pageshow', e => { if (e.persisted) { delete run.end; at(); } });
       W.__koopEnd = why => note(why, at());
-      // 그래픽 장치를 빼앗기면 브라우저가 보통 몇 초 안에 돌려준다(src/main.js가 도시를 다시 올린다). 드라이버가 거듭 죽으면 돌려주지 않아
-      // 화면이 아무 말 없이 멈춘 채 남았다. 보고 있는 동안 8초를 기다려도 돌아오지 않으면 이 자리에서 다시 여는 단추를 보인다. 저절로 열지는 않는다.
-      let gone = 0, card = null;
-      // 안전장치: 노는 중에는 어떤 코드도 이 페이지를 저절로 다시 열거나 다른 주소로 옮기지 못한다. 다시 불러오면 로딩을 처음부터 봐야 해서
-      // 사람이 떠난다. 멈춘 채 기다리는 편이 낫다. 사람이 단추를 눌렀을 때만 __koopGo()가 2초 동안 길을 연다 (tests/no-reload.mjs).
-      let may = 0; W.__koopGo = () => { may = Date.now(); };
-      W.navigation?.addEventListener('navigate', e => {
-        if (!e.cancelable || e.userInitiated || e.hashChange || e.downloadRequest != null || e.destination.sameDocument || e.navigationType === 'traverse' || Date.now() - may < 2e3) return;
-        const r = at(); if (!r.play) return;
-        e.preventDefault(); note('reload-blocked', r); console.warn('[stay] blocked a page load in play: ' + e.navigationType + ' ' + e.destination.url);
-      });
-      // 화면을 더 그릴 수 없을 때 보이는 카드. 저절로 넘어가지 않고, 누르면 go가 이 자리에서 다시 연다 (src/webgpu/guard.js도 쓴다).
-      const offer = W.__koopOffer = go => {
-        if (card) return;
-        card = D.createElement('div'); card.id = 'gfx-gone'; card.setAttribute('role', 'alertdialog');
-        card.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:#080b10cc;color:#e5e9f0;font:16px/1.5 system-ui,sans-serif';
-        const p = D.createElement('p'), b = D.createElement('button');
-        p.style.margin = 0; p.textContent = '그래픽 장치가 멈춰 화면을 그릴 수 없습니다';
-        b.type = 'button'; b.textContent = '이 자리에서 이어 하기'; b.style.cssText = 'font:inherit;padding:12px 24px;border:0;border-radius:10px;background:#2b6cdf;color:#fff;cursor:pointer';
-        b.onclick = () => { b.disabled = true; W.__koopGo(); go(); };
-        card.append(p, b); D.body.append(card); D.exitPointerLock?.(); b.focus();
-      };
-      const main = e => e?.target?.id === 'c';
-      addEventListener('webglcontextrestored', e => { if (main(e)) { gone = 0; card?.remove(); card = null; } }, true);
       addEventListener('webglcontextlost', e => {
+        if (e.target?.id !== 'c') return;
         const r = at(); note('graphics-lost', r);
-        if (r.play && !r.hid) lighter(lean); // 보고 있는데 그래픽을 빼앗겼다면 이것도 메모리가 모자란 것이다
-        if (!main(e) || gone) return;
-        gone = 1;
-        const w = setInterval(() => {
-          if (!gone) return clearInterval(w);
-          if (D.hidden || ++gone <= 8) return;
-          clearInterval(w);
-          offer(() => {
-            const r = at(); note('graphics-gone', r);
-            if (r.play && r.lat) S.setItem('koop.resume', JSON.stringify({ lat: r.lat, lon: r.lon, t: Date.now(), go: 1, fly: r.fly }));
-            location.reload();
-          });
-        }, 1e3);
+        if (r.play && !r.hid) lighter(lean);
       }, true);
     } catch {} })();
+
+    // 저장소가 차단된 탭에서도 동작한다. 누른 링크나 고른 설정으로 한 번만 이동한다.
+    (() => {
+      const W = window, D = document;
+      const playing = () => W.__game?.st?.pos && D.getElementById('loading')?.style.display === 'none';
+      let until = 0, link = '';
+      // WebKit can mark a scripted reload after a tap as userInitiated and a real link as the opposite.
+      // Its link navigation can also arrive after a zero delay timer. Remember only the tapped address.
+      if (W.navigation) addEventListener('click', e => {
+        const a = e.isTrusted && e.target?.closest?.('a[href],area[href]');
+        if (!a || a.href === W.location.href || a.target === '_blank' || a.hasAttribute('download')) return;
+        link = a.href; until = Date.now() + 1000;
+      }, true);
+      W.__koopGo = () => { link = ''; until = Date.now() + 2000; };
+      W.navigation?.addEventListener('navigate', e => {
+        if (!e.cancelable || e.hashChange || e.downloadRequest != null || e.destination.sameDocument || e.navigationType === 'traverse') return;
+        const chosen = e.navigationType !== 'reload' && Date.now() < until && (!link || link === e.destination.url);
+        until = 0; link = '';
+        if (chosen || !playing()) return;
+        e.preventDefault();
+        W.__koopEnd?.('reload-blocked');
+        console.warn('[stay] blocked a page load in play: ' + e.navigationType);
+      });
+      addEventListener('keydown', e => {
+        if (!e.cancelable || e.isComposing || e.altKey) return;
+        if (e.key !== 'F5' && !((e.ctrlKey || e.metaKey) && (e.code === 'KeyR' || e.key === 'r' || e.key === 'R'))) return;
+        if (playing()) { e.preventDefault(); e.stopImmediatePropagation(); }
+      }, true);
+
+      // WebGL은 같은 캔버스에서 복구한다(src/main.js). WebGPU에서 WebGL로 옮길 때만 전용 단추를 둔다.
+      let timer = 0, card = null;
+      const offer = W.__koopOffer = go => {
+        if (card) return;
+        card = D.createElement('div'); card.id = 'gfx-gone'; card.setAttribute('role', go ? 'alertdialog' : 'status');
+        card.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;background:#080b10cc;color:#e5e9f0;font:16px/1.5 system-ui,sans-serif';
+        const p = D.createElement('p');
+        p.style.margin = 0; p.textContent = go ? '그래픽 장치가 멈춰 화면을 그릴 수 없습니다' : '그래픽 복구를 기다리고 있습니다';
+        card.append(p); D.body.append(card); D.exitPointerLock?.();
+        if (!go) return;
+        const b = D.createElement('button');
+        b.type = 'button'; b.textContent = 'WebGL로 다시 열기'; b.style.cssText = 'font:inherit;padding:12px 24px;border:0;border-radius:10px;background:#2b6cdf;color:#fff;cursor:pointer';
+        b.onclick = () => { b.disabled = true; go(); };
+        card.append(b); b.focus();
+      };
+      addEventListener('webglcontextrestored', e => {
+        if (e.target?.id !== 'c') return;
+        clearInterval(timer); timer = 0; card?.remove(); card = null;
+      }, true);
+      addEventListener('webglcontextlost', e => {
+        if (e.target?.id !== 'c') return;
+        e.preventDefault(); // 브라우저에 이 캔버스를 돌려 달라고 요청
+        if (timer || card) return;
+        let seconds = 0;
+        timer = setInterval(() => {
+          if (D.hidden || ++seconds < 8) return;
+          clearInterval(timer); timer = 0;
+          offer(); W.__koopEnd?.('graphics-gone');
+        }, 1e3);
+      }, true);
+    })();
   </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <script>
@@ -204,7 +229,7 @@
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #080b10; font-family: Pretendard Variable, system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
-    canvas#c { display: block; width: 100%; height: 100%; cursor: grab; }
+    canvas#c { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
     canvas#c:active { cursor: grabbing; }
     .glass { background: var(--bg-glass); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 
@@ -1544,62 +1569,10 @@
   </script>
   <script type="module" src="/src/main.js"></script>
   <script>
-    // 배포 도중에 열려 있던 탭: 메모리의 옛 코드가 새 형식 청크, 지형 타일을 받으면 땅과 도로가 빠진다.
-    // 청크나 지형을 못 풀었을 때(streamer가 koop:skew를 보냄), 같은 오류가 프레임마다 되풀이될 때, 모듈을 못 불러올 때만 새 빌드인지 본다.
-    // 놀이 중에는 절대 저절로 다시 불러오지 않고 누르면 옮겨 가는 알림만 띄운다. 새 배포 31초 뒤 놀던 화면이 처음부터 다시 로딩됐다(2026-12-23 사용자 아이폰).
-    // 10분 넘게 숨겨졌다 돌아왔을 때는 저절로 다시 불러오지 않는다: 배포가 몇 분마다 있어 폰에서 앱을 잠깐 바꿨다 오면
-    // 로딩이 처음부터 다시 시작됐다(2026-12-12 사용자 아이폰). 옛 해시 JS는 pages-keep-assets가 남겨 두므로 옛 탭도 계속 돈다.
-    // 대신 누르면 다시 불러오는 작은 알림만 띄운다.
+    // 열어 둔 판은 현재 빌드로 끝낸다. 배포나 복귀 때 페이지를 바꾸거나 알림에 다시 열기 동작을 붙이지 않는다.
+    // pages-keep-assets가 이전 해시 파일도 남긴다. 새 빌드는 다음 방문 때 받는다.
     (() => {
-      const cur = document.querySelector('script[type="module"][src*="assets/"]')?.getAttribute('src');
-      if (!cur) return;
-      // 번들 밖 모듈과 데이터만 바뀐 배포도 새 빌드다 (scripts/vite-public-modules.mjs의 data-build)
-      const id = document.querySelector('script[data-build]')?.dataset.build;
-      const busy = [0, 0]; let hidAt = 0;
-      const en = () => document.documentElement.lang === 'en';
-      const go = () => {
-        const g = window.__game, P = g && g.st && g.st.pos;
-        window.__koopEnd?.('new-version');
-        // 지금 자리는 주소(?lat)가 아니라 sessionStorage에 한 번만 남긴다. 주소에 남기면 그 뒤 새로고침마다 빙의 고르기와 랜덤 시민 시작이 꺼졌다.
-        // 다시 불러온 페이지는 로딩이 끝나면 저절로 시작해 그 자리로 가고, 깃든 시민은 npc-ui가 저장값으로 되살린다
-        const O = g && g.manifest && g.manifest.origin, on = document.getElementById('loading')?.style.display === 'none';
-        try { if (on && P && O && isFinite(P.x)) sessionStorage.setItem('koop.resume', JSON.stringify({ lat: +(O.lat - P.z / O.kz).toFixed(5), lon: +(O.lon + P.x / O.kx).toFixed(5), t: Date.now(), go: 1, fly: window.__koopRun?.().fly })); } catch {}
-        // reload는 캐시에 남은 옛 index.html 대신 서버에 새로 묻는다. 사람이 누른 것이라 안전장치(__koopGo)를 연다
-        window.__koopGo?.(); location.reload();
-      };
-      // 알림 자리는 이미 있는 #toast를 빌려 쓴다(화면 겹침 0 규칙). 10초 동안만 누를 수 있다.
-      const offer = () => {
-        const tt = document.getElementById('toast'); if (!tt) return;
-        tt.textContent = en() ? 'New version available. Tap to reload' : '새 버전이 있어요. 누르면 이 자리에서 다시 불러옵니다';
-        tt.style.display = 'block'; tt.style.opacity = 1; tt.style.pointerEvents = 'auto'; tt.style.cursor = 'pointer'; tt.onclick = go;
-        setTimeout(() => { if (tt.onclick === go) { tt.onclick = null; tt.style.pointerEvents = ''; tt.style.cursor = ''; tt.style.opacity = 0; } }, 1e4);
-      };
-      const check = async force => {
-        const k = force ? 1 : 0; if (busy[k]) return; busy[k] = 1; setTimeout(() => { busy[k] = 0; }, 6e4);
-        try {
-          const t = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '');
-          // 새 렌더러가 기본이 되면 페이지 하나에 시작 스크립트가 둘이다 (scripts/webgpu-page.mjs)
-          const m = [...t.matchAll(/<script[^>]*type=\\?"module\\?"[^>]*src=\\?"([^"]*assets\/[^"\\]+)/g)].map(x => x[1]), ni = t.match(/data-build="([^"]+)"/)?.[1], nx = m[0] && m[0] + ' ' + ni;
-          if (!nx || ni === id && m.includes(cur)) return;
-          // 로딩이 막 시작됐을 때만 바로 옮겨 간다. 한참 기다린 화면이나 놀던 화면은 되돌리지 않는다.
-          const playing = () => document.getElementById('loading')?.style.display === 'none';
-          if (!force || playing()) { offer(); return; }
-          if (performance.now() > 8e3) { const w = setInterval(() => { if (playing()) { clearInterval(w); setTimeout(offer, 4e3); } }, 2e3); return; }
-          if (sessionStorage.getItem('koop.skew') === nx) return;
-          sessionStorage.setItem('koop.skew', nx);
-          go();
-        } catch {}
-      };
-      addEventListener('koop:skew', () => check(1));
-      // 배포 뒤 10분 동안 브라우저는 옛 index.html을 다시 쓸 수 있다. 옛 코드가 새 데이터를 받으면 가로수가 통째로 사라졌다(2026-12-22).
-      // 시작할 때 작은 번호 파일로 확인하고, 새 빌드가 있으면 놀이를 시작하기 전에 옮겨 간다.
-      if (id) fetch((location.pathname.split('/').pop() || 'index.html') + '.id', { cache: 'no-store' }).then(r => r.ok ? r.text() : id)
-        .then(now => { if (now.trim() !== id) check(1); }).catch(() => {});
-      // 새 빌드가 있을 때만, 빌드마다 한 번만 다시 불러온다. 같은 빌드의 버그라면 그대로 둔다.
-      let last = '', same = 0;
-      addEventListener('error', e => { if (!e.message) return; same = e.message === last ? same + 1 : 1; last = e.message; if (same === 30) check(1); });
-      addEventListener('unhandledrejection', e => { if (/dynamically imported module|importing a module script|does not provide an export|import .*not found/i.test(e.reason?.message)) check(1); });
-      document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); else if (hidAt && Date.now() - hidAt > 6e5) { hidAt = 0; check(0); } });
+      if (!document.querySelector('script[type="module"][src*="assets/"]')) return;
       // 놀이가 시작되고 30초 뒤, 이번에 받은 파일을 다음 방문을 위해 기기에 남긴다 (public/sw.js, 끄기 ?sw=0)
       const keep = setInterval(() => {
         if (document.getElementById('loading')?.style.display !== 'none') return;

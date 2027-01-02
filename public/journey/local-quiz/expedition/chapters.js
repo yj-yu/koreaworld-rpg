@@ -1,3 +1,12 @@
+import {decision} from './decision.js';
+import {cases} from './decision-cases.js';
+import {catchment, irrigation, metering} from './workshop-water.js';
+import {solar, battery, cinema} from './workshop-powerLab.js';
+import {cups, pulp, cloth} from './workshop-reuse.js';
+import {cue, seating, tickets} from './workshop-stageLab.js';
+import {layout, printRun, delivery} from './workshop-pressLab.js';
+import {interval, backup, gallery} from './workshop-photoLab.js';
+import {fixtures, relayClock, podium} from './workshop-gamesLab.js';
 import {build as tree} from './tree.js';
 import {build as tides} from './tides.js';
 import {build as harvest} from './harvest.js';
@@ -44,4 +53,26 @@ export const chapters = {
   heritage,
   tour,
   map,
+  catchment,
+  irrigation,
+  metering,
+  solar,
+  battery,
+  cinema,
+  cups,
+  pulp,
+  cloth,
+  cue,
+  seating,
+  tickets,
+  layout,
+  printRun,
+  delivery,
+  interval,
+  backup,
+  gallery,
+  fixtures,
+  relayClock,
+  podium,
+  ...Object.fromEntries(Object.entries(cases).map(([kind, model]) => [kind, decision(model)])),
 };

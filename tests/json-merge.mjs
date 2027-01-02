@@ -48,6 +48,49 @@ for (const file of ['data/asset-watermark-registry.json', 'public/data/landmark-
   assert.ok(mergeJsonText(text, text, text).text === text, `${file} must come back byte for byte`);
 }
 
+// A prop height fix follows the same fixture across a re-bake, never its old list index.
+{
+  const file = 'public/chunks/bake.json';
+  assert.ok(isSharedList(file));
+  assert.ok(!isSharedList('public/chunks/1_2/bake.json'));
+  const road = '[11,-0,8.5,-528,0.89,"road"]', moved = road.replace('8.5', '10.2');
+  const tree = '[149,-19192.3,20.2,-14090.7,-0.01,0.95,1,0.87]', lifted = tree.replace('20.2', '21');
+  const old = '[22,1,2,3,0,"street"]', added = '[8,2.00,-0,4,0.10,1.50]';
+  const list = (...rows) => Buffer.from('[' + rows.join(',') + ']');
+  const base = list(road, old, tree), heights = list(moved, old, lifted);
+  const check = (base, a, b, expected) => {
+    for (const [main, branch] of [[a, b], [b, a]]) {
+      const { conflicts, data } = mergeShared(file, base, main, branch);
+      if (expected) {
+        assert.deepEqual(conflicts, []);
+        assert.deepEqual(data, expected);
+      } else {
+        assert.ok(conflicts.length);
+        assert.equal(data, undefined);
+      }
+    }
+  };
+  check(base, heights, list(tree, added, road), list(lifted, added, moved));
+  check(base, heights, list(added, lifted, road), list(added, lifted, moved));
+  check(list(old, road, old), list(old, moved, old), list(added, old, old, road), list(added, old, old, moved));
+  check(base, list(moved, old, tree), list(road, old, lifted), heights);
+  check(base, heights, list(road, added)); // a missing target cancels every edit
+  check(base, heights, list(tree, road, road.replace('-0', '0.0')));
+  check(list(road, road, tree), list(moved, road, tree), list(added, road, tree));
+  for (const changed of [road.replace('8.5', '9'), road.replace('0.89', '1'), road.replace('road', 'street')]) {
+    check(base, heights, list(tree, changed));
+  }
+  check(base, heights, list(road, tree.replace('0.95', '0.96')));
+  check(base, list(moved, tree), list(tree, added, road)); // neither side changed only heights
+  check(base, list(road.replace('8.5', '8.50'), old, tree), list(tree, added, road));
+  for (const bad of ['[1,2,3,4]', '[1,2,3,4,5,6,7,8,9]', '[1,2,3,4,5,"other"]', '[1,02,3,4,5]', '[1,2,3,4,null]', '']) {
+    check(base, heights, list(road, tree, bad));
+  }
+  check(base, heights, Buffer.from(base + '\n'));
+  check(list(road, 'null'), list(moved, 'null'), list(road));
+  check('{}', '{"a":1}', '{"b":2}'); // no generic object merge on this path
+}
+
 // A new metro line and an independent refresh of the rest of the atlas, in either order.
 {
   const file = 'public/data/regional-names.json', real = readFileSync(file);

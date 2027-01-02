@@ -55,6 +55,8 @@ export function tradeOf(name, cat) {
   if (cat !== 1 || /편의점|이마트|롯데마트|하이마트|홈플러스|스마트|올리브영|다이소|유니클로|에잇세컨즈|안경|렌즈|카센터|타이어|애견|펫/.test(name)) return -1;
   if (/꽃집|꽃방|꽃가게|꽃배달|화원|플라워|플로리|화훼/.test(name)) return 1;
   if (/의류|옷|패션|보세|빈티지|구제|[여남]성복|아동복|부티크|양품/.test(name) && !/수선|잡화|신발|가방/.test(name)) return 2;
+  if (/(?:가전|전자|전산|가구|복권|로또|공구|폰)마트/.test(name)) return -1;
+  if (/문구마트/.test(name)) return 3;
   if (/청과|과일|야채|채소|농산|식자재|식료품|[슈수]퍼|마트|마켓|상회/.test(name) && !/플리마켓|마켓팅/.test(name)) return 0;
   return /화장품|코스메틱|잡화|문구|팬시|신발|구두|양말|가방|모자|소품|액세서리|악세사리|생활용품|완구|그릇|침구|이불/.test(name) ? 3 : -1;
 }
@@ -376,6 +378,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
       // Index only the glass actually drawn. A wide shop can have several
       // doors, and a sign can disappear when its tile is replaced.
       const entrances = new WeakMap(), landings = [], old = o.scene.userData.shopLandings;
+      const frames = [], previous = o.scene.userData.shopFrames;
       function entrance(sign, { x, z, yaw }, y) {
         const nx = Math.sin(yaw), nz = Math.cos(yaw), last = old?.[landings.length];
         const door = last && last.x === x && last.z === z && last.y === y && last.nx === nx && last.nz === nz ? last : { x, y, z, nx, nz };
@@ -461,6 +464,9 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
           // Only the swinging leaf is mounted on the projecting hinge.
           const wall = { x, z, y: d.y, yaw: d.yaw };
           set(SURROUND, wall, 1, 1, open ? night ? 2 : 1 : .48);
+          // The frame projects from the wall under the sign, even with the
+          // shutter down. Its bounds come from shopSurround.
+          frames.push([x, z, d.y - .26, d.y + 2.31, .66, s[5], s[6]]);
           if (open) {
             set(DOOR, d, 1, 1, 1);
             entrance(s, d, d.y);
@@ -475,6 +481,8 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
         if (t) m.visible = n[t] > 0 || !m.frustumCulled;
       });
       o.scene.userData.shopEntrances = entrances;
+      // A clock repaint need not move the stone around the doors.
+      if (previous?.length !== frames.length || frames.some((row, i) => row.some((v, j) => v !== previous[i][j]))) o.scene.userData.shopFrames = frames;
       // Repainted glass needs no new pavement layout. Include even unsigned doors.
       if (old?.length !== landings.length || landings.some((d, i) => d !== old[i])) o.scene.userData.shopLandings = landings;
       for (const hand of o.scene.userData?.doorsInUse?.values() || []) hand.restore?.();
@@ -487,7 +495,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const api = createStreetProps({
       ...o, geometry: G[0], material: shared, maxCount: 6000, radius: [180, 110], move: 40, target: 'shop', ground: true, col: true,
       compute: function* (ctx) { while (pedF === undefined) yield 'wait'; return yield* placeSteps({ ...ctx, kr: !!o.manifest?.chunks && !o.manifest.chunks[ctx.tx + ',' + ctx.tz], ped: pedF || undefined, pedSlots: pedS }); }, write: () => {}, onRebuild: placed => draw(placed, true),
-      onDispose: () => { delete o.scene.userData.shopEntrances; delete o.scene.userData.shopLandings; changes.delete(align); L.forEach(l => l.dispose()); extra.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }); },
+      onDispose: () => { delete o.scene.userData.shopEntrances; delete o.scene.userData.shopLandings; delete o.scene.userData.shopFrames; changes.delete(align); L.forEach(l => l.dispose()); extra.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }); },
     });
     const up = api.update;
     api.update = (dt, p) => {

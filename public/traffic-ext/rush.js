@@ -79,6 +79,9 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
       if (o.kind === 0 && c < .5 && o.v > 1.5) continue;          // 가로지르는 차는 피하지 않고 ahead가 기다린다
       obs.push([a, (o.len * c + o.wid * sn) / 2 + hl, l, o.ref && o.ref === ag.leader ? 99 : (o.wid * c + o.len * sn) / 2 + hw, o.v * dot]);
     }
+    // The next emergency run may be in another district. The options
+    // below use only distances and speeds, not the original people.
+    F.length = 0;
     const w = strict ? 2.2 : .16, sq = ag.rhX > 0 ? SQUEEZE : 0; if (sq) for (const o of obs) if (o[3] < 90) o[3] -= sq;
     const cost = c => {
       let cap = vMax; const d = c - here;
@@ -177,6 +180,8 @@ export function createRush({ sample, laneMin, laneRight, obAt, OB, st, agents, n
       const free = max(0, hit - (dot > .8 && o.v < .5 && o.kind === 0 && !strictNear(ag) ? ROOM - .6 : GAP) - 1), vo = same ? o.v * dot : 0, cap = free < .3 && !vo ? 0 : sqrt(vo * vo + 2 * br * free);
       if (cap < sp) { sp = cap; who = o.kind; ag._wr = o.ref; whoV = o.v; }
     }
+    F.length = 0;
+    if (who > 0 && !ag._wr?.rl) ag._wr = null;
     ag._who = who; ag._whoV = whoV; ag.rhT = sp < .5 ? (ag.rhT || 0) + 1 / 30 : 0;
     if (v > 4 && ag.rh) ag.rh.n = 0; // rh.n: 비집고 나가기를 해 본 횟수
     if (ag.rhT > 6) { ag.rhX = 5; ag.rhT = 1; if (ag.rh) ag.rh.n = min(3, (ag.rh.n || 0) + 1); } else if (ag.rhX > 0) ag.rhX -= 1 / 30;

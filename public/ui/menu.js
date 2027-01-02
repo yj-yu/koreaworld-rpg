@@ -72,12 +72,12 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       }
       // With the world drawn into its own targets only those shrink (app-ext/street-ao.js). Changing the canvas itself stops the Mac for 300 ms.
       if (r.worldPass) {
-        const floor = guard.far ? .6 : .75; // far behind (a weak integrated chip): a softer picture beats 5 fps
+        const floor = guard.far || guard.half ? .6 : .75; // far behind (a weak integrated chip): a softer picture beats 5 fps. At half the screen's rate: it beats 30 where 60 is in reach, and is undone if not
         const full = r.getPixelRatio(), was = r.viewScale || 1, now = Math.max(floor / full, was * f); if (now >= was - .01) return null;
         r.viewScale = now;
         return () => { if (Math.abs(r.viewScale - now) < .001) r.viewScale = was; };
       }
-      const was = r.getPixelRatio(), now = Math.max(guard.far ? .6 : .75, was * f); if (now >= was - .01) return null;
+      const was = r.getPixelRatio(), now = Math.max(guard.far || guard.half ? .6 : .75, was * f); if (now >= was - .01) return null;
       r.setPixelRatio(now);
       return () => { if (Math.abs(r.getPixelRatio() - now) < .01) r.setPixelRatio(was); };
     },
@@ -161,6 +161,9 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }
   const choice = graphicsChoice(), gaps = [], works = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0;
   let lastT = 0;
+  // The fastest the screen has shown in the last three minutes, frames a second. The guard needs it to tell a graphics card that
+  // takes two refreshes for a picture (30 on a 60 Hz screen, main thread idle) from a screen held at 30 Hz, which never shows more.
+  let peak = 0, peakAt = 0;
   const watch = t => {
     requestAnimationFrame(watch);
     if (lastT && t > lastT && gaps.length < 600) { gaps.push(t - lastT); works.push(G()?.workLast || 0); }
@@ -171,7 +174,10 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     const g = G(); if (g) { g.frameGuard = guard; g.offerLite ||= showLite; } // offerLite: 겹침 검사(scripts/ui-overlap-check.mjs)가 같은 창을 띄워 잰다
     placeLite();
     if (isOpen && tab === 'set') nowDrawn();
-    const gap = med(gaps), work = med(works); gaps.length = works.length = 0;
+    // Frames really shown a second, then the usual gap. Sorted by med(), the second shortest gap is the screen's own (one odd frame does not count).
+    const span = gaps.reduce((a, b) => a + b, 0), mean = span > 0 ? gaps.length * 1000 / span : 0;
+    const gap = med(gaps), work = med(works), quick = gaps[1] > 0 ? 1000 / gaps[1] : 0; gaps.length = works.length = 0;
+    if (quick >= peak || performance.now() - peakAt > 18e4) { peak = quick; peakAt = performance.now(); }
     if (choice.second(D.hidden || st.away || st.covered || st.fpsCap === 30 || !(g?.worldFrames > 0) ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
     // The WebGPU renderer keeps the pace by resolution (src/webgpu/light/tiers.js). Once that is used up the guard helps.
     const r = g?.renderer; if (r?.ownsPace && !r.picture?.spent && !guard.steps.length) return;
@@ -179,7 +185,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     // download must not spend the grace period or lower the city resolution.
     // Nor do the frames held back while another window is in use, or the ones without a picture behind the map (st.away, st.covered, src/main.js).
     const fps = D.hidden || st.away || st.covered || !gap || !(g?.worldFrames > 0) ? 0 : 1000 / gap;
-    guard.sample(fps, work, st.fpsCap || 0);
+    guard.sample(fps, work, st.fpsCap || 0, peak, fps && mean);
     offerLite(fps);
   }, 1e3);
   apply();
@@ -668,7 +674,9 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }, true);
   // F1은 도움말. Esc는 마우스가 풀려 있고 다른 창이 없을 때 메뉴를 연다. 메뉴가 열린 동안 게임 키는 막는다.
   addEventListener('keydown', e => {
-    if ($('crossing')?.open || e.target?.closest?.('#journey-code')) return;
+    // The ballpark owns Escape, including its roster and scorecard.
+    // Opening the pause menu behind it would also hide the exit target.
+    if (D.body.classList.contains('kb-playing') || $('crossing')?.open || e.target?.closest?.('#journey-code')) return;
     if (!isOpen && e.code === 'Escape' && $('mp-panel')?.hidden === false) {
       e.preventDefault(); e.stopImmediatePropagation(); $('mp-panel').querySelector('.x').click(); return;
     }

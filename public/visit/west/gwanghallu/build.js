@@ -18,6 +18,15 @@ export function build({ K, stage }) {
   // ropes and board hang from the middle of the crossbar; the bell from its string
   stage.piece('ropes', S => { for (const s of [-1, 1]) S.add(new S.Rod(.018, .018, ROPE, 5), ROPES, s * .3, -ROPE / 2, 0); S.box(WOOD, 0, -ROPE - .04, 0, .74, .05, .24); for (const s of [-1, 1]) S.add(new S.Rod(.024, .024, .3, 5), RED, s * .3, -ROPE + 1.35, 0); });
   stage.piece('bell', S => { S.add(new S.Rod(.006, .006, .5, 3), ROPES, 0, -.25, 0).add(new S.Ball(.085, 10, 7), 0xc79a35, 0, -.57, 0).add(new S.Hoop(.086, .012, 4, 12), 0x8d6a1e, 0, -.57, 0, { rx: PI / 2 }); for (let i = 0; i < 4; i++) S.box([RED, 0x2f5fa8][i % 2], (i - 1.5) * .035, -.95, 0, .02, .3, .004); });
-  stage.wall(x - 1.75, z, .3, .3, y + POSTS).wall(x + 1.75, z, .3, .3, y + POSTS).wall(x - 1.7, bell.z + .1, .2, .2, y + 3).wall(...BOARD_AT, 1.5, .2, y + 1.7, PI / 5);
+  // Model the feet and tall posts separately so the 14 cm bases are a step.
+  for (const side of [-1, 1]) {
+    const px = x + side * 1.75;
+    stage.wall(px, z, .7, .7, y + .14);
+    stage.wall(px, z, .3, .3, y + POSTS, 0, { walkableRoof: true });
+  }
+  stage.wall(x, z, 4.1, .2, top + .16, 0, { low: top - .04, walkableRoof: true });
+  stage.wall(x - 1.7, bell.z + .1, .16, .16, bell.y + 1, 0, { walkableRoof: true });
+  stage.wall(x - .85, bell.z + .1, 1.8, .09, bell.y + .895, 0, { low: bell.y + .805, walkableRoof: true });
+  stage.wall(...BOARD_AT, 1.48, .08, K.ground(...BOARD_AT) + 1.7, PI / 5);
   return { x, y, z, top, bell, foot: a => [y + BOARD + ROPE * (1 - cos(a)), z + ROPE * sin(a)] };
 }

@@ -51,7 +51,7 @@ async function seen(x, z) {
   }
   return null;
 }
-const CROSSED = { mangwon: 1, tongin: 1, 'mangwon-worldcup': 1, 'gyeongdong-ew': 1, 'gyeongdong-s': 1, jungang: 2, yongmun: 1, 'yongmun-open': 1, 'majang-w': 2, 'majang-e': 1, 'majang-ns': 1, jungbu: 2, 'jungbu-curve': 1, yeongcheon: 1, yeongdeungpo: 1, 'yeongdeungpo-x': 1, sinchang: 4, inheon: 1 };
+const CROSSED = { mangwon: 1, tongin: 1, 'mangwon-worldcup': 1, 'gyeongdong-ew': 1, 'gyeongdong-s': 1, jungang: 2, yongmun: 1, 'yongmun-open': 1, 'majang-w': 2, 'majang-e': 1, 'majang-ns': 1, jungbu: 2, 'jungbu-curve': 1, yeongcheon: 1, yeongdeungpo: 1, 'yeongdeungpo-x': 1, sinchang: 4, inheon: 1, nammun: 3, dongwon: 2, 'dongwon-s': 1 };
 for (const { id, w, line } of LANES) {
   let paved = 0, open = 0, all = 0;
   const J = joints(line, 6);

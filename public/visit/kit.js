@@ -60,15 +60,18 @@ export function makeKit({ THREE, scene, place }) {
     onFoot: () => { const { st, traffic, interact } = G(); return st.mode === 'walk' && !st.metro && !st.seat && !st.home?.active && !traffic?.riding && !interact?.inside; },
     /** False means nothing taken. An optional decline handler gets
      * the shortfall, or null if payment itself was unavailable. */
-    async pay(won, valid, decline) {
+    async pay(won, valid, decline, issue) {
       if (visit.signal.aborted) return false;
       const current = visitor(K);
       const q = await G().ensureQuests?.().catch(() => null);
-      if (!current() || valid && !valid()) return false;
+      if (!current()) return false;
       const balance = q?.addWon && q.stats?.()?.won;
       if (Number.isFinite(balance) && Number.isFinite(won) && won >= 0) {
         if (balance < won) { decline?.(won - balance); return false; }
-        if (q.addWon(-won) !== false) return true;
+        // A boarding check can park a rental. Only run it for a payable fare.
+        if (valid && !valid()) return false;
+        // Do not yield to a save or citizen switch between debit and delivery.
+        if (q.addWon(-won) !== false) { issue?.(); return true; }
       }
       decline?.(null);
       return false;

@@ -7,6 +7,7 @@
 //   생활권 안에 없으면 걸어갈 거리 안에서 가장 가까운 공원. 그마저 없으면 부르는 쪽이 이제까지의 동네 자리(추정)를 쓴다.
 import { gameNow } from '../lib/game-day.js';
 import { isOpenAt } from '../lib/shop-hours.js';
+import { cityRules, shopPatterns } from '../lib/city-rules.js';
 const D = globalThis.document, CELL = .004; // 약 440 m x 350 m 칸
 const KY = 111e3, KX = 88.4e3; // npc-ui.js mll 과 같은 서울 위도 근사
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -51,8 +52,8 @@ export function parkFor(base, lim, id = '', act = 'park_leisure', g = grid) {
 //   가까운 곳을 고르되 사람마다 단골이 조금 다르다 (120 m까지의 취향 흔들림은 추정). 목록에는 층이 없어 위층 카페면 그 건물 앞까지.
 export const CAFE_R = 400;
 let CI = null, ciP = null;
-export const setShopRules = j => { CI = j ? { ...j, openDay: j.openDay || null, re: j.shop.map(([k, re]) => [k, re && new RegExp(re, 'i')]) } : null; };
-export const loadShopRules = () => ciP ||= fetch(new URL('data/city-interact.json', D.baseURI)).then(r => r.json()).then(setShopRules, () => { ciP = null; });
+export const setShopRules = j => { CI = j ? { ...j, openDay: j.openDay || null, re: shopPatterns(j) } : null; };
+export const loadShopRules = () => ciP ||= cityRules().then(setShopRules, () => { ciP = null; });
 export const shopRules = () => CI;
 export function shopKind(name, cat) {
   if (!CI || typeof name !== 'string') return '';

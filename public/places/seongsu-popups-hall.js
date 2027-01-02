@@ -123,10 +123,38 @@ export function print(K, text) {
 }
 /** The gift of a capsule, after three turns of the handle. st: { coin }, prizes: Korean texts */
 export function capsuleGame(K, A, m, st, prizes, id) {
-  let n = 0, busy = false; const at = m.front(.95), P = { ...at, r: 1.5, icon: '🎰', label: '캡슐 손잡이 돌리기', run: async () => {
-    if (busy) return; if (!st.coin) { K.toast(st.need); return; } busy = true; const f = m.front(.82); A.hall.move(f.x, f.z, 0, m.yaw + PI); A.doing('valve'); K.cue('switch', .4); await m.turn(A); A.doing(null); if (A.closed) return;
-    if (++n === 3) { n = 0; st.coin--; K.cue('note', .35); await m.drop(A); } busy = false; } };
+  let n = 0, busy = false;
+  const at = m.front(.95);
+  const P = { ...at, r: 1.5, icon: '🎰', label: '캡슐 손잡이 돌리기', run: async () => {
+    if (busy || A.closed || m.out) return;
+    if (!st.coin) { K.toast(st.need); return; }
+    busy = true;
+    const f = m.front(.82);
+    A.hall.move(f.x, f.z, 0, m.yaw + PI);
+    A.doing('valve'); K.cue('switch', .4);
+    await m.turn(A);
+    if (A.closed) return;
+    A.doing(null);
+    if (++n === 3) { n = 0; K.cue('note', .35); await m.drop(A); }
+    busy = false;
+  } };
   const Q = { ...at, r: 1.5, icon: '🎁', label: '캡슐 꺼내기', run: async () => {
-    if (busy) return; busy = true; A.doing('pick_up'); await A.pause(1.1); m.take(); A.doing('sort'); K.cue('switch', .3); await A.pause(1.2); A.doing(null); busy = false; if (A.closed) return; const p = prizes[(K.times(id) + (random() * 2 | 0)) % prizes.length]; await K.reward(id, 25, { fx: 'boost', icon: '🎁' }); K.say('캡슐에서 {p} 나왔어요', { p: K.tr(p) }); st.prize = p; } };
-  return out => { if (busy) return; A.hall.offer(out, m.out ? Q : P); };
+    if (busy || A.closed || !m.out || !st.coin) return;
+    busy = true;
+    A.doing('pick_up');
+    await A.pause(1.1);
+    if (A.closed) return;
+    m.take(); A.doing('sort'); K.cue('switch', .3);
+    await A.pause(1.2);
+    if (A.closed) return;
+    A.doing(null);
+    // The tray disappears when the hall closes. Spend the coin only when the prize is safe.
+    const p = prizes[(K.times(id) + (random() * 2 | 0)) % prizes.length];
+    st.coin--;
+    st.prize = p;
+    busy = false;
+    await K.reward(id, 25, { fx: 'fun', icon: '🎁' });
+    if (!A.closed) K.say('캡슐에서 {p} 나왔어요', { p: K.tr(p) });
+  } };
+  return out => { if (!busy && !A.closed) A.hall.offer(out, m.out ? Q : P); };
 }

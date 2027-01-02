@@ -69,7 +69,7 @@ export function createBusk(K, { band, crowd, spot, caseAt, from, say }) {
     if (quit || acc < .2) { S = null; if (!quit) s.hold.stop(); if (s.won) K.reward('coins', 0, { won: s.won }); K.say(s.won ? '연주를 멈췄어요. 모인 돈 {w}원' : '연주를 멈췄어요', { w: s.won.toLocaleString() }); part(); return { acc, n, won: s.won, quit: 1 }; }
     band.applause(.35 + n / 26, 3.2); for (const x of seats) if (x.q?.here) crowd.act(x.q, random() < .6 ? 'clap' : random() < .5 ? 'cheer' : 'big_heart');
     const q = listener(); if (q && acc > .6) say(q, '앵콜! 앵콜!', 4);
-    const r = { acc, n, won: s.won }; last = r; K.reward('busk', 60, { won: s.won, fx: 'boost', icon: '🎸' }); if (n >= 16) K.reward('busk-crowd', 40); after(s, r); return r;
+    const r = { acc, n, won: s.won }; last = r; K.reward('busk', 60, { won: s.won, fx: 'fun', icon: '🎸' }); if (n >= 16) K.reward('busk-crowd', 40); after(s, r); return r;
   }
   let last = null;
   async function after(s, r) {

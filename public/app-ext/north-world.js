@@ -176,6 +176,8 @@ const courtWallCells=new Set([
 
 const tanchonHomes=new URL('./north-tanchon.js',import.meta.url).href;
 const pohangHomes=new URL('./north-pohang.js',import.meta.url).href;
+const ryongrim=new URL('./north-ryongrim-block.js',import.meta.url).href;
+const kangbukBlock=new URL('./north-kangbuk-block.js',import.meta.url).href;
 const suyang=new URL('./north-suyang-row.js',import.meta.url).href;
 const haejuHotel=new URL('./north-haeju-hotel.js',import.meta.url).href;
 const majonHomes=new URL('./north-majon.js',import.meta.url).href;
@@ -212,6 +214,9 @@ const taechonBlock=new URL('./north-taechon-block.js',import.meta.url).href;
 const sasumRoof=new URL('./north-sasum-block.js',import.meta.url).href;
 const changsonggakRoof=new URL('./north-changsonggak-block.js',import.meta.url).href;
 const kumyaWalls=new URL('./north-kumya-block.js',import.meta.url).href;
+const sunchonWalls=new URL('./north-sunchon-block.js',import.meta.url).href;
+const martWalls=new URL('./north-mart-block.js',import.meta.url).href;
+const chonsamWalls=new URL('./north-chonsam-block.js',import.meta.url).href;
 const shoreHomes=new URL('./north-rajin-homes.js',import.meta.url).href;
 const samjiyonHomes=new URL('./north-samjiyon.js',import.meta.url).href;
 const musanRoofs=new URL('./north-musan-market.js',import.meta.url).href;
@@ -300,6 +305,9 @@ export const hwado={x:-155582,z:-138514,y:2.3,angle:17.4,
 // Estimated site along the west side of w1023997485, farmyard w1052336363.
 export const harvestYard={x:-44120.85567,z:-44138.44103,angle:-18.91565725,y:16};
 
+// South facade of w1102151872, within the school grounds w1102151613.
+export const countrySchool={x:-131914.605,z:-148285.945,angle:20.7813914,y:20.165};
+
 export const wihwaFarm={x:-225751.331,z:-284482.43,y:5,angle:-1.91};
 // Musan Market. Keep the apron within the rebuilt lot (w1112243829).
 export const musanMarket={x:198152,z:-517259,y:465.5,angle:35.10167,
@@ -383,6 +391,9 @@ export const pujon={x:61510,z:-328150,y:1291.82,angle:-5,lat:40.524138576,
 // apron beside the roundabout. Retain the two small buildings beyond it.
 export const hyoksin={x:-109196.76,z:-164425.67,y:8.5,angle:151.5,lat:39.04848,
   clear:[[0,17,42,32]]};
+
+// Sokhyon, inside the trolleybus loop at n10016829559.
+export const sokhyon={x:-32560.64,z:-373207.4,angle:.501720634,y:288.357};
 
 // Use the axis of Inpung Health Complex for the bank below its
 // existing promenade. Keep the complex's entrance, grade and walks.
@@ -474,6 +485,9 @@ export const sabong={x:243627.2389,z:-465172.05144,y:5,lat:41.759127773,angle:11
 export const munak={x:-58730.65,z:-404360.69,y:189,lat:41.2110308,angle:15.162};
 
 // Rounded shop corner on the town side of the Tongchon bridge.
+// Hwangju. Estimated beside w222607499, inside farmyard w1215186821.
+export const hwangju={x:-106354.2,z:-126009.7,y:15.8,lat:38.702234,angle:-17.3293137};
+
 export const tongchon={x:80569.84,z:-153950.21,y:2.67,angle:37.45,lat:38.954064};
 
 // Coastal lane northeast of Raksan station on the Pyongra line.
@@ -481,6 +495,9 @@ export const raksan={x:283210,z:-505700,y:7.4,angle:0,lat:42.124409};
 
 // The court between w1137882944 and w1137882943. Estimate the
 // threshing floor here, beside the track to the eastern paddies.
+// Courtyard on the uphill side of w202467494. The house positions are estimates.
+export const pochon={x:116662.57722,z:-438655.06472,y:783.4,lat:41.520128,angle:25.02425445};
+
 export const songo={x:-128062,z:-87979,y:16.5,lat:38.35946,angle:-32.3};
 
 // Way 220786862. The short west face overlooks the river.
@@ -515,6 +532,20 @@ export const changsonggak={x:-155508.75,y:211,z:-319965.375,angle:169.544,lat:40
 // The cart route and crop are estimates west of Kumya.
 export const kumyaLane={x:21131.715,z:-219863.13,y:19.35,angle:4.73,lat:39.54814};
 
+// The rooftops and street scene are estimates around the east bank.
+export const sunchonLane={x:-89557.16,z:-207908.26,y:42.5,angle:-3.04,lat:39.44039};
+
+// The southern hall of Rajin Market. Leave the service road and
+// the raised strip opposite the cycle parking at their own levels.
+export const rajinHall={x:294418.046875,z:-519825.859375,y:21.38,angle:23.232242,lat:42.25173,
+  clear:[[0,-25.93,112.6,68.742]]};
+
+// Preserve the grade down to the fish pond. Only clear the trees
+// inferred inside the seven house plots and their narrow front yards.
+export const chonsamLane={x:45012.7,z:-166533.13,angle:63.35,y:7.68,lat:39.06747,
+  clear:[[-26.4,1.722,136.2,15.24]]};
+
+export const kangbukLane={x:-50513.87806,y:16.87655,z:-55409.65907};
 export const shoreYards={x:294359,z:-514192,angle:21.95,lat:42.201,y:5,clear:[
   [-.47,-11.9,122,14.4],[-.47,10.2,122,11.3],[105,-12.89,58,16.71],[105,10.94,58,12.84]
 ]};
@@ -1263,6 +1294,9 @@ function siteGrades(sites) {
   sites.push(sasum);
   sites.push(changsonggak);
   sites.push(kumyaLane);
+  sites.push(sunchonLane);
+  sites.push(rajinHall);
+  sites.push(chonsamLane);
   sites.push(rimhan);
   sites.push(onjong);
   sites.push(jangja);
@@ -1489,6 +1523,12 @@ export function lightHour(preset=globalThis.__game?.env?.pinnedTod){
     case 'morning':return 8;
     case 'noon':return 12;
   }
+}
+
+// The south wing of Unjong Rest House, across the footway from its windows.
+export function unjongPitch(site){
+  const a=site.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+  return [site.x+12.478*c-26.32*s,site.z+12.478*s+26.32*c];
 }
 
 export const districtName = p => p.pack ? 'KP '+p.pack : p.city || '평양';
@@ -1752,6 +1792,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     science: [38.98868918, 125.71424885, 267.103, -0.246], atom: [38.988822, 125.71101623, 5.272, -0.284],
     jangchon: [38.98696237,125.843229234,311.113,-0.109],
     cropView: [37.964247917, 126.478055137, -29.8211, 0.02887],
+    schoolGate: [38.902299083, 125.48266821, 19.2766, 0.126],
     sinhung: [39.913941691, 127.527108259, 280.2105878, -0.158],
     jangsusan: [39.247631555, 125.859314877, 186.7671004, -0.214],
     eojeok: [40.220800812, 124.52930958, -37.4533855, -0.104],
@@ -1780,6 +1821,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     ragwon: [39.8926379, 127.820318748, -50.042451, -0.031],
     pujon: [40.523818456, 127.675060166, -5.2046269, 0.107],
     hyoksin: [39.048725967, 125.740175997, 114.8926887, 0.179],
+    sokhyon: [40.930193521, 126.609152066, -45.0045, 0.045],
     jangja: [40.967553853, 126.588806959, 3.5788597, -0.16],
     onjong: [39.204682109, 126.820686933, 13.9786164, 0.094],
     tungam: [37.727244211, 125.354176249, 72.9695415, -0.064],
@@ -1792,8 +1834,10 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     songgok: [38.417190395, 124.96981362, 44.5856145, -0.079],
     sabong: [41.75924044, 129.739042067, 178.524469, -0.029],
     munak: [41.210739149, 126.312237054, 44.5217444, -0.099],
+    hwangju: [38.7021808, 125.77274076, -54.157328, -0.104],
     tongchon: [38.954053712, 127.890905768, 89.7498063, -0.24],
     raksan: [42.123937584, 130.187073614, 56.4, -0.107],
+    pochonStreet: [41.520011304, 128.300241879, -74.58039, 0.017],
     songo: [38.359414033, 125.526672511, -44.8137, -0.039],
     jongju: [39.689082639, 125.208152992, 83.1605, -0.126],
     restaurantRow: [39.010826849, 125.737485988, 236.9891, -0.083],
@@ -1803,6 +1847,9 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     sasum: [39.772860131, 126.373952026, 69.325984, -0.034],
     changsonggak: [40.450917098, 125.215364509, 157.849858, -0.05],
     kumyaLane: [39.548100631, 127.21743303, 65.65864, -0.095],
+    sunchonLane: [39.440678802, 125.963094611, 22.740105, -0.045],
+    rajinHall: [42.251689075, 130.314501101, 60.455, -0.181],
+    chonsamLane: [39.067535584, 127.48790571, 99.441, 0.037],
     rimhanLane: [37.805698019, 126.637876091, -4.627, -0.102],
     manpoVillage: [41.110280446, 126.194694294, 150.2, -0.113],
     tanchonStation: [40.454127845, 128.905305779, 47.4892629, -0.211],
@@ -1819,6 +1866,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     chongbong: [41.799690387, 128.319593499, 99.2, -0.201],
     ryonphoVillage: [39.801930904, 127.530554985, 128.519, -.094],
     taechong: [38.435540373, 125.793451873, 327.6617555, 0.038],
+    ryongrimBank: [40.541155006, 126.64998826, 85.818004, -0.234],
+    kangbukLane: [38.065812472, 126.405565861, 22.220608, -0.076],
     innHuichon: [40.191996761, 126.243425667, 344.1310993, -0.24],
     namyang: [42.945947237, 129.853646445, 332.2588997, 0.068],
     songhak: [42.388055734, 129.509577848, 31.4667, 0.046],
@@ -1869,6 +1918,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '계남리 물가놀이터' ? 'gyenam'
       : name === '장천리 농장마을' ? 'jangchon'
       : name === '개성 서쪽 강냉이 건조마당 (위치 추정)' ? 'cropView'
+      : name === '청산리 남서쪽 학교' ? 'schoolGate'
       : name === '함흥 신흥관' ? 'sinhung'
       : name === '평성 장수산려관' ? 'jangsusan'
       : name === '의주군 어적도 살림집 (위치 추정)' ? 'eojeok'
@@ -1888,6 +1938,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '락원군 어촌문화주택지구' ? 'ragwon'
       : name === '부전고원 배추밭길 (위치 추정)' ? 'pujon'
       : name === '평양 혁신역 출근길' ? 'hyoksin'
+      : name === '강계 석현 무궤도전차 종점' ? 'sokhyon'
       : name === '강계 장자강 선착장 (위치 추정)' ? 'jangja'
       : name === '양덕 온정리 붉은지붕길 (위치 추정)' ? 'onjong'
       : name === '강령군 등암리 은정차밭 (위치 추정)' ? 'tungam'
@@ -1900,8 +1951,10 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '과일군 송곡리 과수원' ? 'songgok'
       : name === '청진 사봉 전차정류장' ? 'sabong'
       : name === '만포 문악동 농로' ? 'munak'
+      : name === '황주 양봉장 (위치 추정)' ? 'hwangju'
       : name === '통천 종합상점' ? 'tongchon'
       : name === '락산 바닷마을' ? 'raksan'
+      : name === '보천보 옛거리 (위치 추정)' ? 'pochonStreet'
       : name === '신천군 송오리 탈곡마당 (위치 추정)' ? 'songo'
       : name === '정주청년체육관' ? 'jongju'
       : name === '창광음식점거리' ? 'restaurantRow'
@@ -1911,6 +1964,9 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '덕천 사슴골분교 (위치 추정)' ? 'sasum'
       : name === '창성각 앞골목 (위치 추정)' ? 'changsonggak'
       : name === '금야읍 강냉이밭길 (위치 추정)' ? 'kumyaLane'
+      : name === '순천 련포동 기와골목 (위치 추정)' ? 'sunchonLane'
+      : name === '라선시 라진시장' ? 'rajinHall'
+      : name === '안변군 천삼리 감나무길 (위치 추정)' ? 'chonsamLane'
       : name === '개성 림한리 살림집' ? 'rimhanLane'
       : name === '만포 강변마을' ? 'manpoVillage'
       : name === '해주려관' ? 'haejuHotel'
@@ -1933,6 +1989,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       : name === '삼지연 청봉거리' ? 'chongbong'
       : name === '련포 농장마을' ? 'ryonphoVillage'
       : name === '은파군 대청리 살림집' ? 'taechong'
+      : name === '룡림읍 장자강 살림집 (위치 추정)' ? 'ryongrimBank'
+      : name === '금천군 강북리 붉은지붕길 (위치 추정)' ? 'kangbukLane'
       : name === '희천려관' ? 'innHuichon'
       : name === '원산 연유판매소 (외관 추정)' ? 'wonsanPumps'
       : name === '사리원 문명 연유판매소' ? 'munmyongPumps'
@@ -2374,6 +2432,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const portHomes=streetDisplays([ragwon],'north-ragwon-bay.js',411,68);
   const hillFarms=streetDisplays([pujon],'north-pujon-farm.js',377,64);
   const hyoksinSquare=streetDisplays([hyoksin],'north-hyoksin-apron.js',286,64);
+  const sokhyonStop=streetDisplays([sokhyon],'north-sokhyon-stand.js',148,42);
   const jangjaLanding=streetDisplays([jangja],'north-jangja-quay.js',314,71);
   const onjongLane=streetDisplays([onjong],'north-onjong-lane.js',343,76);
   const teaPlot=streetDisplays([tungam],'north-tungam-hill.js',343,76);
@@ -2390,12 +2449,15 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const myongsasimniYard=streetDisplays([myongsasimni],'north-myongsasimni-concourse.js',465,76);
   const songgokYard=streetDisplays([songgok],'north-songgok-orchard.js',331,65);
   const maizeYard=streetDisplays([harvestYard],'north-kaesong-harvest.js',196,45);
+  const schoolyard=streetDisplays([countrySchool],'north-schoolyard-gates.js',215,51);
   const chongjinYard=streetDisplays(sites.filter(p=>p.key==='chongjinStation'),
     'north-chongjin-forecourt.js',392,74);
   const sabongStop=streetDisplays([sabong],'north-sabong-stop.js',268,42);
   const munakYard=streetDisplays([munak],'north-munak-lane.js',248,43);
+  const apiary=streetDisplays([hwangju],'north-hwangju-apiary.js',148,33);
   const tongchonYard=streetDisplays([tongchon],'north-tongchon-lane.js',207,34);
   const raksanYard=streetDisplays([raksan],'north-raksan-lane.js',246,41);
+  const oldStreet=streetDisplays([pochon],'north-pochon-yard.js',243,57);
   const songoYard=streetDisplays([songo],'north-songo-yard.js',235,48);
   const kujuYard=streetDisplays(sites.filter(p=>p.key==='kuju'),'north-kuju-yard.js',195,52);
   const jongjuYard=streetDisplays([jongju],'north-jongju-yard.js',269,64);
@@ -2407,6 +2469,10 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const sasumYard=streetDisplays([sasum],'north-sasum-lane.js',234,43);
   const changsonggakYard=streetDisplays([changsonggak],'north-changsonggak-lane.js',234,43);
   const kumyaCart=streetDisplays([kumyaLane],'north-kumya-lane.js',219,53);
+  const sunchonHouses=streetDisplays([sunchonLane],'north-sunchon-lane.js',242,59);
+  const martRoom=streetDisplays([rajinHall],'north-mart-room.js',214,55);
+  const chonsamHouses=streetDisplays([chonsamLane],'north-chonsam-lane.js',225,57);
+  const kangbukCourt=streetDisplays([kangbukLane],'north-kangbuk-court.js',348,78);
   const rimhanYards=streetDisplays([rimhanLane],'north-rimhan-courts.js',226,36);
   const bookWalk=streetDisplays([taebong],'north-reading-walk.js',180,22);
   const pavilion=streetDisplays([taebong],'north-taebong.js',180,22);
@@ -2429,6 +2495,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   const lattice=streetDisplays([songhak],'north-songhak-walls.js',454);
   const smallPlots=streetDisplays([ryonphoGardens],'north-ryonpho-gardens.js',254);
   const dryingCourt=streetDisplays([chongsanStore],'north-chongsan.js',209);
+  const fuelYard=streetDisplays([musuStore],'north-musu-fuel.js',84,29);
   const porters=streetDisplays([musuStore],'north-musu.js',185);
   const marketRows=streetDisplays([musanMarket],'north-musan-stalls.js',203);
   const arcade=streetDisplays([hadanQuay],'north-hadan.js',355);
@@ -2563,6 +2630,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     }
     return {watch,clear,get frame(){return actor?.frame;}};
   }
+  const southShop=districts.get('KP unjong');
+  const counter=streetFigure('unjong',unjongPitch,'north-unjong-table.js',null,'tasting',8.25,18,true,null,72,91);
   const plaza=streetFigure('pohangPlaza',p=>[p.x,p.z],
     'north-plaza.js',null,'plazaCyclists',6.5,19,true);
   // Ice under cover, open pavement in the next block. Load each set of
@@ -2754,6 +2823,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     songgokYard.current?.frame(now,pos,light);
     sabongStop.current?.frame(now,pos,light);
     munakYard.current?.frame(now,pos,light);
+    apiary.current?.frame(now,pos,light);
     tongchonYard.current?.frame(now,pos,light);
     songoYard.current?.frame(now,pos,light);
     jongjuYard.current?.frame(now,pos,light);
@@ -2763,7 +2833,12 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     changsonggakYard.current?.frame(now,pos,light);
     maizeYard.current?.frame(now,pos);
     kumyaCart.current?.frame(now,pos,light);
+    sunchonHouses.current?.frame(now,pos,light);
+    martRoom.current?.frame(now,pos,light);
+    chonsamHouses.current?.frame(now,pos,light);
+    kangbukCourt.current?.frame();
     plaza?.frame?.(now,pos,light);
+    counter?.frame?.(now,pos,light);
     gliders?.frame?.(now,pos);
     brook.current?.frame(now,pos,light);
     rollers?.frame?.(now,pos);
@@ -2850,6 +2925,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(inPujon)work.push(inPujon);
     const inHyoksin=hyoksinSquare.refresh(x,z,collider);
     if(inHyoksin)work.push(inHyoksin);
+    const atSokhyon=sokhyonStop.refresh(x,z,collider);
+    if(atSokhyon)work.push(atSokhyon);
     const atJangja=jangjaLanding.refresh(x,z,collider);
     if(atJangja)work.push(atJangja);
     const atOnjong=onjongLane.refresh(x,z,collider);
@@ -2880,16 +2957,22 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(atSonggok)work.push(atSonggok);
     const maizeWork=maizeYard.refresh(x,z,collider);
     if(maizeWork)work.push(maizeWork);
+    const school=schoolyard.refresh(x,z,collider);
+    if(school)work.push(school);
     const atStation=chongjinYard.refresh(x,z,collider);
     if(atStation)work.push(atStation);
     const atSabong=sabongStop.refresh(x,z,collider);
     if(atSabong)work.push(atSabong);
     const atMunak=munakYard.refresh(x,z,collider);
     if(atMunak)work.push(atMunak);
+    const atHwangju=apiary.refresh(x,z,collider);
+    if(atHwangju)work.push(atHwangju);
     const atTongchon=tongchonYard.refresh(x,z,collider);
     if(atTongchon)work.push(atTongchon);
     const atRaksan=raksanYard.refresh(x,z,collider);
     if(atRaksan)work.push(atRaksan);
+    const atPochon=oldStreet.refresh(x,z,collider);
+    if(atPochon)work.push(atPochon);
     const atSongo=songoYard.refresh(x,z,collider);
     if(atSongo)work.push(atSongo);
     const atKuju=kujuYard.refresh(x,z,collider);
@@ -2912,6 +2995,14 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(atChangsonggak)work.push(atChangsonggak);
     const atKumya=kumyaCart.refresh(x,z,collider);
     if(atKumya)work.push(atKumya);
+    const atSunchon=sunchonHouses.refresh(x,z,collider);
+    if(atSunchon)work.push(atSunchon);
+    const atMarketHall=martRoom.refresh(x,z,collider);
+    if(atMarketHall)work.push(atMarketHall);
+    const atChonsam=chonsamHouses.refresh(x,z,collider);
+    if(atChonsam)work.push(atChonsam);
+    const atKangbuk=kangbukCourt.refresh(x,z,collider);
+    if(atKangbuk)work.push(atKangbuk);
     const yards=rimhanYards.refresh(x,z,collider);
     if(yards)work.push(yards);
     const reading=bookWalk.refresh(x,z,collider);
@@ -2954,6 +3045,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     if(lowWalls)work.push(lowWalls);
     const court=dryingCourt.refresh(x,z,collider);
     if(court)work.push(court);
+    const fuels=fuelYard.refresh(x,z,collider);
+    if(fuels)work.push(fuels);
     const shopFront=porters.refresh(x,z,collider);
     if(shopFront)work.push(shopFront);
     const tables=marketRows.refresh(x,z,collider);
@@ -3115,6 +3208,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       panel?.then(bitmap => bitmap?.close());
       vehicles?.dispose();
       regional?.dispose();
+      counter?.clear();
       plaza?.clear();
       releaseStreetWalls();
       gliders?.clear();
@@ -3174,6 +3268,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       portHomes.release();
       hillFarms.release();
       hyoksinSquare.release();
+      sokhyonStop.release();
       jangjaLanding.release();
       onjongLane.release();
       teaPlot.release();
@@ -3189,11 +3284,14 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       myongsasimniYard.release();
       songgokYard.release();
       maizeYard.release();
+      schoolyard.release();
       chongjinYard.release();
       sabongStop.release();
       munakYard.release();
+      apiary.release();
       tongchonYard.release();
       raksanYard.release();
+      oldStreet.release();
       songoYard.release();
       kujuYard.release();
       jongjuYard.release();
@@ -3205,6 +3303,10 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       sasumYard.release();
       changsonggakYard.release();
       kumyaCart.release();
+      sunchonHouses.release();
+      martRoom.release();
+      chonsamHouses.release();
+      kangbukCourt.release();
       rimhanYards.release();
       bookWalk.release();
       pavilion.release();
@@ -3227,6 +3329,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       lattice.release();
       smallPlots.release();
       dryingCourt.release();
+      fuelYard.release();
       porters.release();
       marketRows.release();
       arcade.release();
@@ -3277,17 +3380,21 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     tramGrade,
     tramTracks,
     get vehicles() {
-      return bus||cycles||kumyaCart.current||changsonggakYard.current||sasumYard.current||jongjuYard.current||songoYard.current||tongchonYard.current
+      return bus||cycles||chonsamHouses.current||martRoom.current||sunchonHouses.current||kumyaCart.current||changsonggakYard.current||sasumYard.current||jongjuYard.current||songoYard.current||tongchonYard.current
+        ||apiary.current
+        ||kangbukCourt.current
         ||munakYard.current||sabongStop.current||songgokYard.current||stock.current
         ||unhungYard.current||kowonCourt.current||kowonShops.current||chilboCourt.current
         ||chilboYards.current||terracedHomes.current||riceWorks.current||insamField.current||teaPlot.current
+        ||sokhyonStop.current
         ||onjongLane.current||jangjaLanding.current||hyoksinSquare.current||hillFarms.current
         ||tidal.current
         ||portHomes.current||schoolLane.current||tileAlley.current||grazing.current||cargoTruck.current||diners.current
         ||practice.current
         ||maizeYard.current
+        ||schoolyard.current
         ||fanDance.current||broth.current||jade.current||chongjinYard.current||oxLane.current
-        ||pegaeSlope.current||pegaeLift.current||plaza?.frame||gliders?.frame||rollers?.frame
+        ||pegaeSlope.current||pegaeLift.current||plaza?.frame||counter?.frame||gliders?.frame||rollers?.frame
         ||brook.current||pens.current||intercity.current||beanPatch.current||potatoField.current||cabbageYard.current ? fleet : vehicles;
     },
     ...(!scene && {registerTread,releaseTreads}),
@@ -3338,9 +3445,14 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       if(tx===-107&&tz===-490)return sasumRoof;
       if(tx===-312&&(tz===-640||tz===-641))return changsonggakRoof;
       if(tx===42&&tz===-440)return kumyaWalls;
+      if(tx===-180&&(tz===-416||tz===-417))return sunchonWalls;
+      if(tx===588&&tz===-1040)return martWalls;
+      if(tz===-334&&(tx===89||tx===90))return chonsamWalls;
       if(shopCells.has(tx*65536+tz))return shops;
       if(tx===-243 && tz===-452)return sinanjuHomes;
       if(tx===97 && (tz===-496 || tz===-497))return ryonphoHomes;
+      if(tx===-58 && tz===-661)return ryongrim;
+      if((tx===-102&&tz===-111)||(tx===-101&&(tz===-112||tz===-111)))return kangbukBlock;
       if(tx===-225 && tz===-107)return suyang;
       if(tx===-225 && tz===-106)return haejuHotel;
       if(tx===124&&tz===-503)return majonHomes;
@@ -3455,8 +3567,10 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       chongjinYard.current?.watch(treeSeason,light,pos);
       sabongStop.current?.watch(treeSeason,light,pos);
       munakYard.current?.watch(treeSeason,light,pos);
+      apiary.current?.watch(treeSeason);
       tongchonYard.current?.watch(treeSeason,light,pos);
       raksanYard.current?.watch(treeSeason);
+      oldStreet.current?.watch(treeSeason);
       songoYard.current?.watch(treeSeason,light,pos);
       kujuYard.current?.watch(treeSeason);
       jongjuYard.current?.watch(treeSeason,light,pos);
@@ -3467,6 +3581,9 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       sasumYard.current?.watch(treeSeason,light,pos);
       changsonggakYard.current?.watch(treeSeason,light,pos);
       kumyaCart.current?.watch(treeSeason,light,pos);
+      sunchonHouses.current?.watch(treeSeason,light,pos);
+      martRoom.current?.watch(treeSeason,light,pos);
+      chonsamHouses.current?.watch(treeSeason,light,pos);
       rimhanYards.current?.watch(treeSeason);
       bookWalk.current?.watch(treeSeason);
       stationSquare.current?.watch(treeSeason,light,pos);
@@ -3485,6 +3602,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       manpo.current?.watch(treeSeason);
       smallPlots.current?.watch(treeSeason);
       dryingCourt.current?.watch(treeSeason,light,pos);
+      fuelYard.current?.watch(treeSeason,light,pos);
       porters.current?.watch(treeSeason,light,pos);
       marketRows.current?.watch(treeSeason,light,pos);
       arcade.current?.watch(treeSeason,light,pos);
@@ -3502,6 +3620,9 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       guideBoard.current?.watch(hotel?.city&&hotel.detail.get((meta.detailPlanes||meta.detail)?.folkhotel)?.data);
       shelters?.watch(pos,light);
       if(seating && !seating.bound)seating.bind(globalThis.__game?.interact);
+      if(southShop?.city&&southShop.detail.get(meta.detailPlanes?.unjong)?.data)
+        counter?.watch(pos,light,collider);
+      else counter?.clear();
       plaza?.watch(pos,light,collider);
       square?.watch(treeSeason,seasonTint,light??globalThis.__game.clockH?.()??12);
       if(skating?.city&&skating.detail.get(meta.detailPlanes?.outdoorRink)?.data)

@@ -172,7 +172,15 @@ assert.match(lean('webgl/WebGLShadowMap.js'), /new WebGLRenderTarget\( _shadowMa
     assert.equal(all.length, 2, 'one comes back for both'); assert.deepEqual(all[1].got.map(m => m[1]), ['open'], 'and reads the trees first');
     page.hidden = true; page.dispatchEvent(new Event('visibilitychange'));
     assert(!all[1].gone, 'never terminate while reading the tree book');
-    reply(all[1], 0, ['h']); await settle(); assert.deepEqual(all[1].got.map(m => m[2]), ['trees.bin', 'gink', 'zelk']); reply(all[1], 1, 'a'); reply(all[1], 2, 'b'); assert.deepEqual(await Promise.all(two), ['a', 'b']); work.close();
+    reply(all[1], 0, ['h']); await settle(); assert.deepEqual(all[1].got.map(m => m[2]), ['trees.bin', 'gink', 'zelk']); reply(all[1], 1, 'a'); reply(all[1], 2, 'b'); assert.deepEqual(await Promise.all(two), ['a', 'b']);
+    later(); assert(all[1].gone);
+    const bark = work.run('picture', 'bark.webp'); await settle();
+    assert.deepEqual(all[2].got.map(m => m[1]), ['picture'], 'a refill needs no tree book');
+    const stopped = assert.rejects(bark, /street tree worker/);
+    work.close(); await stopped;
+    assert(all[2].gone);
+    reply(all[2], 0, null); // already queued when the scene left
+    await assert.rejects(work.run('picture', 'late.webp'), /closed/);
 
   } finally { if (oldPage) globalThis.document = oldPage; else delete globalThis.document; Object.assign(globalThis, { setTimeout: realT, clearTimeout: realC }); W0 ? globalThis.Worker = W0 : delete globalThis.Worker; O0 ? globalThis.OffscreenCanvas = O0 : delete globalThis.OffscreenCanvas; }
   console.log('resting tree worker ok');
@@ -415,7 +423,19 @@ try {
     sheet(names, words);
     const retiredWriter = await stats.cells(names, 128, 32);
     if (!retiredWriter || stats.list.length !== repacked + 5) throw Error('unexpected packing history');
+    // A departed texture need not wait for another turn of the encoder. One more
+    // upload can arrive just before context loss, before the timer can drain it.
+    stats.paused = true;
+    const queuedPicture = new EventTarget();
+    props.set(queuedPicture, props.get(names));
+    up.push([queuedPicture, 128, 128, 8]);
+    stats.step();
+    if (stats.waiting() !== 1) throw Error('missing queued picture');
+    props.delete(queuedPicture); queuedPicture.dispatchEvent(new Event('dispose'));
+    if (stats.waiting()) throw Error('kept a disposed picture');
+    up.push([names, 128, 128, 8]);
     stats.stop();
+    if (stats.waiting() || up.length) throw Error('stopped packer kept an upload');
     only(...existing, props.get(names).__webglTexture);
     if (retiredWriter(words[0], 0, 0)) throw Error('wrote a cell after stopping the packer');
     return { bytes, cells, stacked, format, skipped, list, after, saved: stats.saved, again, red: [...red.subarray(0, 4)], repacked, gl: gl.getError() };

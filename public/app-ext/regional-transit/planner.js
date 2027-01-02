@@ -1,5 +1,5 @@
 import { refineWalks } from './transfer-walks.js';
-import { boardEntry, latestOrigin, nextOrigin, originEstimated, servicesFor } from './planner-time.js';
+import { boardEntry, latestOrigin, latestPublishedOrigin, nextOrigin, originEstimated, servicesFor } from './planner-time.js';
 import { createWalkIndex, stopUse, PICKUP_ONLY, DROP_OFF_ONLY } from './planner-walk.js';
 
 export const CHANGE_MINUTES = 2;
@@ -100,13 +100,15 @@ function delayFeeders(legs, services, query) {
 // A second line can serve both platforms much later than the last feasible
 // run of the original feeder. Only inspect departures indexed at this curb.
 // A shared stop is not permission to change the saved municipal owner.
-function alternateFeeder(routes, services, index, query, leg, deadline, shift) {
+function alternateFeeder(routes, services, index, query, leg, deadline, shift, from = leg.from, lastBoard = query + 1439) {
   const original = services[leg.route];
   const published = !originEstimated(original, leg.depart - original.elapsed[leg.start]);
   const duration = leg.arrive - leg.depart;
   const area = routes[leg.route].areaId;
-  let choice;
-  for (let k = index.begin[leg.from]; k < index.begin[leg.from + 1]; k++) {
+  // Equal departure is useful only when it removes a crossing.
+  let best = -1, finish, arrival, estimated;
+  let departure = leg.depart - (from === leg.from ? 0 : 1);
+  for (let k = index.begin[from]; k < index.begin[from + 1]; k++) {
     const route = index.line[k], start = index.position[k];
     if (!shift && route === leg.route && start === leg.start) continue;
     if (routes[route].areaId !== area) continue;
@@ -116,14 +118,30 @@ function alternateFeeder(routes, services, index, query, leg, deadline, shift) {
     const end = routes[route].stops.indexOf(leg.to, start + 1);
     if (end < 0) continue;
     const elapsed = service.elapsed[end] - service.elapsed[start];
-    if (elapsed > duration || deadline - elapsed <= (choice?.depart ?? leg.depart)) continue;
-    const origin = latestOrigin(service, end, deadline, query);
+    if (elapsed > duration || deadline - elapsed <= departure) continue;
+    const limit = Math.min(deadline, lastBoard + elapsed);
+    const origin = published
+      ? latestPublishedOrigin(service, end, limit, query)
+      : latestOrigin(service, end, limit, query);
     const arrive = origin + service.elapsed[end], depart = arrive - elapsed;
-    if (depart <= (choice?.depart ?? leg.depart) || arrive < leg.arrive + shift) continue;
-    const inferred = originEstimated(service, origin);
-    if (published && inferred) continue;
-    choice = { ...leg, route, start, end, depart, arrive, estimated: inferred || service.travelEstimated };
+    if (depart <= departure || arrive < leg.arrive + shift) continue;
+    best = k;
+    finish = end;
+    arrival = arrive;
+    departure = depart;
+    estimated = service.travelEstimated || (!published && originEstimated(service, origin));
   }
+  if (best < 0) return;
+  // A change at an exit is final. For upstream changes
+  // preserve the fallback until the entire chain has been checked.
+  const choice = from === leg.from ? { ...leg } : leg;
+  choice.from = from;
+  choice.route = index.line[best];
+  choice.start = index.position[best];
+  choice.end = finish;
+  choice.depart = departure;
+  choice.arrive = arrival;
+  choice.estimated = estimated;
   return choice;
 }
 
@@ -176,6 +194,32 @@ function resumeAtExit(legs, routes, services, use, query) {
     legs.shift();
     return;
   }
+}
+
+// If the selected run skips an exit, another line at that
+// exit can still reach the same interchange. Keep the onward bus and
+// its change buffer. No extra walking or new search round is needed.
+function boardAtExit(legs, i, routes, services, index, query) {
+  const walk = legs[i];
+  if (index.use?.has(walk.from)) return;
+  const bus = legs[i + 1], next = legs[i + 2];
+  const crossing = next?.type === 'walk' ? next : null;
+  const onward = crossing ? legs[i + 3] : next;
+  const deadline = onward
+    ? onward.depart - CHANGE_MINUTES - (crossing ? crossing.arrive - crossing.depart : 0)
+    : bus.arrive;
+  // Do not replace a short walk with a wait longer than either original
+  // wait. Count only the time remaining after the passenger replans.
+  const wait = onward ? onward.depart - (crossing || bus).arrive : 0;
+  const lastBoard = Math.min(query + 1439, Math.max(bus.depart, Math.max(query, walk.depart) + wait));
+  const previousArrival = bus.arrive;
+  const match = alternateFeeder(routes, services, index, query, bus, deadline, 0, walk.from, lastBoard);
+  if (!match) return;
+  if (crossing) {
+    crossing.arrive += match.arrive - previousArrival;
+    crossing.depart = match.arrive;
+  }
+  legs.splice(i, 1);
 }
 
 // The earliest label at a boarding bay can be a walk from the previous
@@ -263,10 +307,17 @@ function itinerary(label, services, query, routes, index) {
   }
   legs.reverse();
   delayFeeders(legs, services, query);
+  // Compare later feeders at the confirmed exit whenever we can board there.
+  resumeAtExit(legs, routes, services, index.use, query);
   const trip = improveFeeders(legs, routes, services, index, query);
   avoidCrossings(trip, routes, services, index.use, query);
   resumeAtExit(trip, routes, services, index.use, query);
   refineWalks(trip, routes, services, index, query, CHANGE_MINUTES);
+  // Resolve the downstream boarding first so an earlier replacement
+  // always uses the final stop and departure of its connection.
+  for (let i = trip.length - 2; i >= 0; i--) {
+    if (trip[i].type === 'walk') boardAtExit(trip, i, routes, services, index, query);
+  }
   return { status: 'ok', legs: trip, arrive: label.arrive, estimated: trip.some(leg => leg.estimated) };
 }
 

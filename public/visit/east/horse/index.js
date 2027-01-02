@@ -99,7 +99,7 @@ export async function create(K) {
     const h = herd.find(waiting), course = R.COURSES[kind];
     if (!ok() || !h) return about(direct);
     const current = visitor(K), valid = () => current() && near(direct) && ok() && waiting(h);
-    return S.buy(spot, radius, course.won, valid, () => { if (valid()) saddle(h, kind, course); });
+    return S.board(spot, radius, course.won, valid, () => { if (valid()) saddle(h, kind, course); });
   }
   function saddle(h, kind, course) {
     const m = h.m, gear = { is: 'horse', lean: 0 }, arg = { saddle: P.seat, lean: 0 }, r = { h, kind, ride: null, gone: false, dismountAt: S.t + .75 }; m.far = 0; m.top = 0;

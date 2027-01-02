@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { piers } from '../public/journey/islands/piers.js';
-import { arrivalSummaries, edges, itineraries, leg, next } from '../public/journey/islands/network.js';
+import { arrivalSummaries, destinationBoard, mainlandTrips, edges, itineraries, leg, next } from '../public/journey/islands/network.js';
 import { prepare, remaining } from '../public/journey/islands/connections.js';
 import { before, lastConnection, mainlandOptions } from '../public/journey/islands/return-window.js';
 
@@ -58,6 +58,17 @@ for (const id of Object.keys(piers)) {
   for (const time of times) {
     const expected = oracle(id, time, false);
     const actual = itineraries(id, time);
+    // A saved or direct trip supplies its own details. Both selectors
+    // must still present identical ordering and transfer indicators.
+    const options = actual.map(q => ({ to: q.to, legs: q.legs.length }));
+    const board = destinationBoard(id, time, 'unknown', false);
+    assert.deepEqual(board.options, options);
+    assert.deepEqual(board.trip, actual[0]);
+    const saved = destinationBoard(id, time, null, true);
+    assert.equal(saved.trip, null);
+    assert.deepEqual(saved.options.map(({ to, legs }) => ({ to, legs })), options);
+    const exits = itineraries(id, time, { exitOnly: true }).filter(q => !piers[q.to].island);
+    assert.deepEqual(mainlandTrips(id, time), exits);
     const atlas = new Map(Array.from(arrivalSummaries(id, time), r => [r.to, r]));
     assert.equal(actual.length, expected.size);
     assert.equal(atlas.size, expected.size);
@@ -71,6 +82,10 @@ for (const id of Object.keys(piers)) {
       assert.equal(directed.end, match.value);
       assert.equal(directed.legs.length, match.count);
       assert.deepEqual(directed, trip);
+    }
+    if (actual.length) {
+      const last = actual.at(-1);
+      assert.deepEqual(destinationBoard(id, time, last.to, false).trip, last);
     }
     const reverse = oracle(id, time, true);
     for (const from of expected.keys()) {

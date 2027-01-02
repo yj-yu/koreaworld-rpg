@@ -10,6 +10,7 @@ import { previousCheckIn, checkInLines, homeWords, memoryLine, recallLine, promi
 // src/npc/index.js가 템플릿을 읽은 뒤 불러오며, 필요한 함수와 상태(S, 게터와 세터)를 X로 넘긴다.
 import { sayAt } from './speech-bubble.js';
 import { isMeal } from '../lib/meal-options.js';
+import { cityRules } from '../lib/city-rules.js';
 import { trTpl, commuteAnchor, censusWorkplace } from './life-text.js';
 import { slotReward, workPay, hourly, accrue, noteAdvance, paidIv, newWageDay, dayPaidH, NEAR_WORK } from './life-pay.js';
 import { spotAt, placeAt, nearLeisure, prepareLifeControls } from './life-spawn.js';
@@ -1160,7 +1161,7 @@ export function create(X) {
   }
   // 13차 비평: 식사, 카페, 장보기 목표는 그 일과 자리 둘레의 연 가게(E로 들어가 사면 끝남), 수다는 가까운 시민이나 카페 (public/npc/life-goal.js)
   let LG = null, lgP = null, pinP = null;
-  const loadLG = () => LG || void (lgP ||= fetch(new URL('data/city-interact.json', D.baseURI)).then(r => r.json()).then(ci => { LG = createLifeGoals(G(), ci); }, () => { lgP = null; }));
+  const loadLG = () => LG || void (lgP ||= cityRules().then(ci => { LG = createLifeGoals(G(), ci); }, () => { lgP = null; }));
   // 25차 비평: '근처 맛집이나 산책길' 대답 재료. 지금 자리(st.pos) 1 km 안 문을 연 식당(life-goal.js shop, 점심 칸과 같은 가게 종류)과 공원(parks.json)
   function nearHere(n, stopD) {
     const p = G()?.st?.pos; if (!p) return null;

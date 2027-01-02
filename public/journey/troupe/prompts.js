@@ -1,0 +1,87 @@
+// Each call specifies a few required decisions. Other joints, scenery
+// and transitions are the director's own. Beats start at zero.
+export const calls = [
+  {
+    id: 'launch', house: 'bridge', cast: ['heron', 'hare'],
+    title: ['배를 띄우는 두 손', 'Four paws and a ferry'],
+    request: ['강가에서 토끼가 배를 놓으면 왜가리가 받아 주세요. 물에 젖지 않게 날개를 올려요.',
+      'The hare releases a boat. Let the heron catch it at the river, wings above the water.'],
+    reply: ['다리 밑을 지나온 배에서 아이들의 편지가 나왔어요.', 'Children’s letters arrived on the boat under the bridge.'],
+    start: 'river', prop: 'boat', budget: 10,
+    marks: [
+      { beat: 0, text: ['토끼 쪽에서 출발', 'Launch near the hare'], anchor: 2, visible: 3 },
+      { beat: 4, text: ['왜가리에게 인계', 'Pass to the heron'], anchor: -2, left: { wing: -2 }, visible: 3 },
+    ],
+  },
+  {
+    id: 'print', house: 'paper', cast: ['fox', 'magpie'],
+    title: ['종이 위 발자국', 'Prints on paper'],
+    request: ['까치가 떠난 빈자리에 여우가 나타납니다. 남아 있는 건 눈 위의 꽃 한 송이예요.',
+      'A fox takes the magpie’s place. A blossom on the snow is the only trace.'],
+    reply: ['손님들이 돌아가는 길에 종이꽃 하나씩을 접어 두었어요.', 'Visitors folded paper flowers on their way out.'],
+    start: 'winter', prop: 'flower', budget: 12,
+    marks: [
+      { beat: 0, text: ['눈밭의 새 한 마리', 'One bird in the snow'], visible: 2, right: { x: 2, y: -1 } },
+      { beat: 3, text: ['꽃만 남은 무대', 'The flower alone'], visible: 0, anchor: 1 },
+      { beat: 6, text: ['눈을 밟는 여우', 'Fox steps in'], visible: 1, left: { x: 2, step: 2 }, anchor: 1 },
+    ],
+  },
+  {
+    id: 'wind', house: 'pine', cast: ['magpie', 'heron'],
+    title: ['솔바람의 답장', 'The pine wind writes back'],
+    request: ['처마에서 보낸 연이 숲을 지나 달에 닿아요. 새들은 시간을 두고 차례로 날아오릅니다.',
+      'Send a kite through the trees to the moon. The birds take off in succession.'],
+    reply: ['바늘잎에 걸린 실이 바람의 방향을 알려 주었어요.', 'Thread caught on a pine needle points with the wind.'],
+    start: 'forest', prop: 'kite', budget: 14,
+    marks: [
+      { beat: 0, text: ['실을 늦게 풀기', 'Wait to release'], curve: 'wait', anchor: -3, visible: 3 },
+      { beat: 4, text: ['첫 비상', 'First lift'], left: { y: 2, wing: 2 }, right: { y: 0 }, anchor: 0 },
+      { beat: 8, text: ['달까지 추격', 'Catch up at the moon'], set: 'moon', right: { y: 2, neck: -2 }, anchor: 3 },
+    ],
+  },
+  {
+    id: 'shadow', house: 'ridge', cast: ['hare', 'fox'],
+    title: ['커다란 발소리', 'A very large footstep'],
+    request: ['산길에서 들린 발소리가 무서운 여우를 안심시켜 주세요. 커다란 그림자의 주인은 토끼입니다.',
+      'Calm a fox startled by footsteps on the pass. The enormous shadow belongs to a hare.'],
+    reply: ['발소리를 흉내 내며 아이들이 헛간을 한 바퀴 돌았어요.', 'Children circled the barn imitating the footsteps.'],
+    start: 'moon', prop: 'bell', budget: 16,
+    marks: [
+      { beat: 0, text: ['외로운 여우', 'Fox alone'], visible: 2, right: { neck: 2 } },
+      { beat: 3, text: ['불쑥 나타난 그림자', 'A sudden shadow'], visible: 3, left: { depth: 3, x: -2 }, curve: 'rush' },
+      { beat: 7, text: ['정체 공개', 'Reveal the hare'], left: { depth: 0, step: -2 }, right: { tail: 2 } },
+      { beat: 11, text: ['새벽 숲에서 절하기', 'Bow at dawn'], set: 'forest', left: { lean: 2 }, right: { lean: 2 } },
+    ],
+  },
+  {
+    id: 'tidal', house: 'island', cast: ['heron', 'fox'],
+    title: ['썰물의 약속', 'A low tide promise'],
+    request: ['파도를 따라 배가 두 번 돌아옵니다. 첫 번째엔 여우가, 두 번째엔 왜가리가 기다려요.',
+      'The boat returns twice on the tide. First the fox waits, then the heron.'],
+    reply: ['물때를 세던 손님들이 손뼉으로 파도를 만들어 주었어요.', 'The audience clapped in waves to mark each tide.'],
+    start: 'river', prop: 'boat', budget: 19,
+    marks: [
+      { beat: 0, text: ['빈 부두', 'Empty pier'], anchor: 0, visible: 0, curve: 'glide' },
+      { beat: 4, text: ['여우가 마중 나옴', 'Meet the fox'], anchor: 3, visible: 2, right: { x: 5, tail: -2 } },
+      { beat: 8, text: ['물러나는 물결', 'Receding wave'], anchor: 0, visible: 0, set: 'moon' },
+      { beat: 12, text: ['왜가리가 마중 나옴', 'Meet the heron'], anchor: -3, visible: 1, left: { x: -5, neck: 2 }, set: 'moon' },
+      { beat: 16, text: ['함께 귀항', 'Home together'], visible: 3, anchor: 0, set: 'moon' },
+    ],
+  },
+  {
+    id: 'bell', house: 'arch', cast: ['magpie', 'hare'],
+    title: ['종이 울리지 않는 밤', 'The night of the silent bell'],
+    request: ['한밤중 종소리를 그림자로 표현해 주세요. 인형을 기울여 한쪽씩 메아리를 보내세요.',
+      'Show midnight chimes with shadows. Tilt one puppet at a time to send echoes across the stage.'],
+    reply: ['마지막 메아리가 사라지고 한참 뒤에야 박수가 터졌습니다.', 'Applause broke out long after the last echo faded.'],
+    start: 'moon', prop: 'bell', budget: 16,
+    marks: [
+      { beat: 0, text: ['숨을 고르기', 'Take a breath'], visible: 3, anchor: 0, curve: 'cut' },
+      { beat: 2, text: ['첫 메아리', 'First echo'], anchor: -2, left: { lean: 3, light: 2 }, right: { lean: 0 } },
+      { beat: 5, text: ['둘째 메아리', 'Second echo'], anchor: 2, right: { lean: 3, light: -2 }, left: { lean: 0 } },
+      { beat: 8, text: ['작아지는 울림', 'A softer echo'], anchor: -1, left: { lean: 1 }, right: { lean: 0 } },
+      { beat: 11, text: ['마지막 울림', 'Last echo'], anchor: 1, right: { lean: 1 }, left: { lean: 0 } },
+      { beat: 13, text: ['정적', 'Silence'], anchor: 0, visible: 0 },
+    ],
+  },
+];

@@ -8,6 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { setSeoulHeroLandmarks } from '../src/districts.js';
+import { BARE } from '../public/lib/ski-ground.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url)), dist = fs.mkdtempSync(path.join(os.tmpdir(), 'koop-pack-')), HAN = /[가-힣]/;
 const load = async (code, dict) => {
@@ -47,6 +48,6 @@ try {
   assert.deepEqual(same, rest); assert.deepEqual(setSeoulHeroLandmarks(after), setSeoulHeroLandmarks(before));
   assert.ok(after.filter(l => typeof l.exclusionPoly === 'string' && l.exclusionPoly[0] !== '@').length > 700, 'outlines are packed');
   assert.deepEqual(json(dist, 'data/world-static.json').heroLandmarks, before, 'other readers keep the plain table');
-  assert.deepEqual(json(dist, 'data/landmark-tree-clear.json').circles, json(pub, 'data/landmark-tree-clear.json').circles.map(([la, lo, r, name]) => (/^스키/.test(name) ? [la, lo, r, 1] : [la, lo, r])));
+  assert.deepEqual(json(dist, 'data/landmark-tree-clear.json').circles, json(pub, 'data/landmark-tree-clear.json').circles.map(([la, lo, r, name]) => (BARE.test(name) ? [la, lo, r, 1] : [la, lo, r])));
   console.log(`[PASS] ${after.length} landmarks and the tree clearings survive packing`);
 } finally { fs.rmSync(dist, { recursive: true, force: true }); }

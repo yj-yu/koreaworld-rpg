@@ -83,4 +83,5 @@ const SHAPES = {
   },
 };
 export const build = builder(SHAPES);
+export { SHAPES, builder };
 export const KINDS = Object.keys(SHAPES);

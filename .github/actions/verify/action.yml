@@ -30,6 +30,15 @@ runs:
       if: inputs.mode == 'pr' && inputs.job == 'build'
       shell: bash
       run: node scripts/strip-middle-dot.mjs --check-changed
+    - name: Check game guide links, commands and translations
+      if: inputs.mode == 'pr' && inputs.job == 'build'
+      shell: bash
+      run: |
+        # A move can retire a documented command without touching its guide.
+        if ! git diff --quiet HEAD^1 HEAD -- AGENTS.md CLAUDE.md docs/GAME-SKILLS.md .agents/skills/koop .claude/skills/ package.json ||
+           ! git diff --quiet --no-renames --diff-filter=D HEAD^1 HEAD -- tests/ scripts/ public/ src/ docs/ design-principle/ui-ux/; then
+          node scripts/game-skills.mjs --check
+        fi
     # The three installs do not depend on each other.
     - name: Install dependencies, Playwright and fonts
       shell: bash
@@ -102,7 +111,9 @@ runs:
     - name: Check affected rendering, GPU memory and mobile budgets
       if: inputs.job == 'render'
       shell: bash
-      run: npm run perf -- --render-only
+      run: |
+        npm run perf -- --render-only
+        node scripts/ci-tests.mjs related HEAD^1 render
     - name: Check affected flight streaming and GPU uploads
       if: inputs.job == 'flight'
       shell: bash
@@ -120,3 +131,7 @@ runs:
           timeout -k 5 240 npx playwright install chromium --only-shell
         fi
         npm run ui:verify
+    - name: Run any flight buffer sample assigned to the home build
+      if: inputs.mode == 'pr' && inputs.job == 'ui' && inputs.areas == 'home'
+      shell: bash
+      run: node scripts/ci-tests.mjs related HEAD^1 ui

@@ -10,19 +10,19 @@ import { STOREY } from '../public/grounds/construction/rules.js';
 import { plan } from './bake-grounds-construction.mjs';
 import { writeGroup } from './lib/grounds/pack.mjs';
 import { area } from './lib/grounds/shapes.mjs';
-import { readSeoulSites } from './lib/seoul-sites.mjs';
+import { inRing, readSeoulSites, ringsOf } from './lib/seoul-sites.mjs';
 
 const LIST = new URL('../public/grounds/construction/seoul-zones.js', import.meta.url), check = process.argv.includes('--check');
 
-const sites = readSeoulSites().map((s, i) => {
-  const box = [0, 1].flatMap(k => [Math.min(...s.ring.map(p => p[k])), Math.max(...s.ring.map(p => p[k]))]);
+const zones = readSeoulSites(), span = P => [0, 1].flatMap(k => [Math.min(...P.map(p => p[k])), Math.max(...P.map(p => p[k]))]);
+const sites = zones.flatMap((s, i) => ringsOf(s).map((ring, part) => {
+  const box = span(ring);
   const near = { flats: 9, high: (s.storeys - 2.5) * STOREY.tower, most: s.storeys + 2, homes: 9, shops: 9, works: 0, all: 99 };
   // what pictures show of this zone: height of the hoarding, its gates, heaps under sheets
   const [usual, ...parts] = s.fence || [];
   const seen = s.fence && { fence: ([x, z]) => parts.find(([, x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1)?.[0] ?? usual, gates: s.gates, leaves: s.leaves, covered: s.covered || [] };
-  return { ...seen, id: s.key, with: s.with, down: s.down, ring: s.ring, size: Math.abs(area(s.ring)), kind: 'flats', near, box, seed: 7001 + 13 * i, share: s.share, said: true, dated: true, blocks: s.blocks, hoarding: s.hoarding, entry: s.gate, city: true };
-});
-for (const [i, { look }] of readSeoulSites().entries()) sites[i].look = look; // colour of the hoarding where it was seen: SHEETS and STRIPES in public/grounds/construction/hoarding.js
+  return { ...seen, id: s.key, with: s.with, down: part ? undefined : s.down, look: s.look, ring, size: Math.abs(area(ring)), kind: 'flats', near, box, seed: 7001 + 13 * i + 7 * part, share: s.share, said: true, dated: true, blocks: s.blocks, hoarding: s.hoarding, entry: part ? undefined : s.gate, stands: !!s.towers, cranes: s.cranes?.filter(p => inRing(...p, ring)), city: true };
+}));
 const { rows, kept, count } = plan({ sites, count: { finished: 0, 'nothing free': 0 }, meta: {} });
 if (kept.length !== sites.length) throw Error('a zone still holds buildings: run node scripts/clear-building-sites.mjs first ' + JSON.stringify(count));
 
@@ -31,9 +31,8 @@ const items = rows.map(s => ({ x: s.x, z: s.z, row: [...encode(s), ...(LINES.has
 const { differ, tiles, bytes } = writeGroup('seoulsites', items, { source, release }, { check });
 
 // middle and radius of each zone, so that nothing is fetched elsewhere
-const list = sites.filter(s => !s.with).map(({ id }) => {
-  const ring = sites.filter(s => s.id === id || s.with === id).flatMap(s => s.ring); // with a zone across the street that is fetched together with it
-  const [x0, x1, z0, z1] = [0, 1].flatMap(k => [Math.min(...ring.map(p => p[k])), Math.max(...ring.map(p => p[k]))]);
+const list = zones.filter(s => !s.with).map(({ key: id }) => {
+  const ring = zones.filter(s => s.key === id || s.with === id).flatMap(ringsOf).flat(), [x0, x1, z0, z1] = span(ring); // with a zone across the street that is fetched together with it
   const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2].map(Math.round);
   return `  ${id}: [${x}, ${z}, ${Math.ceil(Math.max(...ring.map(p => Math.hypot(p[0] - x, p[1] - z))))}],`;
 });

@@ -1,9 +1,7 @@
 // Nobody should end up with a broken or frozen picture because of WebGPU. When it is missing, does not start or stops
 // in play, the page hands over to the normal game with the WebGL renderer, at the same place. A failure in play is
 // remembered for a day, so the next visit starts there at once. public/lib/come-back.js takes the player back in.
-// A phone may take the graphics device away from a page in the background. That is no fault of the device: the same page
-// opens again when the player returns, at most twice in ten minutes.
-// In play none of this happens by itself: the player presses a card first, see ask().
+// After startup, even when the device was lost in the background, only the player can choose to switch renderers.
 // A memory error alone does not end the page: the quality goes one step down in place, see easing().
 export const FAILED = 'seoulworld-rpg.renderer.v1', BACK = 'seoulworld-rpg.back.v1';
 export const LOG = 'seoulworld-rpg.gpu.v1', WHY = 'seoulworld-rpg.gpu.why'; // the speed card shows the reason
@@ -54,12 +52,12 @@ let left = false;
 // The address of the normal game is set by scripts/webgpu-page.mjs. Without it, as in tests, nothing is handed over.
 const classic = () => globalThis.__koopClassic;
 export const guarded = () => !!classic() && !new URLSearchParams(location.search).has('gpu');
-const keepPlace = extra => {
+const keepPlace = () => {
   const place = placeOf(globalThis.__game);
-  if (place) try { sessionStorage.setItem(BACK, JSON.stringify({ ...place, ...extra })); } catch {}
+  if (place) try { sessionStorage.setItem(BACK, JSON.stringify(place)); } catch {}
   return !!place;
 };
-export function leave(reason, inPlay = false) {
+function leave(reason, inPlay = false) {
   if (left || !guarded()) return false;
   left = true;
   try { sessionStorage.setItem(WHY, reason); } catch {}
@@ -78,23 +76,10 @@ export function leave(reason, inPlay = false) {
   location.replace(classic() + '?' + q + location.hash);
   return true;
 }
-// Opens this page again at the same place, once somebody looks at it.
-function reopen() {
-  if (left) return;
-  left = true;
-  const go = () => {
-    if (document.hidden) return;
-    document.removeEventListener('visibilitychange', go);
-    keepPlace({ again: true });
-    globalThis.__koopGo?.();
-    location.reload();
-  };
-  document.addEventListener('visibilitychange', go);
-  go();
+// Wait even if the first frame, the game position or the UI is missing. Returning to the tab never restarts it.
+export function offerFallback(reason) {
+  if (!left && guarded()) globalThis.__koopOffer?.(() => leave(reason, true));
 }
-// In play no other page opens by itself, because loading from the start loses the player. The picture stays as it is and a card
-// (index.html) offers to go on at the same place. Only a press there takes `go`. Before play, and in tests without the card, `go` runs.
-const ask = go => { const offer = globalThis.__koopOffer; if (offer && placeOf(globalThis.__game)) offer(go); else go(); };
 // Resolves when the renderer may start. While the page is being left it never does, so nothing starts twice.
 export async function mayStart() {
   if (!guarded()) return;
@@ -120,7 +105,7 @@ export async function begin(start, patience = PATIENCE) {
     await new Promise(() => {});
   } finally { clearInterval(timer); }
 }
-// The graphics card refused memory. The game goes on one quality step lower. True when the page has to be left after all: nothing
+// The graphics card refused memory. The game goes on one quality step lower. True when to offer a switch: nothing
 // lower is left, memory runs out again within a minute, or the refused part keeps breaking the picture.
 // lower() takes the step and tells the player, and is false when there is none.
 const BURST = 2000, AGAIN = 60e3, BROKEN = 3000; // ms: refusals that belong together, a second shortage, errors without a pause
@@ -154,14 +139,10 @@ export function watch(renderer) {
   if (!guarded()) return;
   if (!renderer.backend.isWebGPUBackend) { leave('no device'); return; }
   const { onDeviceLost, onError } = renderer;
-  // The news of a loss in the background may only arrive after the return.
-  let seen = document.hidden ? Infinity : -Infinity;
-  document.addEventListener('visibilitychange', () => { seen = document.hidden ? Infinity : performance.now(); });
   renderer.onDeviceLost = info => {
     onDeviceLost.call(renderer, info);
-    if (performance.now() - seen < 5000 && mayRetry()) ask(reopen);
-    else ask(() => leave('lost ' + (info.message || '').slice(0, 80), true));
+    offerFallback('lost ' + (info.message || '').slice(0, 80));
   };
   const over = easing(lowerQuality);
-  renderer.onError = info => { onError.call(renderer, info); if (over(info.type)) ask(() => leave('memory', true)); };
+  renderer.onError = info => { onError.call(renderer, info); if (over(info.type)) offerFallback('memory'); };
 }

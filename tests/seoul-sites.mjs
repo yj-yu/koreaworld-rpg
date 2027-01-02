@@ -9,13 +9,13 @@ import { SEOUL_SITES } from '../public/grounds/construction/seoul-range.js';
 import { GATEWAYS, ZONES } from '../public/grounds/construction/seoul-zones.js';
 import * as seoul from '../public/grounds/construction/seoul.js';
 import { scenery } from '../public/lib/park-range.js';
-import { inRing, readSeoulSites, toRing } from '../scripts/lib/seoul-sites.mjs';
+import { inRing, newTowers, readSeoulSites, ringsOf, toRing } from '../scripts/lib/seoul-sites.mjs';
 
 const run = f => execFileSync(process.execPath, [f, '--check'], { encoding: 'utf8' });
 assert.match(run('scripts/clear-building-sites.mjs'), /\] 0 lanes cut, 0 posts of asphalt, 0 houses still stand/);
 assert.match(run('scripts/bake-seoul-sites.mjs'), / 0 files differ/);
 
-const sites = readSeoulSites(), DIR = new URL('../public/data/grounds/', import.meta.url);
+const sites = readSeoulSites(), within = (x, z, s) => ringsOf(s).some(R => inRing(x, z, R)), DIR = new URL('../public/data/grounds/', import.meta.url);
 const rows = readdirSync(DIR).filter(f => /^seoulsites_/.test(f)).flatMap(f => {
   const [gx, gz] = f.match(/-?\d+/g).map(Number);
   return [...tileRows(new Uint8Array(readFileSync(new URL(f, DIR))))].map(r => decode(r, gx * TILE + r[0] / 10, gz * TILE + r[1] / 10));
@@ -23,7 +23,7 @@ const rows = readdirSync(DIR).filter(f => /^seoulsites_/.test(f)).flatMap(f => {
 assert.deepEqual(Object.keys(ZONES), sites.filter(s => !s.with).map(s => s.key));
 for (const s of sites) {
   assert(s.ring.length > 8 && s.share >= 0 && s.share <= 1 && s.state, s.key);
-  const own = rows.filter(r => inRing(r.x, r.z, s.ring)), zone = s.with || s.key;
+  const own = rows.filter(r => within(r.x, r.z, s)), zone = s.with || s.key;
   const kinds = new Set(own.map(r => r.kind));
   assert(kinds.has('hoarding') && kinds.has('gate'), s.key + ' is fenced and has a gate');
   // the outline is the hoarding: it goes all round but for the gate, in the colour that was seen
@@ -50,8 +50,10 @@ for (const s of sites) {
   // what is big stands inside with all its corners
   for (const r of own.filter(r => ['tower', 'raft', 'office'].includes(r.kind))) {
     const [l, w] = footprint(r), [a, b] = [Math.sin(r.yaw), Math.cos(r.yaw)];
-    for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const [u, v] = [i * l / 2, j * w / 2]; assert(inRing(r.x + b * u + a * v, r.z - a * u + b * v, s.ring), `${s.key} ${r.k}`); }
+    for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const [u, v] = [i * l / 2, j * w / 2]; assert(within(r.x + b * u + a * v, r.z - a * u + b * v, s), `${s.key} ${r.k}`); }
   }
+  // frames that are finished are towers of the city: the zone draws their cranes alone, each where the picture shows one
+  if (s.towers) assert(!own.some(r => ['tower', 'raft', 'frame'].includes(r.kind)) && s.cranes.every(([x, z]) => own.some(r => r.kind === 'crane' && Math.hypot(r.x - x, r.z - z) < 1)) && own.filter(r => r.kind === 'crane').length === s.cranes.length, s.key + ' cranes');
   // the modules of the zone start before the first thing of it can be seen
   for (const [id, pick] of [['seoul-site-', seoul.yard], ['seoul-site-far-', seoul.skyline]]) {
     const [reach, load, { x, z }] = SEOUL_SITES[id + zone], m = pick(zone);
@@ -63,4 +65,10 @@ for (const s of sites) {
 }
 // each thing is drawn by one zone, also where the circles of neighbours overlap (Noryangjin 2, 6 and 7)
 for (const r of rows) assert(seoul.zoneOf(r), `${r.k} belongs to a zone`);
+// the new towers stand as the plan has them, and nobody else's
+const isNew = newTowers(), { add } = JSON.parse(readFileSync(new URL('../scripts/lib/seoul-new-estates.json', import.meta.url)));
+const planned = id => Object.values(add).flat().filter(row => id.test(row[2])).length;
+assert.equal(planned(/^trinione-\d+$/), 17);
+assert.equal(planned(/^banpo124-[we]\d+$/), 50);
+assert(!isNew({ towers: 'trinione-' }, 0, 0));
 console.log(`[PASS] ${sites.length} redevelopment zones, ${rows.length} things on them`);

@@ -71,6 +71,16 @@ const run = async () => { for (let i = 0; i < 3; i++) await Promise.resolve(); }
   assert.equal(ready(), false, 'it waits for its picture'); await new Promise(f => setImmediate(f)); assert.equal(ready(), true);
   put(own); uploads.delete(roof); roof.dispose(); assert.equal(ready(), true, 'the first model left, the second still stands');
   uploads.delete(own); assert.equal(own.image?.close === undefined && !!own.image, false, 'no stand-in once the card has nothing');
+  own.dispose();
+  // The loader keeps the original roof for later visits. Each occupant leaves once.
+  for (let i = 0; i < 24; i++) {
+    const back = new THREE.Group().add(new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ map: roof })));
+    await releaseModelPictures({ json: {}, associations: new Map() }, back);
+    assert.equal(back.children[0].material.map, roof);
+    assert.equal(roof._listeners.dispose.length, 1, 'one owner of the cached roof');
+    roof.dispose();
+    assert.equal(roof._listeners.dispose.length, 0, 'a departed model leaves no listener on the cached texture');
+  }
   globalThis.setTimeout = clock;
 }
 console.log('[PASS] Landmark pictures leave memory after upload and return when the graphics context is lost');

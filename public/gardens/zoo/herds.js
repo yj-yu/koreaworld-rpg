@@ -51,10 +51,10 @@ function plan(piece, env) {
 }
 
 /** Plans near the player; empty until the list of places is there */
-export function createZoos(env) {
+export function createZoos(env, include = () => true) {
   let places = null;
   const plans = new Map();
-  env.json('country/gardens.json').then(d => { places = createPlaces({ places: d.places.filter(p => p.kind === 'zoo') }); }, () => {});
+  env.json('country/gardens.json').then(d => { places = createPlaces({ places: d.places.filter(p => p.kind === 'zoo' && include(p)) }); }, () => {});
   return (x, z) => {
     if (!places) return [];
     const near = places.near(x, z, SEEN).flatMap(p => p.pieces.filter(q => q.role === 'pen'));

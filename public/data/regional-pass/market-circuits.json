@@ -125,4 +125,10 @@
 ["sagang","gyeonggi","화성시","Hwaseong",0,["사강시장","Sagang Market",37.2133,126.73599,2],["남양시장","Namyang Market",37.20901,126.8161,1]],
 ["pyeongtaek","gyeonggi","평택시","Pyeongtaek",4,["통복시장","Tongbok Market",36.99782,127.08508,5],["안중시장","Anjung Market",36.98766,126.92767,1]],
 ["hoein","chungbuk","보은군","Boeun",0,["회인재래시장","Hoein Market",36.49052,127.59786,4],["오창전통시장","Ochang Market",36.74174,127.45562,3]],
-["majeon","chungnam","금산군","Geumsan",3,["마전시장","Majeon Market",36.19061,127.46698,4],["연무안심시장","Yeonmu Ansim Market",36.13006,127.09825,5]]]}
+["majeon","chungnam","금산군","Geumsan",3,["마전시장","Majeon Market",36.19061,127.46698,4],["연무안심시장","Yeonmu Ansim Market",36.13006,127.09825,5]],
+["wasu","gangwon","철원군","Cheorwon",0,["와수시장","Wasu Market",38.23947,127.43949,1],["운천전통시장","Uncheon Market",38.08994,127.27223,4]],
+["nammyeon","gyeongnam","남해군","Namhae",1,["남면공설시장","Nam-myeon Market",34.77095,127.88535,4],["계천공설시장","Gyecheon Market",34.99599,127.8095,5]],
+["dangye","gyeongnam","산청군","Sancheong",0,["단계시장","Dangye Market",35.37712,128.01114,4],["삼가시장","Samga Market",35.41281,128.12228,2]],
+["jindong","gyeongnam","창원시","Changwon",1,["진동전통시장","Jindong Market",35.11331,128.48732,4],["영오시장","Yeongo Market",35.10895,128.23769,2]],
+["yeonil","gyeongbuk","포항시","Pohang",1,["연일전통시장","Yeonil Market",35.99636,129.34868,3],["서면시장","Seomyeon Market",35.89506,129.04804,1]],
+["nampyeong","jeonnam","나주시","Naju",0,["남평5일시장","Nampyeong Market",35.04578,126.84172,1],["이양전통시장","Iyang Market",34.882703,126.986789,4]]]}

@@ -7,6 +7,7 @@
 import { visitor } from '../../lib/visitor.js';
 import { shapes, puppet } from '../rig.js';
 import { createVisitDay } from '../visit-day.js';
+import { hasDay, rememberDay } from '../day-sale.js';
 import { openGround } from './crowd.js';
 
 export function createSite(K, site) {
@@ -42,8 +43,8 @@ export function createSite(K, site) {
     get P() { return G().st.pos; },
     get touch() { return document.body.classList.contains('mb-touch'); },
     ground: (x, z) => K.ground(x, z), free: openGround(G()),
-    /** the finished shapes become the mesh of the sight. at: world place of its frame */
-    mesh(count, x, y, z, options) { S.R = puppet(THREE, T, count, { ...options, name: 'visit-' + K.place.id, x, y, z, night }); S.triangles = T.triangles; K.show(S.R.mesh); S.R.mesh.updateMatrixWorld(); },
+    /** the finished shapes become the mesh of the sight. x, y, z: world place of its frame. options.shapes: others than those handed to build() */
+    mesh(count, x, y, z, options) { const made = options?.shapes || T; S.R = puppet(THREE, made, count, { ...options, name: 'visit-' + K.place.id, x, y, z, night }); S.triangles = made.triangles; K.show(S.R.mesh); S.R.mesh.updateMatrixWorld(); },
     show(o) { S.extra.push(o); K.show(o); o.updateMatrixWorld(); return o; },
     /** level of the water at the nearest place that the map calls water: a bank that is lower or higher in the terrain does not count */
     water(x, z, reach = 60) { for (let i = 0; i < 400; i++) { const d = reach * Math.sqrt(i / 400), a = i * 2.39996, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; if (G().coverAt(px, pz) === 3) return G().heightAt(px, pz); } return G().heightAt(x, z); },
@@ -80,19 +81,46 @@ export function createSite(K, site) {
       slot?.actor?.leave();
     },
     /** something that takes a while and that only one can do at a time */
-    async act(run) { if (S.busy || !S.on) return; const me = S.busy = {}; try { await run(() => !dead && S.on && S.busy === me); } catch (e) { console.warn('[visit]', K.place.id, e); } finally { if (S.busy === me) S.busy = null; } },
+    async act(run, stay) {
+      if (dead || S.busy || !S.on) return;
+      // A wallet can already own F before the first calendar tick.
+      if (stay && !S.day) return;
+      const current = visitor(K), day = S.day?.n;
+      const valid = () => current() && (!stay || (K.onFoot() && S.day?.n === day && stay()));
+      if (!valid()) return;
+      const me = S.busy = { stay: stay && valid };
+      try { await run(() => !dead && S.on && S.busy === me && valid()); }
+      catch (e) { console.warn('[visit]', K.place.id, e); }
+      finally { if (S.busy === me) S.busy = null; }
+    },
     // Lock the whole counter (including alternative prices) until the
     // ticket is issued or the ride starts. K.pay rechecks before debit.
-    buy(counter, radius, won, available, issue) {
+    board(counter, radius, won, available, start) {
+      return S.buy(counter, radius, won, available, start, true);
+    },
+    buy(counter, radius, won, available, issue, boarding = false) {
       const trip = S.quick() && G().st.activityTrip;
       return S.act(async live => {
-        const current = visitor(K), day = S.day.n;
-        const valid = () => live() && current() && K.onFoot() && S.day.n === day && counter &&
+        const current = visitor(K), day = S.day.n, receipt = K.kept;
+        const owns = () => live() && current() && receipt === K.kept && S.day.n === day;
+        const valid = () => owns() && K.onFoot() && counter &&
           (trip ? trip === G().st.activityTrip && S.quick() : Math.hypot(S.P.x - counter.x, S.P.z - counter.z) < radius) && available();
         if (!valid()) return;
-        let gap;
-        if (await K.pay(won, valid, short => { gap = short; })) issue();
-        else if (valid()) {
+        // Day passes can be used later. For immediate departures, a failed
+        // dismount must leave both the fare and the existing pass intact.
+        let blocked = false, gap;
+        const ready = () => {
+          if (!valid()) return false;
+          if (boarding) blocked = !!S.ride || G().st.parkBike?.() === false;
+          return !blocked && owns();
+        };
+        // Issue in the debit's own turn. A wallet returning only a boolean
+        // can finish later, so recheck the offer before handing it over.
+        let issued = false;
+        const handOver = () => { issued = true; issue(); };
+        if (await K.pay(won, ready, short => { gap = short; }, handOver)) {
+          if (!issued && valid()) handOver();
+        } else if (!blocked && valid()) {
           if (gap > 0) K.say('💸 {gap}원이 더 필요해요. 휴대폰 생활 폴더에서 일을 찾아보세요.', { gap: gap.toLocaleString('en-US') });
           else K.say(gap === null ? '결제가 안 됐어요. 잠시 후 다시 시도해 주세요.' : '💸 돈이 모자랍니다');
         }
@@ -103,10 +131,12 @@ export function createSite(K, site) {
     wait: s => new Promise(r => setTimeout(r, s * 1000)),
     /** once a day for each thing: true and the reward the first time */
     once(what, xp) {
-      const k = K.kept, d = K.kst().toISOString().slice(0, 10);
+      // Use the same date as the admission, including the local midnight
+      // rollover. Keep the date string in saves made by earlier clients.
+      const k = K.kept, d = new Date(S.day.n * 864e5).toISOString().slice(0, 10);
       k.n = { ...k.n, [what]: (k.n?.[what] || 0) + 1 };
-      const first = k.day?.[what] !== d;
-      if (first) { k.day = { ...k.day, [what]: d }; K.reward(xp); }
+      const first = !k.day || !hasDay(k.day, what, d);
+      if (first) { rememberDay(k.day ||= {}, what, d); K.reward(xp); }
       K.save(); K.fun?.();
       return first;
     },
@@ -153,7 +183,7 @@ export function createSite(K, site) {
     if (!owner?.()) owner = visitor(K);
     const current = owner, ride = S.ride;
     return () => {
-      if (owner === current && current() && S.on && ride === S.ride && (ride ? ride.seated : K.onFoot())) return run();
+      if (owner === current && current() && S.on && ride === S.ride && (ride ? ride.active : K.onFoot())) return run();
     };
   }
   function collect(x, z, out) {
@@ -167,7 +197,13 @@ export function createSite(K, site) {
     }
     site.offers(S, (px, pz, r, icon, label, run, slots, low = -2) => {
       const d = Math.hypot(px - x, pz - z);
-      if (d < r) out.push({ kind: 'visit', x: px, z: pz, d, r, low, icon, label: K.L(label, slots), run: protect(run) });
+      if (d < r) {
+        const action = { kind: 'visit', x: px, z: pz, d, r, low, icon, label: K.L(label, slots), run: protect(run) };
+        // A tap can span two scans. Follow only prompts anchored to this moving seat.
+        if (S.ride && px === S.P.x && pz === S.P.z) action.s = S.ride;
+        out.push(action);
+        return action;
+      }
     });
   }
   // E and tap share one prompt. Keep alternatives at one counter
@@ -186,7 +222,7 @@ export function createSite(K, site) {
   }
   return Object.assign(S, {
     near(x, z, out) {
-      if (!S.on || !(S.ride ? S.ride.seated : K.onFoot())) return;
+      if (!S.on || !(S.ride ? S.ride.active : K.onFoot())) return;
       nearby.length = 0;
       collect(x, z, nearby);
       if (nearby.length > 1 && !S.ride && G().interact?.show) {
@@ -207,6 +243,9 @@ export function createSite(K, site) {
       if (S.ride && !S.ride.seated) S.ride.stop();
       S.slow = (tick -= dt) <= 0; if (S.slow) { tick = .5; slow(); }
       if (job) { const end = performance.now() + 2; let r; try { do r = job.next(); while (!r.done && performance.now() < end); } catch (e) { faulty = true; takeDown(); throw e; } if (r.done) { job = T = null; S.on = true; } }
+      // Leaving a timed activity cancels it even if the walker comes back
+      // before its timer fires. An earlier timer cannot release a new action.
+      if (S.busy?.stay && !S.busy.stay()) S.busy = null;
       if (S.on) { site.step(S, dt); for (const slot of people.values()) slot.actor?.step(dt); S.R.flush(); }
     },
     dispose() { takeDown(); dead = true; K.clear(); },

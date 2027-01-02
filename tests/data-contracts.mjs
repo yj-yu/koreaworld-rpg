@@ -197,8 +197,8 @@ const staticConsumers = {
   'cableways/ropeways.json': ['public/cableways/index.js'],
   'cableways/rail-bikes.json': ['public/cableways/rails/index.js'],
   'regional-docks.json': ['public/phone/phone.js'],
-  // 휴대폰 지하철 앱이 나이 요금표(fare.age)를 읽는다. 번들 밖 public/interact/city-interact.js(E 키 도시 상호작용)도 같은 파일을 읽지만 검사 대상 소스 밖
-  'city-interact.json': ['public/phone/phone.js'],
+  // The phone, nearby shops and residents share the same city menu and age fares.
+  'city-interact.json': ['public/lib/city-rules.js'],
   // 휴대폰 택시 앱의 시계외 할증(lib/taxi-out.js)이 시군구 중심점을 읽는다
   'gov/korea-gov.json': ['public/phone/phone.js'],
   'arch-shaders.json': ['src/arch-instancing.js'],
@@ -222,7 +222,7 @@ const staticConsumers = {
   'stars-bsc5.json': ['src/environment.js'],
   'guide-sign-dests.json': ['src/props/guide-signs.js'],
   'guide-masts.json': ['src/props/guide-signs.js'],
-  'han-river.json': ['public/props-ext/sign-extras.js', 'src/seoul-boot.js'],
+  'han-river.json': ['src/seoul-boot.js'],
   'hangang-lanes.json': ['public/hanriver/han-water.js'],
   'hangang-water.json': ['public/hanriver/han-water.js'],
   'hangang-pools.json': ['public/hanriver/han-water.js'],
@@ -312,7 +312,7 @@ const staticConsumers = {
   'forest-street-trees.json': ['public/props-ext/stream-trees.js'],
   'sailgu-street-trees.json': ['public/props-ext/stream-trees.js'],
 };
-const sources = ['public/journey/market-directory.js',
+const sources = ['public/journey/market-directory.js', 'public/lib/city-rules.js',
   'public/cableways/index.js', 'public/cableways/rails/index.js', 'public/caves/index.js',
   ...files('src', /\.(?:js|mjs)$/), 'public/carjack/parts.js', 'public/props-ext/stream-trees.js', 'public/props-ext/estate-gates.js', 'public/props-ext/bus-depots.js', 'public/app-ext/korea-stream.js', 'public/structs/deck-survey/page.js', 'public/app-ext/regional-atlas.js', 'public/app-ext/large-map.js', 'public/phone/phone.js', 'public/npc/npc.js', 'public/avatar/avatar.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/park-planting.js', 'public/props-ext/power-lines.js', 'public/props-ext/timetable/store.js', 'public/props-ext/small-stations/data.js', 'public/traffic-ext/freight.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/props-ext/market-gates-seoul.js', 'public/props-ext/small-parks-seoul.js', 'public/props-ext/myeongdong-street.js', 'public/quests/quests.js', 'public/racing/cup.js', 'public/racing/racing.js', 'public/hanriver/han-water.js', 'public/structs/road-structs.js', 'public/airports/timetable.js', 'public/skywalks/index.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
@@ -324,9 +324,10 @@ for (const [, source] of sources) {
   // A build may read a packed copy (scripts/pack-chunks-v2.mjs): the source file is the contract.
   for (const [, name, file] of source.matchAll(/\bconst\s+(\w+)\s*=\s*(?:import\.meta\.env\?\.PROD\s*\?\s*['"][^'"]+['"]\s*:\s*)?['"]data\/([^'"]+\.json)['"]/g)) urls.set(name, file);
 }
+// A loader may first resolve a URL to key its in-flight request cache.
 const observed = new Map();
 for (const [path, source] of sources) {
-  const calls = /\b(?:fetch|ask|getJ|assetUrl|fetchWorkerJson)\s*\(\s*(?:(?:new\s+URL|assetUrl)\(\s*)?(?:['"`](?:\.\.\/)*data\/([^'"`]+\.json)['"`]|(\w+)\b)/g;
+  const calls = /\b(?:fetch|ask|getJ|assetUrl|fetchWorkerJson|readTable|new\s+URL)\s*\(\s*(?:(?:new\s+URL|assetUrl)\(\s*)?(?:['"`](?:\.\.\/)*data\/([^'"`]+\.json)['"`]|(\w+)\b)/g;
   for (const [, direct, symbol] of source.matchAll(calls)) {
     const file = direct || urls.get(symbol);
     if (!file) continue;
@@ -406,6 +407,7 @@ const sightJson = files('public/data', /\.json$/).map(path => path.slice('public
 for (const name of sightJson) assert.ok(readFileSync(`public/${name.replace(/json$/, 'js')}`, 'utf8').includes(name), `${name} is read by its module`);
 // public/countryside reads data/country: the index of the village tiles in villages.js, the list of a theme in its own index.js
 const COUNTRY = { 'country/index.json': 'villages.js', 'country/harbours.json': 'harbour/index.js', 'country/birds.json': 'birds/index.js', 'country/towns.json': 'town/index.js', 'country/ranches.json': 'animals/index.js',
+  'country/temples.json': '../temples/theme.js',
   'country/cemeteries.json': 'cemetery/index.js', 'country/springs.json': 'springs/index.js', 'country/gardens.json': '../gardens/theme.js', 'country/works.json': 'works/index.js', 'country/irrigation.json': 'irrigation/index.js', 'country/ponds.json': 'ponds/index.js', 'country/houses.json': 'houses/index.js', 'country/substations.json': 'substation/index.js', 'country/fivedays.json': '../fivedays/theme.js', 'country/fivedays-pitches.json': '../fivedays/theme.js', 'country/retreats.json': '../retreats/theme.js', 'country/beaches.json': '../beaches/places.js' };
 for (const [id,url] of Object.entries(parkBuses)) {
   assert.match(id,/^[1-9]\d*$/);
@@ -422,6 +424,7 @@ COUNTRY['country/fair-errands-south.json'] = '../journey/errand-core.js';
 COUNTRY['country/crop-trail.json'] = '../journey/crops/view.js';
 COUNTRY['country/freight.json'] = 'freight/index.js';
 COUNTRY['country/workshops.json'] = 'workshops/index.js';
+COUNTRY['country/zoos.json'] = '../zoos/theme.js';
 COUNTRY['country/termini.json'] = 'termini/index.js';
 COUNTRY['country/relics.json'] = 'relics/index.js';
 COUNTRY['country/yard-records.json'] = 'town/yard-guide.js';
@@ -686,9 +689,22 @@ for (const [area,id,url] of schoolDistricts) {
   buildConsumers[name] = ['public/journey/school-bus-index.js'];
 }
 for (const id of ['index', ...json('road-signs/index.json').tiles]) buildConsumers[`road-signs/${id}.json`] = ['public/props-ext/road-signs/tiles.js']; // tests/road-signs-bake.mjs
+for (const id of ['index', ...json('guide-boards/index.json').tiles]) buildConsumers[`guide-boards/${id}.json`] = ['public/props-ext/road-signs/index.js']; // tests/guide-boards-bake.mjs
 buildConsumers['skywatch/sites.json'] = ['public/skywatch/site.js']; // tests/skywatch-hours.mjs
+// The door list and per-house pages are generated together. Only count
+// referenced pages, so an orphaned or misplaced exhibit fails this inventory.
+const { PLACES: literatureDoors } = await import('../public/lithouses/places.js');
+for (const [id, x, z] of literatureDoors) {
+  const name = 'lithouses/' + id + '.json';
+  assert.ok(!Object.hasOwn(buildConsumers, name), name);
+  const house = json(name);
+  assert.equal(house.id, id, name);
+  assert.deepEqual([Math.round(house.gate.x), Math.round(house.gate.z)], [x, z], name);
+  buildConsumers[name] = ['public/lithouses/places.js'];
+}
 for (const path of files('public/data/museums', /\.json$/)) buildConsumers[path.slice('public/data/'.length)] = ['public/museums/index.js']; // tests/museums.mjs
 for (const f of ['index', 'towers', ...json('building-names/index.json').tiles.map(id => 't_' + id)]) buildConsumers[`building-names/${f}.json`] = ['public/props-ext/building-names/' + (f === 'towers' ? 'towers.js' : 'numbers.js')]; // tests/building-names-bake.mjs
+for (const path of files('public/data/raceways', /\.json$/)) buildConsumers[path.slice('public/data/'.length)] = ['public/raceways/read.js']; // tests/raceways-data.mjs
 assert.equal(deskRegister.href, new URL('../public/data/regional-desks.json', import.meta.url).href);
 assert.equal(deskServices.href, new URL('../public/data/desk-services.json', import.meta.url).href);
 attachDesks(validateDesks(json('regional-desks.json')), json('desk-services.json'));

@@ -71,12 +71,13 @@ const noise = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453
 
 let added = 0;
 for (const e of estates) {
+  if (e.site) continue; // bare earth while it is being built
   const points = [];
   for (const P of e.areas) {
     const X = P.filter((_, i) => i % 2 === 0), Z = P.filter((_, i) => i % 2);
     for (let i = ceil(min(...X) / STEP); i * STEP <= max(...X); i++) for (let j = ceil(min(...Z) / STEP); j * STEP <= max(...Z); j++) if (inside(i * STEP, j * STEP, P)) points.push({ i, j, x: i * STEP, z: j * STEP });
   }
-  if (!points.length || points.every(p => onPlot(p.x, p.z, p.x, p.z))) continue; // the ground of these has a plan of its own (public/nature/imun-ground.js)
+  if (!points.length || points.filter(p => onPlot(p.x, p.z, p.x, p.z)).length > points.length * .8) continue; // the ground of these has a plan of its own (public/nature/imun-ground.js)
   const seoul = !points.some(p => regional[floor(p.x / CHUNK_SIZE) + ',' + floor(p.z / CHUNK_SIZE)]);
   let have = 0; const open = new Map(), lots = new Set();
   for (const p of points) {

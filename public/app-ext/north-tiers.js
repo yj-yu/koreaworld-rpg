@@ -8,8 +8,9 @@ import {show,baseOf} from '../lib/tier-set.js';
 const {hypot,min,max,abs,sin,cos,PI,round}=Math;
 export const NEAR=7,FAR=24;
 const add=(a,b,s=1)=>[a[0]+b[0]*s,a[1]+b[1]*s,a[2]+b[2]*s];
-const sub=(a,b)=>add(a,b,-1),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=v=>{const l=hypot(...v)||1;return v.map(x=>x/l);};
 const flat=(v,n)=>unit(add(v,n,-dot(v,n)));
 
@@ -73,6 +74,16 @@ function islands(base,k){
   return {points,list};
 }
 
+// The same patch of cloth receives many rays and attached points.
+// Compute its edges once per close-up build, in the original face order.
+function surface(island,points){
+  return island.surface??=island.tris.map(t=>{
+    const a=points[t[0]],e=sub(points[t[1]],a),f=sub(points[t[2]],a),nn=cross(e,f);
+    const D=dot(nn,nn);
+    return {t,a,e,f,nn,D,length:Math.sqrt(D),span:max(hypot(...e),hypot(...f))};
+  });
+}
+
 function trimmings(base,k){
   const {points,list}=islands(base,k),out=[],faces=[];
   let seed=7919;
@@ -86,16 +97,20 @@ function trimmings(base,k){
   // First hit on one island only. A hand in a pocket never catches a seam.
   function hit(island,from,dir){
     let best=null,near=1e9;
-    for(const t of island.tris){
-      const [a,b,c]=t.map(i=>points[i]),e=sub(b,a),f=sub(c,a),h=cross(dir,f),D=dot(e,h);
+    for(const face of surface(island,points)){
+      const {a,e,f}=face,h=cross(dir,f),D=dot(e,h);
       if(abs(D)<1e-12)continue;
-      const s=sub(from,a),u=dot(s,h)/D,q=cross(s,e),v=dot(dir,q)/D,w=dot(f,q)/D;
-      if(u<-1e-5||v<-1e-5||u+v>1.00001||w<0||w>=near)continue;
-      near=w;
-      const n=unit(cross(e,f));
-      best={p:add(from,dir,w),n:dot(n,dir)>0?n.map(x=>-x):n,t};
+      const s=sub(from,a),u=dot(s,h)/D;
+      if(u<-1e-5)continue;
+      const q=cross(s,e),v=dot(dir,q)/D;
+      if(v<-1e-5||u+v>1.00001)continue;
+      const w=dot(f,q)/D;
+      if(w<0||w>=near)continue;
+      near=w;best=face;
     }
-    return best;
+    if(!best)return null;
+    const n=unit(best.nn);
+    return {p:add(from,dir,near),n:dot(n,dir)>0?n.map(x=>-x):n,t:best};
   }
   // A raised cord along points on the surface.
   function cord(island,path,w,h,tone,closed=false,taper=false){
@@ -257,11 +272,11 @@ function detailed(T,base,k){
   if(total>65535)return null;
   const ties=out.map(({island,p,t:own})=>{
     let best,near=1e9;
-    for(const t of own?[own]:island.tris){
-      const [a,b,c]=t.map(i=>points[i]),e=sub(b,a),f=sub(c,a),w=sub(p,a),nn=cross(e,f),D=dot(nn,nn);
+    for(const {t,a,e,f,nn,D,length,span} of own?[own]:surface(island,points)){
       if(D<1e-16)continue;
-      const v=dot(cross(w,f),nn)/D,u=dot(cross(e,w),nn)/D,h=dot(w,nn)/Math.sqrt(D);
-      const over=max(0,-u,-v,u+v-1)*max(hypot(...e),hypot(...f)),gap=hypot(h,over);
+      const w=sub(p,a);
+      const v=dot(cross(w,f),nn)/D,u=dot(cross(e,w),nn)/D,h=dot(w,nn)/length;
+      const over=max(0,-u,-v,u+v-1)*span,gap=hypot(h,over);
       if(gap<near){near=gap;best=[t,v,u,h];}
     }
     return best;
@@ -274,10 +289,19 @@ function detailed(T,base,k){
   };
   // Work in the units of the file. Small raised details need more than
   // whole millimetres, so only the enlarged copy uses floats.
-  const place=(read,write)=>ties.forEach(([t,u,v,h],i)=>{
-    const [a,b,c]=t.map(read),e=sub(b,a),f=sub(c,a),nn=unit(cross(e,f));
-    write(i,[0,1,2].map(q=>a[q]+e[q]*u+f[q]*v+nn[q]*h/k));
-  });
+  const place=(read,write)=>{
+    const planes=new Map();
+    ties.forEach(([t,u,v,h],i)=>{
+      let plane=planes.get(t);
+      if(!plane){
+        const a=read(t[0]),e=sub(read(t[1]),a),f=sub(read(t[2]),a);
+        plane={a,e,f,nn:unit(cross(e,f))};
+        planes.set(t,plane);
+      }
+      const {a,e,f,nn}=plane;
+      write(i,[0,1,2].map(q=>a[q]+e[q]*u+f[q]*v+nn[q]*h/k));
+    });
+  };
   const P=base.attributes.position,xyz=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i)];
   const rest=new Float32Array(total*3);
   rest.set(P.array);
@@ -300,20 +324,30 @@ function detailed(T,base,k){
   });
   g.morphTargetsRelative=base.morphTargetsRelative;
   g.boundingSphere=base.boundingSphere;
-  g.setIndex(new T.BufferAttribute(new Uint16Array([...faces.map(i=>i+n),...base.index.array]),1));
+  const index=new Uint16Array(faces.length+base.index.count);
+  for(let i=0;i<faces.length;i++)index[i]=faces[i]+n;
+  index.set(base.index.array,faces.length);
+  g.setIndex(new T.BufferAttribute(index,1));
   g.userData.extra=faces.length;
-  g.userData.paint=()=>{
-    const from=base.attributes.color,to=g.attributes.color,top=to.normalized?255:1;
-    to.array.set(from.array);
-    out.forEach(({tone},i)=>{
-      const t=ties[i][0][0];
-      for(let c=0;c<3;c++)to.array[3*(n+i)+c]=min(1,tone<0?.95:from.array[3*t+c]/top*tone)*top;
-    });
-    to.needsUpdate=true;
-  };
+  g.userData.paint=repaint(base,g,n,out,ties);
   return g;
 }
 
+// Recolouring only needs the source vertex and tint of each extra point.
+// Leave temporary coordinates, triangle lists and bind data out of this closure.
+function repaint(base,g,n,out,ties){
+  const source=Uint16Array.from(ties,([t])=>t[0]);
+  const tones=Float64Array.from(out,q=>q.tone);
+  return ()=>{
+    const from=base.attributes.color,to=g.attributes.color,top=to.normalized?255:1;
+    to.array.set(from.array);
+    for(let i=0;i<source.length;i++){
+      const t=source[i],tone=tones[i];
+      for(let c=0;c<3;c++)to.array[3*(n+i)+c]=min(1,tone<0?.95:from.array[3*t+c]/top*tone)*top;
+    }
+    to.needsUpdate=true;
+  };
+}
 /** Show the version that suits distance d. key names the row of the far list,
  * or null for a stand that already has its own outline for far away. k is metres per unit. */
 export function figureTier(T,mesh,d,key,k=1,low=plainView()){

@@ -1,6 +1,6 @@
 // 노는 중에는 페이지가 저절로 다시 열리지 않는다. 다시 불러오면 로딩을 처음부터 봐야 해서 사람이 떠난다.
 // 1) 페이지를 다시 열거나 옮기는 코드는 아래 목록에 있는 곳뿐이고, 모두 사람이 누른 뒤 __koopGo()로 안전장치를 연다.
-// 2) index.html의 안전장치가 실제 브라우저에서 노는 중의 reload, assign, replace를 막고, 누른 뒤에는 보내 준다.
+// 2) 노는 동안 새로고침을 막는다. 사람이 고른 설정으로 이동하는 것과 실제 브라우저 조작은 그대로 둔다.
 // node tests/no-reload.mjs   (--static: 1번만, 브라우저 없이. test:oss가 모든 PR에서 돌린다)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,14 +10,13 @@ import path from 'node:path';
 const root = process.cwd();
 // 파일: 그 안에서 페이지를 옮기는 호출 수. 새로 넣으려면 사람이 누른 뒤에만 불리는지, 노는 중에 저절로 불리지 않는지 확인하고 여기에 적는다.
 const ALLOWED = {
-  'index.html': 2, // 그래픽 장치가 돌아오지 않을 때의 단추, 새 버전 알림을 눌렀을 때
-  'src/webgpu/guard.js': 2, // 노는 중에는 카드(__koopOffer)를 누른 뒤에만
+  'src/webgpu/guard.js': 1, // 노는 중에는 카드(__koopOffer)를 누른 뒤에만
   'public/lib/lite.js': 1, 'public/lib/graphics-choice.js': 1, // 설정에서 화질과 그래픽을 고름
-  'public/app-ext/speed-card.js': 1, // 속도 재기를 누름
+  'public/app-ext/speed-card.js': 2, // 비교 측정 또는 비침 설정을 누름
 };
 // 게임 페이지가 아닌 따로 열리는 문서들
 const OTHER = /^public\/(?:project|community|contribute)\/|\/vendor\//;
-const MOVE = /\blocation\s*\.\s*(?:reload|replace|assign)\s*\(|\blocation\s*\.\s*href\s*=(?!=)|(?<![(\w$]|const |let |var )\blocation\s*=(?![=>])|\bhistory\s*\.\s*go\s*\(|\bnavigation\s*\.\s*(?:reload|navigate)\s*\(|http-equiv\s*=\s*["']?refresh/g;
+const MOVE = /\blocation\s*\.\s*(?:reload|replace|assign)\s*\(|\blocation\s*\.\s*(?:href|search|pathname|port|protocol|host(?:name)?)\s*=(?!=)|(?<![(\w$]|const |let |var )\blocation\s*=(?![=>])|\bhistory\s*\.\s*go\s*\(|\bnavigation\s*\.\s*(?:reload|navigate)\s*\(|http-equiv\s*=\s*["']?refresh/g;
 const files = ['index.html'];
 const walk = dir => { for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) { const f = dir + '/' + e.name; if (e.isDirectory()) walk(f); else if (/\.(?:js|mjs|html)$/.test(e.name)) files.push(f); } };
 walk('src'); walk('public');
@@ -28,10 +27,10 @@ for (const f of files) {
   lines.forEach((line, i) => {
     const code = line.replace(/\/\/.*$/, ''), n = (code.match(MOVE) || []).length;
     if (!n) return;
+    assert.doesNotMatch(code, /\b(?:location|navigation)\s*\.\s*reload\s*\(|\bhistory\s*\.\s*go\s*\(\s*0?\s*\)/, f + ' must not restart the page');
     found[f] = (found[f] || 0) + n;
     assert.ok(ALLOWED[f], `${f}:${i + 1} opens a page. In play nothing may reload by itself: see tests/no-reload.mjs`);
-    // 카드(offer)에 넘긴 일은 단추가 __koopGo()를 부른 뒤에 돈다
-    assert.ok(/__koopGo|\boffer\(/.test(lines.slice(Math.max(0, i - 4), i + 1).join('\n')), `${f}:${i + 1} has to call __koopGo() just before it, after a press by the player`);
+    assert.ok(/__koopGo/.test(lines.slice(Math.max(0, i - 4), i + 1).join('\n')), `${f}:${i + 1} has to call __koopGo() just before it, after a press by the player`);
   });
 }
 assert.deepEqual(found, ALLOWED, 'the list of places that open a page changed');
@@ -64,23 +63,59 @@ try {
     window.__game = { st: { pos: { x: 10, z: 20 }, mode: 'walk' }, manifest: { origin: { lat: 37.5, lon: 127, kz: 111000, kx: 88000 } } };
   });
   await play();
-  for (const move of ['location.reload()', "location.assign('/else')", "location.replace('/else')", "location.href = '/else'", 'navigation.reload()', "setTimeout(() => location.reload())"]) {
+  for (const move of ['location.reload()', "location.assign('/else')", "location.replace('/else')", "location.href = '/else'", 'navigation.reload()', 'setTimeout(() => location.reload())', '__koopGo(); location.reload()', "location.replace('/else')"]) {
     await page.evaluate(m => { try { (0, eval)(m)?.finished?.catch(() => {}); } catch {} }, move);
     await page.waitForTimeout(300);
     assert.equal(await alive(), true, 'blocked in play: ' + move);
     assert.equal(new URL(page.url()).pathname, '/');
   }
-  assert.equal((await ends()).filter(w => w === 'reload-blocked').length, 6, 'each blocked load is noted on the device');
+  assert.equal((await ends()).filter(w => w === 'reload-blocked').length, 8, 'each blocked load is noted on the device');
+  assert.deepEqual(await page.evaluate(() => [
+    { key: 'F5' }, { key: 'r', ctrlKey: true }, { key: 'R', metaKey: true, shiftKey: true }, { code: 'KeyR', key: 'ㄱ', metaKey: true },
+    { key: 'r' }, { code: 'KeyR', key: 'ㄱ' }, { key: 'r', isComposing: true, ctrlKey: true }, { key: 's', ctrlKey: true }
+  ].map(init => dispatchEvent(new KeyboardEvent('keydown', { cancelable: true, ...init })))), [false, false, false, false, true, true, true, true]);
+  // WebKit can report a script running after a tap as user initiated.
+  assert.deepEqual(await page.evaluate(() => {
+    const tryMove = navigationType => navigation.dispatchEvent(Object.assign(new Event('navigate', { cancelable: true }), {
+      navigationType, userInitiated: true, destination: { sameDocument: false, url: location.href }
+    }));
+    return ['reload', 'push', 'replace', 'traverse'].map(tryMove);
+  }), [false, false, false, true]);
+  // 빠른 복귀 뒤 다시 잃어도 타이머는 한 개다. 복구 안내에는 다시 열기 동작이 없다.
+  const lost = () => page.evaluate(() => document.querySelector('#c').dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+  const restored = () => page.evaluate(() => document.querySelector('#c').dispatchEvent(new Event('webglcontextrestored')));
+  assert.equal(await lost(), false);
+  await restored();
+  assert.equal(await lost(), false);
+  await page.waitForSelector('#gfx-gone[role=status]', { timeout: 15000 });
+  assert.equal(await page.locator('#gfx-gone button').count(), 0);
+  await page.click('#gfx-gone');
+  await restored();
+  assert.equal(await page.locator('#gfx-gone').count(), 0);
+  assert.equal(await alive(), true);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('koop.resume')), null);
   // 같은 문서 안의 주소 바꾸기와 사람이 누른 링크는 그대로
   await page.evaluate(() => { history.replaceState(null, '', '?a=1'); location.hash = '#b'; });
   assert.equal(new URL(page.url()).search, '?a=1');
+  // A script clicking a link and a button that asks for a reload during a real tap are still blocked.
+  await page.evaluate(() => {
+    const a = document.createElement('a'); a.href = '/else'; document.body.append(a); a.click(); a.remove();
+    const b = document.createElement('button'); b.id = 'retry'; b.textContent = 'test';
+    b.style.cssText = 'position:fixed;inset:10px auto auto 10px;z-index:999999';
+    b.onclick = () => location.reload(); document.body.append(b);
+  });
+  await page.click('#retry');
+  await page.waitForTimeout(300);
+  assert.equal(await alive(), true);
+  assert.equal((await ends()).slice(-2).every(w => w === 'reload-blocked'), true);
   // 그래픽 카드: 저절로 넘어가지 않고, 누르면 그 자리에서 다시 연다
-  await page.evaluate(() => { __koopOffer(() => { sessionStorage.setItem('pressed', 1); location.reload(); }); __koopOffer(() => { throw Error('one card only'); }); });
+  await page.evaluate(() => { __koopOffer(() => { sessionStorage.setItem('pressed', 1); __koopGo(); location.replace('/?gl=1'); }); __koopOffer(() => { throw Error('one card only'); }); });
   await page.waitForTimeout(300);
   assert.equal(await alive(), true, 'the card waits');
   assert.equal(await page.locator('#gfx-gone').count(), 1);
   await Promise.all([page.waitForNavigation(), page.click('#gfx-gone button')]);
   assert.equal(await alive(), false, 'a press goes on');
+  assert.equal(new URL(page.url()).search, '?gl=1');
   assert.equal(await page.evaluate(() => sessionStorage.getItem('pressed')), '1');
   // 브라우저의 새로고침 단추와 사람이 누른 링크는 막지 않는다
   await play();
@@ -137,5 +172,30 @@ try {
     const desk = await browser.newPage(); await desk.addInitScript(r => localStorage.setItem('koop.run.last', r), kept); await desk.goto(at);
     assert.equal(await desk.evaluate(() => window.__koopResume), null, 'only phones: on a PC two windows can be seen at once'); await desk.close();
   }
-  console.log('[PASS] no reload in play: 6 page loads blocked, presses and the browser button go through');
+  // A comparison interrupted before the first result cannot start the game or open the other page on its own.
+  // The second renderer can still finish a comparison that the player started.
+  for (const handedOver of [false, true]) {
+    const tab = await browser.newPage();
+    await tab.route('**/speed-card.js', r => r.fulfill({ path: path.join(root, 'public/app-ext/speed-card.js') }));
+    await tab.goto(at);
+    const state = await tab.evaluate(async other => {
+      const key = 'seoulworld-rpg.speed.v1', start = document.getElementById('start'), calls = [];
+      const results = other ? { now: { closed: true } } : {};
+      sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), place: { x: 3, z: 4 }, tries: { new: 2 }, results }));
+      document.getElementById('loading').style.display = 'none';
+      start.disabled = false; start.click = () => calls.push('start');
+      window.__koopRenderer = {};
+      window.__game = { st: { pos: { x: 5, z: 6 } }, worldFrames: 10, safeTeleport(x, z) { calls.push([x, z]); } };
+      const card = (await import('/speed-card.js')).speedCard();
+      await new Promise(resolve => setTimeout(resolve, 50));
+      return [calls, !!card.results, sessionStorage.getItem(key)];
+    }, handedOver);
+    assert.deepEqual(state, handedOver ? [['start', [3, 4]], true, null] : [[], false, null]);
+    if (!handedOver) {
+      await tab.click('#speed-card .chip');
+      await Promise.all([tab.waitForURL('**/?mirror=1'), tab.click('#speed-card .mirror')]);
+    }
+    await tab.close();
+  }
+  console.log('[PASS] no reload in play, graphics recover in place, links and graphics settings still work');
 } finally { await browser.close(); server.close(); }

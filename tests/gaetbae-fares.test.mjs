@@ -42,6 +42,62 @@ async function landing(t) {
   return { W, fare, pay, won, book: W.K.kept };
 }
 
+test('an empty ferry heading away can return to a walker on either bank', async t => {
+  const { W, won } = await landing(t);
+  const raft = W.P.raft;
+  const wait = () => W.offers().find(o => o.label === '갯배 대기 건너뛰기');
+  for (const side of [-1, 1]) {
+    W.go(x + side * 21.5, z).run(.2);
+    assert.equal(raft.side, side);
+    W.run(62);
+    assert.equal(raft.side, 0);
+    assert.equal(raft.way, -side);
+    const offer = wait(), start = raft.x;
+    W.G.weather.mode = 'storm';
+    offer.run();
+    assert.equal(raft.x, start, 'a stopped service cannot be called back');
+    W.G.weather.mode = 'clear';
+    wait().run();
+    assert.equal(raft.way, side, 'the opposite stop comes first');
+    assert.ok(raft.x * side < END && END - raft.x * side <= 1.5);
+    assert.equal(wait(), undefined, 'leave the final approach visible');
+    W.run(3.5);
+    assert.equal(raft.side, side);
+    assert.equal(W.won, won);
+    assert.ok(!W.P.aboard && !W.K.kept.owed && !W.K.kept.ticket);
+    // Let it make the next normal empty crossing.
+    if (side < 0) W.run(119);
+  }
+});
+
+test('an old balance can be cleared at the market one crossing at a time', async t => {
+  const { W, fare, pay } = await landing(t);
+  W.G.npc = { life: { n: { uuid: 'returning' } } };
+  W.K.kept = { owed: 2 };
+  W.go(x - 21.5, z).run(.2);
+  assert.match(fare().label, /미납 뱃삯 2건 중 1건 내기 \(500원\)/);
+  const passenger = W.K.kept.fares['p:returning'];
+  W.won = 0;
+  await pay(fare());
+  assert.equal(passenger.owed, 2);
+  W.won = 2 * FARE;
+  const first = fare();
+  await pay(first);
+  await pay(first);
+  assert.equal(W.won, FARE);
+  assert.equal(passenger.owed, 1);
+  W.run(.8);
+  assert.match(fare().label, /이전 뱃삯 500원/);
+  await pay(fare());
+  assert.equal(W.won, 0);
+  assert.equal(W.K.kept.fares['p:returning'], undefined);
+  W.run(.8);
+  const board = W.offers().find(o => o.label.includes('도착 후'));
+  assert.ok(board && !W.P.aboard);
+  await board.run();
+  assert.ok(W.P.aboard);
+});
+
 test('a paid booth offer cannot charge again after the payment lock clears', async t => {
   const { W, fare, pay, won, book } = await landing(t);
   const sale = fare();
@@ -169,7 +225,7 @@ test('a confirmed charge grants the ticket even if the passenger leaves before a
   assert.equal(W.pos.x, x + 30);
 });
 
-test('an onboard debt can only be settled at the village landing', async t => {
+test('a fare on deck cannot settle after leaving the village landing', async t => {
   const { W, fare, pay, won, book } = await landing(t);
   Object.assign(W.P.raft, { x: END, side: 1, way: -1 });
   W.pos.set(x + END, DECK, z + 1);

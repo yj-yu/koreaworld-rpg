@@ -107,6 +107,10 @@ await buying;
 assert.equal(won, 90000);
 game.ensureQuests = wallet;
 move(booth);
+const beforeTrip = near()[0];
+st.tpFrom = [];
+await beforeTrip.run();
+assert.equal(won, 90000, 'returning to the same booth invalidates the old offer');
 await Promise.all([near()[0].run(), near()[0].run()]);
 assert.equal(won, 60000);
 for (const [i, r] of rides.entries()) {
@@ -155,6 +159,19 @@ for (const [i, r] of rides.entries()) {
 }
 assert.equal(won, 60000);
 assert.equal(fun, 17);
+move(booth);
+seconds = 15 * 3600 - 0.05; // 23:59:59.950 KST on the ticket date
+const status = near()[0];
+assert.equal(status.label, '오늘 이용권 확인');
+seconds += 0.1;
+await status.run();
+assert.equal(won, 60000, 'checking a pass does not purchase the next day');
+assert(!p.ticket.has());
+assert(near()[0].label.includes('30,000'), 'a new purchase must show its price');
+const fresh = near()[0];
+await Promise.all([fresh.run(), fresh.run()]);
+assert.equal(won, 30000, 'confirming the new price pays once for the next day');
+assert(p.ticket.has());
 let bytes = 0,
   tris = 0;
 for (const mesh of scene.children) {

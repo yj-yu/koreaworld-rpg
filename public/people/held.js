@@ -36,7 +36,15 @@ export function createHeld({ THREE, props, group, renderer, people = 224, vertic
       while (!s.range) { let live = 0; for (const x of shapes.values()) if (clock - x.seen <= KEEP) live += x.g.attributes.position.count; if (live > room * .8) room = Math.ceil(live * 1.4); renew(g); if (!s.range) room = Math.ceil(room * 1.4); }
       return s;
     };
+    // Ask for the same program as Store before anyone has picked up a
+    // cup or a bag. PlaneGeometry supplies position and normal like the props.
+    // This sample is never added to a scene or drawn.
+    let sample;
     return {
+      get sample() {
+        return store?.mesh || (sample ||= Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(), material),
+          { isBatchedMesh: true, _colorsTexture: null }));
+      },
       get mesh() { return store?.mesh || null; }, get used() { return used; }, begin() { used = 0; },
       put(g, m) { if (used >= people) return; out[used * 2] = shape(g); out[used * 2 + 1] = used; m.toArray(matrices.image.data, used++ * 16); },
       end() {
@@ -56,7 +64,7 @@ export function createHeld({ THREE, props, group, renderer, people = 224, vertic
         }
         matrices.needsUpdate = true;
       },
-      dispose() { store?.mesh.removeFromParent(); store?.dispose(); matrices.dispose(); material.dispose(); },
+      dispose() { sample?.geometry.dispose(); store?.mesh.removeFromParent(); store?.dispose(); matrices.dispose(); material.dispose(); },
     };
   }
   let clock = 0; const solid = sheet(lit(propMaterial(THREE)), vertices, 'held'), clear = sheet(Object.assign(lit(propMaterial(THREE, true)), { opacity: .2 }), vertices / 8, 'held-clear');
@@ -64,6 +72,7 @@ export function createHeld({ THREE, props, group, renderer, people = 224, vertic
   const draw = (object, m) => { solid.put(object.geometry, m); for (const o of object.children) clear.put(o.geometry, m); };
 
   return {
+    get samples() { return [solid.sample, clear.sample]; },
     // once a frame around the poses
     begin(dt = 0) { clock += dt; solid.begin(); clear.begin(); }, end() { for (let i = 0; i < waiting; i++) { const q = queue[i]; rel.fromArray(q.m); rel.elements[12] -= group.position.x; rel.elements[13] -= group.position.y; rel.elements[14] -= group.position.z; solid.put(q.g, rel); q.g = null; } waiting = 0; solid.end(); clear.end(); }, get count() { return solid.used; }, get meshes() { return [solid.mesh, clear.mesh].filter(Boolean); },
     // a shape at a matrix (16 numbers) in the world, drawn with the next end(): far-things.js

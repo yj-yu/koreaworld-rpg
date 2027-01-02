@@ -72,7 +72,7 @@ export async function create(K) {
       // If this trip ended just after payment, leave the ticket usable at the regular departure point.
       if (direct && direct() && ok()) { boardPlane(direct); if (jump) return; }
       K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 교관이 장비를 채워 줍니다. 옆에 서 있는 비행기에 타세요');
-    });
+    }, !!direct);
   }
 
   const jumped = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 80; };

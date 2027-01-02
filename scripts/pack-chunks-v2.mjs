@@ -17,6 +17,7 @@ import { encodeMapRoads } from './lib/map-road-codec.mjs';
 import { splitCodes } from './lib/population-codes.mjs';
 import { parseTransitPoints } from '../src/transit-points.js';
 import { unpackOutline } from '../src/districts.js';
+import { BARE } from '../public/lib/ski-ground.js';
 import { packSchoolGround } from './lib/pack-school-ground.mjs';
 
 const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
@@ -163,11 +164,11 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     console.log(`[pack-chunks-v2] world-static gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(js).length / 1e3).toFixed(0)} KB`);
   }
 }
-// landmark-tree-clear.json: the game reads latitude, longitude and radius. The name of each place is for the authors; 1 marks a ski run.
+// landmark-tree-clear.json: the game reads latitude, longitude and radius. The name of each place is for the authors; 1 marks a ski run or a trodden yard.
 {
   const p = path.join(DIST, 'data', 'landmark-tree-clear.json');
   if (fs.existsSync(p)) {
-    const raw = fs.readFileSync(p, 'utf8'), js = JSON.stringify({ circles: JSON.parse(raw).circles.map(c => /^스키/.test(c[3]) ? [...c.slice(0, 3), 1] : c.slice(0, 3)) });
+    const raw = fs.readFileSync(p, 'utf8'), js = JSON.stringify({ circles: JSON.parse(raw).circles.map(c => BARE.test(c[3]) ? [...c.slice(0, 3), 1] : c.slice(0, 3)) });
     fs.writeFileSync(p, js);
     console.log(`[pack-chunks-v2] landmark-tree-clear gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(js).length / 1e3).toFixed(0)} KB`);
   }

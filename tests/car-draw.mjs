@@ -55,6 +55,94 @@ const start = () => { const c = createCarDraw({ THREE, scene, renderer }); c.tic
 has.on = false; assert.equal(createCarDraw({ THREE, scene, renderer }), null, 'nothing without a multi-draw'); has.on = true;
 { const c = start(); assert.equal(c.page, null, 'not before the first car is on the road'); c.dispose(); }
 a.count = 1; b.count = 2; bus.count = 1;
+// A visible car can have only its GPU copy ready to draw. Its
+// source can rest again between making the outlines and copying vertices.
+{
+  const before = globalThis.__koopRest, index = a.geometry.index, data = index.array;
+  let asleep = true, reads = 0, used = 0, stalls = 0, release;
+  Object.defineProperty(index, 'array', { configurable: true, get() {
+    used++; if (asleep) stalls++;
+    return data;
+  } });
+  globalThis.__koopRest = {
+    type: attr => attr.array.constructor,
+    whole(g, pending) {
+      if (pending && g === b.geometry && reads === 2) asleep = true;
+      if (!pending || g !== a.geometry || !asleep) return true;
+      reads++;
+      pending.push(new Promise(ok => { release = () => { asleep = false; ok(); }; }));
+      return false;
+    },
+  };
+  const c = start();
+  try {
+    assert.equal(stalls, 0, 'do not read the index from the card');
+    assert.ok(c.busy && !c.page && a.layers.test(camera.layers));
+    assert.equal(reads, 1);
+    // Two files can finish far enough apart for the earlier array to rest again.
+    release(); asleep = true; await new Promise(setImmediate);
+    assert.equal(stalls, 0, 'recheck the copies when the last file arrives');
+    assert.ok(c.busy && !c.page);
+    release(); await new Promise(setImmediate);
+    // If the next frame has been held up, an unused copy can already
+    // be back on disk by the time the animation callback gets a turn.
+    if (!used) asleep = true;
+    pump();
+    assert.equal(stalls, 0, 'a late frame must not make a GPU read necessary');
+    assert.ok(c.busy && !c.page && b.layers.test(camera.layers));
+    assert.equal(reads, 3, 'the first shape rested again while building the second');
+    assert.equal(stalls, 0);
+    release(); await new Promise(setImmediate);
+    pump();
+    assert.ok(c.page && !a.layers.test(camera.layers));
+    assert.equal(stalls, 0);
+    assert.deepEqual(Array.from(c.page.mesh.geometry.index.array.slice(0, data.length)), [...data]);
+    c.dispose();
+    asleep = true;
+    const gone = start();
+    assert.ok(gone.busy && !gone.page);
+    const at = used;
+    gone.dispose();
+    release(); await new Promise(setImmediate);
+    pump();
+    assert.ok(!gone.busy && !gone.page && a.layers.test(camera.layers));
+    assert.equal(used, at, 'a reply to a retired draw does nothing');
+    asleep = true;
+    const warn = console.warn;
+    let count = 0, failed = false;
+    globalThis.__koopRest.whole = (g, pending) => {
+      if (!pending) return true;
+      if (++count > 4) throw new Error('unbounded retry');
+      pending.push(Promise.resolve());
+      return false;
+    };
+    console.warn = (name, e) => { failed = name === 'far cars' && e?.message === 'car shape unavailable'; };
+    const stale = start();
+    try {
+      await new Promise(setImmediate); pump();
+      assert.ok(failed && !stale.busy && !stale.page && a.layers.test(camera.layers));
+      assert.equal(used, at);
+    } finally { console.warn = warn; stale.dispose(); }
+  } finally {
+    c.dispose();
+    Object.defineProperty(index, 'array', { configurable: true, writable: true, value: data });
+    globalThis.__koopRest = before;
+  }
+}
+
+// A failed handoff leaves the separate draws usable.
+{
+  const fail = () => { throw new Error('vehicle upload'); }, warn = console.warn;
+  let failed = false;
+  root.addEventListener('childadded', fail);
+  console.warn = (name, e) => { failed = name === 'far cars' && e?.message === 'vehicle upload'; };
+  const c = start();
+  try {
+    assert.ok(failed && !c.busy && !c.page, 'discard a batch that cannot be attached');
+    assert.ok(a.layers.test(camera.layers) && b.layers.test(camera.layers));
+  } finally { console.warn = warn; root.removeEventListener('childadded', fail); c.dispose(); }
+}
+
 // While the frame queue is busy, keep the original vehicles on screen.
 {
   const before = globalThis.__game, original = program.isReady;

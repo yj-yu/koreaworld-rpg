@@ -46,6 +46,24 @@ function walk(costume = null, paid = false) {
   return { st, npc, q, payments, awards, done, visit, go, rack, get rows() { return rows; } };
 }
 
+// A nearby suggestion is a snapshot. The next player or a visitor who
+// already left the rack must not be able to use this old button.
+for (const change of [
+  w => { w.npc.life.n.uuid = 'b'; },
+  w => { w.st.pos.x += 12; },
+  w => { w.st.seat = () => true; },
+  w => { w.st.bike = {}; },
+  w => { w.st.tpFrom = [0, 0, 0, 'move']; },
+]) {
+  const w = walk();
+  const offer = w.rack();
+  assert.ok(offer);
+  change(w);
+  offer.run();
+  assert.equal(w.rows, undefined, 'discard an expired rental offer');
+  assert.deepEqual(w.payments, []);
+}
+
 for (const outfit of [uniform, PLAYER, { id: 'miles-0', dress: PLAYER.dress }, { ...uniform, from: { x: 0, z: 0 } }]) {
   const w = walk(outfit);
   assert.equal(w.rack(), undefined);
@@ -75,10 +93,32 @@ for (const outfit of [uniform, PLAYER, { id: 'miles-0', dress: PLAYER.dress }, {
   assert.equal(w.rows, list);
 }
 
+// Opening the wallet can fail or race another tap. No money or fun before
+// the first confirmed charge, and a fresh choice can retry afterwards.
+{
+  const w = walk(null, true), G = w.visit.kit.G;
+  w.rack().run();
+  const choose = w.rows[0][2];
+  G.ensureQuests = async () => ({ ...w.q, stats: () => ({ won: NaN }) });
+  assert.equal(await choose(), false);
+  G.ensureQuests = async () => { throw new Error('wallet offline'); };
+  assert.equal(await choose(), false);
+  assert.deepEqual([w.payments, w.awards, w.st.costume], [[], [], null]);
+  let finish, calls = 0;
+  G.ensureQuests = () => { calls++; return new Promise(resolve => { finish = resolve; }); };
+  const first = choose(), again = choose();
+  assert.equal(calls, 1);
+  finish(w.q);
+  await Promise.all([first, again]);
+  assert.deepEqual([w.payments, w.awards], [[-HANBOK.price], [[25, 0]]]);
+}
+
 // A stale choice or a change while the wallet is loading cannot dress or charge someone else.
 for (const paid of [false, true]) for (const change of [
   w => { w.npc.life.n = { uuid: 'b' }; },
   w => { w.st.costume = uniform; },
+  w => { w.st.seat = () => true; },
+  w => { w.st.airView = {}; },
   w => { w.st.tpFrom = [...at]; },
   w => { w.go(0, 0); w.go(...at); },
 ]) {

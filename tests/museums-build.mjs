@@ -101,6 +101,17 @@ step(); await wait(() => layer.live.get('gongju')?.it);
 assert(asked.length === 1 && asked[0].endsWith('gongju.json'), 'only the file of this museum was fetched');
 const site = layer.live.get('gongju').it, offers = () => { const out = []; site.near(st.pos.x, st.pos.z, out); return out; };
 assert.equal(site.state, 'open'); assert.match(offers()[0].label, /들어가기/);
+// A short walk while the interior loads can still cross the actual door radius.
+st.pos.x = gate.x + 5;
+const fastTimer = globalThis.setTimeout;
+globalThis.setTimeout = (done, ms) => {
+  if (ms === 320) st.pos.x += 2;
+  return fastTimer(done, ms);
+};
+try { await offers()[0].run(); } finally { globalThis.setTimeout = fastTimer; }
+assert(!site.room && !st.seat && !st.home && renderer.render === render, 'walked beyond the door during entry');
+assert.equal(st.pos.x, gate.x + 7);
+st.pos.x = gate.x;
 offers()[0].run(); await wait(() => site.room);
 const { room } = site;
 assert(st.home.active && st.seat && renderer.render !== render && classes.has('hm-in'));

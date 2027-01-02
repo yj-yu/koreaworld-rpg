@@ -1,3 +1,5 @@
+import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from '../three-ns.js';
+
 // The four atlas rows run from the roof down. CanvasTexture flips Y, so
 // a one-storey wall at V = 0..0.25 samples the last row. Keep five lights.
 const lights = ['...W', 'C...', '..WW', '.W..'];
@@ -13,6 +15,34 @@ export function clearGlassCaps({ pos, uv }) {
       for (let n = 0; n < 6; n++) uv[j + n] = WATER_UV[n % 2];
     }
   }
+}
+
+// Only finish the vertices just added. A shorter silhouette can follow a
+// much taller one in the same arrays. Positive tags count down from the
+// eaves, negative tags up from the base to align separate wall panels.
+export function markSkylineGlass({ uv, nor, count }, start, finish, base, height) {
+  for (let j = start; j < count * 2; j += 6) {
+    if (Math.abs(nor[j * 1.5 + 1]) > .5) continue; // no caps
+    // A box can have a different finish on each two-triangle face.
+    const tag = Array.isArray(finish) ? finish[Math.floor((j - start) / 12)] : finish;
+    if (!tag) continue;
+    const offset = Math.abs(tag) * 64 + 32 + (tag === 7 ? 0 : uv[j + 2] * .5);
+    for (let k = j; k < j + 6; k += 2) {
+      uv[k] -= offset;
+      uv[k + 1] = tag < 0 ? uv[k + 1] + base : height - uv[k + 1];
+    }
+  }
+}
+
+export function createGlassFacadeTextures() {
+  const tiles = paintGlass().map(canvas => {
+    const tex = new CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = RepeatWrapping;
+    tex.colorSpace = SRGBColorSpace;
+    return tex;
+  });
+  tiles[0].anisotropy = 4;
+  return tiles;
 }
 
 export function paintGlass() {

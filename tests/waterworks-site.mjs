@@ -73,6 +73,11 @@ async function stage(file, id) {
   assert(/97.5 m/.test(s.said.at(-1)) && /447 m/.test(s.said.at(-1)), s.said.at(-1));
   const stamp = s.offers(s.it.made.stamp).find(o => o.icon === '🚲');
   stamp.run();
+  assert.equal(globalThis.__god.s.visit['bike-route'].stamps?.chungju, undefined, 'too far from the booth');
+  const { pos } = globalThis.__game.st, was = pos.clone();
+  pos.set(stamp.x, globalThis.__game.heightAt(stamp.x, stamp.z), stamp.z);
+  stamp.run();
+  pos.copy(was);
   assert.equal(globalThis.__god.s.visit['bike-route'].stamps.chungju, '2026-07-20');
 
   // a storm in the season: some day within a week the operator opens
@@ -139,6 +144,89 @@ async function stage(file, id) {
   it.near(x + 1, z, out);
   it.near(x + 9, z, out);
   assert.equal(out.length, 1);
+}
+{
+  // The activity list first points at the notice board. At the booth next
+  // door, the stamp (and a return visit to see it) must beat a jump back.
+  const { THINGS, goThing } = await import('../public/ui/things-to-do.js');
+  const { PLACES } = await import('../public/visit/places.js');
+  const id = 'work-andong', s = await stage('dams', 'andong');
+  Object.assign(s.K.place, PLACES.find(p => p.id === id));
+  s.env.roads = [];
+  s.settle();
+  const row = THINGS.flatMap(([, games]) => games).find(([, , pins]) => pins?.some(([, place]) => place === id));
+  const pin = row[2].find(([, place]) => place === id);
+  const g = globalThis.__game, { pos } = g.st, { stamp } = s.it.made;
+  const firstDay = s.K.kst().toISOString().slice(0, 10), xp = [];
+  let saved;
+  const effects = [];
+  g.life = { act: key => effects.push(key) };
+  globalThis.__god = { s: {}, sv() { saved = JSON.stringify(this.s); } };
+  g.visit = { get: key => key === id ? s.it : null };
+  g.map = {}; // the water game also offers to mark its observation site
+  g.ensureQuests = async () => ({ addXp: n => xp.push(n) });
+  g.teleport = async (x, z, _, opts) => {
+    g.st.tpFrom = [pos.x, pos.z];
+    pos.set(x, g.heightAt(x, z), z);
+    opts?.onMove?.();
+    return true;
+  };
+  g.ensureSearch = async () => ({ visit: p => g.teleport(p[3], p[4]) });
+  function prompt() {
+    const out = [];
+    s.it.near(pos.x, pos.z, out);
+    for (const item of out) item.placeId = id;
+    out.sort((a, b) => (a.low || 0) - (b.low || 0) || a.d - b.d);
+    return g.st.activityTrip.select(out) ?? out[0];
+  }
+  for (const label of ['자전거길 인증 도장 찍기', '자전거길 도장 보기']) {
+    assert(await goThing(g, row[0], pin));
+    const move = prompt();
+    assert.equal(move.icon, '📍');
+    await move.run();
+    const board = prompt();
+    assert.equal(board.icon, '📋');
+    assert.equal(g.st.activityTrip.waypoint, null);
+    board.run();
+    const at = pos.clone();
+    assert.equal(prompt().icon, '📋', 'keep cycling through the board');
+    const next = g.st.activityTrip.waypoint;
+    assert.ok(next && next.kind === 'pin', 'show the nearby stamp booth after reading');
+    // A wrong turn offers the booth, not a trip back to the board.
+    pos.x += 5 * Math.sign(at.x - next.x || 1);
+    const link = prompt();
+    assert.equal(link.label, '자전거길 인증센터로');
+    assert.equal(link.x, next.x);
+    assert.equal(link.z, next.z);
+    pos.copy(at);
+    pos.x = s.axis.mid[0] + stamp.x + Math.sin(stamp.yaw);
+    pos.z = s.axis.mid[1] + stamp.z + Math.cos(stamp.yaw);
+    const booth = pos.clone(), button = prompt();
+    assert.equal(button.label, label);
+    pos.copy(at);
+    button.run();
+    assert.equal(prompt().icon, '📋');
+    pos.copy(booth);
+    assert.equal(prompt().label, label, 'an old press away from the booth does nothing');
+    assert.ok(Math.hypot(pos.x - next.x, pos.z - next.z) < .01);
+    assert.equal(g.st.activityTrip.waypoint, null);
+    if (xp.length) {
+      // Take the shortcut on the second visit. It only moves the visitor.
+      pos.x += 7;
+      await prompt().run();
+      assert.ok(Math.hypot(pos.x - next.x, pos.z - next.z) < .01);
+      assert.equal(prompt().label, label);
+    }
+    prompt().run();
+    await new Promise(resolve => setImmediate(resolve));
+    globalThis.__god.s = JSON.parse(saved);
+    assert.equal(globalThis.__god.s.visit['bike-route'].stamps.andong, firstDay);
+    assert.deepEqual(xp, [30]);
+    assert.deepEqual(effects, ['fun'], 'checking an old stamp does not award another activity');
+    now += 864e5;
+  }
+  s.it.dispose();
+  s.K.clear();
 }
 // Walk from the real board, save at each turn and come back in another session.
 {

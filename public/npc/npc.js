@@ -57,6 +57,7 @@ import { NOBODY, lookFor, stepGuest } from './citizen-avatar.js';
 import { loadNamed, makeNamed, saveNamedLook } from './named-citizen.js';
 import { attachRoutine, dayKey, planForDay, startDay } from './work-day.js';
 import { gameNow } from '../lib/game-day.js';
+import { cityRules, cityRulesPath } from '../lib/city-rules.js';
 import { holidays, strongest, students } from '../people/campus.js';
 import { wanted as peopleOn, onGiveUp, giveUp, trouble, reason as peopleAway } from '../people/switch.js';
 export { lookFor };
@@ -4090,7 +4091,8 @@ export function createNpcManager(
     [memMap, chatMap, pAff, social.edges, social.topics, social._cd, liveAct, liveCr].forEach(m => m.clear());
   }
 
-  const getJ = (p, m = 'json') => fetch(p).then(r => { if (!r.ok) throw Error(p); return r[m](); });
+  const getJ = (p, m = 'json') => p === cityRulesPath && m === 'json' ? cityRules()
+    : fetch(p).then(r => { if (!r.ok) throw Error(p); return r[m](); });
   // [BLDG-B] the evening walk home (regional-crowd.js homeward): hour, weekend, the regional road graph (traffic), the walkable test
   // ok(x, z) (-2 water, -1 roof, else the collider kind: 0 open ground, 1 carriageway, 2 pavement) and lit(x, z) (a pedestrian light
   // covers it), handed to the bus riders and the metro flow as their env

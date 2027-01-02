@@ -3,6 +3,7 @@
 // A house goes when its middle lies in the zone, when at least 6 of 10 corners do, or when its middle is listed under gone. With it go what clear-houses.mjs lists.
 // Lanes (class 4 and up) end EDGE metres inside the outline, so that the street along the zone stays whole, or right at it where the site says `edge`: 0, its outline being the hoarding. Wider roads stay.
 //   node scripts/clear-building-sites.mjs [--check]
+// The new towers of a zone (its field towers) stay.
 // Then: scripts/bake-seoul-sites.mjs. Running it again changes nothing.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,12 +11,12 @@ import { createHash } from 'node:crypto';
 import { decodeChunk, encodeChunk } from '../src/chunk-format.js';
 import { isHiddenFootprint } from './lib/carriageway-buildings.mjs';
 import { clearHouses } from './lib/clear-houses.mjs';
-import { inRing, readSeoulSites, toRing } from './lib/seoul-sites.mjs';
+import { clearedZones, inRing, newTowers, readSeoulSites, toRing } from './lib/seoul-sites.mjs';
 
 const EDGE = 6, SHORT = 12, GRAZE = 25, MOUTH = 4; // metres; MOUTH: what such a lane loses outside, so that a hoarding closes it; a stub of a lane shorter than SHORT goes too, a lane that dips into a zone for less than GRAZE stays
 const ROOT = path.resolve(import.meta.dirname, '..'), at = f => path.join(ROOT, 'public', f), CHECK = process.argv.includes('--check');
 const MAN = at('chunks/manifest.json'), ARCH = at('data/arch-map/index.json');
-const sites = readSeoulSites().map(s => ({ ...s, ring: s.down || s.ring })).map(s => ({ ...s, box: [0, 1].flatMap(k => [Math.min(...s.ring.map(p => p[k])), Math.max(...s.ring.map(p => p[k]))]) }));
+const isNew = newTowers(), sites = clearedZones().map(s => ({ ...s, ring: s.down || s.ring })).map(s => ({ ...s, box: [0, 1].flatMap(k => [Math.min(...s.ring.map(p => p[k])), Math.max(...s.ring.map(p => p[k]))]) }));
 const inBox = (x, z, b) => x > b[0] && x < b[1] && z > b[2] && z < b[3];
 const within = (x, z, s) => inBox(x, z, s.box) && inRing(x, z, s.ring);
 const deep = (x, z) => sites.some(s => within(x, z, s) && toRing(x, z, s.ring) > (s.edge ?? EDGE));
@@ -113,6 +114,7 @@ for (const [ck, { dec }] of city.chunks) {
     for (let i = 0; i < n; i++) { cx += P[i * 2] / n; cz += P[i * 2 + 1] / n; }
     if (isHiddenFootprint(P)) return;
     const site = near.find(s => {
+      if (isNew(s, cx, cz)) return false;
       if (inRing(cx, cz, s.ring) || s.gone?.some(([x, z]) => Math.hypot(x - cx, z - cz) < 1)) return true;
       let k = 0; for (let i = 0; i < n; i++) k += inRing(P[i * 2], P[i * 2 + 1], s.ring);
       return k >= n * .6;

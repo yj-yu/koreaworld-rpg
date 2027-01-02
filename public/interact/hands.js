@@ -88,8 +88,12 @@ export function createHands({ st, keys, velVec, coll, G = () => globalThis.__gam
   // often. until(): true lets go. hold: seconds to stay. A tap counts on contact.
   // mustFinish counts only a complete release. valid() can revoke the job during travel or contact.
   function start(name, point, o = {}) {
-    if (st.mode !== 'walk' || st.seat || job || !st.onGround || st.bike) return Promise.resolve(false);
-    drop(); const at = typeof point === 'function' ? point : () => point, p = at(); if (!p || hypot(p.x - P.x, p.z - P.z) > 5) return Promise.resolve(false);
+    if (st.mode !== 'walk' || st.seat || job || !st.onGround) return Promise.resolve(false);
+    const at = typeof point === 'function' ? point : () => point, p = at();
+    if (!p || !(hypot(p.x - P.x, p.z - P.z) <= 5)) return Promise.resolve(false);
+    // A stale offer must not dismount a rider. Only the rental can release its own walking hook.
+    if (st.parkBike && (o.valid && !o.valid() || !st.parkBike()) || st.bike) return Promise.resolve(false);
+    drop();
     const doing = { do: name, side: o.side || 'R', still: true, arg: { k: 0, palm: o.palm, fingers: o.fingers, hand: o.hand, via: o.via, push: 0, ...o.arg }, at: null, fresh: true };
     return new Promise(done => { job = { o, at, doing, done, phase: 'walk', t: 0, k: 0, touched: false, best: Infinity, stuck: 0 }; st.seat = control; });
   }

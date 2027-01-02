@@ -38,6 +38,8 @@ try {
     if (refuse) return false;
     if (wait) await new Promise(r => { land = r; });
     if (options?.signal?.aborted) return false;
+    if (options?.beforeMove?.() === false) return false;
+    st.tpFrom = [st.pos.x, st.pos.z]; // the taxi's own teleport changes the marker before onMove
     moves.push(active);
     options?.onMove?.(); // first position sync, before onTeleport and the wait for buildings
     if (building) return new Promise(r => { settle = r; });
@@ -67,6 +69,22 @@ try {
     assert.equal(typeof fade, 'function');
   };
   assert.deepEqual([fares, clock, tripCount], [[], [], 0]);
+  // The same player can start another outing while the app still owns
+  // its request. Even a return to these coordinates is a different trip.
+  const travel = () => { st.tpFrom = [st.pos.x, st.pos.z]; };
+  await call(); travel(); await connect();
+  assert.ok(!phone.trip && !taxi.busy, 'a later teleport wins before dispatch');
+  await call(); await connect(); taxi.frame(.1);
+  travel(); taxi.frame(.1);
+  assert.ok(!phone.trip && !taxi.busy, 'a later teleport releases an active search');
+  await noRoad(); travel(); fade(); await tick();
+  assert.ok(!phone.trip, 'a stale fade cannot move the rider');
+  wait = true;
+  await noRoad(); fade(); await tick();
+  travel(); land(); await tick();
+  wait = false;
+  assert.ok(!phone.trip);
+  assert.deepEqual([fares, clock, tripCount, moves, cancelled], [[], [], 0, [], []]);
   await noRoad(); change('d'); fade(); await tick();
   assert.deepEqual([charges, moves], [[], []], 'the old ride cannot charge or move d');
   await noRoad(); fade(); await tick();
@@ -121,6 +139,32 @@ try {
     chargedOnce();
   }
   assert.deepEqual(cancelled, ['e', 'e'], 'a trip already made is not a cancellation');
+  // A bike stays active until a fallback actually leaves. A full device
+  // cannot save a pause, so the same player can retry without two fares.
+  building = false;
+  const n = fares.length, m = moves.length;
+  // A late dispatch failure must not eject someone from a different ride.
+  await call(); await connect();
+  const seat = st.seat = () => true;
+  for (let i = 0; i < 300 && taxi.busy; i++) taxi.frame(.1);
+  assert.deepEqual([!!phone.trip, st.seat, moves.length, fares.length], [false, seat, m, n]);
+  st.seat = null;
+  wait = true; await noRoad(); fade(); await tick();
+  st.seat = seat; land(); await tick();
+  assert.deepEqual([!!phone.trip, st.seat, moves.length, fares.length], [false, seat, m, n]);
+  st.seat = null; wait = false;
+  let parks = 0;
+  st.bike = true;
+  st.parkBike = () => { parks++; return false; };
+  refuse = true; await noRoad(); fade(); await tick();
+  assert.equal(parks, 0, 'a refused destination leaves the bike running');
+  refuse = false; await noRoad();
+  assert.equal(parks, 0, 'calling a taxi does not stop the bike');
+  fade(); await tick();
+  assert.deepEqual([parks, moves.length, fares.length, !!phone.trip], [1, m, n, false]);
+  st.parkBike = () => { parks++; st.bike = false; st.parkBike = null; return true; };
+  await noRoad(); fade(); await tick();
+  assert.deepEqual([parks, moves.length, fares.length, st.bike], [2, m + 1, n + 1, false]);
   taxi.dispose();
 
   // On an online fallback, not even switching vehicles should happen after a change during loading.
@@ -128,12 +172,48 @@ try {
   const traffic = { apm: { AP: {} }, prepareAutopilot: noop, autopilot(on) { this.autopiloting = on; return true; } };
   const fleet = { prepareTaxi: noop, boardTaxi() { boarded++; return this.phoneTaxi = true; }, returnTaxi() { this.phoneTaxi = false; } };
   Object.assign(G, { online: { hour: 0 }, ensureTraffic: async () => traffic, ensureFleet: async () => fleet, setMode: mode => { st.mode = mode; } });
+  // Exercise the actual fallback import, with online car loading delayed.
+  // Returning null from the boarding helper must not start another hop.
+  const absent = document.baseURI;
+  document.baseURI = new URL('../../public/', import.meta.url).href;
+  traffic.dispatch = { taxi: { call: () => null } };
+  let release;
+  fleet.prepareTaxi = () => new Promise(r => { release = r; });
+  fade = null;
+  const before = [moves.length, fares.length, tripCount];
+  await call();
+  for (let i = 0; !release && i < 20; i++) await tick();
+  assert.equal(typeof release, 'function');
+  travel(); release(); await tick();
+  assert.deepEqual([boarded, st.mode, fade, !!phone.trip], [0, 'walk', null, false]);
+  assert.deepEqual([moves.length, fares.length, tripCount], before);
+  document.baseURI = absent;
+  fleet.prepareTaxi = noop;
   const board = () => boardPhoneTaxi(G, { x: 750, z: 8 }, () => G.setMode('drive'), () => ready);
   ready = true;
   const pending = board(); ready = false;
   assert.equal(await pending, null);
   assert.equal(boarded, 0);
   ready = true;
+  const seatPending = board(); st.seat = seat;
+  assert.equal(await seatPending, null);
+  assert.equal(boarded, 0);
+  st.seat = null;
+  st.parkBike = () => false;
+  assert.equal(await board(), false);
+  assert.ok(!traffic.autopiloting && !fleet.phoneTaxi && st.mode === 'walk');
+  delete st.parkBike;
+  let retries = 0;
+  const launch = traffic.autopilot;
+  traffic.autopilot = () => false;
+  const failRide = () => boardPhoneTaxi(G, { x: 750, z: 8 }, () => G.setMode('drive'), () => true, () => retries++);
+  assert.equal(await failRide(), null);
+  assert.equal(retries, 0, 'a manually parked pass stays parked');
+  st.parkBike = () => true;
+  assert.equal(await failRide(), null);
+  assert.equal(retries, 1, 'only an automatic pause can be restored on a failed trip');
+  delete st.parkBike;
+  traffic.autopilot = launch;
   const live = await board();
   assert.equal(live(), 'riding');
   assert.equal(live(true), 'exit');

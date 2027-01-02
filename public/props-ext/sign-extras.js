@@ -84,36 +84,58 @@ export function createAptNumbers({ atlas, line, legendMesh }, scene, heightAt) {
   }
 }
 
-// 한강 도로교 교명판(public/data/han-river.json, 교량 이름과 상판 프로파일): 양 끝 램프 시작점 좌우 난간 밖에 화강석 판(길이 3.2 m, 높이 1.7 m), 도로 쪽 면에 이름
-//   이름,위치는 데이터 그대로, 판 모양,크기,색,정확한 자리는 일반형 추정(estimated). 철교는 뺌. 메시 2개(돌, 글자) 한 번만 만듦
-export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
-  let meshes = [], dead = 0;
+// 한강 도로교 교명판. 교량 이름, 상판과 난간은 한강 자료를 같이 쓴다.
+// 돌의 모양과 크기, 난간에서의 위치는 추정치다. 철교에는 놓지 않는다.
+// The cap is 3.4 m long. Seat the stone on the outer parapet and
+// follow its actual direction, including the bent and flared decks.
+// At a slip road use the first uninterrupted stretch of parapet.
+export function bridgeStone(geo, b, sg, dir) {
+  const d = b.decks[0], gaps = d.exits?.[+(sg > 0)] || [];
+  const edge = s => geo.offsetAt(b.curve, s) + sg * (d.mapo ?
+    geo.mapoEdge(s, sg, true) - .15 : geo.slabHalf(d, s, sg) - .25);
+  for (let s = dir > 0 ? d.sA + 3 : d.sB - 3; s > d.sA + 2 && s < d.sB - 2; s += dir * 2) {
+    let clear = true;
+    for (let k = 0; k < gaps.length; k += 2) if (s + 2 >= gaps[k] && s - 2 <= gaps[k + 1]) clear = false;
+    if (!clear) continue;
+    const a = edge(s - 1.6), c = edge(s + 1.6), l = (a + c) * .5;
+    if (Math.abs(edge(s) - l) > .08) continue;
+    const turn = (c - a) / 3.2, tx = b.ux - b.uz * turn, tz = b.uz + b.ux * turn, norm = Math.hypot(tx, tz);
+    return { s, x: b.x1 + b.ux * s - b.uz * l, z: b.z1 + b.uz * s + b.ux * l,
+      y: geo.deckYAt(d, s, l - geo.offsetAt(b.curve, s)),
+      ux: tx / norm, uz: tz / norm };
+  }
+}
+
+export function createBridgeNames({ atlas, line, legendMesh, THREE, hanDecks }, scene) {
+  let meshes = [], ticket = 0;
   const uv = [0, 0, 0, 0];
-  fetch(new URL('data/han-river.json', document.baseURI)).then(r => r.json()).then(J => {
-    if (dead) return;
-    const P = [], U = [], I = [], SP = [], SN = [], SI = [];
+  function* build() {
+    const geo = hanDecks();
+    const P = [], U = [], I = [], SP = [], SI = [];
     const box = (cx, y0, cz, ux, uz, hl, hw, h) => { // 길이 축 (ux, uz), 옆 축 (-uz, ux)
       const nx = -uz, nz = ux, o = SP.length / 3, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
       for (const y of [y0, y0 + h]) for (const [a, b] of c) SP.push(cx + ux * a * hl + nx * b * hw, y, cz + uz * a * hl + nz * b * hw);
-      for (let k = 0; k < 8; k++) SN.push(0, 1, 0);
       SI.push(o + 4, o + 6, o + 5, o + 4, o + 7, o + 6); // 윗면
       for (let k = 0; k < 4; k++) { const a = o + k, b = o + (k + 1) % 4; SI.push(a, b, b + 4, a, b + 4, a + 4); }
     };
-    J.packed.forEach((a, bi) => {
-      const name = J.bridges[bi]?.[0];
-      if (!name || /철교$/.test(name)) return;
-      const [, w, x1, z1, ux, uz] = a, sA = a[9], yA = a[10], sa = a[11], D = a[8], sb = a[12], sB = a[13], yB = a[14], nx = -uz, nz = ux;
-      for (const [s, y, dir] of [[sA + 3, yA + (D - yA) * 3 / Math.max(1, sa - sA), 1], [sB - 3, yB + (D - yB) * 3 / Math.max(1, sB - sb), -1]]) {
+    for (const [i, b] of geo.profiles.entries()) {
+      const name = geo.names[i]?.[0];
+      if (!name || /철교$/.test(name)) continue;
+      for (const dir of [1, -1]) {
         for (const sg of [1, -1]) {
-          const l = sg * (w / 2 + 1.1), cx = x1 + ux * s + nx * l, cz = z1 + uz * s + nz * l;
+          const q = bridgeStone(geo, b, sg, dir);
+          if (!q) continue;
+          const { x: cx, z: cz, y, ux, uz } = q, nx = -uz, nz = ux;
           box(cx, y - .6, cz, ux, uz, 1.6, .3, 2.3);
           box(cx, y + 1.7, cz, ux, uz, 1.7, .36, .14); // 갓돌
           // 도로 쪽 면(법선 = 다리 가운데 쪽), 글자 오른쪽 방향 = (nz', -nx')
           const fx = -sg * nx, fz = -sg * nz;
-          line(atlas, uv, P, U, I, name, cx + fx * .3, cz + fz * .3, fx, fz, 1.45, y + .55, .78);
+          line(atlas, uv, P, U, I, name, cx + fx * .32, cz + fz * .32, fx, fz, 1.45, y + .55, .78);
         }
       }
-    });
+      yield;
+    }
+    if (!SP.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(SP, 3));
     g.setIndex(SI); g.computeVertexNormals();
@@ -121,9 +143,25 @@ export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
     meshes = [stone];
     if (P.length) meshes.push(legendMesh(atlas, P, U, I, 'han-bridge-names', [.12, .12, .13], 0));
     for (const m of meshes) scene.add(m);
-  }, () => {});
-  return { update() {}, dispose() { dead = 1; for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); } meshes = []; } };
-}
+  }
+  const work = build();
+  const run = () => {
+    const start = performance.now();
+    do {
+      if (work.next().done) { ticket = 0; return; }
+    } while (performance.now() - start < 1);
+    ticket = nextTurn(run);
+  };
+  ticket = nextTurn(run);
+  return {
+    update() {},
+    dispose() {
+      dropTurn(ticket);
+      meshes[0]?.material.dispose();
+      for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); }
+      meshes = [];
+    },
+  };}
 
 // The planting and furniture timers share the same park footprints. Keep
 // them together, with room beyond the outermost trees for the distant view.

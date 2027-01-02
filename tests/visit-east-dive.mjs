@@ -144,6 +144,13 @@ for (const loan of [null, { id: 'other' }]) {
   }
   const start = w.offers()[loan ? 0 : 1]; assert.ok(start.quick); assert.equal(start.icon, loan ? '🛩️' : '🎫');
   if (!loan) assert.match(start.label, /3,300.*550,000/);
+  // Refusing to park must preserve the cash for a new jump or the existing ticket.
+  const pay = w.K.pay, before = w.won, pass = w.K.kept.paid;
+  w.K.pay = async (won, valid) => valid() && pay(won);
+  w.G.st.parkBike = () => false;
+  await start.run();
+  assert.equal(w.won, before); assert.equal(w.K.kept.paid, pass); assert.ok(!w.P.jump && !w.G.st.seat);
+  delete w.G.st.parkBike; w.K.pay = pay;
   await Promise.all([start.run(), start.run()]); assert.ok(w.P.jump && w.G.st.seat); assert.equal(w.won, 1e6 - R.JUMPS[1].won);
   assert.equal(w.K.kept.paid, null); delete w.G.st.activityTrip;
   sit(5); assert.equal(w.G.st.costume.id, loan?.id || 'tandem');

@@ -132,6 +132,9 @@ export function createWalking(
     const stepDown = mv && st.onGround && st.vy <= 0 && g > terrain &&
       (pY - g <= .20 && (g === deck || floor == null && g > deck && g > roof) ||
        g === deck && g === footing.bankY && pY - g <= Mn(.65, 1.88 * Mh(P.x - oldX, P.z - oldZ)));
+    // A car roof can be between us and the ground. The street checks
+    // contacts after this step, when the ground may have reset vy.
+    const fall = !st.onGround && P.y < pY ? -st.vy : 0;
     if (P.y <= g || stepDown) {
       P.y = g; st.vy = 0; st.onGround = true; coyoteT = .12;
       if (wasAir && g === roof && roof - terrain > 2) recordRoofLanding(roof, terrain);
@@ -140,7 +143,7 @@ export function createWalking(
     clampW(P); person.position.copy(P); person.rotation.set(0, st.yaw, 0);
     const u = person.userData, s = Ms(st.walkPhase) * (mv ? (run ? .9 : .6) : 0);
     setThrust(person, st.onGround ? 0 : .25, performance.now() / 1e3);
-    u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; u.la.rotation.z = u.ra.rotation.z = 0; st.onWalk?.(person, mv, dt);
+    u.la.rotation.x = s; u.ra.rotation.x = -s; u.ll.rotation.x = -s * .9; u.rl.rotation.x = s * .9; u.la.rotation.z = u.ra.rotation.z = 0; st.onWalk?.(person, mv, dt, pY, fall);
     if (mire) person.position.y = P.y - mire.sink; // last: others put the body back on the ground
   }
 
