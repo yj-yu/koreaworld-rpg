@@ -38,6 +38,23 @@ function playerLL(game) {
   return { lat: o.lat - p.z / o.kz, lon: o.lon + p.x / o.kx };
 }
 
+// Convert the stop's local survey offset into the same world coordinate system used
+// by the player. This keeps the UI action connected to the actual streamed map
+// instead of merely showing a toast that leaves the rider at the closed platform.
+export function replacementWorldTarget(game, stop) {
+  const o = game?.manifest?.origin;
+  if (!o || !stop || !Number.isFinite(o.lat + o.lon + o.kx + o.kz)) return null;
+  const x0 = (CENTER.lon - o.lon) * o.kx;
+  const z0 = (o.lat - CENTER.lat) * o.kz;
+  const x = x0 + Number(stop.x || 0);
+  const z = z0 + Number(stop.z || 0);
+  return {
+    x, z,
+    lat: o.lat - z / o.kz,
+    lon: o.lon + x / o.kx
+  };
+}
+
 export function marketClock(now = localClock()) {
   const market = MARKET_DAYS.includes(now.day);
   const minute = now.minute;
@@ -104,7 +121,7 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       '<p style="margin:8px 0;color:#ffd166">' + esc(c.date.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })) + ' · ' + esc(summary.label) + ' · ' + fmtTime(c.minute) + '</p>' +
       (c.active ? '<p style="margin:8px 0">함평시장·터미널 승강장이 닫혔습니다. 아래 임시 정류장을 고르고 걸어가세요.</p><div>' + rows + '</div>' :
         '<p style="margin:8px 0">' + (c.market ? '장날이지만 현재 시간에는 정상 노선입니다.' : '오늘은 장날이 아니므로 평소 노선으로 운행합니다.') + '</p>') +
-      (summary.selected ? '<div style="padding:9px;border-radius:10px;background:#172554">선택 완료 · 보행 약 ' + summary.walkMinutes + '분<br><button type="button" data-testid="kw02-walk" data-walk style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#60a5fa;color:#082f49;' + buttonStyle + '">보행 안내 표시</button><button type="button" data-testid="kw02-cancel" data-cancel style="margin:7px 0 0 6px;padding:8px 10px;border:1px solid #64748b;border-radius:8px;background:#0f172a;color:#e2e8f0;' + buttonStyle + '">선택 취소</button>' +
+      (summary.selected ? '<div style="padding:9px;border-radius:10px;background:#172554">선택 완료 · 보행 약 ' + summary.walkMinutes + '분<br><button type="button" data-testid="kw02-go" data-go style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#60a5fa;color:#082f49;' + buttonStyle + '">임시 정류장으로 이동</button><button type="button" data-testid="kw02-walk" data-walk style="margin:7px 0 0 6px;padding:8px 10px;border:1px solid #64748b;background:#0f172a;color:#e2e8f0;' + buttonStyle + '">보행 안내</button><button type="button" data-testid="kw02-cancel" data-cancel style="margin:7px 0 0 6px;padding:8px 10px;border:1px solid #64748b;border-radius:8px;background:#0f172a;color:#e2e8f0;' + buttonStyle + '">선택 취소</button>' +
         (connection ? '<br><small style="display:inline-block;margin-top:7px">' + (connection.connected ? '막차 연결 가능 · ' + fmtTime(connection.lastBusMinute) : '막차를 놓칩니다 · 다음 장날 운행을 이용하세요') + '</small>' : '') + '</div>' : '') +
       '<small style="display:block;margin-top:10px;color:#94a3b8">장날 종료 후 자동으로 정상 노선으로 복귀합니다. 선택과 보상은 하루 한 번만 저장됩니다.</small>';
     root.querySelector('[data-close]')?.addEventListener('click', close);
@@ -118,6 +135,17 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       persist();
       render();
     });
+    const navigateToSelected = () => {
+      const selected = service.replacements().find(row => row.id === service.state.selectedReplacement);
+      const target = replacementWorldTarget(game, selected);
+      if (!selected || !target || typeof game.safeTeleport !== 'function') {
+        game.toast?.('임시 정류장 위치를 아직 불러오지 못했어요. 잠시 후 다시 시도하세요.', 'tip');
+        return false;
+      }
+      persist();
+      return game.safeTeleport(target.x, target.z, selected.name, target.lat, target.lon, { search: true });
+    };
+    root.querySelector('[data-go]')?.addEventListener('click', navigateToSelected);
     root.querySelector('[data-walk]')?.addEventListener('click', () => {
       const selected = service.state.selectedReplacement;
       const stop = service.replacements().find(row => row.id === selected);
