@@ -141,19 +141,23 @@ export function hubs(field, api) {
     if (arrivalOnly) return arrivalOnly;
     const fresh = !st.airTrip;
     const J = st.airTrip ||= newTrip();
-    if (fresh) {
-      const saved = baggage.activeFor(playerId(), on?.key);
-      if (saved) {
-        J.flight = null;
-        J.bag = 'sent';
-        J.tag = saved.tag;
-        J.ownerId = saved.ownerId;
-        J.delegateCode = saved.delegateCode;
-        J.arrived = true;
-        J.stage = 3;
-        J._restoredBaggage = true;
-        J._handoffAt = Array.isArray(saved.handoffAt) ? [...saved.handoffAt] : null;
-      }
+    // Leaving the terminal unloads the physical belt object, but the recovery
+    // record remains authoritative. Restore it on every re-entry, not only
+    // when the passenger object is created for the first time; otherwise a
+    // same-session road return could show the recovery desk with no claimable
+    // suitcase.
+    const saved = baggage.activeFor(playerId(), on?.key);
+    const needsPhysicalRestore = !api.view(on).S.bag && J.bag === 'sent';
+    if (saved && (fresh || needsPhysicalRestore)) {
+      J.flight = null;
+      J.bag = 'sent';
+      J.tag = saved.tag;
+      J.ownerId = saved.ownerId;
+      J.delegateCode = saved.delegateCode;
+      J.arrived = true;
+      J.stage = 3;
+      J._restoredBaggage = true;
+      J._handoffAt = Array.isArray(saved.handoffAt) ? [...saved.handoffAt] : null;
     }
     return J;
   };

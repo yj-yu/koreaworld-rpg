@@ -173,6 +173,7 @@ export function createBaggageRecovery({
     until = at(),
     reason = 'delayed',
     location,
+    handoffAt = null,
     at: noticeAt,
   } = {}) {
     const record = records.get(tag);
@@ -181,6 +182,9 @@ export function createBaggageRecovery({
     record.state = BAGGAGE_STATES.delayed;
     record.availableAt = Math.max(record.availableAt, at(until));
     if (location) record.location = validLocation(location);
+    if (Array.isArray(handoffAt) && handoffAt.length >= 2) {
+      record.handoffAt = [finite(handoffAt[0]), finite(handoffAt[1])];
+    }
     record.reason = reason;
     touch(record);
     queue(record, 'delay', {

@@ -159,6 +159,7 @@ export function createBaggageRecoveryFlow({
         until: now + 45,
         location: location || 'baggage-desk',
         reason: reason || 'player-reported-delay',
+        handoffAt,
         at: now,
       });
       if (!delayed) return result(BAGGAGE_FLOW_STEPS.blocked, action, {
