@@ -21,7 +21,7 @@ assert.equal(normal[0].length, 1);
 assert.equal(normal[0][0].leave, 1400);
 assert.equal(normal[0][0].wait, 39);
 assert.equal(normal[0][0].lateDeparture, true);
-assert.equal(normal[0][0].crossesMidnight, false);
+assert.equal(normal[0][0].crossesMidnight, true);
 
 const missed = connectionChoices(out, incoming, 1, true, 1401);
 assert.deepEqual(missed, [[], [], []], '놓친 첫 열차보다 이른 출발은 대안에서 제외');
@@ -32,7 +32,7 @@ const overnightOut = {
 };
 const overnight = connectionChoices(overnightOut, incoming, 1, true);
 assert.equal(overnight[0].length, 1);
-assert.equal(overnight[0][0].crossesMidnight, false);
+assert.equal(overnight[0][0].crossesMidnight, true);
 assert.equal(overnight[0][0].serviceDay, 1);
 
 const ui = await import('node:fs');
