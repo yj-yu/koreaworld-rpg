@@ -141,7 +141,7 @@ export function reduce(state, action, payload = {}) {
   return note(s, '알 수 없는 근무 동작입니다.');
 }
 export const canReward = (state, shiftId = state.shiftId) =>
-  Boolean(shiftId && !state.rewardedShifts.includes(shiftId) && state.completed === 0);
+  Boolean(shiftId && !state.rewardedShifts.includes(shiftId));
 export const evaluation = state => {
   const score = Number(state.score) || 0;
   return { score, grade: score >= 85 ? '우수' : score >= 52 ? '통과' : '재교육',
