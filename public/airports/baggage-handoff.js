@@ -4,7 +4,7 @@
 const distance = (a, b) => Math.hypot(a.d - b[0], a.k - b[1]);
 
 const candidate = (view, kind) => (view?.spots || [])
-  .filter(spot => spot && (spot.kind === kind || (kind === 'desk' && spot.kind === 'drop')) &&
+  .filter(spot => spot && (spot.kind === kind || (kind === 'desk' && (spot.kind === 'counter' || spot.kind === 'drop'))) &&
     Number.isFinite(spot.d) && Number.isFinite(spot.k) && Math.abs(spot.y ?? 0) < 1)
   .sort((a, b) => (a.d - b.d) || (a.k - b.k));
 
