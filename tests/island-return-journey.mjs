@@ -28,7 +28,7 @@ assert.equal(s.rewardGranted, true);
 const saved = c.save();
 const restored = createIslandReturn({ routes, ports, buses });
 assert.equal(restored.restore(saved).status, RETURN_STATUS.COMPLETE);
-assert.equal(restored.complete(), restored.snapshot());
+assert.deepEqual(restored.complete(), restored.snapshot());
 assert.equal(restored.snapshot().rewardGranted, false);
 assert.deepEqual(events, ['selected', 'depart', 'arrive', 'reach-stop', 'board-bus', 'complete']);
 console.log('island-return-journey: ok');
