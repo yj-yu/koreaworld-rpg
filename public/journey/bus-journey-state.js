@@ -30,7 +30,13 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
   let reservation = null;
   let lastArrival = null;
   let arrivalHistory = [];
+  let eventLog = [];
+  let eventSeq = 0;
   let reboardCount = 0;
+
+  function record(action, payload = {}) {
+    eventLog = [...eventLog, { id: ++eventSeq, action, at: now(), ...payload }].slice(-48);
+  }
 
   function board(nextTrip) {
     if (!nextTrip || typeof nextTrip !== 'object') return { ok: false, action: 'invalid' };
@@ -38,6 +44,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     trip = nextTrip;
     phase = 'riding';
     reservation = null;
+    record('board', { trip: tripKey(nextTrip) });
     return { ok: true, action: 'board' };
   }
 
@@ -46,12 +53,14 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     const key = stopKey(stop);
     if (!key) return null;
     reservation = key;
+    record('reserve', { stop: { ...key } });
     return { ...key };
   }
 
   function cancel(nextTrip) {
     if (nextTrip !== trip || phase !== 'riding' || !reservation) return false;
     reservation = null;
+    record('cancel');
     return true;
   }
 
@@ -65,6 +74,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
       ? stops.filter(candidate => sameVisit(key, stopKey(candidate))) : [stop];
     if (candidates.length !== 1) return { ok: false, action: 'ambiguous' };
     reservation = stopKey(candidates[0]);
+    record('change', { stop: { ...reservation } });
     return { ok: true, action: 'change', stop: { ...reservation } };
   }
 
@@ -75,6 +85,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     const result = { ok: true, action: 'alight', stop: { ...reservation }, at: now() };
     lastArrival = result;
     arrivalHistory = [...arrivalHistory, { ...result, stop: { ...result.stop } }].slice(-24);
+    record('alight', { stop: { ...result.stop } });
     reservation = null;
     phase = 'alighted';
     return result;
@@ -87,6 +98,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     phase = 'riding';
     reservation = null;
     reboardCount++;
+    record('reboard', { trip: tripKey(nextTrip), count: reboardCount });
     return { ok: true, action: 'reboard', count: reboardCount };
   }
 
@@ -106,6 +118,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
       reservation: reservation ? { ...reservation } : null,
       lastArrival: lastArrival ? { ...lastArrival, stop: { ...lastArrival.stop } } : null,
       arrivalHistory: arrivalHistory.map(item => ({ ...item, stop: { ...item.stop } })),
+      events: eventLog.map(item => ({ ...item, stop: item.stop ? { ...item.stop } : undefined })),
       reboardCount,
     };
   }
@@ -120,7 +133,10 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     arrivalHistory = Array.isArray(saved.arrivalHistory)
       ? saved.arrivalHistory.filter(item => item && item.stop).slice(-24).map(item => ({ ...item, stop: { ...item.stop } }))
       : (lastArrival ? [{ ...lastArrival, stop: { ...lastArrival.stop } }] : []);
+    eventLog = Array.isArray(saved.events) ? saved.events.filter(item => item && item.action).slice(-48).map(item => ({ ...item, stop: item.stop ? { ...item.stop } : undefined })) : [];
+    eventSeq = eventLog.reduce((max, item) => Math.max(max, Number.isInteger(item.id) ? item.id : max), 0);
     reboardCount = Number.isInteger(saved.reboardCount) && saved.reboardCount >= 0 ? saved.reboardCount : 0;
+    record('restore', { phase, reserved: !!reservation });
     if (phase === 'alighted') return { ok: true, action: 'restore', reserved: false, alighted: true };
     if (saved.reservation) {
       const matches = stops.filter(stop => sameVisit(saved.reservation, stopKey(stop)));
@@ -139,9 +155,11 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     const matches = stops.filter(stop => sameVisit(reservation, stopKey(stop)));
     if (matches.length !== 1) {
       reservation = null;
+      record('replan-invalid');
       return false;
     }
     reservation = stopKey(matches[0]);
+    record('replan', { stop: { ...reservation } });
     return true;
   }
 
@@ -149,6 +167,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     board, reserve, cancel, change, arrive, reboard, end, snapshot, restore, replan,
     current: () => reservation ? { ...reservation } : null,
     arrivals: () => arrivalHistory.map(item => ({ ...item, stop: { ...item.stop } })),
+    events: () => eventLog.map(item => ({ ...item, stop: item.stop ? { ...item.stop } : undefined })),
     phase: () => phase,
   };
 }
