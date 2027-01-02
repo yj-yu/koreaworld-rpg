@@ -171,7 +171,7 @@ export async function create(ctx) {
     if (ev === 'go') {
       const best = riderBest(key);
       cue('race_go', .35);
-      if (best) say('2번 노란 부표로! 내 기록은 {b}초예요.', { b: best });
+      if (best) say('2번 노란 부표로! 내 기록은 {b}초예요.', { b: best }, true);
       else say('출발! 2번 노란 부표로 가세요.');
     } else if (ev === 'mark') {
       cue('race_cp', .35);
@@ -181,8 +181,8 @@ export async function create(ctx) {
       const delta = Math.round((q.t - (splits[i] ?? q.t)) * 10) / 10;
       splits[i] = q.t;
       if (!delta) say(i === 0 ? '2번 통과! 다음은 3번 흰 부표입니다.' : '3번 통과! 1번 빨간 부표로 돌아가면 끝입니다.');
-      else if (i === 0) say(delta < 0 ? '3번 흰 부표로! 지난 바퀴보다 {d}초 빨라요.' : '3번 흰 부표로! 지난 바퀴보다 {d}초 느려요.', { d: abs(delta) });
-      else say(delta < 0 ? '1번 빨간 부표로! 지난 바퀴보다 {d}초 빨라요.' : '1번 빨간 부표로! 지난 바퀴보다 {d}초 느려요.', { d: abs(delta) });
+      else if (i === 0) say(delta < 0 ? '3번 흰 부표로! 지난 바퀴보다 {d}초 빨라요.' : '3번 흰 부표로! 지난 바퀴보다 {d}초 느려요.', { d: abs(delta) }, true);
+      else say(delta < 0 ? '1번 빨간 부표로! 지난 바퀴보다 {d}초 빨라요.' : '1번 빨간 부표로! 지난 바퀴보다 {d}초 느려요.', { d: abs(delta) }, true);
     } else {
       const best = ctx.save('pedalo').best ||= {};
       const t = Math.round(q.done * 10) / 10, shared = best[key];
@@ -193,10 +193,10 @@ export async function create(ctx) {
       }
       if (!old || t < old) {
         cue('race_fanfare', .4);
-        say(old ? '새 기록 {t}초! 이전 {b}초' : '세 부표 완주! 첫 기록 {t}초', { t, b: old });
+        say(old ? '새 기록 {t}초! 이전 {b}초' : '세 부표 완주! 첫 기록 {t}초', { t, b: old }, true);
       } else {
         cue('race_cp', .3);
-        say('이번 {t}초, 내 최고 {b}초', { t, b: old });
+        say('이번 {t}초, 내 최고 {b}초', { t, b: old }, true);
       }
     }
   }

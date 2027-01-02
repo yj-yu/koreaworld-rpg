@@ -7,6 +7,7 @@ import { createSights } from '../public/sights/index.js';
 import { AT, BOOTH, CAR } from '../public/nature/seouldal.js';
 import { WALL, ROUTES, FACETS } from '../public/nature/ttukseom.js';
 import { THINGS, goThing } from '../public/ui/things-to-do.js';
+import { createMessages } from '../public/ui/messages.js';
 import { swap } from '../public/god/body.js';
 import { ACTIVE, captureLife, sampleStorage, stageLife } from '../tools/pc/life-state.mjs';
 import { frame, STEP, WATER, DECK, wrap } from '../public/sights/pedalo-core.js';
@@ -139,7 +140,9 @@ try {
       Object.defineProperty(globalThis, 'localStorage', { configurable:true, value:ls });
       const shared = saved.sights.pedalo = { best:{ yeouido:60, 'ttukseom-kayak':44 }, rode:2 };
       const [title,,[pin]] = THINGS.flatMap(([,items]) => items).find(r => r[0] === '오리배, 돗자리 소풍');
-      g.toast = s => notes.push(s);
+      // Use one normal message feed across rentals. Numbers alone are not new messages.
+      const feed = createMessages({ store:null, now:() => clock });
+      g.toast = (s, priority) => { if (feed.gate(s, priority)) notes.push(s); };
       g.ensureSearch = async () => ({ visit([,,,x,z]) { pos.set(x,5,z); st.tpFrom = []; } });
       g.ensureQuests = async () => ({ stats:() => ({ won:100000 }), addWon:n => payments.push(n), addXp:n => awards.push(n) });
       const arriving = async id => {
@@ -240,7 +243,7 @@ try {
       st.tpFrom = [];
       pos.set(at.x, WATER + DECK.top, at.z);
       step();
-      const paddle = await lap(true, true);
+      const paddle = await lap(true, true, true);
       assert.ok(notes.some(s => s.includes('첫 기록')));
       assert.equal(payments.at(-1), -10000);
       assert.equal(g.life.state.pedaloBest.yeouido, fast);
