@@ -25,6 +25,7 @@ const picker = createRecoveryPicker({
   tr: text => text,
   choose: candidate => picked.push(candidate.bus),
   cancel: () => picked.push('cancelled'),
+  refresh: () => [{ bus: 'CJU-6', target: '김해공항', min: 2, available: true }],
 });
 const list = [
   { bus: 'CJU-2', target: '김해공항', min: 5, available: true },
@@ -54,6 +55,12 @@ assert.equal(picked.at(-1), 'cancelled');
 assert.equal(picker.active, false);
 
 picker.open([], '김해공항');
-assert.match(document.body.children.at(-1).children[2].children[0].textContent, /선택할 수 있는/);
+const emptyDialog = document.body.children.at(-1);
+assert.match(emptyDialog.children[2].children[0].textContent, /선택할 수 있는/);
+assert.equal(emptyDialog.children[2].children.length, 2, 'an empty board offers an in-place refresh action');
+emptyDialog.children[2].children[1].onclick();
+const refreshedDialog = document.body.children.at(-1);
+assert.match(refreshedDialog.children[2].children[0].children[0].textContent, /CJU-6/,
+  'refresh reopens the same recovery screen with newly available timetable data');
 picker.close();
 console.log('coach recovery picker filters unavailable alternatives, selects a vehicle and tears down listeners');

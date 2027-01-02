@@ -394,7 +394,7 @@ export function createBusBoarding(c) {
     }
     view();
   } });
-  const recoveryPicker = createRecoveryPicker({ tr, cancel() {
+  const recoveryPicker = createRecoveryPicker({ tr, refresh() { return recoveryDue(stop); }, cancel() {
     recovery.cancel('사용자 취소');
     const S = c.service?.();
     if (S) {

@@ -4,7 +4,7 @@ const CSS = `#coach-rebook{position:fixed;left:50%;top:50%;transform:translate(-
 #coach-rebook ul{list-style:none;margin:0;padding:0;overflow:auto;display:grid;gap:5px}
 #coach-rebook button{width:100%;min-height:44px;padding:6px 12px;border:0;color:#fff;background:#60411f;border-radius:9px;font:inherit;text-align:left;cursor:pointer}
 #coach-rebook button.on{background:#a96525}#coach-rebook button:active{filter:brightness(1.22)}`;
-function createRecoveryPicker({ tr = s => s, choose, cancel } = {}) {
+function createRecoveryPicker({ tr = s => s, choose, cancel, refresh } = {}) {
   let box = null, off = null;
   function close() {
     if (!box) return;
@@ -35,6 +35,15 @@ function createRecoveryPicker({ tr = s => s, choose, cancel } = {}) {
     });
     if (!rows.length) {
       ul.append(make('small', tr('지금 선택할 수 있는 대체편이 없어요')));
+      const again = make('button', tr('다시 검색'));
+      again.type = 'button';
+      again.className = 'on';
+      again.setAttribute('aria-label', tr('다시 검색'));
+      again.onclick = () => {
+        const next = refresh?.();
+        if (Array.isArray(next)) { close(); open(next, target); }
+      };
+      ul.append(again);
     } else {
       for (const candidate of rows) {
         const b = make('button');
