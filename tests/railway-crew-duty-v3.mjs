@@ -62,6 +62,9 @@ zeroDelay = reduce(zeroDelay, ACTIONS.REPORT_DELAY, { minutes: 0 });
 zeroDelay = reduce(zeroDelay, ACTIONS.HANDOVER, { note: '승객 상황과 지연 없음 인계' });
 assert.equal(zeroDelay.handedOver, true);
 
+const secondRoster = reduce(freshState('daejeon'), ACTIONS.SIGN_ON, { shiftId: 'daejeon-evening-v3' });
+assert.equal(canReward({ ...secondRoster, rewardedShifts: [state.shiftId] }), true, 'a different roster remains rewardable');
+
 const duplicate = { ...state, rewardedShifts: [state.shiftId] };
 assert.equal(canReward(duplicate), false);
 assert.equal(stationAt(36.3327, 127.4348).id, 'daejeon');
