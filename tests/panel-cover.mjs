@@ -91,5 +91,6 @@ assert.match(readFileSync(new URL('../public/ui/screens.css', import.meta.url), 
   delete R.search; assert.equal(asks(4), false, 'before the search has ever been loaded');
 }
 const menu = readFileSync(new URL('../public/ui/menu.js', import.meta.url), 'utf8');
-assert.match(menu, /const fps = D\.hidden \|\| st\.away \|\| st\.covered \|\|/, 'the frame guard does not judge frames without a picture');
+assert.match(menu, /const idle = D\.hidden \|\| st\.away \|\| st\.covered \|\|/, 'the frame guard does not judge frames without a picture');
+assert.match(menu, /const fps = idle \|\| !gap \? 0 : 1000 \/ gap;/, 'the frame guard does not judge frames without a picture');
 console.log('panel cover ok');

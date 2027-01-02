@@ -98,9 +98,14 @@ Object.assign(globalThis, {
 });
 let raf, clock = 0;
 // One second of frames at window.__fps, each with __game.workMs of main-thread work, then the guard's sample.
+// In play every one of them is a world frame the game drew: that count is what the menu reads as pictures (frameMeter).
 const second = (hitches = 0) => {
   const n = Math.max(1, Math.round(window.__fps));
-  for (let i = 0; i < n; i++) { clock += i < hitches ? 600 : 1000 / window.__fps; window.__game.workLast = i < hitches ? 590 : window.__game.workMs; raf?.(clock); }
+  for (let i = 0; i < n; i++) {
+    clock += i < hitches ? 600 : 1000 / window.__fps; window.__game.workLast = i < hitches ? 590 : window.__game.workMs;
+    if (window.__game.worldFrames) window.__game.worldFrames++;
+    raf?.(clock);
+  }
   poll();
 };
 const { createUi } = await import('../public/ui/menu.js');
@@ -154,6 +159,26 @@ assert.equal(window.__game.frameGuard.steps.length, 0);
   for (let n = 0; n < 900; n++) second();
   assert.equal(R.viewScale, 1);
   assert.equal(sizes.length, before, 'the canvas was resized');
+  assert.equal(window.__game.frameGuard.steps.length, 0);
+  R.worldPass = false;
+}
+// The browser calls back 60 times a second while the game, waiting for the graphics card, draws with every second call:
+// 30 pictures on a 60 Hz screen. The menu counts the pictures (world frames), so the run for the screen's rate begins.
+// Counted by the callbacks this was 60 a second and nothing was done.
+{
+  const R = window.__game.renderer, before = sizes.length;
+  R.worldPass = true; window.__game.workMs = 6;
+  const half = () => { for (let i = 0; i < 60; i++) { clock += 1000 / 60; window.__game.workLast = 6; if (i % 2 === 0) window.__game.worldFrames++; raf?.(clock); } poll(); };
+  for (let n = 0; n < 6; n++) half();
+  assert.ok(window.__game.frameGuard.half, 'a picture with every second refresh starts a run');
+  assert.ok(R.viewScale < 1, 'and the world gets smaller: ' + R.viewScale);
+  // The same callbacks with a picture for each: the rate is back, and the steps are given back one at a time.
+  window.__fps = 60; window.__game.workMs = 4;
+  for (let n = 0; n < 900; n++) second();
+  assert.equal(R.viewScale, 1);
+  assert.deepEqual([window.__game.frameGuard.steps.length, window.__game.frameGuard.half, sizes.length], [0, false, before]);
+  // Nothing drawn at all for a while (a scene that stands still): no picture, nothing to judge.
+  for (let n = 0; n < 30; n++) { for (let i = 0; i < 60; i++) raf?.(clock += 1000 / 60); poll(); }
   assert.equal(window.__game.frameGuard.steps.length, 0);
   R.worldPass = false;
 }

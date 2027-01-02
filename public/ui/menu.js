@@ -1,6 +1,6 @@
 // 공용 게임 메뉴(Esc), 설정, 도움말, 내 장소, 첫 방문 가이드. 마크업은 index.html(#ui-menu, #ui-coach), 스타일은 ui.css.
 // 다른 기능 연결: __game.ui.addHelp(제목, [[설명, 키]]), __game.ui.addBusy(() => 내 창 열림 여부)
-import { frameGuard } from '../lib/frame-guard.js';
+import { frameGuard, frameMeter } from '../lib/frame-guard.js';
 import { weakChip } from '../lib/weak-chip.js';
 import { levelInfo } from '../god/levels.js';
 import { nextStreak, alive, streakWon, WARP, GO } from '../lib/streak.js';
@@ -159,32 +159,33 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     el.textContent = `지금 화면: ${lite ? '최저' : NAMES[env.quality]}, 해상도 ${Math.round(Math.min(1, share) * 100)}%`;
     el.nextElementSibling.hidden = !(p ? p.eased : guard.steps.length);
   }
-  const choice = graphicsChoice(), gaps = [], works = [], med = a => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0;
-  let lastT = 0;
-  // The fastest the screen has shown in the last three minutes, frames a second. The guard needs it to tell a graphics card that
-  // takes two refreshes for a picture (30 on a 60 Hz screen, main thread idle) from a screen held at 30 Hz, which never shows more.
+  // Pictures are counted by the world frames the game drew, not by the browser's callbacks: those also come for a refresh the
+  // game let pass while the graphics card was busy, and then said 60 where 33 were shown (lib/frame-guard.js frameMeter).
+  const choice = graphicsChoice(), meter = frameMeter();
+  // The fastest the screen itself has refreshed in the last three minutes, times a second. The guard needs it to tell a graphics
+  // card that takes two refreshes for a picture (30 on a 60 Hz screen, main thread idle) from a screen held at 30 Hz, which never refreshes faster.
   let peak = 0, peakAt = 0;
   const watch = t => {
     requestAnimationFrame(watch);
-    if (lastT && t > lastT && gaps.length < 600) { gaps.push(t - lastT); works.push(G()?.workLast || 0); }
-    lastT = t;
+    const g = G();
+    meter.tick(t, window.__loopHook ? null : g?.worldFrames ?? 0, g?.workLast || 0);
   };
   requestAnimationFrame(watch);
   setInterval(() => {
     const g = G(); if (g) { g.frameGuard = guard; g.offerLite ||= showLite; } // offerLite: 겹침 검사(scripts/ui-overlap-check.mjs)가 같은 창을 띄워 잰다
     placeLite();
     if (isOpen && tab === 'set') nowDrawn();
-    // Frames really shown a second, then the usual gap. Sorted by med(), the second shortest gap is the screen's own (one odd frame does not count).
-    const span = gaps.reduce((a, b) => a + b, 0), mean = span > 0 ? gaps.length * 1000 / span : 0;
-    const gap = med(gaps), work = med(works), quick = gaps[1] > 0 ? 1000 / gaps[1] : 0; gaps.length = works.length = 0;
+    // Pictures really shown a second, the usual gap between two, and what the screen itself can show.
+    const { gap, mean, work, screen: quick } = meter.take();
     if (quick >= peak || performance.now() - peakAt > 18e4) { peak = quick; peakAt = performance.now(); }
-    if (choice.second(D.hidden || st.away || st.covered || st.fpsCap === 30 || !(g?.worldFrames > 0) ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
+    // Seconds that say nothing about the device: the tab is hidden, another window is in use, the map covers the picture
+    // (st.away, st.covered, src/main.js), or a loading screen is up, where the world frames build the street and a picture comes once a second.
+    const idle = D.hidden || st.away || st.covered || !(g?.worldFrames > 0) || !!$('loading')?.getClientRects?.().length;
+    if (choice.second(idle || st.fpsCap === 30 ? 0 : gap)) toast('🖥️ 새 그래픽이 이 기기에서 더 느려 다음부터 지금 그래픽으로 엽니다. 메뉴, 설정에서 바로 바꿀 수 있습니다', true);
     // The WebGPU renderer keeps the pace by resolution (src/webgpu/light/tiers.js). Once that is used up the guard helps.
     const r = g?.renderer; if (r?.ownsPace && !r.picture?.spent && !guard.steps.length) return;
-    // Loading and the start screen draw no world frames. A slow first
-    // download must not spend the grace period or lower the city resolution.
-    // Nor do the frames held back while another window is in use, or the ones without a picture behind the map (st.away, st.covered, src/main.js).
-    const fps = D.hidden || st.away || st.covered || !gap || !(g?.worldFrames > 0) ? 0 : 1000 / gap;
+    // A slow first download must not spend the grace period or lower the city resolution.
+    const fps = idle || !gap ? 0 : 1000 / gap;
     guard.sample(fps, work, st.fpsCap || 0, peak, fps && mean);
     offerLite(fps);
   }, 1e3);
