@@ -34,3 +34,12 @@ The panel keeps a fully delivered lot visible as **인도 완료·정산 대기 
 `getMarketDayCard(id)` now returns the selected market's report, current stock report, and settlement summary together. The phone panel renders the same stock breakdown (available, reserved, delivered) above the shipment cards, so a reservation or a returned remainder is visible immediately. `createFieldShipment().reload()` rehydrates the persisted book without changing the weekly plan, and a newly created adapter also restores the same ledger from local storage.
 
 The browser flow covers two independent paths: full delivery followed by idempotent settlement, and partial delivery followed by market-day reassignment and cancellation of the remainder. It then creates a fresh adapter and checks the persisted cash, cancelled shipment, inventory conservation, and audit result. The Node parity test runs the same scenario against both `src` and `public` modules to prevent the game entry point from drifting from the domain tests.
+
+
+## Weekly-plan and inventory refresh follow-up
+
+The phone adapter now merges a county-radio inventory refresh into the saved shipment book. Existing lots with shipment history keep their authoritative available count and ledger; only uncommitted lots may be replaced by the refreshed quantity, and new lots are added without clearing cash or shipment history. A weekly-plan refresh keeps the saved settlement/cancellation records while exposing the new market days for future reservations.
+
+The browser scenario now verifies the complete re-entry path: open the phone app, reserve two lots, partially deliver and reassign one, cancel the remainder, settle the other lots, close and reopen with a fresh adapter, apply a stock refresh, apply a changed weekly plan, and assert cash, statuses, inventory conservation and audit integrity.
+
+Run: `npm run test:produce-shipment`

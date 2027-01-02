@@ -51,7 +51,18 @@ try {
   const reentered = createFieldShipment(); reentered.open(); await wait();
   const reopened = reentered.snapshot();
   if (reopened.cash !== 36000 || !document.querySelector('#koop-field-shipment') || reentered.book.getSettlementSummary().deliveredUnsettledQuantity !== 0 || !reentered.book.getAuditReport().ok) throw Error('new adapter re-entry lost shipment ledger');
-  result.textContent = JSON.stringify({ ok: true, cash: reopened.cash, status: ids.every(id => reopened.shipments[id].status === 'settled') ? 'settled' : 'unexpected', cancelled: reopened.shipments[cancelledId].status, inventory: reentered.book.getConservationReport() });
+  // County-radio refresh must not erase a saved shipment or overwrite its authoritative stock.
+  reentered.setInventory([
+    { id: 'cabbage', name: '배추 갱신', unit: '상자', available: 99, unitPrice: 9500 },
+    { id: 'radish', name: '무', unit: '상자', available: 4, unitPrice: 7000 },
+  ]);
+  const afterInventoryRefresh = reentered.snapshot();
+  if (afterInventoryRefresh.cash !== 36000 || afterInventoryRefresh.shipments[cancelledId].status !== 'cancelled' || reentered.book.listInventory().find(x => x.id === 'cabbage').available !== 5) throw Error('inventory refresh overwrote saved shipment stock');
+  if (reentered.book.listInventory().find(x => x.id === 'radish').available !== 4) throw Error('inventory refresh did not add new lot');
+  reentered.setPlan({ countyId: 'goseong', marketDays: [{ id: 'm-20', day: '2027-01-20', label: '고성 오일장·변경', capacity: 6 }] });
+  const afterPlanRefresh = reentered.snapshot();
+  if (afterPlanRefresh.cash !== 36000 || afterPlanRefresh.shipments[cancelledId].status !== 'cancelled' || !reentered.book.getAuditReport().ok) throw Error('weekly plan refresh lost saved settlement');
+  result.textContent = JSON.stringify({ ok: true, cash: afterPlanRefresh.cash, status: ids.every(id => afterPlanRefresh.shipments[id].status === 'settled') ? 'settled' : 'unexpected', cancelled: afterPlanRefresh.shipments[cancelledId].status, inventory: reentered.book.getInventoryReport(), marketDays: reentered.book.listMarketDays() });
 } catch (error) {
   result.textContent = JSON.stringify({ ok: false, error: error.message });
 }
