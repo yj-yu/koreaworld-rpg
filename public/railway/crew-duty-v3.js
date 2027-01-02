@@ -17,6 +17,7 @@ const menu=()=>({
  'off-duty':[{label:tx('근무표 선택','Choose roster'),action:'sign'},{label:tx('최근 평가 보기','Review history'),action:'history'},{label:tx('취소','Cancel'),action:'cancel'}],
  'signed-on':[{label:tx('열차 인수','Accept train'),action:'accept'},{label:tx('취소','Cancel'),action:'cancel'}],
  'on-board':[{label:tx('구간 개찰','Check section tickets'),action:'check'},{label:tx('오승객 안내','Guide passenger'),action:'guide'},{label:tx('근무 취소','Cancel duty'),action:'cancel'}],
+ 'segment-review':[{label:tx('구간 마감 및 다음 구간','Close section and continue'),action:'close'},{label:tx('취소','Cancel'),action:'cancel'}],
  'service-check':[{label:tx('오승객 안내','Guide passenger'),action:'guide'},{label:tx('지연 보고','Report delay'),action:'delay'},{label:tx('취소','Cancel'),action:'cancel'}],
  'delay-report':[{label:tx('인계 메모','Write handover'),action:'handover'},{label:tx('취소','Cancel'),action:'cancel'}],
  'complete':[{label:tx('평가 확인 및 종료','Review and finish'),action:'finish'}]
@@ -58,13 +59,14 @@ async function open(station){
     [{label:tx('지연 없음','No delay'),aria:'0|운행 정상'},{label:tx('5분 · 선로 조정','5 min · track adjustment'),aria:'5|선로 조정'},{label:tx('20분 · 승객 승하차','20 min · passenger boarding'),aria:'20|승객 승하차'},{label:tx('취소','Cancel')}]);
    if(n>=0&&n<3){const [minutes,reason]=['0|운행 정상','5|선로 조정','20|승객 승하차'][n].split('|');state=reduce(state,ACTIONS.REPORT_DELAY,{minutes,reason});}
  }
+ if(action==='close')state=reduce(state,ACTIONS.CLOSE_SEGMENT);
  if(action==='handover')state=reduce(state,ACTIONS.HANDOVER,{note:tx('다음 승무원에게 지연 사유와 승객 상황을 인계했습니다.','Delay reason and passenger situation handed to the next crew.')});
  if(action==='finish'){
    const reward=canReward(state), before=state.completed;state=reduce(state,ACTIONS.FINISH);
    if(reward&&state.completed>before){const q=await G()?.ensureQuests?.().catch(()=>null);q?.addXp?.(evaluation(state).grade==='우수'?40:20);}
  }
  save();
- if(state.phase!=='off-duty'||['sign','accept','check','guide','delay','handover'].includes(action))setTimeout(()=>open(station),0);
+ if(state.phase!=='off-duty'||['sign','accept','check','guide','delay','close','handover'].includes(action))setTimeout(()=>open(station),0);
 }
 export function start(){
  const game=G();if(!game?.interact?.register||mounted)return mounted;

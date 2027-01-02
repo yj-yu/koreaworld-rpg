@@ -2,7 +2,7 @@
 export const VERSION = 3;
 export const ACTIONS = Object.freeze({
   SIGN_ON:'sign-on', ACCEPT:'accept-train', CHECK_TICKET:'check-ticket',
-  GUIDE:'guide-passenger', REPORT_DELAY:'report-delay', HANDOVER:'handover',
+  GUIDE:'guide-passenger', REPORT_DELAY:'report-delay', HANDOVER:'handover', CLOSE_SEGMENT:'close-segment',
   FINISH:'finish-duty', CANCEL:'cancel'
 });
 export const STATIONS = Object.freeze([
@@ -61,7 +61,12 @@ export function reduce(state,action,payload={}){
     const nextP=s.passengerIndex+1, done=nextP>=4, nextSeg=done?s.segmentIndex+1:s.segmentIndex;
     const n={...s,passengerIndex:done?0:nextP,segmentIndex:nextSeg,checked:s.checked+1,correctChecks:s.correctChecks+(correct?1:0),score:s.score+(correct?10:-5)};
     if(nextSeg>=4)n.phase='service-check';
+    else n.phase='segment-review';
     return note(n,correct?'승차권과 승객 정보를 정확히 확인했습니다.':'승차권 유형이 맞지 않습니다. 오판이 기록되었습니다.',{type:'check',passenger:p.id,correct,segment:s.segmentIndex});
+  }
+  if(action===ACTIONS.CLOSE_SEGMENT){
+    if(s.phase!=='segment-review')return note(s,'현재 구간을 마친 뒤 구간 마감을 할 수 있습니다.');
+    return note({...s,phase:'on-board'},`구간 ${s.segmentIndex} 인계를 확인했습니다. 다음 구간 개찰을 시작합니다.`,{type:'segment-close',segment:s.segmentIndex});
   }
   if(action===ACTIONS.GUIDE){
     if(!['on-board','service-check'].includes(s.phase))return note(s,'승객 안내는 열차 안에서만 할 수 있습니다.');

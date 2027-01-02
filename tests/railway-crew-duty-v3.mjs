@@ -5,7 +5,8 @@ const run=(stationId='daejeon',shiftId)=>{let s=freshState(stationId);s=reduce(s
 let s=run();
 assert.equal(s.phase,'on-board');
 const types=['general','transfer','child','general','child','general','transfer','child','general','child','general','transfer','child','general','transfer','child'];
-for(const t of types)s=reduce(s,ACTIONS.CHECK_TICKET,{ticket:t});
+const checkAll=(initial,answers=types)=>{let x=initial;for(let i=0;i<answers.length;i++){x=reduce(x,ACTIONS.CHECK_TICKET,{ticket:answers[i]});if((i+1)%4===0&&i<answers.length-1){assert.equal(x.phase,'segment-review');x=reduce(x,ACTIONS.CLOSE_SEGMENT);assert.equal(x.phase,'on-board');}}return x;};
+s=checkAll(s);
 assert.equal(s.checked,16);assert.equal(s.segmentIndex,4);assert.equal(s.phase,'service-check');
 assert.equal(s.correctChecks,11);
 s=reduce(s,ACTIONS.GUIDE,{destination:'transfer'});
@@ -22,11 +23,11 @@ let bad=run('busan');bad=reduce(bad,ACTIONS.CHECK_TICKET,{ticket:'transfer'});as
 assert.equal(reduce(bad,ACTIONS.CANCEL).phase,'off-duty');
 let restore=run('suncheon');restore=reduce(restore,ACTIONS.CHECK_TICKET,{ticket:'general'});
 const restored=decode(encode(restore));assert.equal(restored.phase,'on-board');assert.equal(restored.checked,1);
-let noReason=run();for(const t of types)noReason=reduce(noReason,ACTIONS.CHECK_TICKET,{ticket:t});
+let noReason=checkAll(run());
 noReason=reduce(noReason,ACTIONS.REPORT_DELAY,{minutes:5,reason:''});
 noReason=reduce(noReason,ACTIONS.HANDOVER,{note:'충분한 인계 메모입니다'});
 assert.equal(noReason.handedOver,true);
-let short=run();for(const t of types)short=reduce(short,ACTIONS.CHECK_TICKET,{ticket:t});
+let short=checkAll(run());
 short=reduce(short,ACTIONS.REPORT_DELAY,{minutes:0,reason:'운행 정상'});
 short=reduce(short,ACTIONS.HANDOVER,{note:'짧음'});assert.equal(short.handedOver,false);
 const duplicate={...s,rewardedShifts:[s.shiftId]};assert.equal(canReward(duplicate),false);
