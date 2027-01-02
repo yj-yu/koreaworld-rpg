@@ -44,6 +44,15 @@ function isMarketDay(day, layout) {
   return layout.marketDays.includes(dayNumber(day));
 }
 
+function nextMarketDay(day, layout) {
+  const current = dayNumber(day);
+  for (let offset = 1; offset <= 31; offset++) {
+    const candidate = mod(current - 1 + offset, 31) + 1;
+    if (layout.marketDays.includes(candidate)) return { day: candidate, daysAhead: offset };
+  }
+  return { day: current, daysAhead: 0 };
+}
+
 function inClosure(minute, layout) {
   const m = mod(Number(minute) || 0, DAY);
   const { start, end } = layout.closure;
@@ -83,6 +92,10 @@ export function createHampyeongMarketDay(options = {}) {
 
   function phase(day = state.day, minute = state.minute) {
     return active(day, minute) ? 'market-detour' : 'normal';
+  }
+
+  function nextServiceDay(day = state.day) {
+    return nextMarketDay(day, layout);
   }
 
   function tick({ day = state.day, minute = state.minute } = {}) {
@@ -149,7 +162,8 @@ export function createHampyeongMarketDay(options = {}) {
       walking: transfer,
       lastBus: connection,
       resumesAt: detouring ? layout.closure.end : state.minute,
-      recovery: { normalizesAfterClosure: true, resumesAt: layout.closure.end }
+      recovery: { normalizesAfterClosure: true, resumesAt: layout.closure.end },
+      nextMarketDay: nextServiceDay()
     };
   }
 
@@ -203,7 +217,8 @@ export function createHampyeongMarketDay(options = {}) {
       version: state.version, routeId: state.routeId, day: state.day, minute: state.minute,
       phase: state.phase, selectedReplacement: state.selectedReplacement,
       connectedToLastBus: state.connectedToLastBus,
-      replacements: replacements().map(({ id, name, walkM, walkMinutes, available }) => ({ id, name, walkM, walkMinutes, available }))
+      replacements: replacements().map(({ id, name, walkM, walkMinutes, available }) => ({ id, name, walkM, walkMinutes, available })),
+      nextMarketDay: nextServiceDay()
     };
   }
 
@@ -229,7 +244,7 @@ export function createHampyeongMarketDay(options = {}) {
   }
 
   return {
-    layout, active, phase, tick, detourStops, replacements, selectReplacement,
+    layout, active, phase, nextServiceDay, tick, detourStops, replacements, selectReplacement,
     walkingTransfer, lastBusConnection, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
