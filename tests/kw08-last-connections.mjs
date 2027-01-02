@@ -13,7 +13,7 @@ const journey = (start, transfers) => ({
 });
 const results = await recoverConnections(async (start, options) => {
   calls.push([start, options.maxTransfers]);
-  if (start < 1600) return { status: 'ended', legs: [] };
+  if (start === 1385 && options.maxTransfers < 2) return { status: 'ended', legs: [] };
   return journey(start, options.maxTransfers);
 }, { now: 1385, maxTransfers: 4, maxResults: 4 });
 assert.ok(calls.some(([start]) => start === 1620), 'queries next service-day after midnight');

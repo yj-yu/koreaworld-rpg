@@ -4,6 +4,7 @@ import { clock, roadDiagram, exitPositions } from './ride.js';
 import { history as historyPage } from './history.js';
 import { areaView } from './network.js';
 import { nextBoarding } from './transfer.js';
+import { recoveryHint } from './last-connections.js';
 
 // A zero-run service day can still have a trip from the previous night.
 function time(entry, route) {

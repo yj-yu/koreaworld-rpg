@@ -9,7 +9,7 @@ import { createRide, directLeg } from './ride.js';
 import { record } from './journal.js';
 import { screens } from './screens.js';
 import { t } from './labels.js';
-import { recoverConnections, recoveryHint } from './last-connections.js';
+import { recoverConnections } from './last-connections.js';
 
 const directory = 'data/regional-transit/';
 export function createRegional(ui) {
