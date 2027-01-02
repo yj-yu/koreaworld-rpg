@@ -93,7 +93,7 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) service.restore(saved);
   } catch {}
-  service.tick({ day: clock.day, minute: clock.minute });
+  service.tick({ day: selectedClock().day, minute: selectedClock().minute });
 
   const root = doc.createElement('section');
   root.id = 'kw02-market-day';
@@ -176,7 +176,7 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       dismissed = false;
       return;
     }
-    const clock = marketClock();
+    const clock = selectedClock();
     const key = clock.day + '/' + clock.minute;
     if (key === lastMinute) return;
     lastMinute = key;
