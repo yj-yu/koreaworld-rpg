@@ -1136,8 +1136,36 @@ def check_garden(group):
                "Invalid palace pond surface")
 
 
+def check_pool(group):
+    paint = group.get("pool")
+    name = group["id"]
+    ensure(re.fullmatch(r"exhibits/hangang-pool-[a-f0-9-]{36}/(0|[1-9][0-9]?)", name) and
+           type(paint) is list and len(paint) == 10 and
+           all(type(n) is int for n in paint[:2]) and 0 < paint[0] <= 0xffffffff and paint[0] & 0x7ffffff and
+           0 <= paint[1] <= paint[0] >> 27 and name.endswith("/" + str(paint[1])) and
+           all(light_level(n) and n <= 1 for n in paint[2:]), "Invalid outdoor pool selection")
+    variants = group["variants"]
+    ensure(group["display"][2:] == [-50000, 50000, 0] and len(variants) == 1 and
+           variants[0].get("tier") == "base" and "package" not in variants[0] and
+           len(variants[0].get("parts", [])) == 1, "Invalid outdoor pool display")
+    part = variants[0]["parts"][0]
+    # Each outline point supplies a floor vertex and three four-corner
+    # edge faces. Wet and empty are finishes of the same top triangles.
+    n = part.get("vertices", 0)
+    ensure(type(n) is int and n % 13 == 0 and n >= 39 and part.get("indices") == (n//13*7-2)*3 and
+           part.get("sourceNode") == "hangang-pool" and part.get("material") == "prop" and
+           part.get("twoSided") is False and part.get("recalcNormals") is False and
+           not ({"maps", "alpha", "lampRamp", "yardSlot", "seatPlan", "han", "shopFinish", "windbreak",
+                 "paneGrid", "officeBands"} & part.keys()), "Invalid outdoor pool surface")
+
+
 def check_display(group):
     name = group["id"]
+    pool = name.startswith("exhibits/hangang-pool-")
+    ensure(pool == ("pool" in group), "Missing or misplaced pool metadata")
+    if not pool:
+        ensure(not any(p.get("sourceNode") == "hangang-pool" for v in group["variants"] for p in v.get("parts", [])),
+               "Unexpected pool binding")
     crossing = name.startswith("exhibits/han-")
     if not crossing:
         ensure(not any("han" in p or "hanSource" in p for v in group["variants"] for p in v.get("parts", [])),
@@ -1157,6 +1185,8 @@ def check_display(group):
            and all(type(n) in (int, float) and math.isfinite(n) for n in point[2:])
            and -100000 < point[2] <= 0 and 0 <= point[3] < 100000 and abs(point[4]) <= 400000,
            "Incorrect street display anchor")
+    if pool:
+        return check_pool(group)
     if street:
         return check_lettering(group)
     if crossing:
@@ -1290,6 +1320,7 @@ def check_pack(directory):
     triangles = 0
     transport_keys = set()
     check_river(data)
+    pool_slots, pool_plan = set(), None
     placements = {}
     for site in data.get("landmarks", []):
         placements.setdefault(site["asset"], []).append(site)
@@ -1302,6 +1333,11 @@ def check_pack(directory):
         check_windbreak(group)
         check_onsong(group)
         check_display(group)
+        if "pool" in group:
+            plan, slot = group["pool"][:2]
+            ensure(pool_plan in (None, plan) and slot not in pool_slots, "Inconsistent pool catalogue")
+            pool_plan = plan
+            pool_slots.add(slot)
         check_garden(group)
         variants = group["variants"]
         ensure(variants and variants[-1]["tier"] == "base", "The model requires a fallback")

@@ -101,6 +101,7 @@ export function displaySources(dir,rows) {
 const exhibitInputs=['public/i18n/en.json',
   'public/data/han-river.json','public/data/streamer-shaders.json','public/chunks/manifest.json',
   ...hanShaders,'public/app-ext/han-parts.js',
+  'public/hanriver/han-water.js','public/hanriver/pool-season.js','public/data/hangang-pools.json',
   'public/lib/view-runs.js','src/han-river-build.js','src/han-river-deps.js','src/han-geo.js',
   'src/han-exits.js','src/hanriver.js','src/mapo-section.js','src/mapo-grade.js','src/mapo-survey.js',
   'src/three-ns.js','src/spent.js','src/zero-hitch.js','src/tree-wind.js',

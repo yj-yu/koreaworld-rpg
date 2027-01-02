@@ -20,6 +20,7 @@
 #include "KoopActivityLayer.h"
 #include "KoopSkylineLayer.h"
 #include "KoopHanLayer.h"
+#include "KoopPoolLayer.h"
 #include "KoopSceneLayer.h"
 #include "KoopMatchLayer.h"
 #include "KoopRosterLayer.h"
@@ -692,6 +693,7 @@ struct FKoopLiveView
     TArray<KoopChannelTerrain::FPlan> Channels;
     TMap<FIntPoint,TArray<FSiteInstances>> Displays;
     FKoopHanLayer Han;
+    FKoopPoolLayer Pools;
     FKoopShopLayer Shops;
     FKoopWindbreakLayer Windbreaks;
     FKoopOnsongLayer Onsong;
@@ -935,6 +937,7 @@ struct FKoopLiveView
         if ((Features&KoopLayers::WeatherData) && bCinematic && !bBaseOnly) Capability|=4096u;
         if ((Features&KoopLayers::LandmarkData) && bCinematic && !bBaseOnly &&
             Catalog.Contains(FKoopPassageLayer::Id())) Capability|=16384u;
+        if ((Features&KoopLayers::RiverData) && Pools.bAvailable) Capability|=32768u;
         // Namsan has the same wash projection on its authored raster levels.
         if ((Features&KoopLayers::SkylineData) && bCinematic && !bBaseOnly &&
             Catalog.Contains(TEXT("models/heroes/namsan-tower"))) Capability|=16u;
@@ -1042,6 +1045,7 @@ struct FKoopLiveView
         }
         Districts.ClearSession();
         Han.ClearSession();
+        Pools.ClearSession();
         UnavailableArt.Empty();
         Shower.Clear();
         ClearRoom();
@@ -1781,12 +1785,15 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                     if (KoopLanterns::Plan(Mesh)) Batch->ComponentTags.Add(TEXT("PaperStrings"));
                 }
                 auto* Tile=View.Roofs && SiteLights ? View.Roofs->Resolve(*Variant,*Part) : nullptr;
+                const bool bPool=KoopSurfaces::OutdoorPool(*Part);
                 const auto Span=KoopSurfaces::Crossing(*Part);
                 auto* Mat = Span!=KoopSurfaces::EHan::None ?
                     View.Han.Bind(Span,Mesh->GetMaterial(0),Owner,View.bCinematic && !View.bBaseOnly,
                                   View.SitePhase,View.Night,View.Wet,View.Snow) :
                     UMaterialInstanceDynamic::Create(Tile ? Tile : Mesh->GetMaterial(0),Owner);
-                if (View.bCinematic && (bPond || Batch->ComponentHasTag(TEXT("ShopFinish")) ||
+                if (bPool && View.bCinematic && !View.bBaseOnly)
+                    View.Pools.Bind(*Group,Mat);
+                if (View.bCinematic && (bPool || bPond || Batch->ComponentHasTag(TEXT("ShopFinish")) ||
                     Batch->ComponentHasTag(TEXT("Windbreak"))))
                 {
                     View.ApplyWeather(Mat);
@@ -2575,6 +2582,8 @@ bool AKoopController::LinkLocalGame()
         const auto G = V->AsObject();
         if (G->GetStringField(TEXT("category")) != TEXT("map"))
             Live->Catalog.Add(G->GetStringField(TEXT("id")),G);
+        if (G->HasField(TEXT("pool")) && G->GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/hangang-pool-")))
+            Live->Pools.bAvailable=true;
         if (bCinematic && !Live->bBaseOnly &&
             G->GetStringField(TEXT("id")).StartsWith(TEXT("models/heroes/")))
             for (const auto& Item:G->GetArrayField(TEXT("variants")))
@@ -2610,6 +2619,7 @@ bool AKoopController::LinkLocalGame()
                     else if (Set.Asset.EndsWith(TEXT("/1"))) Set.VisibleFrom=KoopScenery::District;
                 }
                 Set.Transforms.Emplace(FQuat::Identity,FVector(P[2],P[3],P[4]),FVector::OneVector);
+                if (Set.Asset.StartsWith(TEXT("exhibits/hangang-pool-"))) Set.VisibleFrom=KoopScenery::District;
                 if (Set.Asset.StartsWith(TEXT("exhibits/pond-")))
                 {
                     Set.VisibleFrom=KoopScenery::District;
@@ -2831,6 +2841,7 @@ void AKoopController::TickLocalGame()
             L.Windows(Layers,Outside ? Ray : FLinearColor::Black);
             L.Skyline.Update(Outside && !L.bBaseOnly ? Layers.Skyline : 0.f);
             L.Tower.Update(Outside && !L.bBaseOnly ? Layers.Tower : KoopTowerLight::Tint{});
+            L.Pools.Apply(Outside && L.bCinematic && !L.bBaseOnly ? Layers.Pools : KoopLayers::PoolState{});
             L.Han.Conditions(Outside && Layers.HasRiver ? Layers.Han : KoopLayers::River{});
             L.Weather(1.f-Daylight,Outside ? Air.Wet : 0.f,Outside ? Air.Snow : 0.f,
                 Outside && F.Weather==2 ? Layers.Atmosphere.Density : 0.f);

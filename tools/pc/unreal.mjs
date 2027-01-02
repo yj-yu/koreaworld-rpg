@@ -328,6 +328,12 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     for (const {reused,...group} of [...cells,...riverGroups]) product.groups.push(group);
     if (cells.length) console.log('Seoul sign cells',cells.length,'reused',cells.filter(c=>c.reused).length);
     if (river) console.log('Han River groups',riverGroups.length,'reused',riverGroups.filter(c=>c.reused).length);
+    try {
+      const {stagePools}=await import('./world/hangang-pools.mjs');
+      const pools=await stagePools(tiles,cache,parts);
+      product.groups.push(...pools);
+      if (pools.length) console.log('Hangang outdoor pools',pools.length);
+    } catch (error) { console.warn('Keeping the river without the outdoor pools',error.message); }
     // Region displays share the usual tile queue. Keep the browser's
     // existing lake surface wherever the pond plan requests the map.
     try {

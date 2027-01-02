@@ -257,6 +257,32 @@ int main(int Argc,char** Argv)
         Data.pop_back();
         assert(!Parse(Data));
     }
+    {
+        auto Data=Read(Home+"/Pools.kxl");
+        assert(Parse(Data) && Layers.HasRiver && Layers.Pools.Valid());
+        const auto Plan=Layers.Pools.Revision;
+        unsigned Count=0;
+        for (unsigned I=0;I<32;++I)
+        {
+            Count+=Layers.Pools.Wet(Plan,I);
+            assert(!Layers.Pools.Wet(Plan+1,I));
+        }
+        assert(Count==14 && !Layers.Pools.Wet(Plan,32));
+        const auto Begin=Data.size()-sizeof(KoopLayers::River)-sizeof(KoopLayers::PoolState);
+        assert(!std::memcmp(Data.data()+Begin-8,"HAN2",4));
+        auto Wrong=Data;
+        Wrong.back()|=128;
+        assert(!Parse(Wrong) && !Layers.Pools.Revision);
+        Wrong=Data;
+        std::memset(Wrong.data()+Data.size()-8,0,4);
+        assert(!Parse(Wrong));
+        Wrong=Data;
+        Wrong[Begin-5]='1';
+        assert(!Parse(Wrong));
+        Data.pop_back();
+        assert(!Parse(Data));
+        assert(Parse(Read(Home+"/River.kxl")) && !Layers.Pools.Revision);
+    }
     for (const auto* Sample:{"Ground","Rebased"})
     {
         auto Packet=Read(Home+"/"+Sample+".kxl");

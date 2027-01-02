@@ -462,6 +462,14 @@ inline bool Fans(const FJsonObject& Part)
     return Part.TryGetStringField(TEXT("sourceNode"),Label) && Label==TEXT("Jamsil supporters");
 }
 
+inline bool OutdoorPool(const FJsonObject& Part)
+{
+    FString Node;
+    return Part.TryGetStringField(TEXT("sourceNode"),Node) && Node==TEXT("hangang-pool") &&
+        Part.GetStringField(TEXT("material"))==TEXT("prop") && !Part.GetBoolField(TEXT("twoSided")) &&
+        !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("alpha")) && !Part.HasField(TEXT("han"));
+}
+
 inline uint32 SeasonBit(const FJsonObject& Part)
 {
     FString Node;
@@ -477,6 +485,11 @@ inline uint32 SeasonBit(const FJsonObject& Part)
 
 inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
 {
+    if (OutdoorPool(Part))
+    {
+        constexpr uint64 Stamp=KOOP_POOL_KEY;
+        return FString::Printf(TEXT("_Pool%08X%08X"),uint32(Stamp>>32),uint32(Stamp))+Suffix();
+    }
     const uint32 Season=SeasonBit(Part);
     if (Season&(KoopSiteSeason::Trunks|KoopSiteSeason::Leaves|KoopSiteSeason::Crowns))
     {

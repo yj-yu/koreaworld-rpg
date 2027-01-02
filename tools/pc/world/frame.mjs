@@ -243,6 +243,7 @@ export function worldFrame(g = globalThis.__game) {
       // loads. Its update cadence can differ from the game clock.
       windowRates: g.streamer?.windowRates,
       ...(!inside && !secondary && {river:{
+        ...(Array.isArray(g.hanWater?.pools?.filled) && {filled:g.hanWater.pools.filled}),
         wave:optional(river?.uWave?.value),speed:optional(weather?.liveData?.windSpeedMs),
         live:!!weather?.liveOn,snow:optional(weather?.snow),shade:optional(g.env?.sunShade),
       }}),

@@ -22,7 +22,7 @@ const id=n=>n<0?'n'+(-n):'p'+n;
 const credit='KO-OP, Han River and shared bridge builders. See docs/ASSETS.md';
 const license='Review LICENSE-DATA.md';
 
-function entry(name,meshes) {
+export function riverEntry(name,meshes) {
   const hash=createHash('sha256').update(name);
   for (const {name,xyz,normals,colors,uv,tags,indices,finish,tint} of meshes) {
     hash.update(JSON.stringify([name,finish,tint,xyz.length,indices.length]));
@@ -64,7 +64,7 @@ export async function stageHan(tiles,cache,parts) {
       const rows=meshes.filter(m=>names.includes(m.name));
       if (!rows.length) continue;
       const name='exhibits/han-'+id(tx)+'-'+id(tz)+'/'+i;
-      const source=entry(name,rows);
+      const source=riverEntry(name,rows);
       const hit=cache.get(name,'base',source);
       const art=hit??await parts(name,'base',source,'prop',null,hanDocument(rows));
       if (art.parts.length!==rows.length || art.parts.some((p,k)=>p.sourceNode!==rows[k].name))

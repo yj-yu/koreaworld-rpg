@@ -65,6 +65,7 @@
 #include "KoopChannelFinish.h"
 #include "KoopGardenSpray.h"
 #include "KoopBoxwood.h"
+#include "KoopPoolFinish.h"
 #include "KoopGardenBronze.h"
 #include "KoopJeongjeon.h"
 #include "KoopJeongjeonRoof.h"
@@ -344,6 +345,10 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     if (Kind==TEXT("match") && Suffix==KoopSurfaces::RosterKey())
     {
         if (!KoopRosterSkin::Paint(Material)) return nullptr;
+    }
+    else if (KoopSurfaces::OutdoorPool(*Part))
+    {
+        KoopPoolFinish::Paint(Material);
     }
     else if (KoopSurfaces::GardenBronze(*Part))
     {
@@ -1186,6 +1191,9 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     const bool bLettering=Part->HasField(TEXT("lettering"));
     if (bLettering && (!KoopSurfaces::Lettering(*Part) ||
         Part->GetStringField(TEXT("lettering"))!=KoopMaterials::InkRevision || !SignOrigin(Group,Letters))) return false;
+    if (KoopSurfaces::OutdoorPool(*Part)!=Group.HasField(TEXT("pool")) ||
+        (Group.HasField(TEXT("pool")) && !Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/hangang-pool-"))))
+        return false;
     if (Part->HasField(TEXT("hanSource")) &&
         (Part->GetStringField(TEXT("hanSource"))!=KoopMaterials::HanRevision ||
          !Group.GetStringField(TEXT("id")).StartsWith(TEXT("exhibits/han-")) ||

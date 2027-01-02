@@ -196,6 +196,22 @@ struct River
 };
 static_assert(sizeof(River)==20);
 
+// The upper bits give the last valid slot. Zero is an absent plan, e.g.
+// an earlier client or a package without the corresponding display tiles.
+struct PoolState
+{
+    U32 Revision=0, Filled=0;
+    bool Valid() const
+    {
+        return (Revision&0x7ffffffu) && Filled<=(0xffffffffu>>(31u-(Revision>>27)));
+    }
+    bool Wet(U32 Plan,U32 Index) const
+    {
+        return Plan && Revision==Plan && Index<32u && (Filled&(1u<<Index));
+    }
+};
+static_assert(sizeof(PoolState)==8);
+
 // Index zero is the foyer. The remaining sections are the sibling halls
 // as ordered by the browser. Only a new floor or tile needs another KWR1.
 struct RoomSections
@@ -267,6 +283,7 @@ struct Frame
     KoopVisibility::Sight Horizon{};
     bool HasAir=false;
     River Han{};
+    PoolState Pools{};
     bool HasRiver=false;
     Pavement Ground{};
     bool HasGround=false;
@@ -468,11 +485,18 @@ struct Frame
             {
                 if (Result.Base.State.Inside || !Result.Match.Open(Data+Cursor,Bytes)) return false;
             }
-            else if (!std::memcmp(Tag,"HAN1",4))
+            else if (!std::memcmp(Tag,"HAN1",4) || !std::memcmp(Tag,"HAN2",4))
             {
-                if (Result.Base.State.Inside || Bytes!=sizeof(Result.Han)) return false;
-                std::memcpy(&Result.Han,Data+Cursor,Bytes);
+                const bool PoolsPresent=Tag[3]=='2';
+                if (Result.HasRiver || Result.Base.State.Inside ||
+                    Bytes!=sizeof(Result.Han)+(PoolsPresent ? sizeof(Result.Pools) : 0u)) return false;
+                std::memcpy(&Result.Han,Data+Cursor,sizeof(Result.Han));
                 if (!Result.Han.Valid()) return false;
+                if (PoolsPresent)
+                {
+                    std::memcpy(&Result.Pools,Data+Cursor+sizeof(Result.Han),sizeof(Result.Pools));
+                    if (!Result.Pools.Valid()) return false;
+                }
                 Result.HasRiver=true;
             }
             else if (!std::memcmp(Tag,"YRD1",4))

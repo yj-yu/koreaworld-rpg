@@ -8,6 +8,7 @@ import { moonSession } from './moon.mjs';
 import { rainbowBlock } from './rainbow.mjs';
 import { towerBlock,windowBlock } from './windows.mjs';
 import { riverBlock } from './han-state.mjs';
+import { poolCatalogue,poolSeason } from './pool-catalogue.mjs';
 import { matchBlock } from './match-source.mjs';
 import { faceBlock,faceTable } from './faces.mjs';
 import { passerFace } from './passer.mjs';
@@ -300,7 +301,7 @@ export function withLayers(base,blocks) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
   const limit=11+Number(blocks.PLS1?.length===16)+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
-    Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20)+
+    Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20 || blocks.HAN2?.length===28)+
     Number(!!blocks.MCH1?.length)+Number(!!blocks.ONS1?.length)+Number(!!blocks.JNT1?.length)+
     Number(blocks.NSL1?.length===12)+Number(!!blocks.HRO1?.length)+Number(!!blocks.NDS1?.length)+
     Number(blocks.RBW1?.length===52)+Number(blocks.LUN1?.length===36)+Number(blocks.AST1?.length===204);
@@ -349,7 +350,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   const extension=join(folder,'Features2.kxl');
   let rainbow=false,visibility=false,moon,stars;
   let seasons=false,fineRoster=false,tower=false,sports=false,supporters=false,badges=false,roster=false,partitions=false,onsong=false;
-  let servings=false,passage=false;
+  let servings=false,passage=false,pools;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -438,6 +439,10 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               visibility=!!((advertised&capabilities.atmosphere) && (features&4096));
               partitions=!!(features&4);
               servings=!!(features&8192);
+              if ((advertised&capabilities.river) && (features&32768)) {
+                try { pools=poolSeason(poolCatalogue()); }
+                catch { /* A partial set of local data still gets the original river. */ }
+              }
               passage=!!((advertised&capabilities.landmarks) && (features&16384));
               onsong=!!((advertised&capabilities.street) && (features&8));
               seasons=!!((advertised&capabilities.street) && (features&256));
@@ -514,7 +519,10 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
     if (outside && !blocks.VWR1 && passage) blocks.PLS1=passageBlock(frame);
     if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
-    if (outside && (advertised&capabilities.river)) blocks.HAN1=riverBlock(frame);
+    if (outside && (advertised&capabilities.river)) {
+      const river=riverBlock(frame,undefined,pools);
+      if (river) blocks[river.length===28?'HAN2':'HAN1']=river;
+    }
     if (outside && (advertised&capabilities.shops) && frame.player.mode!=='fly') blocks.SHP1=stores(frame.shops);
     if (outside && wantsTrees() && frame.player.mode!=='fly') blocks.WBR1=trees(frame.windbreaks);
     if ((advertised&capabilities.transport) && outside) blocks.MOV1=frame.transport;

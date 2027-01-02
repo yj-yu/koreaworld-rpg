@@ -1088,6 +1088,21 @@ class LocalTools(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare.check_river_shows(valid | patch, "known")
 
+    def test_pool(self):
+        part = dict(sourceNode="hangang-pool", material="prop", vertices=52, indices=78,
+                    twoSided=False, recalcNormals=False)
+        group = dict(id="exhibits/hangang-pool-" + "a"*36 + "/0", category="prop",
+                     display=[-8, 0, -50000, 50000, 0], variants=[dict(tier="base", parts=[part])],
+                     pool=[1, 0, .03, .38, .7, .08, .002, .01, .03, .1])
+        prepare.check_display(group)
+        for patch in [dict(pool=[]), dict(pool=[0, 0] + [0]*8), dict(pool=[1, 0] + [True]*8),
+                      dict(id="exhibits/other/0"), dict(pool=[1, 1] + [0]*8), dict(pool=[1, 0] + [2]*8)]:
+            with self.assertRaises(ValueError):
+                prepare.check_display(group | patch)
+        for patch in [dict(twoSided=True), dict(indices=84), dict(maps={}), dict(vertices=26)]:
+            with self.assertRaises(ValueError):
+                prepare.check_display(group | dict(variants=[dict(tier="base", parts=[part | patch])]))
+
     def test_han(self):
         part = dict(material="prop", sourceNode="han-water", han=True, twoSided=False, nanite=False,
                     recalcNormals=False, vertices=3, indices=3)

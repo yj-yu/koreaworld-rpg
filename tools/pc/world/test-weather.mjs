@@ -12,6 +12,8 @@ import { createWeatherSystem } from '../../../src/weather.js';
 import { installRainbow,rainbowBlock } from './rainbow.mjs';
 import { worldFrame } from './frame.mjs';
 import { riverBlock } from './han-state.mjs';
+import { poolCatalogue,poolSeason } from './pool-catalogue.mjs';
+import { poolFull } from '../../../public/hanriver/pool-season.js';
 import { waveK } from '../../../src/tree-wind.js';
 import { encodeFrame } from './protocol.mjs';
 import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities,sessionFeatures,crowdTables } from './layers.mjs';
@@ -162,6 +164,40 @@ try {
   const delivery=water.write(show,serial);
   assert.deepEqual(delivery,withLayers(encodeFrame(show,session,serial),{ATM1:air,HAN1:waterRow}));
   writeFileSync(join(dir,'River.kxl'),delivery);
+  {
+    const plan=poolCatalogue(),test=poolSeason(plan);
+    const {ids,revision}=plan;
+    assert.equal(ids.length,17);
+    assert.equal(poolCatalogue({pools:[...plan.pools].reverse()}).revision,revision);
+    assert.throws(()=>poolCatalogue({pools:[plan.pools[0],plan.pools[0]]}));
+    const basin=frameWriter(dir,session);
+    await basin.prepare(cast);
+    const want=Buffer.from(extra);
+    want.writeUInt32LE(32768,8);
+    writeFileSync(join(dir,'Features2.kxl'),want);
+    const opens=Date.parse('2026-06-19T00:00:00+09:00');
+    for (const [date,count] of [[opens-1,0],[opens,14],[Date.parse('2026-08-31T00:00:00+09:00'),0],
+      [Date.parse('2028-07-01T00:00:00+09:00'),17],[opens,14]]) {
+      const visit={...show,sky:{...sky,utcMs:date}};
+      const row=riverBlock(visit,0,test);
+      assert.equal(row.length,28);
+      assert.deepEqual(row.subarray(0,20),riverBlock(visit));
+      const mask=row.readUInt32LE(24);
+      assert.equal(row.readUInt32LE(20),revision);
+      assert.equal(mask.toString(2).replaceAll('0','').length,count);
+      for (const [i,id] of ids.entries()) assert.equal(!!(mask&(1<<i)),poolFull(id,date,null));
+      const packet=basin.write(visit,serial);
+      assert.deepEqual(packet,withLayers(encodeFrame(visit,session,serial),{ATM1:air,HAN2:row}));
+      if (date===opens) writeFileSync(join(dir,'Pools.kxl'),packet);
+    }
+    const linked=filled=>worldFrame({...site,hanWater:{pools:{filled}}});
+    assert.equal(riverBlock(linked([ids[1]]),0,test).readUInt32LE(24),2);
+    assert.equal(riverBlock(linked([]),opens,test).readUInt32LE(24),0);
+    for (const invalid of [[ids[1],ids[1]],['unknown']])
+      assert.equal(riverBlock(linked(invalid),opens,test).length,20);
+    assert.deepEqual(water.write(show,serial),delivery,'No unnegotiated upgrade');
+    writeFileSync(join(dir,'Features2.kxl'),extra);
+  }
   const masks=Object.values(capabilities);
   assert.equal(new Set(masks).size,masks.length);
   assert.ok(masks.every(bit=>bit>0 && !(bit&(bit-1))));
