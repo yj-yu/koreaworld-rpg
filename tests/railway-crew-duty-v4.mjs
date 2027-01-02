@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ACTIONS, STATIONS, VERSION, freshState, encode, decode, reduce, canReward, evaluation, journalSummary, coaching, shiftFor, stationAt } from '../public/railway/crew-duty-v4.js';
+import { ACTIONS, STATIONS, VERSION, freshState, encode, decode, reduce, canReward, evaluation, journalSummary, coaching, shiftFor, stationAt, sectionProgress, dutyBrief } from '../public/railway/crew-duty-v4.js';
 const run=(stationId='daejeon')=>{let s=freshState(stationId);s=reduce(s,ACTIONS.SIGN_ON,{shiftId:shiftFor(STATIONS.find(x=>x.id===stationId)).id});return reduce(s,ACTIONS.ACCEPT);};
 let s=run();assert.equal(VERSION,5);assert.equal(STATIONS.length,6);assert.equal(s.phase,'on-board');
 const answers=['general','transfer','child','transfer','general','child','child','general','transfer'];
@@ -10,6 +10,8 @@ assert.equal(s.correctGuidance,3);s=reduce(s,ACTIONS.REPORT_DELAY,{minutes:20});
 s=reduce(s,ACTIONS.HANDOVER,{note:'지연 시간과 승객 상황을 다음 승무원에게 인계함'});assert.equal(s.handedOver,true);assert.equal(s.handoverQuality,'detailed');
 s=reduce(s,ACTIONS.FINISH);assert.equal(s.phase,'off-duty');assert.equal(s.completed,1);assert.equal(s.journal.length,1);assert.equal(canReward(s),false);
 assert.equal(decode(encode(s)).journal.length,1);assert.equal(journalSummary(s.journal).duties,1);
+assert.equal(journalSummary(s.journal).detailedHandovers,1);assert.equal(journalSummary(s.journal).averageScore,s.score);assert.equal(sectionProgress(s).filter(x=>x.complete).length,3);assert.equal(dutyBrief(s).route.length,3);
+const legacy=decode(JSON.stringify({...s,v:4,handoverQuality:undefined,sectionLog:undefined}));assert.equal(legacy.v,5);assert.equal(legacy.handoverQuality,'brief');assert.deepEqual(legacy.sectionLog,[]);
 let cancel=reduce(run('busan'),ACTIONS.CANCEL);assert.equal(cancel.phase,'off-duty');assert.equal(cancel.completed,0);
 let restore=run('suncheon');restore=reduce(restore,ACTIONS.CHECK_TICKET,{ticket:'general'});const re=decode(encode(restore));assert.equal(re.checked,1);assert.equal(re.phase,'on-board');
 let wrong=run();wrong=reduce(wrong,ACTIONS.CHECK_TICKET,{ticket:'transfer'});assert.equal(wrong.correctChecks,0);assert.match(coaching(wrong),/개찰/);
