@@ -134,6 +134,13 @@ export function createBaggageRecoveryFlow({
         ? current.record.notifications.slice(-6).map(item => ({ ...item }))
         : [],
       revision: current.record.revision,
+      // Expose a live countdown to the desk UI without making the renderer
+      // own any save state. This keeps delayed baggage understandable after
+      // a reload and avoids a misleading fixed 45-second label.
+      availableAt: current.record.availableAt ?? null,
+      remainingMs: current.delayed && current.record.availableAt != null
+        ? Math.max(0, current.record.availableAt - now)
+        : 0,
     });
   }
 

@@ -356,9 +356,15 @@ export function hubs(field, api) {
         }
         say(toast, '수하물 인수 장소를 변경했습니다.', 'must');
       } else if (result.action === 'wait' && result.step === 'waiting') {
-        say(toast, '수하물이 도착하면 인수 데스크를 다시 방문하세요.', 'must');
+        const remaining = result.remainingMs ?? (result.record?.availableAt == null ? 0 : result.record.availableAt - api.time.now());
+        const seconds = Math.ceil(Math.max(0, remaining) / 1000);
+        say(toast, seconds > 0
+          ? `수하물이 지연되었습니다. ${seconds}초 후 인수 데스크를 다시 방문하세요.`
+          : '수하물이 도착했습니다. 인수 데스크를 다시 방문하세요.', 'must');
       } else if (result.action === 'delay' && result.step === 'waiting') {
-        say(toast, '지연 수하물로 접수했습니다. 45초 후 인수 데스크를 다시 방문하세요.', 'must');
+        const remaining = result.remainingMs ?? (result.record?.availableAt == null ? 0 : result.record.availableAt - api.time.now());
+        const seconds = Math.ceil(Math.max(0, remaining) / 1000);
+        say(toast, `지연 수하물로 접수했습니다. ${seconds}초 후 인수 데스크를 다시 방문하세요.`, 'must');
       } else if (result.step === 'complete') {
         if (bag && S.bag === bag) S.bag = null;
         J.bag = ''; J.tag = null; J.delegateCode = null; aimKey = ''; near = null;
