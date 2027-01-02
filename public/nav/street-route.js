@@ -38,6 +38,9 @@ export function follow(G) {
   const drivingSession = createRegionalDrivingSession({
     controls,
     storage: typeof localStorage === 'undefined' ? null : localStorage,
+    // Scope re-entry to the selected destination; another trip must not inherit
+    // a cancelled or rerouted state from a different map goal.
+    key: `koreaworld:regional-driving-session:${goal.x}:${goal.z}`,
     onStatus: journey => {
       if (!api) return;
       api.status = { ...api.status, journey };
