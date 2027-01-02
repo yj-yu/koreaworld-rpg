@@ -183,8 +183,15 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     if (digest(raw)!==base.sourceHash) throw Error('Stale palace host');
     const shell=await readModel(raw,id);
     const removed=cutPalace(shell,[slot],host);
-    const grounds=await approach?.appendTo(shell);
+    const grounds=await approach?.appendTo(shell,doc);
     const court=await parts(id,'detail',entry,'prop',null,shell);
+    if (grounds) {
+      for (const field of ['stream','lining']) {
+        const part=court.parts.find(p=>p.sourceNode==='palace-'+field+'-'+survey);
+        if (!part) throw Error('Missing channel '+field);
+        part.bridgeSurface=field;
+      }
+    }
     const art=await parts(id,'detail',entry,'prop',null,doc);
     if (art.parts.length!==slot.finishes.length) throw Error('Incomplete survey');
     art.parts.forEach((p,i)=>{p.surveyPaint=slot.finishes[i];});

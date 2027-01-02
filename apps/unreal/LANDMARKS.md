@@ -233,9 +233,17 @@
 
 `node tests/palace-grounds.mjs`와 `npm run test:unreal`로 높이와 교체 범위를 확인하세요. 현장에서는 양쪽에서 걸어 들어가며 첫 석판과 상판 사이의 틈, 발 높이와 돌난간을 살핍니다. 멀어졌다 다시 돌아올 때 다리가 겹치거나 사라지는지도 확인하세요.
 
-[언리얼 수로 변환기](../../tools/pc/world/palace-stream.mjs)는 세 다리에서 같은 배치 결과를 그대로 읽습니다. 다리마다 제방과 부속물, 길, 관목, 수면을 네 묶음으로 만듭니다. 원본의 수면 상자 140개는 양쪽 물길로 이어 붙여 겹치는 면을 없앱니다. UV0는 수로의 미터 좌표입니다. 오프라인 페인트 도구에서 한글을 그릴 수 있으면 명정문과 금천교 표지 앞면을 각각 한 장 더 보탭니다.
+[언리얼 수로 변환기](../../tools/pc/world/palace-stream.mjs)는 같은 배치를 제방과 부속물, 길, 관목, 수면, 석축으로 묶습니다. 오프라인 페인트 도구에서 한글을 그릴 수 있으면 명정문과 금천교 표지 앞면을 각각 한 장 더 보탭니다.
 
 느티나무 27그루와 소나무 한 그루는 기존 수목 모델을 재사용합니다. 위치는 이미 지형 셀 기준이므로 궁궐 회전을 다시 적용하지 마세요. 실측 본체가 모두 준비된 셀에만 나무를 표시합니다. 상위 제작본이나 기본 모델이 선택되면 별도로 생성하지 않습니다.
+
+#### 돌다리 아래로 이어지는 물길
+
+[수로 단면](../../tools/pc/world/palace-channel.mjs)은 원본 수면 상자 140개의 범위와 양쪽 제방 지형을 읽습니다. 가장 낮은 둑보다 낮게 수평 수면을 잡고 실측 다리의 아치 양끝과 중앙받침 하단을 따라 기초석을 내립니다. 수위와 유속, 하상과 기초석은 게임용 추정입니다. 실측 자산과 구분하고 보행과 저장에는 적용하지 마세요.
+
+- 물은 기존 단층 수면 재질을 공유합니다. UV0의 X에는 수심을 미터로, UV1에는 동쪽과 남쪽을 기준으로 유속을 초당 미터로 기록합니다. 석축은 UV1에 수면 기준 높이와 바닥 여부를 보관합니다. 젖은 띠, 이끼와 물결에 모인 빛은 [언리얼 재질](Source/KOOPWorldEditor/KoopChannelFinish.h)이 처리합니다.
+- [지형 처리](Source/KOOPWorld/KoopChannelTerrain.h)는 거리 단계의 시네마틱 셀에서만 동작합니다. 작업 스레드가 수로에 걸친 삼각형만 골라 원본과 절단면을 함께 준비합니다. 같은 셀에 있는 창덕궁과 창경궁도 독립적으로 선택합니다. 위치, 모델 버전, 면적이 맞고 실측 자산 전체를 읽은 경우에만 지면을 엽니다. 하나라도 빠지면 기존 면을 표시합니다.
+- `node tests/pc-unreal.mjs`에서 세 곳의 실제 지형과 120개 각도로 경계, 면 방향과 면적을 검사합니다. 에디터에서는 다리 옆으로 내려다보며 아치 뒤 물길과 반사, 돌의 젖은 띠를 확인하세요. `-KoopBase`로 다시 열어 지면이 끊기지 않는지도 봅니다.
 
 #### 다리 앞에서 바로 시작하기
 
@@ -622,9 +630,17 @@ Inspect the guardians, turtle and balusters at arm's length in Unreal. The [ston
 
 Run `node tests/palace-grounds.mjs` and `npm run test:unreal` to check height and replacement. Walk both directions and inspect the first joint, foot clearance and rails. Leave and return to the district to check for a gap or a second bridge.
 
-The [Unreal stream converter](../../tools/pc/world/palace-stream.mjs) reads that layout at each crossing. It batches banks and fittings, paths, shrubs and water separately. Joining the tops of 140 overlapping water boxes into two sheets removes coincident faces. Keep UV0 in channel metres. Where the offline painter supports Korean, the Myeongjeongmun and Geumcheongyo signs each add one painted face.
+The [Unreal stream converter](../../tools/pc/world/palace-stream.mjs) batches the original banks and fittings, paths, shrubs, water and masonry separately. Where the offline painter supports Korean, the Myeongjeongmun and Geumcheongyo signs each add one painted face.
 
 The 27 zelkovas and one pine reuse the existing tree assets. Their positions already use cell coordinates. Never apply the palace rotation again. Show trees with the completed survey only. An authored replacement or a fallback to base skips that planting.
+
+#### Water under the surveyed arches
+
+The [channel section](../../tools/pc/world/palace-channel.mjs) reads the footprint of the 140 original water boxes and samples both banks. Place one level surface below the lowest bank and extend the bases of the abutments and middle pier from the actual survey outline. The water elevation, flow, bed and foundations are estimates for rendering. Keep them separate from the survey, movement and saves.
+
+- Share the existing Single Layer Water material. Store depth in metres in UV0.x and east/south velocity in metres per second in UV1. On masonry, UV1 holds height above water and the bed mask. The [Unreal material](Source/KOOPWorldEditor/KoopChannelFinish.h) adds a damp edge, moss and focused light under the water.
+- [Terrain processing](Source/KOOPWorld/KoopChannelTerrain.h) runs only in Cinematic at street range. The streaming worker isolates the affected triangles and keeps both versions of that patch. Changdeokgung and Changgyeonggung share one cell and can switch independently. Reveal the channel only when placement, revision, clipped area and all meshes match. Otherwise show the original faces.
+- Run `node tests/pc-unreal.mjs` for all three terrain samples and 120 rotations. It checks the perimeter, winding and coverage. In the editor look down the side of the bridge and inspect the channel behind the arches, its reflection and the waterline. Reopen with `-KoopBase` and look for gaps in the ground.
 
 #### Start on a bridge approach
 

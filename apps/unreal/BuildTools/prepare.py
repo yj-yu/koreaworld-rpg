@@ -257,25 +257,47 @@ def check_bridge_grounds(slot, grounds, shell):
     for rows in trees.values():
         check_palace_trees(rows)
         ensure(rows, "Empty bridge planting")
-    names = ["palace-" + key + "-" + slot for key in ("bank", "path", "shrubs", "stream")]
+    deep = "cut" in grounds or "level" in grounds
+    if deep:
+        cut, level = grounds.get("cut"), grounds.get("level")
+        ensure(isinstance(cut, list) and len(cut) == 10 and all(type(n) in (float, int) for n in cut)
+               and all(type(n) is int and abs(n) <= 10000 for n in cut[:2])
+               and type(level) in (float, int) and 0 < level < 4000
+               and -100000 <= cut[6] <= 0 <= cut[7] <= 100000 and abs(cut[9]) <= 360
+               and 0 < cut[8] - level*100 < 1400 and abs(cut[8]) <= 400000, "Invalid bridge cut")
+        n, e, length, width = cut[2:6]
+        c, s = axis
+        dx, dz = abs(c)*length+abs(s)*width+1, abs(s)*length+abs(c)*width+1
+        ensure(100 <= length <= 6000 and 100 <= width <= 2000 and -100000+dz <= n <= -dz
+               and dx <= e <= 100000-dx and abs(channel[0]*100+1462-length) < 1
+               and abs(channel[1]*100-16-width) < 1, "Channel outside palace cell")
+    roles = ["bank", "path", "shrubs", "stream"] + (["lining"] if deep else [])
+    names = ["palace-" + key + "-" + slot for key in roles]
     if slot != "changdeok-bridge" and grounds.get("names") == names + ["palace-label-" + slot]:
         names = grounds["names"]
     ensure(grounds.get("names") == names and len(shell) > len(names), "Incomplete bridge grounds")
     parts = shell[-len(names):]
     for i, (part, name) in enumerate(zip(parts, names)):
-        ensure(part.get("sourceNode") == name and part.get("material") == "prop" and part.get("twoSided") is True
+        label = i == len(roles)
+        ensure(part.get("sourceNode") == name and part.get("material") == "prop"
+               and part.get("twoSided") is (not deep or i != 3)
                and not ({"alpha", "palaceSurface", "surveyPaint", "pond", "lampTint", "vertexLight"} & part.keys())
-               and isinstance(part.get("maps", {}), dict)
-               and set(part.get("maps", {})) == ({"albedo"} if i == 4 else set()), "Unexpected ground surface")
-    ensure(parts[3]["indices"] == 2*14*5*6 and (len(parts) == 4 or parts[4]["indices"] == 6),
-           "Incomplete stream or inscription")
+               and isinstance(part.get("maps", {}), dict) and (not label or part["indices"] == 6)
+               and set(part.get("maps", {})) == ({"albedo"} if label else set()), "Unexpected ground surface")
+    ensure(parts[3]["indices"] == (72*20*6 if deep else 2*14*5*6), "Incomplete bridge water")
+    if deep:
+        ensure(parts[3].get("bridgeSurface") == "stream" and parts[4].get("bridgeSurface") == "lining"
+               and parts[3].get("vertices") == 73*21 and parts[4]["indices"] >= parts[3]["indices"],
+               "Incomplete bridge lining")
     return shell[:-len(names)]
 
 
 def check_palace_survey(group, variant):
     parts = variant["parts"]
     marked = [i for i, part in enumerate(parts) if "surveyPaint" in part]
+    channel = [p.get("bridgeSurface") for p in parts if "bridgeSurface" in p]
     if not marked and "palaceSurvey" not in variant:
+        ensure(not channel, "Unexpected bridge surface")
         return
     survey = variant.get("palaceSurvey")
     base = group["variants"][-1]
@@ -306,6 +328,8 @@ def check_palace_survey(group, variant):
     else:
         ensure(removed > 0 and sum(p["indices"] for p in shell) + 3*removed ==
                sum(p["indices"] for p in base["parts"]), "Incomplete survey cut")
+    ensure(channel == (["stream", "lining"] if "cut" in survey.get("grounds", {}) else []),
+           "Unexpected bridge channel")
     ensure(len({p["hash"] for p in art}) == count, "Duplicated survey geometry")
     bridge = slot != "gyeonghoeru"
     for part in art:

@@ -151,6 +151,7 @@ try {
     const T=await import('three');
     const {placeHeritage}=await import('../src/landmarks/palace-detail.js');
     const {connect}=await import('../public/palaces/grounds.js');
+    const clips=[],cells=new Map();
     const rows=[
       ['changgyeonggung','okcheongyo',747,97490,5,8],
       ['palace-changdeokgung','changdeok-bridge',1216,65728,12,6],
@@ -182,7 +183,7 @@ try {
         } finally { map.restore(); }
       }
       obj.updateMatrixWorld(true);
-      let inserts=0,frame;
+      let inserts=0,frame,waterY;
       const pack=(asset,tier,entry,kind,input,doc)=>{
         assert.deepEqual([asset,tier,kind],[id,'detail','prop']);
         const scene=doc.getRoot().listScenes()[0],parts=[];
@@ -197,16 +198,28 @@ try {
             }
             const node=n.getName();
             if (node==='palace-stream-'+name) {
-              assert.equal(prim.getIndices().getCount(),2*14*5*6);
+              assert.equal(prim.getIndices().getCount(),72*20*6);
+              assert.equal(mat.getDoubleSided(),false);
               const pos=prim.getAttribute('POSITION'),uv=prim.getAttribute('TEXCOORD_0');
-              assert.equal(pos.getCount(),2*15*6);
+              const flow=prim.getAttribute('TEXCOORD_1');
+              waterY=n.getWorldMatrix()[13]+pos.getElement(0,[])[1];
+              assert.equal(pos.getCount(),73*21);
+              assert.equal(pos.getCount(),flow.getCount());
+              assert.ok(flow.getArray().every(Number.isFinite));
               assert.equal(pos.getCount(),uv.getCount());
               for (let i=0;i<pos.getCount();++i) {
                 const [x,y,z]=pos.getElement(i,[]);
                 assert.ok(Number.isFinite(x+y+z));
-                assert.deepEqual(uv.getElement(i,[]),[x,z]);
+                assert.equal(y,pos.getElement(0,[])[1]);
+                const depth=uv.getElement(i,[])[0];
+                assert.ok(depth>.1 && depth<.6);
                 assert.ok(prim.getAttribute('NORMAL').getElement(i,[])[1]>.6);
               }
+            }
+            if (node==='palace-lining-'+name) {
+              for (const key of ['NORMAL','POSITION','COLOR_0','TEXCOORD_0','TEXCOORD_1'])
+                assert.ok(prim.getAttribute(key).getArray().every(Number.isFinite));
+              assert.ok(prim.getIndices().getCount()>=72*20*6);
             }
             parts.push({sourceNode:node,indices:prim.getIndices().getCount(),paint:mat.getName(),two:mat.getDoubleSided()});
           }
@@ -218,11 +231,42 @@ try {
       assert.deepEqual(variants,[art,base]);
       assert.equal(art.palaceSurvey.removed,removed);
       const {grounds}=art.palaceSurvey;
+      // Pass the map facets around each cut to the actual C++ clipper.
+      // Include a second survey in the same cell on purpose. Select by
+      // bounding box, without using the clipper's intersection decisions.
+      const [tx,tz,n,e,length,width,pn,pe,up,yaw]=grounds.cut;
+      const cell=tx+','+tz;
+      if (!cells.has(cell)) {
+        const {openMap}=await import('../tools/pc/world/terrain.mjs');
+        const {placements}=await import('../tools/pc/world/landmarks.mjs');
+        const map=await openMap();
+        try {
+          const terrain=await map.mesh(tx,tz);
+          cells.set(cell,{terrain,sites:placements(tx,tz,terrain)});
+        } finally { map.restore(); }
+      }
+      const {terrain:{pos,idx},sites}=cells.get(cell);
+      const placed=sites.find(p=>p.asset===id);
+      assert.ok([pn,pe,up,yaw].every((v,i)=>Math.abs(v-[...placed.location,placed.yaw][i])<.1));
+      const at=i=>[Math.fround((tz*1000-pos[3*i+2])*100),Math.fround((pos[3*i]-tx*1000)*100)];
+      const nearby=[],reach=Math.hypot(length,width)+100;
+      for (let i=0;i<idx.length;i+=3) {
+        const xyz=[at(idx[i]),at(idx[i+1]),at(idx[i+2])];
+        if ([0,1].some(k=>[-1,1].some(d=>xyz.every(v=>d*(v[k]-[n,e][k])>reach)))) continue;
+        nearby.push(xyz.flat().join(' '));
+      }
+      clips.push([n,e,...grounds.axis,length,width,nearby.length].join(' '),...nearby);
       assert.equal(grounds.trees.zelk.length,trees);
       assert.equal(grounds.trees.pine?.length??0,Number(name==='deoksu-bridge'));
       assert.ok(Math.abs(Math.hypot(...grounds.axis)-1)<1e-7);
       assert.ok(grounds.channel.every(v=>v>0));
-      assert.deepEqual(grounds.names.slice(0,4),['bank','path','shrubs','stream'].map(k=>'palace-'+k+'-'+name));
+      assert.equal(grounds.cut.length,10);
+      const hostY=grounds.cut[8]*.01;
+      assert.ok(Math.abs(grounds.level-hostY-waterY)<1e-4);
+      assert.ok(hostY>grounds.level && hostY-grounds.level<14);
+      assert.ok(grounds.cut.every(Number.isFinite) && Number.isFinite(grounds.level));
+      assert.deepEqual(art.parts.filter(p=>p.bridgeSurface).map(p=>p.bridgeSurface),['stream','lining']);
+      assert.deepEqual(grounds.names.slice(0,5),['bank','path','shrubs','stream','lining'].map(k=>'palace-'+k+'-'+name));
       assert.deepEqual(art.parts.slice(-count-grounds.names.length,-count).map(p=>p.sourceNode),grounds.names);
       assert.equal(inserts,Number(name==='deoksu-bridge'));
       assert.ok(frame.every((v,i)=>Math.abs(v-deck.matrixWorld.elements[i])<(i===13 ? .001 : 1e-7)));
@@ -235,6 +279,8 @@ try {
       await assert.rejects(addSurvey(id,bad,()=>raw,pack,{get(){}},()=>{throw Error('Missing survey');}),/Missing survey/);
       assert.deepEqual(bad,[base]);
     }
+    assert.equal(cells.size,2);
+    writeFileSync(join(out,'channels.txt'),clips.join('\n'));
   }
   const shore = { place:'seoul', origin:[318,30,410], direction:[0,0,-1],
     spacing:.25, surface:Array(209).fill(30), period:1.2, limit:6, maximum:12 };
@@ -496,11 +542,11 @@ try {
     }
   }
   writeFileSync(join(out,'suntrack.bin'),Buffer.from(new Float32Array(sky).buffer));
-  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'jeongjeon', 'jeongjeon-roof', 'bakseok', ...(gardenInputs.length ? ['garden'] : []), 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
+  for (const probe of ['check', 'overlay', 'pace', 'realtime', 'solar', 'clouds', 'beacons', 'gallery', 'skips', 'lights', 'actor_updates', 'seats', 'eaves', 'lanterns', 'plaza', 'gates', 'observatory', 'palace', 'jeongjeon', 'jeongjeon-roof', 'bakseok', 'channel', ...(gardenInputs.length ? ['garden'] : []), 'tower', 'curtain', 'yeouido', 'jamsil-steel', 'jamsil-lights']) {
     const heavy=['gates','observatory','palace','jeongjeon','jeongjeon-roof','bakseok','garden','clouds','yeouido','curtain','beacons','gallery'].includes(probe) ||
       probe.startsWith('jamsil-');
     compile(['-std=c++17','-Wall','-Wextra','-Werror',...(heavy?['-O2']:[]),join(tools,probe+'.cpp'),'-o',exe], {stdio:'inherit'});
-    run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
+    run(exe, probe==='channel' ? ['channels.txt'] : probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
   }
   run(process.execPath, [join(tools, 'skips.mjs'), 'shots.bin'], out);
   console.log('[PASS] Unreal pack helpers, portable material expressions, geometry, bilingual controls and scoring');

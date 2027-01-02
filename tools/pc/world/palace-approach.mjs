@@ -3,6 +3,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHash } from 'node:crypto';
 import { palaceFloors } from './palace-contact.mjs';
+import { planChannel } from './palace-channel.mjs';
 import { appendStream,grove } from './palace-stream.mjs';
 import { canPaint } from './transport-paint.mjs';
 import { TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
@@ -49,8 +50,11 @@ export async function fitApproach(id,obj,name) {
       if (!Number.isFinite(y)) throw Error('Missing ground at bridge');
       return y;
     };
-    let layout;
-    const floors=palaceFloors(palaces,heightAt,{owner:row.id,obj,collect:v=>{layout=v;}});
+    let layout,origin;
+    const floors=palaceFloors(palaces,heightAt,{owner:row.id,obj,collect:v=>{
+      layout=v;
+      origin={y:obj.matrixWorld.elements[13],hostY:obj.parent.position.y};
+    }});
     try { floors.update(new Set([row.tile.join(',')])); }
     finally { floors.close(); }
     obj.updateMatrixWorld(true);
@@ -62,21 +66,24 @@ export async function fitApproach(id,obj,name) {
       key.update(blocks.instanceMatrix.array).update(blocks.instanceColor.array);
     }
     const {group,buckets,pos,colors,labels,channel,trees,patch:{c,s}}=layout;
-    const grounds={channel,axis:[c,s],trees:grove(layout,row.tile)};
+    const plan=planChannel(layout,row,heightAt,origin);
+    const grounds={channel,axis:[c,s],trees:grove(layout,row.tile),cut:plan.cut,level:plan.level+origin.y};
+    key.update(JSON.stringify(plan.sides));
     key.update(JSON.stringify([group.matrixWorld.elements,buckets,pos,colors,labels,trees,grounds,canPaint()]));
-    for (const path of ['./palace-approach.mjs','./palace-contact.mjs','./palace-stream.mjs','./landmark-stands.mjs',
+    for (const path of ['./palace-approach.mjs','./palace-contact.mjs','./palace-stream.mjs',
+                        './palace-channel.mjs','./landmark-stands.mjs',
                         '../../../public/palaces/grounds.js','../../../src/landmarks/platforms.js'])
       key.update(readFileSync(new URL(path,import.meta.url)));
     return {
       key:key.digest('hex'),
-      async appendTo(doc) {
+      async appendTo(doc,survey) {
         const scene=doc.getRoot().listScenes()[0];
         if (blocks) {
           const mesh=paving(blocks);
           append(doc,scene,mesh);
           mesh.geometry.dispose();
         }
-        const names=await appendStream(doc,scene,name,layout);
+        const names=await appendStream(doc,scene,name,layout,plan,survey);
         return {...grounds,names};
       }
     };

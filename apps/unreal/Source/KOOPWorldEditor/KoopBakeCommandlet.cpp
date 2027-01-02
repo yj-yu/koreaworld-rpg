@@ -59,6 +59,7 @@
 #include "KoopObservatoryWash.h"
 #include "KoopHallLight.h"
 #include "KoopSurveyFinish.h"
+#include "KoopChannelFinish.h"
 #include "KoopJeongjeon.h"
 #include "KoopJeongjeonRoof.h"
 #include "KoopJeongjeonFinish.h"
@@ -369,6 +370,11 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         if (!KoopJeongjeonFinish::Bind(Material,Grain)) return nullptr;
     }
     if (Finish==KoopSurfaces::EFinish::JeongjeonRoof && !KoopJeongjeonGiwa::Bind(Material,BakeKilnPress())) return nullptr;
+    if (KoopSurfaces::BridgeFace(*Part,TEXT("lining")))
+    {
+        auto* Rock=BakeDetailMap(TEXT("Granite"),KOOP_GRANITE_KEY,KoopGranite::Edge,true,KoopGranite::Paint);
+        if (!KoopChannelFinish::Bind(Material,Rock)) return nullptr;
+    }
     if (Part->HasField(TEXT("surveyPaint")))
     {
         KoopSurfaces::FSurveyPaint Paint;

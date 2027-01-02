@@ -722,6 +722,21 @@ class LocalTools(unittest.TestCase):
                 prepare.check_palace_survey(group, dict(detail, palaceSurvey=dict(survey, grounds=plan),
                                                        parts=shell + blocks + [part]))
             with_grounds(grounds)
+            cut = [1, -2, -63122, 59374, 1812, 524, -63387, 55483, 3686, -94]
+            deep = dict(grounds, cut=cut, level=31.73, names=names+["palace-lining-" + name])
+            bed = dict(bank[-1], sourceNode=deep["names"][-1], bridgeSurface="lining", indices=32000)
+            water = dict(bank[-1], bridgeSurface="stream", indices=72*20*6, vertices=73*21, twoSided=False)
+            complete = bank[:-1] + [water, bed]
+            with_grounds(deep, complete)
+            for bad in (dict(deep, level=-1), dict(deep, cut=None), dict(deep, cut=cut[:-1]),
+                        dict(deep, cut=cut[:2]+[-400]+cut[3:]), dict(deep, cut=cut[:4]+[1600]+cut[5:]),
+                        dict(deep, cut=cut[:-1]+[float("nan")])):
+                with self.assertRaises(ValueError):
+                    with_grounds(bad, complete)
+            for bad in (complete[:-1], bank[:-1]+[dict(water, twoSided=True), bed],
+                        bank[:-1]+[dict(water, vertices=4), bed], complete[:-1]+[dict(bed, bridgeSurface="stream")]):
+                with self.assertRaises(ValueError):
+                    with_grounds(deep, bad)
             for bad in (None, dict(grounds, channel=[1, 3, -4]), dict(grounds, axis=[1, 1]),
                         dict(grounds, axis=[0, float("nan")]), dict(grounds, names=names[:-1]),
                         dict(grounds, trees={}), dict(grounds, trees={"oak": grounds["trees"]["zelk"]}),

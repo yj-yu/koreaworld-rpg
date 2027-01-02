@@ -3,6 +3,7 @@
 #include "KoopFrameReader.h"
 #include "KoopActorUpdates.h"
 #include "KoopScenery.h"
+#include "KoopChannelTerrain.h"
 #include "KoopEdges.h"
 #include "KoopSurfaces.h"
 #include "KoopLakePhase.h"
@@ -308,6 +309,11 @@ struct FPendingRegion
     TArray<FTileData> Data;
     TArray<FStreetHead> Streets;
     TArray<FSiteInstances> Props;
+    TArray<KoopChannelTerrain::FPatch> Channels;
+    KoopChannelTerrain::FPatch* PatchFor(const FString& Id)
+    {
+        return Channels.FindByPredicate([&](const KoopChannelTerrain::FPatch& P){return P.Asset==Id;});
+    }
     double ReadSeconds=0.;
     bool bPrefetched=false;
 };
@@ -423,7 +429,7 @@ struct FCandidate
 };
 
 FSceneryBatch FindRegions(const FString& Root,FIntPoint Centre,KoopScenery::Range Range,
-                          const TMap<FIntPoint,int32>& Resident)
+                          const TMap<FIntPoint,int32>& Resident,const TArray<KoopChannelTerrain::FPlan>& Channels)
 {
     // Snapshot only. File discovery, validation and vertex conversion
     // happen off the game thread. No UObject access on this path.
@@ -456,6 +462,28 @@ FSceneryBatch FindRegions(const FString& Root,FIntPoint Centre,KoopScenery::Rang
         auto Payload=ReadRegion(Path,Job.Key,Range.Horizon ? Job.Level : 0);
         if (!Payload.IsValid()) continue;
         Payload->Level=Job.Level;
+        // A rotated bridge can share its cell with a second crossing.
+        // Split only certified ground faces, on this worker. A missing or
+        // moved host keeps the intact terrain and skips its recessed tier.
+        if (Job.Level==KoopScenery::Streets && !Payload->Data.IsEmpty() &&
+            Payload->Data[0].Key==KoopLive::Surface::Terrain)
+            for (const auto& Plan:Channels)
+            {
+                if (Plan.Cell!=Job.Key) continue;
+                const auto* Site=Payload->Props.FindByPredicate([&](const FSiteInstances& Set)
+                    {return Set.Asset==Plan.Asset;});
+                if (!Site || Site->Transforms.Num()!=1) continue;
+                const FTransform& Pin=Site->Transforms[0];
+                if (!Pin.GetLocation().Equals(Plan.Pin,.5) ||
+                    !Pin.GetScale3D().Equals(FVector::OneVector,.00001) ||
+                    !Pin.GetRotation().Equals(FRotator(0,Plan.Yaw,0).Quaternion(),.00001)) continue;
+                KoopChannelTerrain::FPatch Patch;
+                if (KoopChannelTerrain::Cut(Plan,Payload->Data[0].Value,Patch))
+                {
+                    Decoded+=Patch.Bytes();
+                    Payload->Channels.Add(MoveTemp(Patch));
+                }
+            }
         for (const auto& Set : Payload->Props) Decoded+=Set.Transforms.GetAllocatedSize();
         for (const auto& Pair : Payload->Data)
             Decoded+=Pair.Value.ProcVertexBuffer.GetAllocatedSize()+Pair.Value.ProcIndexBuffer.GetAllocatedSize();
@@ -655,6 +683,7 @@ struct FKoopLiveView
     FIntPoint Centre = FIntPoint::ZeroValue;
     TMap<FIntPoint,FLoadedRegion> Loaded;
     TMap<FString,FJsonLink> Catalog;
+    TArray<KoopChannelTerrain::FPlan> Channels;
     TMap<FIntPoint,TArray<FSiteInstances>> Displays;
     FKoopHanLayer Han;
     FKoopShopLayer Shops;
@@ -1433,9 +1462,9 @@ struct FKoopLiveView
         Reads.South=Centre.Y;
         CSV_CUSTOM_STAT(KOOP, ReadAhead, int32(bAhead), ECsvCustomStatOp::Set);
         Reading=Async(EAsyncExecution::ThreadPool,
-            [Root=Folder,Origin=Centre,Limits=Range,Current=MoveTemp(Resident),bAhead]()
+            [Root=Folder,Origin=Centre,Limits=Range,Current=MoveTemp(Resident),Cuts=Channels,bAhead]()
             {
-                auto Batch=FindRegions(Root,Origin,Limits,Current);
+                auto Batch=FindRegions(Root,Origin,Limits,Current,Cuts);
                 for (auto& Item : Batch) Item->bPrefetched=bAhead;
                 return Batch;
             });
@@ -1547,6 +1576,16 @@ struct FKoopLiveView
                 TileUpload.MaxSlice=FMath::Max(TileUpload.MaxSlice,FPlatformTime::Seconds()-TickStart);
                 return;
             }
+            // Apply exactly one patch per crossing to the still hidden
+            // component. On any art failure restore the original triangles.
+            int32 NextSection=Upload->Data.Num();
+            for (const auto& Patch:Upload->Channels)
+            {
+                const auto& Ground=Patch.bShowChannel ? Patch.Open : Patch.Closed;
+                if (Ground.ProcIndexBuffer.IsEmpty()) continue;
+                Staging->SetMaterial(NextSection,Surface(Owner,KoopLive::Surface::Terrain));
+                Staging->SetProcMeshSection(NextSection++,Ground);
+            }
             bool bRemovedEdge=false;
             if (auto* PreviousEntry=Loaded.Find(Key))
             {
@@ -1599,7 +1638,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                           const KoopLandmark::Schedule* Clock=nullptr,TArray<FSiteLight>* SiteLights=nullptr,
                           bool bStage=false,FKoopSeatLayer* Stand=nullptr,FKoopEaveLayer* Trim=nullptr,
                           TArray<FYardPart>* Outdoor=nullptr,int32 Layer=KoopScenery::Streets,
-                          FJsonLink* Selected=nullptr)
+                          FJsonLink* Selected=nullptr,const KoopChannelTerrain::FPatch* Patch=nullptr)
 {
     FInstanceList Result;
     if (!Group) return Result;
@@ -1607,7 +1646,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
     {
         const auto Variant = Value->AsObject();
         if (View.bBaseOnly && Variant->GetStringField(TEXT("tier")) != TEXT("base")) continue;
-        if (!KoopSurfaces::AllowVariant(*Variant,View.bCinematic,Layer)) continue;
+        if (!KoopSurfaces::AllowVariant(*Variant,View.bCinematic,Layer) ||
+            !KoopChannelTerrain::Ready(*Variant,Patch)) continue;
         if (bOnlyArt && Variant->GetStringField(TEXT("tier"))==TEXT("base")) continue;
         const auto& Parts=Variant->GetArrayField(TEXT("parts"));
         const bool bSeats=!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan"));
@@ -1792,6 +1832,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                             Surface.Kind!=KoopSurfaces::FSurveyPaint::EKind::Covered;
                         if (Part->HasField(TEXT("alpha"))) Batch->SetCastShadow(false);
                     }
+                    if (KoopSurfaces::BridgeFace(*Part,TEXT("lining"))) Site.bOutdoorFinish=true;
                     Site.bRunoff=Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::JamsilCurtain;
                     if (Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::Namsan && Part->HasField(TEXT("towerLight")))
                         View.Tower.Bind(Mat);
@@ -1989,14 +2030,15 @@ void FKoopLiveView::PrefetchProps()
         FSoftObjectPath Path(Package+TEXT(".")+FPaths::GetCleanFilename(Package));
         if (!Path.ResolveObject()) Paths.Add(MoveTemp(Path));
     };
-    auto IncludeGroup=[&](const FJsonLink& Group,int32 Instances) -> FJsonLink
+    auto IncludeGroup=[&](const FJsonLink& Group,int32 Instances,const KoopChannelTerrain::FPatch* Patch) -> FJsonLink
     {
         if (!Group) return {};
         for (const auto& Value : Group->GetArrayField(TEXT("variants")))
         {
             const auto Variant=Value->AsObject();
             if (bBaseOnly && Variant->GetStringField(TEXT("tier"))!=TEXT("base")) continue;
-            if (!KoopSurfaces::AllowVariant(*Variant,bCinematic,Upload->Level)) continue;
+            if (!KoopSurfaces::AllowVariant(*Variant,bCinematic,Upload->Level) ||
+                !KoopChannelTerrain::Ready(*Variant,Patch)) continue;
             const auto& Parts=Variant->GetArrayField(TEXT("parts"));
             if (!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan")) &&
                 (!bCinematic || Instances!=1)) continue;
@@ -2034,11 +2076,12 @@ void FKoopLiveView::PrefetchProps()
         if (!Group) continue;
         if (Set.Lamps && !bBaseOnly && FPackageName::DoesPackageExist(KoopSkyline::FView::Package()))
             Include(KoopSkyline::FView::Package());
-        const FJsonLink Candidate=IncludeGroup(Group,Set.Transforms.Num());
+        const auto* Patch=Set.Transforms.Num()==1 && !Set.bTree ? Upload->PatchFor(Set.Asset) : nullptr;
+        const FJsonLink Candidate=IncludeGroup(Group,Set.Transforms.Num(),Patch);
         if (!Set.bTree && Set.Transforms.Num()==1)
             VisitBridgeTrees(Candidate,[&](int32 Kind,const FTreeRows& Rows)
             {
-                IncludeGroup(Catalog.FindRef(TreeIDs[Kind]),Rows.Num());
+                IncludeGroup(Catalog.FindRef(TreeIDs[Kind]),Rows.Num(),nullptr);
             });
     }
     if (!Paths.IsEmpty())
@@ -2058,10 +2101,16 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
     FKoopEaveLayer Trim;
     const bool bSingle=Set.Transforms.Num()==1;
     FJsonLink Selected;
+    auto* Patch=bSingle && !Set.bTree ? Upload->PatchFor(Set.Asset) : nullptr;
     auto Batches=LiveBatches(Owner,*this,Catalog.FindRef(Set.Asset),Offset,nullptr,false,
                              &Set.Clock,&Prepared.SiteLights,true,bSingle ? &Stand : nullptr,bSingle ? &Trim : nullptr,
                              bSingle ? &Prepared.Outdoor : nullptr,Upload->Level,
-                             bSingle && !Set.bTree ? &Selected : nullptr);
+                             bSingle && !Set.bTree ? &Selected : nullptr,Patch);
+    if (Patch && Selected)
+    {
+        const auto* Area=KoopChannelTerrain::Grounds(*Selected);
+        Patch->bShowChannel=Area && Area->HasField(TEXT("cut"));
+    }
     if (Set.bTree && Set.Asset!=TreeIDs[0] && Batches.IsEmpty())
         Batches=LiveBatches(Owner,*this,Catalog.FindRef(TreeIDs[0]),Offset,nullptr,false,
                             nullptr,nullptr,true);
@@ -2476,6 +2525,14 @@ bool AKoopController::LinkLocalGame()
         const auto G = V->AsObject();
         if (G->GetStringField(TEXT("category")) != TEXT("map"))
             Live->Catalog.Add(G->GetStringField(TEXT("id")),G);
+        if (bCinematic && !Live->bBaseOnly &&
+            G->GetStringField(TEXT("id")).StartsWith(TEXT("models/heroes/")))
+            for (const auto& Item:G->GetArrayField(TEXT("variants")))
+            {
+                const auto& Variant=*Item->AsObject();
+                if (Variant.HasField(TEXT("palaceSurvey")) && KoopSurfaces::AllowVariant(Variant,bCinematic))
+                    KoopChannelTerrain::Register(Live->Channels,G->GetStringField(TEXT("id")),Variant);
+            }
         Live->Shops.Register(G);
         Live->Windbreaks.Register(G);
         Live->Onsong.Register(G);

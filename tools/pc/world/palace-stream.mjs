@@ -6,6 +6,7 @@ import { fittingGeometry } from '../../../public/palaces/grounds.js';
 import { readFileSync } from './build-inputs.mjs';
 import { append } from './landmark-stands.mjs';
 import { canPaint,paintDocument } from './transport-paint.mjs';
+import { foundations,channelGeometry } from './palace-channel.mjs';
 import { treeTransforms } from './palace-ponds.mjs';
 
 export function grove({trees},tile) {
@@ -54,46 +55,6 @@ function paving({pos,colors,uv,indices}) {
   return g;
 }
 
-// The original water boxes overlap slightly to hide gaps. Average the
-// touching top corners once, with independent left and right banks.
-// Two joined sheets prevent the overlapping surfaces fighting in motion.
-// UV0 is the local channel position in metres, also after a world rebase.
-export function channelSkin(rows) {
-  const pos=[],rgb=[],uv=[],indices=[];
-  const tint=new T.Color(),q=new T.Vector3();
-  for (const side of [-1,1]) {
-    const cells=rows.filter(([m])=>Math.sign(m.elements[12])===side);
-    const axis=k=>[...new Set(cells.map(([m])=>m.elements[k]))].sort((a,b)=>a-b);
-    const xs=axis(12),zs=axis(14),stride=zs.length+1,base=pos.length/3;
-    if (!xs.length || !zs.length || cells.length!==xs.length*zs.length)
-      throw Error('Incomplete bridge channel');
-    const samples=Array.from({length:(xs.length+1)*stride},()=>({p:new T.Vector3(),c:new T.Color(0),n:0}));
-    const visited=new Set();
-    for (const [m,colour] of cells) {
-      const ix=xs.indexOf(m.elements[12]),iz=zs.indexOf(m.elements[14]);
-      const a=ix*stride+iz;
-      if (visited.has(a)) throw Error('Duplicate stream slab');
-      visited.add(a);
-      for (let i=0;i<=1;++i) for (let j=0;j<=1;++j) {
-        const sample=samples[a+i*stride+j];
-        sample.p.add(q.set(i-.5,.5,j-.5).applyMatrix4(m));
-        sample.c.add(tint.setHex(colour));
-        sample.n++;
-      }
-      const l=base+a,r=l+stride;
-      indices.push(l,l+1,r+1,l,r+1,r);
-    }
-    for (const {p,c,n} of samples) {
-      if (!n) throw Error('Uncovered bank');
-      p.multiplyScalar(1/n); c.multiplyScalar(1/n);
-      pos.push(p.x,p.y,p.z);
-      rgb.push(c.r,c.g,c.b);
-      uv.push(p.x,p.z);
-    }
-  }
-  return paving({pos,colors:rgb,uv,indices});
-}
-
 // Reuse the source canvas offscreen. Reject missing-glyph boxes, and
 // omit this optional textured face when the offline painter is absent.
 async function lettering({text,vertical}) {
@@ -117,7 +78,7 @@ async function lettering({text,vertical}) {
   if (data) return Buffer.from(data,'base64');
 }
 
-export async function appendStream(doc,scene,name,layout) {
+export async function appendStream(doc,scene,name,layout,plan,survey) {
   const {group,buckets,labels}=layout;
   const items=[];
   function put(kind,geometry,roughness,image) {
@@ -127,6 +88,11 @@ export async function appendStream(doc,scene,name,layout) {
     mesh.applyMatrix4(group.matrixWorld);
     const node=append(doc,scene,mesh);
     const prim=node.getMesh().listPrimitives()[0];
+    if (geometry.attributes.uv1) {
+      const flow=geometry.attributes.uv1.array;
+      prim.setAttribute('TEXCOORD_1',doc.createAccessor().setType('VEC2').setArray(flow));
+      if (kind==='stream') prim.getMaterial().setDoubleSided(false);
+    }
     if (image) {
       const tex=doc.createTexture(mesh.name).setMimeType('image/png').setImage(image);
       prim.getMaterial().setBaseColorTexture(tex);
@@ -134,12 +100,17 @@ export async function appendStream(doc,scene,name,layout) {
     items.push(mesh.name);
     geometry.dispose();material.dispose();
   }
+  const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));
+  // The small rocks once rested on top of the shallow map boxes. Keep
+  // their plan positions but seat them just above the recessed water.
+  for (const [m] of buckets.arch) m.elements[13]=plan.level-.012;
   const solids=['block','round','arch'].filter(key=>buckets[key]).map(k=>instances(k,buckets[k]));
   put('bank',mergeGeometries(solids),.82);
   for (const g of solids) g.dispose();
   put('path',paving(layout),.94);
   put('shrubs',instances('shrub',buckets.shrub),.82);
-  put('stream',channelSkin(buckets.brook),.26);
+  put('stream',water,.135);
+  put('lining',lining,.79);
   if (labels.length>1) throw Error('Unexpected bridge signage');
   for (const label of labels) {
     const image=await lettering(label);

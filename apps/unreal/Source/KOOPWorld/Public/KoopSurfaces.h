@@ -291,8 +291,22 @@ inline bool PondStone(const FJsonObject& Part)
         Maps->GetObjectField(TEXT("albedo"))->GetIntegerField(TEXT("uv"))==0;
 }
 
+inline bool BridgeFace(const FJsonObject& Part,const TCHAR* Role)
+{
+    FString Name,Tag;
+    if (!Part.TryGetStringField(TEXT("bridgeSurface"),Tag) || Tag!=Role ||
+        !Part.TryGetStringField(TEXT("sourceNode"),Name) ||
+        Part.GetStringField(TEXT("material"))!=TEXT("prop") ||
+        Part.GetBoolField(TEXT("twoSided"))!=(Tag==TEXT("lining")) ||
+        Part.HasField(TEXT("maps")) || Part.HasField(TEXT("alpha"))) return false;
+    const FString Prefix=TEXT("palace-")+Tag+TEXT("-");
+    return Name==Prefix+TEXT("okcheongyo") || Name==Prefix+TEXT("changdeok-bridge") ||
+        Name==Prefix+TEXT("deoksu-bridge");
+}
+
 inline bool PondWater(const FJsonObject& Part)
 {
+    if (BridgeFace(Part,TEXT("stream"))) return true;
     FString Name,Role;
     return Part.TryGetStringField(TEXT("pond"),Role) && Role==TEXT("water") &&
         Part.TryGetStringField(TEXT("sourceNode"),Name) && Name==TEXT("KP palace-pond-water") &&
@@ -382,6 +396,13 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
         for (const TCHAR C:CastKey) if (!FChar::IsHexDigit(C)) return FString();
         constexpr uint64 Fit=KOOP_STAND_KEY;
         return FString::Printf(TEXT("_Supporters%08X%08X_"),uint32(Fit>>32u),uint32(Fit))+CastKey+Suffix();
+    }
+    if (Part.HasField(TEXT("bridgeSurface")))
+    {
+        if (BridgeFace(Part,TEXT("stream"))) return TEXT("_PondWater")+Suffix();
+        if (!BridgeFace(Part,TEXT("lining"))) return FString();
+        constexpr uint64 Stamp=KOOP_CHANNEL_KEY;
+        return FString::Printf(TEXT("_Channel%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (Part.HasField(TEXT("surveyPaint")))
     {
