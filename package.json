@@ -155,6 +155,7 @@
     "sim:policy": "node --max-old-space-size=12000 research/seoulsim/governance.mjs && node research/seoulsim/governance-korea.mjs",
     "sim:social": "node --max-old-space-size=12000 research/seoulsim/social.mjs && node research/seoulsim/social-korea.mjs",
     "agent:walk": "node tools/world-patrol/scripts/agent-walk.mjs"
+    "test:kw20-fieldbook": "node tests/kw20-three-path.mjs && node tests/kw20-fieldbook-revisit.mjs"
   },
   "keywords": [
     "seoul",
