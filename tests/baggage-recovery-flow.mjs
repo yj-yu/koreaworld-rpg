@@ -44,7 +44,8 @@ const wait = restoredFlow.choose('KW12-SEOUL-01', 'wait');
 assert.equal(wait.step, 'waiting');
 now = 2000;
 const blocked = restoredFlow.choose('KW12-SEOUL-01', 'owner', { ownerId: 'player', location: 'baggage-desk' });
-assert.equal(blocked.reason, 'delayed');
+assert.equal(blocked.reason, 'stale-request');
+assert.equal(restoredFlow.revisit('KW12-SEOUL-01').step, 'choice');
 
 now = 6000;
 const claimed = restoredFlow.choose('KW12-SEOUL-01', 'delegate', {
