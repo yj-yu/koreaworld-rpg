@@ -70,14 +70,14 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
       const next = { ...old, markets: normalizeFieldPlan(nextPlan) };
       book = restoreProduceShipmentBook(next);
     } else book = createProduceShipmentBook({ plan: nextPlan, inventory: seedInventory(), cash: 0 });
-    plan = nextPlan; selectedMarket = book.listMarketDays().some(x => x.id === selectedMarket) ? selectedMarket : (book.listMarketDays()[0]?.id || ''); write(PLAN_KEY, nextPlan); save(); render();
+    plan = nextPlan; if (globalThis.__game) globalThis.__game.fieldPlan = nextPlan; selectedMarket = book.listMarketDays().some(x => x.id === selectedMarket) ? selectedMarket : (book.listMarketDays()[0]?.id || ''); write(PLAN_KEY, nextPlan); save(); render();
   };
   const ensure = () => {
     if (book) return book;
     const saved = read(SAVE_KEY, null);
     try { book = saved ? restoreProduceShipmentBook(saved) : createProduceShipmentBook({ plan, inventory: seedInventory() }); }
     catch { book = createProduceShipmentBook({ plan, inventory: seedInventory() }); }
-    selectedMarket ||= book.listMarketDays()[0]?.id || ''; syncGameState(book);
+    selectedMarket ||= book.listMarketDays()[0]?.id || ''; if (globalThis.__game) globalThis.__game.fieldPlan = plan; syncGameState(book);
     return book;
   };
   const notify = message => { try { toast(message); } catch {} };
