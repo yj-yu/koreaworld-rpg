@@ -264,13 +264,14 @@ export function hubs(field, api) {
     } });
   }
   function handIn(spot, toast) { // the case rolls away on the belt behind the desk
-    const J = trip(), S = api.view(on).S; J.bag = 'sent'; J.tag = 'KO' + String(J.flight.slot * 37 % 1e6).padStart(6, '0');
-    J.delegateCode = delegateFor(J.tag);
-    baggage.accepted({
-      tag: J.tag,
+    const J = trip(), S = api.view(on).S;
+    const tag = 'KO' + String(J.flight.slot * 37 % 1e6).padStart(6, '0');
+    const delegateCode = delegateFor(tag);
+    const intake = baggage.accepted({
+      tag,
       flight: { terminal: on.key, slot: J.flight.slot, number: J.flight.number, dest: { code: J.flight.code } },
       ownerId: J.ownerId || playerId(),
-      delegateCode: J.delegateCode,
+      delegateCode,
       acceptedAt: api.time.now(),
       checkInClosesAt: (J.flight.at - SHUT) * 1000,
       delegateExpiresAt: (J.flight.at + 3600) * 1000,
@@ -278,6 +279,19 @@ export function hubs(field, api) {
       handoffAt: [spot.d, spot.k],
       rewardAmount: 30,
     });
+    // The dialog may have been open while the departure crossed its cutoff.
+    // Do not create a physical belt object when the authoritative intake was
+    // rejected; otherwise a save/reload could leave an unclaimable suitcase.
+    if (intake?.ok === false || intake?.reason === 'intake-closed') {
+      J.bag = 'with';
+      J.tag = null;
+      J.delegateCode = null;
+      say(toast, '수하물 접수가 마감되었습니다. 다음 항공편으로 다시 체크인하세요.', 'must');
+      return;
+    }
+    J.bag = 'sent';
+    J.tag = tag;
+    J.delegateCode = delegateCode;
     persistBaggage(); aimKey = '';
     const near = api.view(on).scales.filter(q => q.letter === spot.letter && abs(q.y - y) < 1).reduce((a, q) => !a || hypot(q.from[0] - d, q.from[1] - k) < hypot(a.from[0] - d, a.from[1] - k) ? q : a, null), [a, b] = [near.from, near.to], yaw = atan2(b[0] - a[0], b[1] - a[1]);
     { const [x, z] = on.world(d, k), [u, v] = on.world(...a); st.camYaw = atan2(x - u, z - v); st.camPitch = .16; }
