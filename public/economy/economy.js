@@ -238,9 +238,10 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
       const rc = SH.recall(sv.work.rep?.[r[4]], kstNow().day); // 13차: 일해 본 가게는 그 사람을 기억한다
       if (rc === 'no' || (rc !== 'again' && C.u01('job', r[4], wk) > 0.04 + tight * 4)) continue; // posts scale with the sector's open posts in this district
       const base = B.shopWage[s] * st.w[s] / (209 * 12) * (B.guWage[g] || 1) * (0.95 + 0.3 * C.u01('pay', r[4]));
-      const hourly = Math.max(pol.minWage, R(base / 10) * 10), d = Math.hypot(r[0] - P.x, r[1] - P.z);
+      const exp = sv.work.exp?.[id] || 0; // 15차: 이 업종에서 마친 근무 수 (옛 저장에는 없다)
+      const hourly = SH.expWage(Math.max(pol.minWage, R(base / 10) * 10), exp, pol.minWage), d = Math.hypot(r[0] - P.x, r[1] - P.z);
       if (JR.barred(lifeNow()?.n?.age, r[4], 12, 4) === 'venue' || JR.barred(lifeNow()?.n?.age, r[4], 12, 4) === 'child') continue; // 그 나이에 일할 수 없는 곳은 공고에서 뺀다
-      out.push({ name: r[4], x: r[0], z: r[1], cat: r[3], id, sector: B.short[s], icon: ICON[id], hourly, hours: 4, d, again: rc === 'again' });
+      out.push({ name: r[4], x: r[0], z: r[1], cat: r[3], id, sector: B.short[s], icon: ICON[id], hourly, hours: 4, d, again: rc === 'again', exp });
     }
     return out.sort((a, b) => b.again - a.again || a.d - b.d).slice(0, 8);
   }
@@ -290,15 +291,16 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
     const g = Math.max(0, guOf(j.x, j.z)), p = HOURS[j.id] || HOURS.TRADE, day = kstNow().day;
     j.cu = SH.planShift({ seed: j.name + ':' + day, h0: j.h0, hours: j.hours, breakMin: JR.breakMin(j.hours), secs: j.total, perHour: j.rt ? SH.LIVE_PER_HOUR : SH.PER_HOUR, busyAt: h => p[Math.floor(h) % 24] * dayF(day, g, j.id), menu: menuOf(j) });
     j.ci = 0; j.served = 0; j.sales = 0; j.close = null; j.open = -1;
+    j.wait = SH.waitS(sv.work.exp?.[j.id]); // 15차: 그 업종에서 일해 본 만큼 주문 받을 여유가 는다 (8 ~ 12초, 추정)
   }
   function stepShift(j, el) {
     if (!j.cu) return;
-    if (j.open >= 0 && el > j.cu[j.open].t + SH.WAIT_S) { j.close?.(); j.close = null; j.open = -1; toast('🚶 손님이 기다리다 갔어요'); }
+    if (j.open >= 0 && el > j.cu[j.open].t + j.wait) { j.close?.(); j.close = null; j.open = -1; toast('🚶 손님이 기다리다 갔어요'); }
     const c = j.cu[j.ci];
     if (j.open < 0 && c && el >= c.t) {
       const i = j.ci++; j.open = i;
       j.close = SH.orderCard(D, {
-        head: `손님 ${i + 1}/${j.cu.length}`, time: hm(c.h), ms: Math.max(0, c.t + SH.WAIT_S - el) * 1000,
+        head: `손님 ${i + 1}/${j.cu.length}`, time: hm(c.h), ms: Math.max(0, c.t + j.wait - el) * 1000,
         item: c.item || '계산해 주세요', price: c.price ? won(c.price) : '', verb: c.item ? '주문 받기' : '계산하기',
       }, () => { j.served++; j.sales += c.price; j.open = -1; j.close = null; });
     }
@@ -333,6 +335,10 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
     if (!full && mins < 1) { toast('가게를 떠나서 근무가 취소됐어요'); job = null; return; }
     const gross = full ? job.hourly * job.hours : Math.floor(job.hourly * mins / 60 / 10) * 10, ins = JR.insurance(gross, lifeNow()?.n?.age), pay = gross - ins; G.quests?.addWon?.(pay);
     const cn = full ? job.cu?.length || 0 : job.ci || 0, gr = SH.grade(job.served || 0, cn); (sv.work.rep ||= {})[job.name] = { d: kstNow().day, g: gr }; { const ks = Object.keys(sv.work.rep); if (ks.length > 40) delete sv.work.rep[ks[0]]; }
+    // 15차: 마친 근무는 그 업종 경험으로 남고 (다음 근무의 여유와 시급), 깃든 몸의 생활 능력(요리, 매력, 지식)도 조금 는다 (job-shift.js, 추정)
+    const nth = Math.floor(sv.work.exp?.[job.id] || 0) + 1;
+    if (job.id) (sv.work.exp ||= {})[job.id] = SH.addExp(sv.work.exp?.[job.id], ph, job.hours);
+    { const [sk, xp] = SH.shiftSkill(job.id, gr); if (full && xp) G.life?.apply?.(['알바', {}, null, sk, xp], `${job.name}에서 알바 근무를 마쳤어요`); }
     if (full && cn && Number.isFinite(job.sales)) {
       const id = regionOf(job.x,job.z);
       const same = id && lastShift?.id === id && lastShift.x === job.x && lastShift.z === job.z;
@@ -342,7 +348,7 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
     sv.work.n++; sv.work.won += pay; save(); markWorked(); { const l = lifeNow(); if (l?.done && freeJob(l.n)) l.ptDay = l.done; }
     if (!job.rt) { const done = ((clk() - job.h0 + 24) % 24) * 60; (typeof G.npc === 'function' ? G.npc() : G.npc)?.advClock?.(Math.max(0, Math.round(JR.span(job.hours) * 60 - done))); }
     if (cn) { const sv2 = job.served || 0, sl = won(job.sales || 0); toast(gr === 'good' ? `🧾 손님 ${cn}명 가운데 ${sv2}명을 맞았어요 (판 금액 ${sl}). 사장님이 다음에도 와 달래요` : gr === 'bad' ? `🧾 손님 ${cn}명 가운데 ${sv2}명을 맞았어요 (판 금액 ${sl}). 놓친 손님이 많아 한동안 이 가게 공고는 안 보여요` : `🧾 손님 ${cn}명 가운데 ${sv2}명을 맞았어요 (판 금액 ${sl}). 사장님이 수고했대요`); }
-    if (full) toast(ins ? `💵 근무 끝: ${won(pay)} 입금 (시급 ${won(job.hourly)} x ${job.hours}시간, 고용보험료 ${won(ins)} 뺌)` : `💵 근무 끝: ${won(pay)} 입금 (시급 ${won(job.hourly)} x ${job.hours}시간)`);
+    if (full) toast(ins ? `💵 이 업종 ${nth}번째 근무 끝: ${won(pay)} 입금 (시급 ${won(job.hourly)} x ${job.hours}시간, 고용보험료 ${won(ins)} 뺌)` : `💵 이 업종 ${nth}번째 근무 끝: ${won(pay)} 입금 (시급 ${won(job.hourly)} x ${job.hours}시간)`);
     else toast(`💵 근무 끝: ${won(pay)} 입금 (시급 ${won(job.hourly)}, ${mins}분 일함, 고용보험료 ${won(ins)} 뺌)`);
     job = null;
   }
@@ -453,7 +459,7 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
     const head = job ? card(`⏱️ ${esc(job.name)}`, job.t0 ? (job.rt ? `<small>근무 중, ${Math.max(0, Math.ceil(job.left / 60))}분 남음</small>` : `<small>근무 중, ${Math.max(0, R(job.left))}초 남음</small>`) + `<br><small>${hm(job.h0 + JR.span(job.hours) * (1 - Math.max(0, job.left) / job.total))} <span>가게 손님</span>: <span>${busyWord(job)}</span></small>` : `<small>가게로 가면 근무가 시작돼요 (${R(Math.hypot(job.x - G.st.pos.x, job.z - G.st.pos.z))}m)</small>`) : '';
     const o = offers(), pol = now().policy;
     const row = u.row || ((e, t, s, r) => `<div>${e} ${t} ${s} ${r}</div>`);
-    return head + (o.map(x => row(x.again ? '⭐' : x.icon, x.name, `시급 ${won(x.hourly)}, ${x.hours}시간 ${man(x.hourly * x.hours)}`, job ? R(x.d) + 'm' : '지원', () => { if (!job) { takeJob(x); u.refresh(); } })).join('') || card('구인 공고', '<small>지금 이 근처에는 공고가 없어요. 번화가로 가 보세요.</small>'))
+    return head + (o.map(x => row(x.again ? '⭐' : x.icon, x.name, x.exp >= 1 ? `시급 ${won(x.hourly)}, ${x.hours}시간 ${man(x.hourly * x.hours)}, 경력 ${Math.floor(x.exp)}번` : `시급 ${won(x.hourly)}, ${x.hours}시간 ${man(x.hourly * x.hours)}`, job ? R(x.d) + 'm' : '지원', () => { if (!job) { takeJob(x); u.refresh(); } })).join('') || card('구인 공고', '<small>지금 이 근처에는 공고가 없어요. 번화가로 가 보세요.</small>'))
       + `<small style="opacity:.7">⭐는 잘 일해서 다시 와 달라는 가게예요. 최저임금 ${won(pol.minWage)}. 4시간 근무에는 쉬는 시간 30분이 붙고 고용보험료 0.9%를 떼요. 공고 수는 이 구의 업종별 빈 일자리에 따라 바뀝니다. 지금까지 ${sv.work.n}번, ${won(sv.work.won)} 벌었어요.</small>`;
   }
   const app = { id: 'econ', e: '📊', l: '경제', c: '#0f766e', render };

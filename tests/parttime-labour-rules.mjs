@@ -96,3 +96,25 @@ console.log('[PASS] part time labour rules: no work under 15, no night work unde
   assert.match(eco, /if \(!job\.rt\) \{ const done = /, 'no clock jump in multiplayer');
   console.log(`[PASS] multiplayer shift in real time: ${live.length} customers over 4.5 real hours at a busy shop, paid by the minute on leaving, break unpaid`);
 }
+
+// 15차: 같은 업종에서 일해 본 횟수가 남는다. 주문 받을 여유 8 ~ 12초, 경력 웃돈 3번마다 2% (10%까지, 추정), 옛 저장(work.exp 없음)은 0번
+{
+  const S = await import('../public/economy/job-shift.js');
+  assert.equal(S.waitS(undefined), S.WAIT_S, 'an old save without work.exp is a beginner'); assert.equal(S.waitS(0), 8);
+  assert.equal(S.waitS(5), 10); assert.equal(S.waitS(10), 12); assert.equal(S.waitS(99), 12); assert.equal(S.waitS(-3), 8); assert.equal(S.waitS(2.9), S.waitS(2));
+  for (let n = 1; n <= 30; n++) assert.ok(S.waitS(n) >= S.waitS(n - 1) && S.expPremium(n) >= S.expPremium(n - 1));
+  assert.equal(S.expPremium(undefined), 0); assert.equal(S.expPremium(2), 0); assert.equal(S.expPremium(3), .02); assert.equal(S.expPremium(15), .1); assert.equal(S.expPremium(500), .1, 'capped at 10%');
+  assert.equal(S.expWage(10320, undefined, 10320), 10320, 'a beginner is paid what the offer said');
+  assert.equal(S.expWage(10320, 3, 10320), 10530); assert.equal(S.expWage(10320, 99, 10320), 11350); assert.equal(S.expWage(12000, 99, 10320), 13200);
+  assert.equal(S.expWage(9000, 0, 10320), 10320, 'never below the minimum wage'); assert.equal(S.expWage(10320, 6, 10320) % 10, 0);
+  assert.equal(S.addExp(undefined, 4, 4), 1); assert.equal(S.addExp(2, 4, 4), 3); assert.equal(S.addExp(1, 1, 4), 1.25, 'leaving a real time shift early counts for the part worked'); assert.equal(S.addExp(1, 9, 4), 2);
+  assert.deepEqual(S.shiftSkill('FOOD', 'good'), ['cook', 10]); assert.deepEqual(S.shiftSkill('TRADE', 'ok'), ['charm', 5]); assert.equal(S.shiftSkill('FOOD', 'bad')[1], 0);
+  // 한 손님이 12초를 다 써도 다음 손님에게 초보의 8초보다 긴 시간이 남는다 (손님 간격 WAIT_S + 1초)
+  assert.match(eco, /if \(j\.open < 0 && c && el >= c\.t\)/, 'the next card opens only after the previous one closes');
+  assert.match(eco, /SH\.expWage\(Math\.max\(pol\.minWage, R\(base \/ 10\) \* 10\), exp, pol\.minWage\)/);
+  assert.match(eco, /j\.wait = SH\.waitS\(sv\.work\.exp\?\.\[j\.id\]\)/); assert.doesNotMatch(eco, /SH\.WAIT_S/);
+  assert.match(eco, /\(sv\.work\.exp \|\|= \{\}\)\[job\.id\] = SH\.addExp\(/); assert.match(eco, /G\.life\?\.apply\?\.\(\['알바', \{\}, null, sk, xp\]/);
+  const en = JSON.parse(fs.readFileSync('public/i18n/en.json', 'utf8'));
+  for (const k of ['시급 {0}, {1}시간 {2}, 경력 {3}번', '💵 이 업종 {0}번째 근무 끝: {1} 입금 (시급 {2} x {3}시간)', '💵 이 업종 {0}번째 근무 끝: {1} 입금 (시급 {2} x {3}시간, 고용보험료 {4} 뺌)', '{0}에서 알바 근무를 마쳤어요']) assert.ok(en[k], k);
+  console.log(`[PASS] shift experience: order time ${S.waitS(0)} s for a beginner, ${S.waitS(5)} s after 5 shifts, ${S.waitS(10)} s after 10; wage premium ${S.expPremium(3) * 100}% after 3 shifts up to ${S.expPremium(99) * 100}% (10,320 to ${S.expWage(10320, 99, 10320)} won), never below the minimum wage; old saves start at 0`);
+}
