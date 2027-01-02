@@ -51,6 +51,24 @@ export async function railGuide(command, value, state, context) {
   } else if (command === 'raillist') {
     to = undefined;
     page = listPage;
+  } else if (command === 'railnight' || command === 'railnightrestore' || command === 'railnightpick' || command === 'railnightcancel') {
+    if (to === undefined) throw Error('Choose a destination first');
+    const now = Number.isInteger(state.now) ? state.now :
+      Number.isInteger(context.gameMinute) ? context.gameMinute :
+      Number.isInteger(context.minute) ? context.minute : 21 * 60;
+    const recovery = planRecovery(rail, { day, now, destination: to });
+    if (command === 'railnightrestore') {
+      const saved = readRecovery(rail);
+      const restored = recovery.options.find(option => option.key === saved?.key && String(option.trip?.[2]) === String(saved?.trip));
+      if (restored) recovery.selected = restored;
+    } else if (command === 'railnightpick') {
+      const index = number(value, recovery.options.length);
+      recovery.selected = recovery.options[index];
+      saveRecovery(recovery);
+    } else if (command === 'railnightcancel') {
+      clearRecovery();
+    }
+    state = { ...state, recovery };
   } else if (command !== 'railpage' && command !== 'railadd') throw Error('Unknown rail action');
 
   const list = to === undefined;
