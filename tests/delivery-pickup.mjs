@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { decodeChunk } from '../src/chunk-format.js';
 import * as Dist from '../src/districts.js';
-import { colGeo, fmt, pointInPoly } from '../src/streamer.js';
+import { ChunkCollider, colGeo, fmt, pointInPoly } from '../src/streamer.js';
 
 const read = path => fs.readFileSync('public/' + path);
 const json = path => JSON.parse(read(path));
@@ -246,6 +246,111 @@ for (const [key, name, index, count] of sites) {
   };
   await manager.startJob('delivery');
   assert.deepEqual(requested, ['chunks/s_1_-1.json', 'chunks/s_0_-1.json', 'chunks/s_1_0.json']);
+}
+// Adjacent ground-floor businesses often share the address pin. The
+// pickup is in front of one leaf, not anywhere within a city block.
+{
+  const rows = json('chunks/s_1_0.json'), cafe = rows.find(s => s[4] === '명동시골닭한마리');
+  const next = rows.find(s => s[4] === '보리미용실');
+  assert.deepEqual(cafe.slice(0,2), next.slice(0,2));
+  const sign = (row, z) => Object.assign([540, z, 3, row[4], row[3], 1, 0, 1], { pinX: row[0], pinZ: row[1] });
+  const signs = [sign(next, 183), sign(cafe, 187)];
+  const leaves = new WeakMap(signs.map(s => [s, [{ x: s[0], z: s[1], y: 0, nx: 1, nz: 0 }]]));
+  const interact = {}, group = { children: [{ userData: { signInfo: signs } }] };
+  globalThis.__game = { interact, scene: { userData: { shopEntrances: leaves } }, streamer: { root: { children: [group] } } };
+  globalThis.fetch = async () => Response.json([next, cafe]);
+  manifest.namedBuildings = [namedBuildings.find(s => s[3] === '31빌딩')];
+  pos.set(541, 0, 187);
+  const m = await manager.startJob('delivery');
+  step(554, 187);
+  assert.equal(m.phase, 'pickup', 'no collection across the road');
+  assert.equal(m.shopName, cafe[4]);
+  assert.equal(m.z, 187);
+  assert.deepEqual(m.walkTo, { x: m.x, z: m.z });
+  assert.ok(m.x > 540 && m.x < 542);
+  assert.deepEqual(go(), [m.x, m.z]);
+  assert.equal(st.camYaw, Math.PI / 2);
+  step(541, 183);
+  assert.equal(m.phase, 'pickup', 'the next door belongs to the hairdresser');
+  step(539, 187);
+  assert.equal(m.phase, 'pickup', 'behind this shop wall');
+  pos.set(541, 5, 187); manager.update(.25);
+  assert.equal(m.phase, 'pickup', 'upstairs');
+  st.mode = 'fly'; step(541, 187); st.mode = 'walk';
+  assert.equal(m.phase, 'pickup');
+  interact.inside = true; step(541, 187); interact.inside = false;
+  assert.equal(m.phase, 'pickup');
+  step(541, 187);
+  assert.equal(m.phase, 'dropoff');
+  assert.deepEqual(m.walkTo, { x: m.toX, z: m.toZ });
+  const before = manager.state.jobsDone.delivery;
+  step(m.toX + 18, m.toZ);
+  assert.equal(manager.state.jobsDone.delivery, before);
+  st.metro = true; step(m.toX, m.toZ); st.metro = false;
+  assert.equal(manager.state.jobsDone.delivery, before);
+  step(m.toX, m.toZ); step(m.toX, m.toZ);
+  assert.equal(manager.state.jobsDone.delivery, before + 1);
+  assert.ok(m.paid.jumped);
+  // The pickup street can unload before a worker orders the return meal.
+  // Stream it in only after the second job is on its way back.
+  assert.equal(manager.returnOffer?.name, cafe[4]);
+  const other = json('chunks/s_1_-1.json').find(s => s[4] === '토마토' && s[0] === 756.7);
+  group.children = [];
+  const { scene } = globalThis.__game;
+  scene.userData.shopEntrances = new WeakMap();
+  globalThis.fetch = async file => Response.json(file === 'chunks/s_1_0.json' ? [cafe] : [other]);
+  const meal = await manager.startJob('delivery', true);
+  assert.equal(meal.toName, cafe[4]);
+  // The old diagonal jump landed inside a different building. Safe
+  // arrival then picked a road beyond the collection radius.
+  const coll = new ChunkCollider(() => 0);
+  const buildings = decodeChunk(read('chunks/c_1_-1.bin')).buildings.map(({ pts, h }) => {
+    const x = pts.filter((_, i) => !(i % 2)), z = pts.filter((_, i) => i % 2);
+    return { pts, top: h, x0: Math.min(...x), x1: Math.max(...x), z0: Math.min(...z), z1: Math.max(...z) };
+  });
+  coll.setChunk('1,-1', buildings);
+  const inside = (x, z) => buildings.find(b => pointInPoly(x, z, b.pts));
+  assert.ok(inside(meal.x, meal.z));
+  assert.ok(inside(meal.x + 12, meal.z + 12));
+  assert.notEqual(inside(meal.x, meal.z), inside(meal.x + 12, meal.z + 12));
+  globalThis.__game.streamer.collider = coll;
+  const [px, pz] = go();
+  assert.ok(!inside(px, pz), 'arrive beside the shop, not in the next building');
+  assert.ok(Math.hypot(px - meal.x, pz - meal.z) < 5);
+  assert.ok(Math.abs(st.camYaw - Math.atan2(px - meal.x, pz - meal.z)) < .01, 'look back at the shop with the camera on the street');
+  assert.equal(st.yaw, st.camYaw - Math.PI);
+  delete globalThis.__game.streamer.collider;
+  step(px, pz);
+  assert.equal(meal.phase, 'dropoff');
+  assert.deepEqual([meal.x, meal.z], cafe.slice(0, 2));
+  let reads = 0;
+  group.children = [{ userData: { get signInfo() { reads++; return signs; } } }];
+  step(490, 187);
+  step(490, 187);
+  assert.equal(reads, 1, 'no polling a street that has not changed');
+  const earned = meal.carried;
+  scene.userData.shopEntrances = leaves;
+  step(490, 187);
+  assert.equal(reads, 2);
+  assert.equal(meal.carried, earned, 'the player did not move with the pin');
+  step(554, 187);
+  assert.equal(reads, 2);
+  assert.equal(manager.activeMission, meal, 'bringing a meal back also needs the shop door');
+  assert.equal(meal.z, 187);
+  assert.deepEqual(meal.walkTo, { x: meal.x, z: meal.z });
+  assert.equal(meal.toEntrance.yaw, Math.PI / 2);
+  step(541, 183);
+  assert.equal(manager.activeMission, meal, 'not at the next business');
+  step(541, 187);
+  assert.equal(manager.activeMission, null);
+  assert.equal(manager.state.jobsDone.delivery, before + 2);
+  // A replacement tile with no match must not hold the old door.
+  group.children = [];
+  globalThis.fetch = async () => Response.json([cafe]);
+  pos.set(541, 0, 187);
+  const old = await manager.startJob('delivery');
+  assert.deepEqual([old.x, old.z], cafe.slice(0,2));
+  delete globalThis.__game;
 }
 manager.dispose();
 // One worker at Center One asks for a meal after the first delivery.

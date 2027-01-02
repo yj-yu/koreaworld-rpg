@@ -58,7 +58,21 @@ export async function createPlayer(host, localSkin) {
   async function rehearse(next, mine) {
     const hitch = game()?.zeroHitch, o = next.obj, size = o.scale.x; if (!hitch?.drawnOnce) return host.add(o);
     o.scale.setScalar(size / 1000); o.position.y = 1; host.add(o);
-    for (const t0 = performance.now(); mine === turn && host.visible && host.layers.mask === 1 && !hitch.drawnOnce(o) && performance.now() - t0 < PATIENCE[body ? 1 : 0];) await wait(30);
+    // A first parcel can be in the hand before its rigid shader has
+    // drawn once. Rehearse it beside the hidden rig. Keep it out of
+    // the rig's readiness check so the player never waits for a bag.
+    const sample = !body && host.visible && host.layers.mask === 1 && game()?.renderer?.isWebGLRenderer
+      ? stage.props.hold(next.person, 'shopping-bag', { parent: host }) : null;
+    if (sample) {
+      sample.object.scale.copy(o.scale);
+      sample.object.position.copy(o.position);
+      sample.object.castShadow = false;
+    }
+    try {
+      for (const t0 = performance.now(); mine === turn && host.visible && host.layers.mask === 1 && !hitch.drawnOnce(o) && performance.now() - t0 < PATIENCE[body ? 1 : 0];) await wait(30);
+    } finally {
+      sample?.dispose();
+    }
     o.scale.setScalar(size); o.position.y = 0;
   }
 
@@ -96,7 +110,9 @@ export async function createPlayer(host, localSkin) {
       for (const x of list) { const g = gesture(x); if (!g) continue; jobs.add(x); const a = body.acts.start(x, { side: job.side || 'R', arg: job.arg || (job.height ? { height: job.height } : null), seconds: 1e9, out: .15 }); if (g.seconds && a.t > g.seconds) a.t -= g.seconds; if (job.fresh) a.t = 0; } if (job?.fresh) job.fresh = false;
       const hands = state.seat ? state.seat.hands : state.rainHands;
       const free = state.mode === 'walk' && !busy && !swim && !fly && !falling && !state.bike;
-      carryGoods(body, carried, host, free ? hands || state.hands : null, dt, free && !state.seat);
+      const street = free && !state.seat, g = street && game();
+      const order = g && !state.metro && !state.stay && !state.home?.active && !g.interact?.inside && !g.traffic?.riding && g.map?.mission?.();
+      carryGoods(body, carried, host, free ? hands || state.hands : null, dt, street, order);
       if (mo.landT > 0 && landed <= 0 && !busy) body.acts.start('land', { arg: { force: mo.landS } }); landed = mo.landT; if (mo.hitT > 0 && hit <= 0) body.acts.start('hit'); hit = mo.hitT;
       const now = mo.fid && !carried.size && !job?.do && !state.inTalk && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
       const still = swim || fly || air || falling || !!state.bike || state.mode === 'drive' || !!job?.still, high = job?.sit || mo.seatHeight; c.gaitMode = still || sitting ? 0 : gait; c.sit = sitting && !!high;
