@@ -1,8 +1,15 @@
 // 역 현장 관찰 여행: 방문·단서·다음 목적지·배지 상태를 DOM 없이 관리한다.
 // saved는 게임 저장 객체의 railObservation 필드에 그대로 넣을 수 있는 JSON 형태다.
-export const OBSERVATION_VERSION = 1;
+export const OBSERVATION_VERSION = 2;
 const CLUE_KINDS = ['platform', 'neighborhood', 'landscape'];
 const BADGE_NAMES = ['철길의 시작', '강변의 창', '산마을 기록', '항구의 시간', '옛 역사의 흔적', '생활선 탐방', '환승의 기억', '느린 여행자', '전국 철도 수첩'];
+const FIELD_BADGES = [
+  ['platform', '승강장 관찰자', '승강장 단서를 모두 기록했습니다.'],
+  ['neighborhood', '생활권 기록자', '역 밖 생활권 단서를 모두 기록했습니다.'],
+  ['landscape', '지형 연결자', '철길과 지형의 만남을 모두 기록했습니다.'],
+  ['revisit', '다시 걷는 여행자', '놓친 단서를 찾기 위해 역을 재방문했습니다.'],
+  ['pathfinder', '갈림길의 안내자', '세 번 이상 다음 목적지를 선택했습니다.'],
+];
 
 const clean = value => String(value ?? '').trim();
 const idOf = (route, station, kind) => `${route.id}:${station.i}:${kind}`;
@@ -28,7 +35,7 @@ function makeRoutes(data, stations) {
 }
 
 function defaultSaved() {
-  return { version: OBSERVATION_VERSION, visits: {}, clues: {}, choices: {}, badges: {}, current: null };
+  return { version: OBSERVATION_VERSION, visits: {}, revisits: {}, clues: {}, choices: {}, journeys: [], badges: {}, current: null };
 }
 
 function copySaved(input) {
@@ -36,8 +43,10 @@ function copySaved(input) {
   return {
     version: OBSERVATION_VERSION,
     visits: { ...(s.visits || {}) },
+    revisits: { ...(s.revisits || {}) },
     clues: { ...(s.clues || {}) },
     choices: { ...(s.choices || {}) },
+    journeys: Array.isArray(s.journeys) ? s.journeys.slice(-100) : [],
     badges: { ...(s.badges || {}) },
     current: s.current || null,
   };
@@ -80,22 +89,33 @@ export function createRailObservations(data, saved = {}) {
   };
   const progress = () => ({
     stations: Object.keys(state.visits).length,
+    totalStations: new Set(allClues.map(c => c.station.name)).size,
     clues: Object.keys(state.clues).length,
     totalClues: allClues.length,
     badges: Object.keys(state.badges).length,
-    totalBadges: BADGE_NAMES.length,
+    routeBadges: routes.filter(r => state.badges[r.id]).length,
+    fieldBadges: FIELD_BADGES.filter(([id]) => state.badges[id]).length,
+    totalBadges: routes.length + FIELD_BADGES.length + 1,
+    journeys: state.journeys.length,
   });
   const award = () => {
     for (const route of routes) {
       const stops = route.stops.map(s => s.name);
-      if (stops.length >= 2 && stops.every(name => state.visits[name])) state.badges[route.id] ||= { name: BADGE_NAMES[route.index] || `${route.name} 기록`, at: Date.now() };
+      if (stops.length >= 2 && stops.every(name => state.visits[name])) state.badges[route.id] ||= { name: BADGE_NAMES[route.index] || `${route.name} 기록`, type: 'route', at: Date.now() };
     }
-    if (allClues.every(c => state.clues[c.id])) state.badges.complete ||= { name: BADGE_NAMES.at(-1), at: Date.now() };
+    for (const [kind, name, description] of FIELD_BADGES.slice(0, 3)) {
+      const kindClues = allClues.filter(c => c.kind === kind);
+      if (kindClues.length && kindClues.every(c => state.clues[c.id])) state.badges[kind] ||= { name, description, type: 'field', at: Date.now() };
+    }
+    if (Object.keys(state.revisits).length) state.badges.revisit ||= { name: FIELD_BADGES[3][1], description: FIELD_BADGES[3][2], type: 'field', at: Date.now() };
+    if (state.journeys.length >= 3) state.badges.pathfinder ||= { name: FIELD_BADGES[4][1], description: FIELD_BADGES[4][2], type: 'field', at: Date.now() };
+    if (allClues.length && allClues.every(c => state.clues[c.id])) state.badges.complete ||= { name: BADGE_NAMES.at(-1), description: '모든 역 현장 단서를 도감에 채웠습니다.', type: 'complete', at: Date.now() };
   };
   const visit = (name, now = Date.now()) => {
     const station = byName.get(clean(name));
     if (!station) throw Error('알 수 없는 역입니다');
     const first = !state.visits[station.name];
+    if (!first) state.revisits[station.name] = (state.revisits[station.name] || 0) + 1;
     state.visits[station.name] = state.visits[station.name] || now || 1;
     state.current = station.name;
     award();
@@ -111,15 +131,28 @@ export function createRailObservations(data, saved = {}) {
     return { clue, duplicate, newlyCollected: !duplicate, progress: progress(), badges: Object.values(state.badges) };
   };
   const chooseDestination = (from, destinationId) => {
-    const options = destinationOptions(from);
+    const origin = clean(from);
+    if (!state.visits[origin]) throw Error('먼저 출발역을 방문해야 합니다');
+    const options = destinationOptions(origin);
     const option = options.find(o => o.id === destinationId);
     if (!option) throw Error('선택할 수 없는 다음 목적지입니다');
-    state.choices[clean(from)] = { ...option, at: Date.now() };
-    return { from: clean(from), ...option, pending: pendingFor(option.station), progress: progress() };
+    const at = Date.now();
+    state.choices[origin] = { ...option, at };
+    state.journeys.push({ from: origin, to: option.station, routeId: option.routeId, direction: option.direction, at });
+    if (state.journeys.length > 100) state.journeys.shift();
+    state.current = option.station;
+    award();
+    return { from: origin, ...option, pending: pendingFor(option.station), progress: progress(), journey: state.journeys.at(-1) };
   };
-  const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
+  const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), revisitCount: state.revisits[clean(name)] || 0, progress: progress() });
+  const journal = () => state.journeys.slice(-20).map(entry => ({ ...entry }));
+  const badgeCatalog = () => [
+    ...routes.map((route, i) => ({ id: route.id, name: BADGE_NAMES[i] || `${route.name} 기록`, type: 'route', earned: !!state.badges[route.id] })),
+    ...FIELD_BADGES.map(([id, name, description]) => ({ id, name, description, type: 'field', earned: !!state.badges[id] })),
+    { id: 'complete', name: BADGE_NAMES.at(-1), description: '모든 현장 단서를 기록하면 완성됩니다.', type: 'complete', earned: !!state.badges.complete },
+  ];
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, journal, badgeCatalog, progress, get saved() { return serialize(); }, get current() { return state.current; } });
 }
 
 export { BADGE_NAMES, CLUE_KINDS };
