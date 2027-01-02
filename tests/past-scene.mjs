@@ -14,7 +14,7 @@ assert.ok(gapFor(road, -3, 0, 1, 0, .95) >= .95, 'and to the right of something 
 
 // ---- a straight road, one lane each way, a wreck in the northbound lane ----
 const DT = 1 / 30, L = 260, AT = 130;
-function world({ half = 4, north = 6, south = 6, pave = true, every = 5, blocks = [[AT, 2]] }) {
+function world({ half = 4, north = 6, south = 6, pave = true, every = 5, stranded, blocks = [[AT, 2]] }) {
   const edge = (id, u, v, d) => ({ id, u, v, c: 1, w: half * 2, el: -1, L, pts: d > 0 ? [0, 0, 0, L] : [0, L, 0, 0], dx0: 0, dz0: d, dx1: 0, dz1: d, d });
   const N = edge(0, 0, 1, 1), S = edge(1, 1, 0, -1), agents = [], events = [];
   const sample = (e, p, o) => { const s = p[0]; o[0] = 0; o[1] = e.d > 0 ? s : L - s; o[2] = 0; o[3] = e.d; };
@@ -22,7 +22,7 @@ function world({ half = 4, north = 6, south = 6, pave = true, every = 5, blocks 
   const car = (e, s, o = {}) => { const m = new Float64Array(14); m[0] = s; m[1] = 9; const a = { slot: agents.length, kind: 'sedan', active: true, spawnN: 1, edge: e, lane: 0, lo: 2, len: 4.6, wid: 1.9, motion: m, condition: 100, turn: 0, ...o }; pose(a); agents.push(a); return a; };
   const scene = { x: -2, z: AT, shut: null, hold: false };
   const wrecks = blocks.map(([s, lo, wid = 1.9]) => { const a = car(N, s, { condition: 0, lo, wid }); a.motion[1] = 0; return a; });
-  const service = createService({ st: { pos: { x: 8, y: 0, z: AT }, mode: 'walk' }, agents, dispatch: { runs: [], services: [{ wrecks: () => [], scene }] }, eachNear: (x, z, f) => { f(N); f(S); }, sample, surf: () => 0,
+  const service = createService({ G: () => ({ weather: { winter: { stranded } } }), st: { pos: { x: 8, y: 0, z: AT }, mode: 'walk' }, agents, dispatch: { runs: [], services: [{ wrecks: () => [], scene }] }, eachNear: (x, z, f) => { f(N); f(S); }, sample, surf: () => 0,
     laneCount: () => 1, laneOffset: () => 2, laneMin: () => -half + .3, laneRight: () => half, coll: { kindAt: x => Math.abs(x) <= half ? 1 : 2, push: () => pave ? null : [0, 0] } });
   const ends = { n: 0, s: 0 }, log = { left: 0, touch: 0, beside: 0 }; let sent = [0, 0];
   const overlap = (a, b) => Math.min((a.len + b.len) / 2 - Math.abs(a.motion[6] - b.motion[6]), (a.wid + b.wid) / 2 - Math.abs(a.motion[4] - b.motion[4]));
@@ -58,4 +58,19 @@ function world({ half = 4, north = 6, south = 6, pave = true, every = 5, blocks 
   const w = world({}); let put = false; w.run(170, () => { const S = w.agents.filter(a => a.active && a.yard && a.edge.d > 0 && a.motion[0] < AT - 6).map(a => a.motion[0]); if (!put && S.length > 1) { put = true; w.block(Math.min(...S) - 9); } }); assert.ok(put); assert.deepEqual(w.ends, { n: 6, s: 6 }, 'nobody stays caught'); assert.equal(w.log.touch, 0); }
 { // nothing in the way: the traffic is left alone
   const w = world({ blocks: [] }); let took = 0; w.run(60, () => { took += w.agents.filter(a => a.yard).length; }); assert.equal(took, 0); assert.deepEqual(w.ends, { n: 6, s: 6 }); }
+// A tow arriving up the road used to drive the stranded car
+// past the truck via the bypass controller, even with its own pedal stopped.
+{
+  let held = true;
+  const w = world({ north: 0, south: 0, stranded: a => held && a.slot === 1, blocks: [[AT, 2], [AT - 10, 2]] });
+  const [truck, target] = w.wrecks;
+  Object.assign(truck, { condition: 100, kind: 'tow', em: { state: 'there' } });
+  target.condition = 100;
+  for (let n = 0; n < 240; n++) w.service.frame(DT);
+  assert.ok(!target.yard, 'cannot drive around the tow during service');
+  held = false;
+  for (let n = 0; n < 30; n++) w.service.frame(DT);
+  assert.ok(target.yard, 'ordinary passing resumes after release');
+  w.service.dispose();
+}
 console.log('✓ past-scene: over the centre line, on the pavement, in turn, held and released');

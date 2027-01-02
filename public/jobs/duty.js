@@ -123,7 +123,7 @@ export function createDuty(c) {
     now = { role, at: Date.now(), count: 0, earned: 0, wait: 8, slot: -1, call: null, ring: null, unit: base?.name || '', base, m: { kind: 'duty', duty: true, idle: true, x: NaN, z: NaN, step, on: a => { const f = now?.m.acts.find(x => x[0] === a)?.[2]; if (f) { f(); return true; } return a === 'off'; } } };
     now.job = M.create(c, D, role); off = c.dispatch.add({ frame(dt, t, addOb) { const q = G()?.quests; if (now && q && q.dutyNow !== now.m) return stop('', false); /* 다른 일감을 새로 받았다 */ now?.job.frame?.(dt, t, addOb); } }); st.duty = now;
     dress(role, now.job.wear); if (R.car && !now.job.ownCar) takeCar(R.car, R.livery);
-    now.job.start?.(); idle(); say(`${R.icon} ${now.unit ? now.unit + ' ' : ''}${R.name} 근무를 시작합니다`); return !!q;
+    now.job.start?.(); idle(); if (!now.m.setup) say(`${R.icon} ${now.unit ? now.unit + ' ' : ''}${R.name} 근무를 시작합니다`); return !!q;
   }
   function stop(text, clear = true) {
     if (!now) return; const n = now; card.hide();

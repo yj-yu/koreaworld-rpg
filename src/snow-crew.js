@@ -82,6 +82,12 @@ export function createCrew(scene, streamer, makeWorker) {
       a.retry = 5;
     });
   }
+  function shovel(reach, lift) {
+    box(0x161d27, 0, 1.03 + lift, reach - .48, .58, .043, .043);
+    box(0x909da6, 0, .575 + lift, reach - .24, .042, 1.03, .042, -.485);
+    box(0xbe221c, 0, .145 + lift, reach, .85, .28, .065, -.35);
+    box(0x667888, 0, .03 + lift, reach + .07, .87, .045, .12);
+  }
   function worker(a, i, dt, weather) {
     // Slow steps, then lift the blade and turn. Fresh flakes soften the previous pass.
     if (!a.actor) {
@@ -122,10 +128,23 @@ export function createCrew(scene, streamer, makeWorker) {
     a.actor.obj.position.copy(root.position);
     a.actor.obj.quaternion.copy(root.quaternion);
     if (!a.actor.push(dt, handY, handZ, turn)) return;
-    box(0x161d27, 0, handY, handZ, .58, .043, .043);
-    box(0x909da6, 0, .575 + lift, reach - .24, .042, 1.03, .042, -.485);
-    box(0xbe221c, 0, .145 + lift, reach, .85, .28, .065, -.35);
-    box(0x667888, 0, .03 + lift, reach + .07, .87, .045, .12);
+    shovel(reach, lift);
+  }
+  // The last three strips belong to the player. Keep the cleared pavement
+  // after putting the shovel away, until it snows over or leaves the area.
+  let passes = [];
+  function player(tool, weather) {
+    if (tool?.held) {
+      root.position.copy(tool.pos);
+      root.rotation.y = tool.yaw;
+      root.updateMatrix();
+      shovel(tool.reach, tool.lift);
+    }
+    for (let i = 0; i < passes.length; i++) {
+      const a = passes[i];
+      mask.set([a.ax, a.az, a.u, a.v, a.front, 0, a.front, a.heights[0]], 24 + i * 8);
+      banks.draw(a, a.front, a === tool?.pushing ? 0 : 1, weather.lying);
+    }
   }
   function release() {
     mask.fill(0);
@@ -159,9 +178,19 @@ export function createCrew(scene, streamer, makeWorker) {
         findPasses(streamer, p, paths, lights?.lamps, streamer.entrancesNear?.(p.x, p.z, 60));
         scan = 2;
       }
-      if (!paths.length) return release();
+      const tool = scene.userData.snowShovel;
+      if (tool) {
+        if (!tool.passes) tool.passes = passes;
+        passes = tool.passes;
+      }
+      for (let i = passes.length - 1; i >= 0; i--) {
+        const a = passes[i];
+        if (weather.mode === 'snow') a.age += dt;
+        if (a.age > 60 || Math.hypot(a.x - p.x, a.z - p.z) > 74) passes.splice(i, 1);
+      }
+      if (!paths.length && !tool?.held && !passes.length) return release();
       if (!mesh) {
-        mesh = new T.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 1, .24), new T.MeshStandardMaterial(), 12);
+        mesh = new T.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 1, .24), new T.MeshStandardMaterial(), 16);
         mesh.name = 'Snow crew';
         mesh.frustumCulled = false;
         mesh.castShadow = mesh.receiveShadow = true;
@@ -172,11 +201,12 @@ export function createCrew(scene, streamer, makeWorker) {
       mask.fill(0);
       banks.begin();
       paths.forEach((a, i) => worker(a, i, dt, weather));
+      player(tool, weather);
       banks.finish();
       mesh.count = count;
       mesh.visible = count > 0;
       if (count) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
     },
-    dispose: release
+    dispose() { passes.length = 0; release(); }
   };
 }

@@ -286,12 +286,12 @@ const shared = new Map(Object.entries({
   'src/landmarks/palace-detail.js': ['survey-models'],
   'data/palaces/hall-floors.json': ['palace-earth', 'palace-woods', 'palace-ponds'],
   'public/chunks/manifest.json': ['data-contracts', 'terrain-overview-mask', 'regress-playgrounds', 'twin', 'han-reflections', 'tower-driveways'],
-  'public/i18n/en.json': ['i18n-names-en', 'i18n-no-romanised-ui', 'project-atlas', 'who-deck'],
+  'public/i18n/en.json': ['i18n-names-en', 'i18n-joined-sentences', 'i18n-no-romanised-ui', 'project-atlas', 'who-deck'],
   'public/i18n/keep-ko.json': ['who-deck'], // place names in public/who come from the romaniser (build-who-deck.mjs)
   'public/i18n/i18n.js': ['i18n-names-en', 'i18n-place-names', 'who-deck'],
   'public/journey/city-discovery.js': ['city-discovery', 'journey-visit', 'city-tour', 'regional-pass', 'metro-collector', 'metro-services-ui'],
-  'public/journey/regional-pass/relay/rounds.js': ['relay-rounds', 'relay-transfer'],
-  'public/journey/regional-pass/relay/round-pairs.js': ['relay-rounds', 'relay-transfer'],
+  'public/journey/regional-pass/relay/rounds.js': ['relay-rounds', 'relay-transfer', 'relay-province-order'],
+  'public/journey/regional-pass/relay/round-pairs.js': ['relay-rounds', 'relay-transfer', 'relay-province-order'],
   'scripts/regional-relay/rounds.mjs': ['relay-rounds'],
   'public/journey/regional-pass/relay/sheet.js': ['relay-runtime', 'relay-areas', 'relay-transfer'],
   'public/journey/regional-pass/relay/packs.js': ['relay-runtime', 'relay-data', 'relay-transfer'],
@@ -497,7 +497,7 @@ const owners = [
   [/^(?:data\/(?:new-estate-walls|estate-gate-looks)\.json|scripts\/add-estate-gates\.mjs|scripts\/lib\/regional-new-estates\.json|public\/chunks\/(?:c_|manifest)|public\/data\/(?:estate-gates|building-colors)\.json|public\/props-ext\/(?:estate-gates|sign-extras)\.js)/, ['estate-gates']],
   // 한강공원 나들목 통로: 지도 선, 도로 구조물, 땅 높이, 입구를 막던 작은 지붕
   [/^(?:scripts\/(?:(?:add|pick)-park-passages|hide-passage-buildings|refit-underpasses|lib\/han-ground)\.mjs|data\/(?:hangang\/park-passages|roads\/park-passage-links)\.json|public\/data\/road-structures\.bin|public\/structs\/road-structs\.js)$/, ['park-passages', 'road-structures', 'river-paths']],
-  [/^(?:scripts\/(?:(?:add|fetch)-river-paths|paint-stream-terraces|lib\/river-water)\.mjs|data\/roads\/river-paths\.json|public\/chunks\/(?:c_|height_|manifest)|public\/structs\/road-paint\.js|src\/streamer\.js)/, ['river-paths']],
+  [/^(?:scripts\/(?:(?:add|fetch)-river-paths|clear-path-edges|ease-cycle-climbs|level-false-mounds|mark-korea-river-paths|paint-stream-terraces|lib\/(?:river-water|survey-patches))\.mjs|data\/roads\/(?:river-paths|river-paths-more|park-cycleways)\.json|data\/hangang\/han-path-ground\.json|public\/korea\/r_(?:-[1-3]|[0-2])_(?:-[12]|[01])\.bin|public\/chunks\/(?:c_|height_|manifest)|public\/structs\/road-paint\.js|src\/streamer\.js)/, ['river-paths']],
   [/^(?:scripts\/add-estate-(?:paths|gates)\.mjs|public\/chunks\/(?:c_|manifest)|public\/data\/(?:estate-gates|building-colors)\.json|public\/props-ext\/estate-gates\.js|public\/structs\/road-(?:paint|structs)\.js)/, ['estate-paths']],
   // How long a graphics driver on Windows builds the largest shaders.
   [/^(?:data\/shaders\/|scripts\/patches\/car-cabin\.mjs|public\/props-ext\/(?:hardware-shops|laundries|workshop-fronts)\.js)/, ['shader-build-size']],
@@ -710,6 +710,7 @@ const owners = [
   [/^public\/(?:traffic-ext\/(?:road-crew|roadworks|dispatch|emergency-crew|past-scene)|npc\/role-people)\.js$/, ['road-crew']],
   // 보복 운전
   [/^public\/traffic-ext\/road-rage\.js$/, ['accident']],
+  [/^public\/(?:traffic-ext\/(?:wrecks|tow-kit|tow-link)|jobs\/tow)\.js$/, ['winter-snow-rescue', 'tow-garage-handoff', 'player-duty', 'crash-tow']],
   [/^public\/(?:traffic-ext\/(?:wrecks|tow-kit|dispatch|emergency-crew|ambulance-kit|vehicle-wear)\.js|npc\/citizen-double\.js|models\/traffic-pack\.fmb)$/, ['crash-tow']],
   [/^public\/(?:carjack\/(?:door-spot|carjack|occupants)|traffic-ext\/bus-(?:doors|forms))\.js$|^public\/data\/traffic-parts\.json$|^public\/models\/traffic-pack\.fmb$/, ['door-spot', 'carjack', 'carjack-paint', 'stranded']],          // standing at the real door
   [/^public\/(?:traffic-ext\/(?:after-crash|street-dents|impacts|street-contact)|carjack\/(?:carjack|street-traffic)|npc\/(?:street-events|citizen-double))\.js$/, ['after-crash']],
@@ -743,6 +744,8 @@ const owners = [
   [/^public\/(?:npc\/(?:sirens|dread|greet-back)|life\/greet)\.js$/, ['citizen-answers']],
   // 플레이어의 근무: 직업표와 메뉴, 신고, 체포, 노선, 활주로 접근
   [/^public\/(?:jobs\/.*|quests\/(?:shift|quests)|traffic-ext\/(?:emergency-crew|subdue|dispatch)|life\/carried|airports\/(?:layout|service|sites)|metro\/metro-rail|data\/(?:phone|world-static))\.js(?:on)?$/, ['player-duty']],
+  [/^public\/(?:jobs\/(?:athlete|football|career|exam|pay|roles)|quests\/(?:quests|shift)|sites\/jamsil-football\/[^/]+)\.js$/, ['football-job', 'job-career', 'job-pay']],
+  [/^public\/(?:jobs\/(?:athlete|baseball|career|exam|pay|roles)|quests\/(?:quests|shift)|grounds\/kbo\/.*)\.js$/, ['baseball-job', 'job-career']],
   // 근무마다의 보수: 실제 임금, 걸리는 시간, 경력 순서
   [/^public\/(?:jobs\/.*|quests\/shift|life\/own-rules|lib\/kr-(?:paycheck|life-economy)|carjack\/carjack)\.js$/, ['job-pay']],
   // 예비군 훈련장: 접수장과 심폐소생술 실습
@@ -822,6 +825,7 @@ const owners = [
   [/^public\/(?:interact\/(?:hands|contact|city-interact)|people\/contact-moves)\.js$|^public\/data\/city-interact\.json$/, ['hands-contact', 'indoor-seats']],
   [/^public\/(?:npc\/(?:bridge-walks|crosswalk|regional-crowd|npc-sim)|carjack\/street-traffic|lib\/road-structures)\.js$|^public\/data\/road-structures\.bin$/, ['bridge-walks']],          // citizens over footbridges
   [/^(?:public\/traffic-ext\/(?:signal-plan|signal-split|regional)|src\/traffic\/(?:signals|index|road-graph))\.js$/, ['signal-plan', 'signal-split', 'signal-plan-regional', 'signal-countdown', 'traffic-signals']],
+  [/^(?:public\/(?:jobs\/snow|traffic-ext\/night-services)|src\/snow-crew)\.js$/, ['snow-job']],
   [/^public\/(?:jobs\/(?:sanitation|sanitation-crew|sanitation-rider|refuse-depot)|home\/home|interact\/(?:player-trash|loose)|props-ext\/night-trash|traffic-ext\/collection)\.js$/, ['player-trash']],
   [/^public\/(?:traffic-ext\/(?:collection|refuse-trip|night-services)|jobs\/refuse-depot|carjack\/street-traffic|props-ext\/night-trash)\.js$/, ['curbside-collection', 'night-trash']],
   [/^public\/carjack\/street-traffic\.js$/, ['traffic-uturn-standoff', 'turn-round']],
@@ -860,6 +864,7 @@ const owners = [
   [/^public\/traffic-ext\/(?:scooter-people|cycle-rider)\.js$/, ['people-places']],
   [/^(?:public\/places\/[\w-]+\.js|public\/models\/heroes\/bongeunsa\.glb|scripts\/move-bongeunsa-maitreya\.mjs)$/, ['places']],
   [/^public\/places\/(?:places|express-terminal-hall|starfield-library|haebangchon-(?:market|games))\.js$/, ['places-hall']],
+  [/^public\/places\/(?:expo-[\w-]+|kintex(?:-2)?|coex-hall(?:-fair)?|gocheok-mesh)\.js$/, ['expo-halls']],
   [/^public\/places\/gocheok(?:-\w+)?\.js$/, ['gocheok-interior']],
   [/^public\/(?:(?:sights|nature)\/banpo(?:-\w+)?\.js|data\/(?:sights|nature)\/banpo\.json)$/, ['sights-banpo']],
   [/^public\/(?:(?:sights|nature)\/hyundai-seoul(?:-\w+)?\.js|data\/(?:sights|nature)\/hyundai-seoul\.json)$/, ['sights-hyundai-seoul']],
@@ -869,6 +874,7 @@ const owners = [
   [/^public\/sights\/seoulham(?:-ships)?\.js$/, ['sights-seoulham']],
   // 한강에 뜬 건물: 모양, 자리, 부잔교, 지도에서 뺀 블록
   [/^(?:public\/(?:hanriver\/(?:float-(?:houses|shapes)|river-pack|fleet-mesh|pier-houses|han-water)|nature\/river-floats|traffic-ext\/(?:boat-geometry|moving-solids))\.js|public\/data\/nature\/river-floats\.json|data\/hangang\/float-houses\.json|scripts\/(?:hide-float-buildings|nature\/river-floats|lib\/han-ground)\.mjs)$/, ['float-houses']],
+  [/^(?:public\/(?:hanriver\/(?:park-(?:houses|shapes)|float-shapes|river-pack|pier-houses)|traffic-ext\/(?:boat-geometry|moving-solids))\.js|public\/data\/hangang-park-houses\.json|data\/hangang\/park-houses\.json|scripts\/(?:hide-float-buildings|nature\/park-houses|lib\/(?:han-ground|park-houses))\.mjs)$/, ['park-houses']],
   [/^public\/(?:(?:sights|nature)\/seonyudo(?:-\w+)?\.js|data\/(?:sights|nature)\/seonyudo\.json)$/, ['sights-seonyudo']],
   [/^public\/(?:(?:sights|nature)\/seouldal(?:-\w+)?\.js|data\/(?:sights|nature)\/seouldal\.json)$/, ['sights-seouldal']],
   [/^public\/(?:(?:sights|nature)\/seoulsup(?:-\w+)?\.js|data\/(?:sights|nature)\/seoulsup\.json)$/, ['sights-seoulsup']],
@@ -1050,7 +1056,7 @@ const owners = [
   [/^public\/lib\/(?:canvas-(?:rest|encode)|strip-upload)\.js$/, ['canvas-rest', 'metro-sign-rest', 'strip-upload']],
   [/^public\/lib\/(?:fresh-sheet|strip-upload)\.js$|^public\/app-ext\/subway\.js$/, ['fresh-sheet']],
   // Front doors set the on-foot journey targets. The travel bake keeps track distances separate.
-  [/^public\/journey\/rail-data\.js$/, ['city-discovery']],
+  [/^public\/journey\/rail-data\.js$/, ['city-discovery', 'journey-coverage']],
   [/^(?:public\/journey\/rail-(?:ledger|data\.|core\.|transfer-picker\.)|scripts\/journey\/rail(?:-ledger|_(?:history|ledger|sources)\.py))/, ['rail-ledger']],
   [/^public\/journey\/rail-(?:expedition|ledger|data\.|core\.|transfer-core\.)/, ['rail-expedition-play', 'rail-expedition-quiz', 'rail-expedition-routes', 'rail-expedition-state']],
   [/^(?:public\/journey\/(?:metro-services\/|metro-(?:core|data)\.js)|scripts\/metro-services\/|data\/amenities\/metro-services\.json)/, ['metro-services', 'metro-services-ui', 'metro-collector']],

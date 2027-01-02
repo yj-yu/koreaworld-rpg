@@ -84,14 +84,20 @@ export class Match extends Controls {
     if(this.mine)this.bat=this.command;
     return true;
   }
+  commit(p){
+    record(this.book,this.s,p);
+    // Only completed plays reach the local job. Preview, replay and box
+    // score rendering can all run many times for the same pitch.
+    this.career?.()?.post(this,p);
+    this.last=p.kind;
+  }
   adopt(m){
     if(this.t!==m.t||this.s.clubs.join()!==m.state.clubs.join()){
-      const before=this.s,next=m.state;
+      const next=m.state;
       const fresh=next.half===0&&!next.outs&&!next.next[0]&&!next.balls&&!next.strikes&&!next.score[0]&&!next.on.some(Boolean);
       if(fresh){this.book=scorebook();this.last='';}
       else if(this.result&&encode(this.result.s,0,0,false,0,0)===encode(next,0,0,false,0,0)){
-        record(this.book,before,this.result);
-        this.last=this.result.kind;
+        this.commit(this.result);
       }else this.book.partial=true;
       this.s=m.state;
       this.begin(m.t);
@@ -218,10 +224,9 @@ export class Match extends Controls {
     }
     if(p && !s.over && this.mine && delta>=p.duration+(link?1.65:0)){
       const changed=p.s.half!==s.half;
-      record(this.book,s,p);
+      this.commit(p);
       this.s=p.s;
       manage(this.book,this.s,changed,this.owners);
-      this.last=p.kind;
       const defending=[...this.owners.keys()].some(id=>sideOf(id)!==p.s.half%2);
       const involved=defending||this.owners.has(hitter(p.s))||this.owners.has(thief(p.s));
       this.begin(now+(p.s.over?0:changed?7000:this.owners.has(fielder(p.s,0))?6900:involved?5300:3500));

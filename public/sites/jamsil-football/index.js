@@ -21,7 +21,8 @@ export function football(kit,entry,stands) {
     }
     cancel();
   }
-  const ui = board(kit,game,{watch,follow,leave,find,charge,shoot,cancel,strength});
+  const career = () => st.duty?.role==='football' ? st.duty.job : null;
+  const ui = board(kit,game,{career,watch,follow,leave,find,charge,shoot,cancel,strength});
   const projected = new kit.THREE.Vector3();
   let mine = false;
   const feet = {x:0,z:0};
@@ -54,6 +55,7 @@ export function football(kit,entry,stands) {
   function leave(restore=true) {
     locking = false;
     cancel();
+    career()?.leave();
     game.choose(-1);
     if (!back) return;
     if (st.seat===control) {
@@ -166,6 +168,7 @@ export function football(kit,entry,stands) {
     if (!stands.seated() || !stands.eye()) tracking=false;
     if (tracking) aim();
     const me = back ? game.slot : -1;
+    if (back) career()?.post(game,me);
     const possession = me>=0 && game.s.owner===me;
     if (!back || possession || interval(game.s) || finished(game.s)) locking = false;
     if (locking) aim();

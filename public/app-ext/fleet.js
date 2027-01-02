@@ -33,7 +33,7 @@ export function roadGrip(W = globalThis.__game?.weather, coll, pos) {
   return W.mode === 'rain' || W.wetCover > 0 ? GRIP.wet : 1;
 }
 // 손으로 몰기 시작해 눈길, 언 길이면 한 번 알림(차마다, 붙잡는 힘이 바뀌면 다시)
-export const GRIP_MSG = { snow: '❄️ 눈길이에요. 미끄러우니 천천히 달리고 일찍 브레이크를 밟으세요', ice: '🧊 길이 얼었어요. 제동거리가 마른 길보다 약 5배 길어요. 천천히, 앞차와 멀리' };
+export const GRIP_MSG = { snow: '❄️ 눈길이에요. 미끄러우니 천천히 달리고 일찍 브레이크를 밟으세요', ice: '🧊 길이 얼었어요. 속도를 줄이고 앞차와 거리를 충분히 두세요' };
 // 연료(땅 위 차, 경주 빼고): 연료통 FUEL.tank L, 연비 FUEL.kmL km/L(국산 중형 승용 복합연비 어림, 추정)로 달린 거리만큼 줄고,
 //   FUEL.warn 몫 아래로 내려가면 경고등 알림, 다 떨어지면 가속이 안 된다. 주유소에서 산 리터(interact/city-interact.js fuel)만큼 다시 찬다(c.tank까지).
 //   남은 양은 차마다 localStorage(FUEL.keyBy)에 5초마다(연료통 크기는 TANK)
@@ -320,13 +320,13 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
   const garageEl = D.getElementById(FC[15]);
   const renderGarage = () => garageEl?.querySelectorAll(FC[17]).forEach(b => b.classList.toggle('active', b.dataset.veh === currentId));
 
-  let levels, sun, sanitation;
+  let levels, sun, sanitation, plough;
   function attach(model) {
     levels?.dispose();
     const id = currentId;
     const light = model.userData.sanitation ? sanitation.light
       : model.userData.light && FleetModels.loadLight && (() => FleetModels.loadLight(id));
-    levels = isAir(id) || id === BOAT_ID || model.userData.ph ? null : carLevels(THREE, model, light, FleetSpecs[id]);
+    levels = isAir(id) || id === BOAT_ID || id === 'snowplow' || model.userData.ph ? null : carLevels(THREE, model, light, FleetSpecs[id]);
     model.rotation.y = PI;
     root.add(activeModel = model);
     if (st.car.dents?.length) levels?.dent(st.car.dents);
@@ -369,9 +369,10 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     damage.restore();
     currentId = id; st.car.dents = st.car.flat = null; unskin();
     st.car.agl = null; st.car.power = 0; // 새 기체의 계기에 앞 기체 값이 남지 않게
-    if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
+    if (activeModel) { root.remove(activeModel); if (activeModel.plough) activeModel.plough.dispose(); else disposeObject3D(activeModel); }
     if (id !== BOAT_ID) { landId = id; boats.sack(); boats.solid(st.car, false); boats.show(st.car.pos, false); if (berth != null) { ports()?.free(berth); berth = null; } }
-    const model = id === 'truck_1t' && livery === 'sanitation' ? sanitation.create()
+    const model = id === 'snowplow' ? plough(THREE)
+      : id === 'truck_1t' && livery === 'sanitation' ? sanitation.create()
       : createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id));
     attach(model);
     // 아직 안 받은 차(저폴리 대신 모습)면 전체 팩을 받은 뒤 모델만 바꾼다(속도, 내구도, 자리는 그대로, 멈춤 없음)
@@ -555,9 +556,9 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     if (st.mode !== 'drive') { c.vy = 0; c.pos.y -= 5000; } // 견인된 차와 같은 자리(carjack.js tow). 다시 부르면 새로 온다
   }
 
-  function warnGrip(c,gk) {
+  function warnGrip(c,gk,icy = gk <= GRIP.ice) {
     if(gk>=.5)c._gw=0;
-    if (gk < .5 && c._gw !== gk && abs(c.speed) > 3) { c._gw = gk; onToast?.(GRIP_MSG[gk <= GRIP.ice ? 'ice' : 'snow']); }
+    if (gk < .5 && c._gw !== gk && abs(c.speed) > 3) { c._gw = gk; onToast?.(GRIP_MSG[icy ? 'ice' : 'snow']); }
   }
   function updateGroundVehicle(dt, keys, velVec) {
     const c = st.car, spec = FleetSpecs[currentId]; c.nitro ??= 1;
@@ -579,7 +580,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     const weak = 1 - .5 * clamp((70 - hp) / 70, 0, 1); if (hp >= 100) { c.bent = 0; c.flat = null; }
     const surface=winter?.at(c.pos.x,c.pos.y,c.pos.z);
     const grip=surface?winter.traction(surface):gk;
-    warnGrip(c,grip);
+    warnGrip(c,grip,surface?.ice);
     c.vid = currentId; const fuelOn = !parked && !c.raceMode && !c.raceLock && !NO_FUEL.has(currentId); if (fuelOn) fuelSlot(c);
     const evOn = c.ev = !c.raceMode && !c.raceLock && EV.has(currentId); if (evOn && c._bid !== currentId) { const keep = c._bid == null && Number.isFinite(c.batt); if (c._bid && Number.isFinite(c.batt)) battSaveBy(c._bid, c.batt); c._bid = currentId; c.cap = capOf(currentId); c.maxKW = BATT_BY[currentId]?.[2] ?? 0; c.batt = keep ? min(c.cap, c.batt) : battLoadBy(currentId); }
     // 자동 주행(traffic autopilot): 조향,가속,제동을 아날로그 값으로 넣는다. 방향키를 누르면 즉시 수동으로 돌아간다.
@@ -858,6 +859,14 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       } else stepOut(st,sAt,coll,isAir(currentId) ? max(2.2, FleetSpecs[currentId].body*.5+.6) : 2.2);
       return bail;
     },
+    // Duty-only vehicle. Keep it out of the dealer and the garage.
+    preparePlough(size, make) {
+      FleetSpecs.snowplow ??= Object.freeze({ ...FleetSpecs.firetruck, id: 'snowplow', name: '제설차', icon: '❄️',
+        length: size.length, width: size.width, body: 2.38, height: size.height, seats: 2,
+        maxSpeed: 14, boostSpeed: 14, desc: '눈 쌓인 차도를 치우는 제설차' });
+      plough = make;
+    },
+    get plough() { return activeModel?.plough; },
     async prepareSanitation() { sanitation ??= await FleetModels.loadSanitation(); },
     prepareTaxi: () => FleetModels.hasFleetModel('sedan_mid') ? undefined : FleetModels.loadFleetFull(),
     remember, recall, boardTaxi, returnTaxi, get phoneTaxi() { return !!parked; },
@@ -867,7 +876,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     get wheelSpin() { return levels?.spin ?? null; },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn && !!SIREN[currentId]; }, /** 이 차의 사이렌 소리 */ get sirenSound() { return SIREN[currentId] || null; }, /** 출동이 시작되거나 끝날 때 알림 없이 켜고 끈다 */ siren(on) { sirenOn = !!on; },
     // 함께 하기에서는 차 이름이 글자와 숫자만으로 온다(fishing_boat -> fishingboat)
-    model: (name, livery, id = FleetSpecs[name] ? name : Object.keys(FleetSpecs).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === name)) => (FleetSpecs[id] ? createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id)) : null),
+    model: (name, livery, id = FleetSpecs[name] ? name : Object.keys(FleetSpecs).find(k => k.toLowerCase().replace(/[^a-z0-9]/g, '') === name)) => (id === 'snowplow' ? plough(THREE) : FleetSpecs[id] ? createAircraft(id, livery) || (id === BOAT_ID ? boats.model() : FleetModels.create(id)) : null),
     /** 차 한 대의 가벼운 형상 (상금 레이스의 상대 차) */ light: id => FleetModels.loadLight(id),
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
     dispose() { boats.dispose(); clearView(); picker?.hide(); scene.remove(root); wear().fx = null; damage.dispose(); marks.dispose(); bits.dispose(); poolMat.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },

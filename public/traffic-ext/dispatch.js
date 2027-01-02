@@ -308,7 +308,9 @@ export function createDispatch(c) {
     for (const [e, s, cost] of S.slice(0, 3)) {
       if (best && cost > best.cost + 25) break;
       const regional = !!e.kr;
-      const index = byGraph[+regional] ??= whole(incoming(all, a => !!a.kr === regional));
+      // A single-lane recovery may require entering from the next junction.
+      // The obstructed segment must not appear in the approach route.
+      const index = byGraph[+regional] ??= whole(incoming(all, a => !!a.kr === regional && !o.blocked?.has(a)));
       const tree = whole(searchTo(e, s, index, c.banned)).tree, p = { e, s, tree, cost };
       if (from) { const d = left(from, p); if (d >= 0 && (!best || cost + d * .08 < best.cost + best.d * .08)) best = { ...p, d }; continue; }
       const v = pickVehicle(o.kind, p);

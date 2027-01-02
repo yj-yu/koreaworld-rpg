@@ -6,4 +6,5 @@ const g={st,weather:{mode:'snow',liveData:{tempC:-5,windSpeedMs:0}},hour:12,stre
 const c={g,T,scene,p,time:0,cover:1,fall:1,burial:0,at:()=>({snow:1}),fx:{add(){}}};
 import {taxiWx} from '../public/traffic-ext/regional.js';
 const a=taxiWx(2,{mode:'snow',snowCover:1});assert(a.d>1&&a.s<1);assert.equal(taxiWx(2,{mode:'clear'}).d,1);
+assert.deepEqual(taxiWx(2,{mode:'snow',lying:1,snowCover:0}),a);
 console.log('PASS frost-taxi');

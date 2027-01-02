@@ -19,6 +19,7 @@ const M = await import('../src/fleet/models.js'); await M.loadTrafficPack('model
 const { createDispatch } = await import('../public/traffic-ext/dispatch.js');
 const { chainOf, trail, createService } = await import('../public/traffic-ext/wrecks.js');
 const { armOf, openTruck, createProps, BAR, TOP, DROP } = await import('../public/traffic-ext/tow-kit.js');
+const { canPull, extension } = await import('../public/traffic-ext/tow-link.js');
 const { createSolids } = await import('../public/traffic-ext/moving-solids.js');
 const { createWear } = await import('../public/traffic-ext/vehicle-wear.js');
 const towGeo = M.parkedGeometry('truck_1t', 'tow'), carGeo = M.parkedGeometry('suv_mid', 'amb');
@@ -31,6 +32,15 @@ const laneCount = e => e.n, laneOffset = (e, i) => 1.6 + 3.2 * i;
 { // 길 잇기: 토막을 넘어 하나의 자로 잰다
   const A = road(0, 1, 2, 0, 200, 2), B = road(1, 2, 3, 200, 400, 2), ch = chainOf(A, { x: 230, z: 3 }, [A, B], sample);
   assert.equal(ch.links.length, 2); const [S, lo, d] = ch.proj(230, 3); assert.ok(Math.abs(S - 230) < .2 && Math.abs(lo - 3) < .01 && Math.abs(d - 3) < .05); const p = ch.at(230, 3); assert.equal(p.e, B); assert.ok(Math.abs(p.s - 30) < 1e-9 && Math.abs(p.z - 3) < 1e-9);
+}
+{ // Even when close, a lift must face the correct end and pull outwards.
+  const w = { x: 0, z: 0, yaw: 0, base: 2.7, wid: 1.9, len: 4.7 };
+  assert.ok(canPull(0, 2, 0, w, 1));
+  assert.ok(canPull(0, -2, Math.PI, w, -1));
+  assert.ok(!canPull(0, -2, 0, w, -1));
+  assert.ok(!canPull(0, 1, 0, w, 1));
+  assert.ok(!canPull(1.5, 2, 0, w, 1));
+  assert.ok(extension(w) > Math.hypot(w.wid / 2, (w.len - w.base) / 2));
 }
 { // 끌리는 축은 늘 같은 거리로 따라온다
   const F = { x: 0, z: 0 }; for (let i = 0; i < 80; i++) { trail(F, 3 + i * .1, i * .05, 2.7); assert.ok(Math.abs(Math.hypot(3 + i * .1 - F.x, i * .05 - F.z) - 2.7) < 1e-9); }
@@ -46,12 +56,15 @@ const laneCount = e => e.n, laneOffset = (e, i) => 1.6 + 3.2 * i;
 
 // ---- 현장 ----
 const DT = 1 / 20;
-async function scene({ lanes = 2, cars = [], mine = null, parked = null, fire = null, tows = 2, police = 2, wall = null, ambient = 0 }) {
+async function scene({ lanes = 2, cars = [], mine = null, parked = null, fire = null, tows = 2, police = 2, wall = null, width, spur = false, ambient = 0 }) {
+  const offset = width === 3.4 ? () => .2 : laneOffset;
   const world = new THREE.Scene(), roads = [road(0, 1, 2, -700, 0, lanes), road(1, 2, 3, 0, 700, lanes)], agents = [], said = [], mat = new THREE.MeshBasicMaterial();
+  if (spur) roads.push(road(2, 4, 2, -700, 0, lanes));
+  if (width) for (const e of roads) e.w = width;
   const pool = (geo, n) => { const g = geo.clone(); g.setAttribute('aSig', new THREE.InstancedBufferAttribute(new Float32Array(n), 1)); const im = new THREE.InstancedMesh(g, mat, n); im.setColorAt(0, new THREE.Color(1, 1, 1)); im.rIM = im; im.sigA = new Float32Array(n); im.wR = .4; im.wB = 2.75; return im; };
   const towIm = pool(towGeo, 4), carIm = pool(carGeo, 16);
-  const add = (kind, im, slot, o) => { const ag = { kind, im, slot, active: false, motion: new Float64Array(16), len: 4.7, wid: 1.85, lane: lanes - 1, lo: laneOffset(null, lanes - 1), ...o }; agents.push(ag); return ag; };
-  const pose = a => { const m = a.motion; m[4] = a.edge.x0 + m[0]; m[6] = a.lo; m[7] = 1; m[8] = 0; m[9] = Math.PI / 2; };
+  const add = (kind, im, slot, o) => { const ag = { kind, im, slot, active: false, motion: new Float64Array(16), len: 4.7, wid: 1.85, lane: lanes - 1, lo: offset(null, lanes - 1), ...o }; agents.push(ag); return ag; };
+  const pose = a => { const m = a.motion; m[4] = a.edge.x0 + m[0]; m[6] = a.lo + (a.edge.id === 2 ? Math.min(9, -m[4] * .35) : 0); m[7] = 1; m[8] = 0; m[9] = Math.PI / 2; };
   for (let i = 0; i < police; i++) add('police', carIm, i, { police: true });
   for (let i = 0; i < tows; i++) add('tow', towIm, i, { len: 7.6, wid: 2.4 });
   const engine = fire && add('firetruck', carIm, 3, { len: 8.4, wid: 2.5 });
@@ -64,19 +77,19 @@ async function scene({ lanes = 2, cars = [], mine = null, parked = null, fire = 
   const kept = new Map(), keep = W.keep; W.keep = (id, on) => { kept.set(id, on); keep(id, on); }; let burning = !!fire; W.fires = () => burning ? [{ id: broken[0], x: fire.x, y: 0, z: fire.z, strength: 1, length: 4.6 }] : [];
   const veiled = new Set(), coll = { push: p => wall ? wall(p) : false, solids: createSolids() }, surf = (x, z, y = 0) => Math.max(0, coll.solids.top(x, z, y + 3.2)); // 끌리는 차의 단단한 몸도 땅 높이에 잡힌다
   const D = createDispatch({
-    THREE: three, scene: world, st, agents, sample, laneCount, laneOffset, eachNear: (x, z, f) => roads.forEach(f), surf, ground: () => 0, ready: () => true, closed: () => true, coll,
+    THREE: three, scene: world, st, agents, sample, laneCount, laneOffset: offset, eachNear: (x, z, f) => roads.forEach(f), surf, ground: () => 0, ready: () => true, closed: () => true, coll,
     unseen: (x, z) => Math.hypot(x - st.pos.x, z - st.pos.z) > 90, canRetire: a => Math.hypot(a.motion[4] - st.pos.x, a.motion[6] - st.pos.z) > 90, rider: () => null, barNow() {},
-    spawnAgent(a, px, pz, n, _, __, [e, s]) { a.active = true; a.edge = e; a.motion.fill(0); a.motion[0] = s; a.lane = lanes - 1; a.lo = laneOffset(e, lanes - 1); a.spawnN = (a.spawnN || 0) + 1; pose(a); },
+    spawnAgent(a, px, pz, n, _, __, [e, s]) { a.active = true; a.edge = e; a.motion.fill(0); a.motion[0] = s; a.lane = lanes - 1; a.lo = offset(e, lanes - 1); a.spawnN = (a.spawnN || 0) + 1; pose(a); },
   });
-  const S = createService({ THREE: three, scene: world, st, dispatch: D, toast: t => said.push(t), G: () => G, agents, sample, laneCount, laneOffset, eachNear: (x, z, f) => roads.forEach(f), surf, unseen: (x, z) => Math.hypot(x - st.pos.x, z - st.pos.z) > 90, canRetire: a => Math.hypot(a.motion[4] - st.pos.x, a.motion[6] - st.pos.z) > 90, coll, veil: (a, on) => { a.veil = on; on ? veiled.add(a) : veiled.delete(a); }, night: () => 0 });
+  const S = createService({ THREE: three, scene: world, st, dispatch: D, toast: t => said.push(t), G: () => G, agents, sample, laneCount, laneOffset: offset, eachNear: (x, z, f) => roads.forEach(f), surf, unseen: (x, z) => Math.hypot(x - st.pos.x, z - st.pos.z) > 90, canRetire: a => Math.hypot(a.motion[4] - st.pos.x, a.motion[6] - st.pos.z) > 90, coll, veil: (a, on) => { a.veil = on; on ? veiled.add(a) : veiled.delete(a); }, night: () => 0 });
   D.add(S); let now = 0, obs = [];
   // 단순한 교통: 제 차로로 달리고, 앞의 장애물과 선 차에 멈춘다
   const move = a => {
-    const m = a.motion; if (!a.active || a.condition === 0) return; if (m[2] > 0) { m[2] -= DT; m[1] = 0; return; }
+    const m = a.motion; if (!a.active || a.condition === 0 || a.towed) return; if (m[2] > 0) { m[2] -= DT; m[1] = 0; return; }
     const e = a.edge; let want = a.em?.on === e && a.em.lane >= 0 ? a.em.lane : a.em ? lanes - 1 : a.otE === e ? a.otL : a.lane; if (want !== a.lane && !(a.swT > 0)) a.lane = want;
     let v = Math.min(12, m[1] + 2 * DT); if (a.em) v = D.speed(a, e, m[0], v);
     // 한 차로 길에서는 마주 오는 쪽으로 비켜 지난다
-    const wide = lanes < 2 && !a.em && (e === roads[1] ? m[4] < 80 : m[4] > 15), goal = wide ? -1.7 : laneOffset(e, a.lane);
+    const wide = lanes < 2 && !a.em && (e === roads[1] ? m[4] < 80 : m[4] > 15), goal = wide ? -1.7 : offset(e, a.lane);
     const block = (x, z, r, h = r) => { const d = x - m[4]; return d > 0 && d < a.len / 2 + h + 6 && Math.abs(z - goal) < a.wid / 2 + r; }; if (obs.some(o => o[5] !== a && !(a.em) && block(o[0], o[2], o[3])) || agents.some(b => b !== a && b.active && b.motion[2] > 0 && !a.em && block(b.motion[4], b.motion[6], b.wid / 2, b.len / 2))) v = 0;
     m[1] = v; m[0] += v * DT; a.lo += Math.max(-1.2 * DT, Math.min(1.2 * DT, goal - a.lo)); if (m[0] > e.L) { if (e === roads[1]) { a.active = false; return; } m[0] -= e.L; a.edge = roads[1]; } pose(a);
   };
@@ -128,3 +141,145 @@ for (const [name, lanes, car] of [['two lanes', 2, { x: 60, z: 4.8 }], ['one lan
   T = await scene({ cars: [{ x: 60, z: 4.8 }] }); await T.until(() => T.S.scene?.shutAt, 200); T.st.pos.x = 900; await T.tick(5); assert.ok(!T.S.scene); T.end(); console.log('  ok given up');
 }
 console.log('[PASS] crash tow: police and cones, waits for the fire, backs up, hooks, lifts, hauls away, my car, two wrecks, given up');
+
+// An intact but stuck car shares the operator and the physical wheel lift
+// with wreck removal. It returns to traffic at the drop, in the same slot.
+for (const cancel of ['none', 'lift', 'reuse']) {
+  const T = await scene({ lanes: 1, width: 5.5, ambient: 1 }), { D, S } = T;
+  const a = T.others[0], m = a.motion;
+  m[0] = m[4] = 66; m[2] = 1e6; a.spawnN = 1;
+  let drops = 0, wire = false, lift = false, lowered = false, attached = 0;
+  const run = D.recover(a, car => {
+    assert.equal(car, a); assert.ok(!car.towed); assert.ok(m[4] > 76);
+    assert.ok(Math.abs(m[0] - m[4]) < .11); drops++;
+  });
+  assert.ok(run);
+  const job = S.scene.tow;
+  // The traffic yield can shift the car a little even with speed zero.
+  let shifted = false, prevZ = m[6];
+  await T.until(() => run.state === 'haul' || job.end, 210, () => {
+    wire ||= !!job.wire;
+    if (!a.towed) {
+      assert.equal(m[4], 66);
+      if (wire && !shifted) { shifted = true; m[6] += .62; prevZ = m[6]; }
+      return;
+    }
+    assert.ok(shifted && Math.abs(m[6] - prevZ) < .05, 'no jump to the reported position');
+    prevZ = m[6];
+    assert.ok(wire && run.ag.motion[4] > m[4] + 6, 'rear of the truck facing the casualty');
+    lift ||= job.lift > .4;
+  });
+  assert.ok(wire && lift && a.towed && !job.end, S.stats.why);
+  assert.ok(T.world.getObjectByName('tow-wheel-lock'));
+  if (cancel !== 'none') {
+    if (cancel === 'reuse') { a.spawnN++; a.towed = false; m[4] = -100; }
+    run.cancel(); assert.ok(!a.towed && !S.scene && !drops);
+    if (cancel === 'reuse') assert.equal(m[4], -100);
+    else assert.equal(m[5], 0);
+  } else {
+    await T.until(() => run.state === 'end', 30, () => {
+      if (!a.towed) return;
+      const q = run.ag.motion;
+      assert.ok(q[4] - m[4] > (a.len + run.ag.len) / 2);
+      assert.ok(Math.abs(job.N.x - (job.truck.o.matrix.elements[12] + BAR - job.out)) < .03);
+      if (m[1] > .3) attached++;
+      if (job.phase === 'unhook') { lowered = true; assert.equal(job.lift, 0); }
+    });
+    assert.ok(!T.world.getObjectByName('tow-wheel-lock'));
+    assert.ok(lowered && attached > 30); assert.equal(drops, 1);
+    assert.equal(a.spawnN, 1); assert.ok(!a.towed && !S.scene && !T.veiled.size);
+    await T.tick(100); assert.ok(m[4] > 85 && m[1] > 1);
+  }
+  T.end();
+}
+{
+  const T = await scene({ mine: { x: 60, z: 4.8, yaw: Math.PI / 2 } });
+  T.st.car.wrecked = false;
+  let fee = 0;
+  assert.ok(T.D.impound(T.st.car, () => fee++));
+  await T.until(() => T.S.scene?.tow?.held, 300);
+  assert.equal(fee, 0);
+  await T.until(() => T.S.hauls.length, 200);
+  assert.ok(T.S.hauls[0].run.ag.motion[4] > T.st.car.pos.x + 6);
+  assert.equal(fee, 1); await T.until(() => !T.S.hauls.length, 120);
+  assert.ok(T.st.car.pos.y < -1000); assert.equal(fee, 1);
+  T.end();
+}
+for (const spur of [false, true]) {
+  // A single-track approach is blocked. Only an entrance at the next
+  // junction gives the truck a route to reverse to the pickup.
+  const wall = p => {
+    if (p.x > -22 && p.x < -19 && p.z > -.3) { p.z = -.3; return true; }
+    if (p.x > -9 && p.x < -7 && p.z < .32) { p.z = .32; return true; }
+    return false;
+  };
+  const T = await scene({ lanes: 1, width: 3.4, ambient: 1, spur, wall }), a = T.others[0];
+  a.motion[0] = 656; a.motion[4] = -44; a.motion[2] = 1e6;
+  let drops = 0;
+  const run = T.D.recover(a, () => drops++);
+  if (!spur) assert.equal(run, null);
+  else {
+    assert.equal(run.ag.edge.id, 2);
+    let backed = 0;
+    await T.until(() => drops, 220, () => {
+      const m = run.ag.motion;
+      if (run.state === 'there' && m[4] < 0) {
+        backed = Math.max(backed, -m[4]);
+        assert.ok(Math.abs(m[6]) + 1.2 < 1.7);
+        assert.equal(wall({ x: m[4], z: m[6] }), false);
+      }
+      assert.ok(Math.abs(m[6] - a.motion[6]) > 2.2 || m[4] > a.motion[4] + 6.15);
+    });
+    assert.ok(backed > 30);
+    assert.equal(drops, 1);
+    assert.ok(!a.towed && a.motion[4] > -34);
+  }
+  T.end();
+}
+for (const wall of [null, p => p.z > 7.2 && p.z < 7.8]) {
+  // Beyond the sidewalk or behind a shop wall. A clear path for the
+  // truck alone is insufficient to start a winch stroke.
+  const z = wall ? 9.4 : 13;
+  const T = await scene({ mine: { x: 60, z, yaw: Math.PI / 2 }, wall });
+  await T.until(() => T.S.stats.failed, 450);
+  assert.equal(T.st.car.pos.z, z);
+  assert.equal(T.S.stats.towed, 0);
+  assert.equal(T.S.stats.why, 'room');
+  T.end();
+}
+{
+  // No entry through a wall. Another order for a different vehicle in
+  // the same player slot should dispatch immediately, without a stale fee.
+  const T = await scene({ mine: { x: 60, z: 4.8, yaw: Math.PI / 2 }, wall: () => true });
+  T.st.car.wrecked = false;
+  assert.ok(T.D.impound(T.st.car, () => assert.fail('no fee for failed pickup')));
+  await T.until(() => T.S.stats.failed && !T.S.scene, 300);
+  T.G.fleet.currentId = 'replacement';
+  assert.ok(T.D.impound(T.st.car, () => assert.fail('no fee before pickup')));
+  await T.until(() => T.S.scene?.tow, 5);
+  assert.equal(T.S.scene.w.order.id, 'replacement');
+  T.end();
+}
+{ // Recovery must stop claiming a traffic slot when a new car takes it.
+  const T = await scene({ cars: [{ x: 60, z: 4.8 }] }), a = T.broken[0];
+  await T.until(() => T.S.hauls.length, 300);
+  a.towed = false; a.spawnN = 88; a.condition = 100; a.motion[4] = -150; a.motion[2] = 10;
+  await T.tick(1);
+  assert.equal(a.motion[4], -150); assert.equal(T.S.hauls.length, 0);
+  T.end();
+}
+for (const action of ['drive', 'replace']) {
+  const T = await scene({ mine: { x: 60, z: 4.8, yaw: Math.PI / 2 } });
+  T.st.car.wrecked = false;
+  let fee = 0;
+  assert.ok(T.D.impound(T.st.car, () => fee++));
+  await T.until(() => T.S.scene?.tow?.lift > .3, 300);
+  if (action === 'drive') T.st.mode = 'drive';
+  else T.G.fleet.currentId = 'another';
+  const pos = { ...T.st.car.pos };
+  await T.tick(30);
+  assert.deepEqual(T.st.car.pos, pos);
+  assert.equal(fee, 0); assert.ok(!T.S.hauls.length && !T.S.scene?.tow);
+  T.end();
+}
+console.log('[PASS] rear lift, snow recovery, release, cancellation, slot reuse and police tow');

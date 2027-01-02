@@ -5,7 +5,7 @@ import { GESTURES } from '../people/gestures.js';
 // Keep the ordinary walking clip below the waist. Both palms meet the crossbar
 // in rig metres, including while the worker lifts the blade to turn around.
 GESTURES.clear_entry = {
-  name: 'clear_entry', seconds: 0, ease: .12, need: null,
+  name: 'clear_entry', seconds: 0, ease: 0, need: null,
   run(o) {
     const { y, z, turn } = o.arg;
     o.spine(.22 - .14 * turn);

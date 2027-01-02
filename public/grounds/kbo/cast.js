@@ -1,6 +1,6 @@
 // Players, officials and fans use the same bodies, faces, clothes and recorded
 // movement as residents. Only the ball and sports equipment belong to the park.
-import { teams, sideOf, orderOf } from './teams.js';
+import { teams, playerKit, sideOf, orderOf } from './teams.js';
 import { number } from './lineup.js';
 import { stands } from './stands.js';
 import { UMPIRES } from '../baseball.js';
@@ -20,14 +20,11 @@ export function uniform(look,clubs,key,reserve=0){
   const age=ump?36+seed%18:fan?19+seed%43:21+seed%15;
   const profile=look.archAvatar({uuid:id,age},fan&&seed%2?'kr-office-f':'kr-office-m');
   delete profile.trim;delete profile.outer;profile.acc={};
-  const cap=ump?'#151c26':hex(club.cap);
-  const jersey=ump?'#242d3a':fan?hex(seed%3?club.trim:club.away):side?'#f6f4eb':hex(club.away);
-  const pants=ump?'slacks #535a64':fan?'jeans #3e526e':'track-pants '+(side?'#f5f3eb':'#bdc5cd');
-  const gear={
-    outfit:{wear:[pants,(fan?'tee ':'polo ')+jersey],shoes:'runners '+(fan?'#dddeda':ump?'#121419':hex(club.trim))},
-  };
-  if(!ump&&!fan&&side&&['LG','KIW'].includes(club.code))gear.outfit.pattern={polo:'pin'};
-  if(!fan||seed%3)gear.hat=['cap',cap];
+  if(!ump&&!fan)return {profile,opts:{id,age,gear:playerKit(club,side)}};
+  const jersey=ump?'#242d3a':hex(seed%3?club.trim:club.away);
+  const pants=ump?'slacks #535a64':'jeans #3e526e';
+  const gear={outfit:{wear:[pants,(fan?'tee ':'polo ')+jersey],shoes:'runners '+(fan?'#dddeda':'#121419')}};
+  if(!fan||seed%3)gear.hat=['cap',ump?'#151c26':hex(club.cap)];
   return {profile,opts:{id,age,gear}};
 }
 

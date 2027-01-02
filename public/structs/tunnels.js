@@ -1,3 +1,4 @@
+import { parkingB1 } from './parking-b1.js';
 import { decodeRoadStructures } from '../lib/road-structures.js';
 import { insidePoint, portalRamp } from './tunnel-ends.js';
 import { mangwon, mangwonPath } from './mangwon.js';
@@ -18,6 +19,7 @@ const CELL = 32, NH = 16;
 
 export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, teleport, velVec, toast, THREE, scene }) {
   const L = [], ramps = [], tunnels = [], grid = new Map(), pieces = [];
+  const parking=parkingB1({THREE,scene,streamer,st},pieces);
   let inT = null, approaching = null, outN = 0, cameBy = null; // cameBy: 차로 들어온 끝 [x, z], 지금 안에 있는 터널 {P, Y, w, G(격자)}
   const mkP = (p, q, w, y, t) => { const dx = q[0] - p[0], dz = q[1] - p[1], l = hypot(dx, dz) || 1; return { x: p[0], z: p[1], y, ux: dx / l, uz: dz / l, w, hw: w * .5 + .8, t }; };
   const key = (i, j) => i * 65536 + j;
@@ -102,9 +104,11 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       else if (t == 7 && nm) tolls.push({ x: (P[0][0] + P[1][0]) / 2, z: (P[0][1] + P[1][1]) / 2, y: min(Y[0], Y[1]), P, d: w, nm, toll: 1 });
     }
     items.length = 0; // the hooks below keep this scope, not the 3,000 outlines in it
+    recut = true; // A local opening may have been drawn before this data arrived.
     streamer.setHeightHook?.(hook);
     // 지상의 건물 바닥은 터널 노면까지 내려오지 않는다. 지상과 터널을 같은 좌표에서 구분한다.
     if (streamer.collider) streamer.collider.onTunnelFloor = (x, z, y) => {
+      if (parking.inside(x,y,z)) return true;
       if (!inT || inT.t === 8) return false;
       const floor = segY(inT.G, x, z);
       return floor != null && y >= floor - 1 && y <= floor + 2 && streamer.terrainHeightAt?.(x, z) > floor + 2.5;
@@ -156,6 +160,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   function rampY(x, z, h) { const y = segY(grid, x, z); return y != null && y < h ? y : h; }
   // streamer.heightAt 고리: 터널 안이면 그 터널 노면(옆으로 2.5 m 여유, 카메라도 터널 안에 머물게), 아니면 진입로
   function hook(x, z, h) {
+    if(parking.active) return parking.floor(x,z) ?? h;
     if (inT) { const y = segY(inT.G, x, z); if (y != null) return y; }
     // 차량 물리가 update보다 먼저 돈다. 입구 직전 프레임에 차가 노면에 있었으면
     // 앞바퀴와 차체가 입구를 넘는 순간부터 다음 구간의 높이를 사용한다.
@@ -456,6 +461,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   const pair = new Float64Array(4);
   let chase = null;
   function fitCamera(eye, target, sampleTerrainPair) {
+    if (parking.camera(eye,target)) return;
     if (inT) chase = inT.t === 8 ? null : inT;
     if (!chase) {
       // 입구에서 한 프레임 만에 시점이 낮아지지 않게 진입 직전 8 m 동안 미리 내린다.
@@ -471,6 +477,25 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       return;
     }
     const { G, t } = chase;
+    // The collision grid includes padding for a car. An orbiting camera in
+    // that margin can see the mountainside through the tunnel wall.
+    if(inT && t === 2 && chase.w0){
+      const segs=G.get(key(floor(eye.x/CELL),floor(eye.z/CELL)));
+      let best=Infinity,cx,cz;
+      if(segs)for(const s of segs){
+        const u=s[2]-s[0],v=s[3]-s[1],len=u*u+v*v;
+        if(!len)continue;
+        const f=((eye.x-s[0])*u+(eye.z-s[1])*v)/len;
+        if(f<0||f>1)continue;
+        const x=s[0]+f*u,z=s[1]+f*v,d=hypot(x-eye.x,z-eye.z);
+        if(d<best){best=d;cx=x;cz=z;}
+      }
+      const reach=max(.7,chase.w0*.5-.74);
+      if(best>reach&&best<Infinity){
+        eye.x=cx+(eye.x-cx)*reach/best;
+        eye.z=cz+(eye.z-cz)*reach/best;
+      }
+    }
     const endY = segY(G, eye.x, eye.z);
     if (!inT && (endY == null || abs(target.y - endY) > 6)) { chase = null; return; }
     let cap = eye.y;
@@ -501,8 +526,17 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   }
   const api = {
     fitCamera, setRailBores,
+    // The active height hook reports the pavement, even below a mountain.
+    // Use the actual bore here, including the first metres below the portal.
+    coveredAt(x,y,z) {
+      if(parking.inside(x,y,z))return true;
+      if (!inT) return false;
+      const h=segY(inT.G,x,z);
+      return h!=null && abs(y-h)<1.1 && (inT.t!==8 || streamer.terrainHeightAt?.(x,z)>h+3.3);
+    },
     portals: L, ramps, tunnels, tolls, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; }, detail,
     update(dt, P) {
+      if (parking.update(st.mode === 'drive' ? st.car.pos : P)) recut = true;
       // 지형은 자료 도착과 순간이동 직후에도 갱신한다. 소품과 표지판은 기존 주기 유지.
       const full = (tHole -= dt) <= 0;
       if (holes && (pieces.length || recut) && (firstMask || recut || full || trip !== st.tpFrom)) {

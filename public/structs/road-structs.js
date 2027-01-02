@@ -1390,6 +1390,8 @@ function dense(P, Y, step) {
 
 // 워커 extrude와 같은 정점 규약(B.v(x, y, z, 법선, 색, det, u, v), B.q)으로 점마다 높이 Y를 받는 판
 const segN = (P, i) => { const [ux, uz] = dir(P[i ? i - 1 : 0], P[i + 1 < P.length ? i + 1 : i]); return [-uz, ux]; };
+// surfaceDetail: the same masonry finish as -1, but sheltered from snow.
+const COVERED_FLOOR = -.75;
 function extrude(B, P, Y, prof, col, codes) {
   for (let e = 0; e + 1 < prof.length; e++) {
     // 높이(ya, yb)는 수 또는 점마다의 배열 (옹벽 윗선처럼 땅을 따라가는 단면)
@@ -1398,7 +1400,7 @@ function extrude(B, P, Y, prof, col, codes) {
     for (let i = 0; i < P.length; i++) {
       if (i) arc += dir(P[i - 1], P[i])[2];
       const [nx, nz] = segN(P, i), [px, pz] = P[i], fnx = nx * no, fnz = nz * no, k = .72 + .16 * ny + .1 * abs(fnx), sh = col.map(v => v * k);
-      const V = (o, y, u) => B.v(px + nx * o, Y[i] + (y.at ? y[i] : y), pz + nz * o, fnx, ny, fnz, sh, codes ? codes[i] : -1, u, arc);
+      const V = (o, y, u) => B.v(px + nx * o, Y[i] + (y.at ? y[i] : y), pz + nz * o, fnx, ny, fnz, sh, typeof codes === 'number' ? codes : codes ? codes[i] : -1, u, arc);
       const va = V(oa, ya, 0), vb = V(ob, yb, 1);
       if (prev >= 0) B.q(prev, prev + 1, vb, va);
       prev = va;
@@ -1796,8 +1798,8 @@ function build(items, ch, [B, ways], rg, overpass) {
       const seorae=B.seorae && seoraeBore(P[0]);
       if (seorae) seoraeFloor(B,q,h,w2,ASP);
       else {
-        ext(q, h, [[-w2, 0], [w2, 0]], ASP);
-        for (const o of um ? [-3.275,3.425] : [h2 - EO, EO + .15 - h2]) ext(q, h, [[o - .15, .02], [o, .02]], WHT);
+        ext(q, h, [[-w2, 0], [w2, 0]], ASP, COVERED_FLOOR);
+        for (const o of um ? [-3.275,3.425] : [h2 - EO, EO + .15 - h2]) ext(q, h, [[o - .15, .02], [o, .02]], WHT, COVERED_FLOOR);
       }
       const open = pair?.open ? pair.side : 0;
       if (open <= 0) { ext(q, h, [[w2, 0], [w2, 2.6]], TILE); ext(q, h, [[w2, 2.6], [w2, Hu]], up); }
@@ -1811,13 +1813,13 @@ function build(items, ch, [B, ways], rg, overpass) {
         }
       }
       const jamsu=jamsuMouth(P[0],false);
-      if (jamsu) ext(q,h,[[-.08,.02],[.08,.02]],[.7,.44,.03]);
+      if (jamsu) ext(q,h,[[-.08,.02],[.08,.02]],[.7,.44,.03], COVERED_FLOOR);
       const L = plen(q), nL = jamsu || seorae ? 1 : um || ichonPortal(P[0]) ? 2 : max(1, Math.round((W - (hood ? 2.6 : 1.1)) / 3.5));
       for (let s = 4; s < L; s += 8) {
         const [x, z, y, ux, uz] = along(q, h, s);
         const hc = H[min(H.length - 1, Math.round(s / L * (H.length - 1)))];
         for (const o of [h2 - .5, .5 - h2]) box(B, x - uz * o, y + hc - .35, z + ux * o, 1.2, .14, .3, LAMP, ux, uz, -1);
-        for (let k = 1; k < nL; k++) { const o = -h2 + EO + .15 + (W - 2 * EO - .3) * k / nL; box(B, x - uz * o, y + .01, z + ux * o, 3, .02, .14, WHT, ux, uz, -1); }
+        for (let k = 1; k < nL; k++) { const o = -h2 + EO + .15 + (W - 2 * EO - .3) * k / nL; box(B, x - uz * o, y + .01, z + ux * o, 3, .02, .14, WHT, ux, uz, COVERED_FLOOR); }
       }
     }
   };
@@ -1848,7 +1850,7 @@ function build(items, ch, [B, ways], rg, overpass) {
           hr[last-1]=top[last-1]+.9;
         }
       }
-      ext(q, h, [[-h2, 0], [h2, 0]], GR);
+      ext(q, h, [[-h2, 0], [h2, 0]], GR, cov.map(covered=>covered ? COVERED_FLOOR : -1));
       if (seorae && seoraePassage(q)) {
         // The cycleway crosses the mouth at a slight angle. Reuse the
         // last row of the floor and tuck the apron under the path edge.

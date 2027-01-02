@@ -40,7 +40,7 @@ export function shopSearch(g, city, label, request) {
     if (live.length === 14) break;
   }
   return {
-    label, live: !!live.length,
+    label, live: !!live.length, beforeRelease: request.beforeRelease, beforeMove: request.beforeMove,
     rows(rows) {
       // In a sparse neighbourhood the usual nine search cells can reach beyond loaded signs.
       if (live.length) return live;

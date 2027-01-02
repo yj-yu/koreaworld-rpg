@@ -456,13 +456,16 @@ export function createShopFrames({ THREE }, scene) {
         if (!stair && styled?.thresholds?.length) {
           if (styled.thresholds.some(t => Math.hypot(t.x - x - rx * m, t.z - z - rz * m) < .02)) return;
         }
+        let left = Infinity, right = -Infinity;
         for (const [x0, x1, y0, y1, d0, depth, [r, g, b], lift] of doorSteps(s + from, s + to, (t, o) => H(x + rx * t + nx * o, z + rz * t + nz * o) - y, d < CLOSE)) {
           const t = (x0 + x1) / 2;
           list.add(x + rx * t + nx * d0, y + (y0 + y1) / 2, z + rz * t + nz * d0, rx, rz, nx, nz, x1 - x0, y1 - y0, depth, r, g, b, lift);
+          left = Math.min(left, x0 - m);
+          right = Math.max(right, x1 - m);
           steps++;
         }
         if (!stair && list.count > offset) {
-          run = [x + rx * m, z + rz * m, begin, list.count];
+          run = [x + rx * m, z + rz * m, begin, list.count, rx, rz, left, right];
           runs.push(run);
         }
       };
@@ -522,7 +525,7 @@ export function createShopFrames({ THREE }, scene) {
         landings = [];
         // Reduced mode skips the door scan. Release the old street's
         // positions so shopFor can use its normal sign-based fallback.
-        if (g.scene) g.scene.userData.shopDoors = [];
+        if (g.scene) { g.scene.userData.shopDoors = []; g.scene.userData.shopStepRuns = landings; }
         // Real stairs remain walkable on a phone. All ordinary trim stays off.
         if (flight) {
           const list = boxList(); flight.draw(list, false); set.show(list);
@@ -552,11 +555,14 @@ export function createShopFrames({ THREE }, scene) {
     stats.busy = !!job;
     if (!job) return;
     const t0 = performance.now();
-    do { const r = job.next(); if (r.done) { landings = r.value.runs; set.show(r.value.list); entrance.show(flight, st.collider); if (g.scene) g.scene.userData.shopDoors = r.value.ways; stats.bays = r.value.count; stats.boards = r.value.boards; stats.steps = r.value.steps; stats.bars = r.value.list.count; current = job = null; stats.busy = false; break; } } while (performance.now() - t0 < budget);
+    do { const r = job.next(); if (r.done) { landings = r.value.runs; set.show(r.value.list); entrance.show(flight, st.collider); if (g.scene) { g.scene.userData.shopDoors = r.value.ways; g.scene.userData.shopStepRuns = landings; } stats.bays = r.value.count; stats.boards = r.value.boards; stats.steps = r.value.steps; stats.bars = r.value.list.count; current = job = null; stats.busy = false; break; } } while (performance.now() - t0 < budget);
     stats.longest = Math.max(stats.longest, performance.now() - t0);
   }
   stats.tick = tick;
   const loop = () => { if (dead) return; raf = nextTurn(loop); tick(); };
   if (typeof requestAnimationFrame === 'function') raf = nextTurn(loop);
-  return { tick, dispose() { dead = true; listeners.delete(clearSills); dropTurn(raf); entrance.show(null); set.dispose(); } };
+  return { tick, dispose() { dead = true;
+    const data = game()?.scene?.userData;
+    if (data?.shopStepRuns === landings) delete data.shopStepRuns;
+    listeners.delete(clearSills); dropTurn(raf); entrance.show(null); set.dispose(); } };
 }

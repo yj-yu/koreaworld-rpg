@@ -134,13 +134,14 @@ function prismFaces(A, bucket, base, top, y0, y1, w, d, length, hex, bayW, floor
   const q00 = top(-hx, y1, -hz), q10 = top(hx, y1, -hz), q11 = top(hx, y1, hz), q01 = top(-hx, y1, hz);
   const span = bayW > 0 ? bayW * 4 : UV_METRIC;
   const uW = w / span, uD = d / span, vH = length / (floorH > 0 ? floorH * 4 : UV_METRIC);
-  const front = A.rgb(hex, 1), back = A.rgb(hex, 0.94);
-  quad(g, p01, p11, q11, q01, front, uW, vH);
-  quad(g, p10, p00, q00, q10, back, uW, vH);
-  quad(g, p00, p01, q01, q00, A.rgb(hex, 0.89), uD, vH);
-  quad(g, p11, p10, q10, q11, A.rgb(hex, 0.92), uD, vH);
+  // The wall shades only dim the same base colour. A bright cap still needs the clamp in rgb.
+  const wall = A.rgb(hex);
+  quad(g, p01, p11, q11, q01, wall, uW, vH);
+  quad(g, p10, p00, q00, q10, wall, uW, vH, 0.94);
+  quad(g, p00, p01, q01, q00, wall, uD, vH, 0.89);
+  quad(g, p11, p10, q10, q11, wall, uD, vH, 0.92);
   if (capTop) quad(g, q01, q11, q10, q00, A.rgb(hex, 1.05), w / UV_METRIC, d / UV_METRIC);
-  if (capBottom) quad(g, p00, p10, p11, p01, back, w / UV_METRIC, d / UV_METRIC);
+  if (capBottom) quad(g, p00, p10, p11, p01, wall, w / UV_METRIC, d / UV_METRIC, 0.94);
 }
 
 // The soffit follows the same facets as the top. Close the ends of an open arc.
@@ -194,12 +195,11 @@ export class LandmarkAssembler {
       cos.push(Math.cos(a));
       sin.push(Math.sin(a));
     }
-    const v = h / (floorH > 0 ? floorH * 4 : UV_METRIC);
+    const wall = this.rgb(hex), v = h / (floorH > 0 ? floorH * 4 : UV_METRIC);
     for (let i = 0; i < segs; i++) {
       const j = (i + 1) % segs, a = bottom[i], b = bottom[j];
       const u = Math.hypot(b[0] - a[0], b[2] - a[2]) / (bayW > 0 ? bayW * 4 : UV_METRIC);
-      const color = this.rgb(hex, 0.88 + 0.12 * Math.abs(cos[i]));
-      quad(g, b, a, top[i], top[j], color, u, v);
+      quad(g, b, a, top[i], top[j], wall, u, v, 0.88 + 0.12 * Math.abs(cos[i]));
     }
     const cap = (ring, y, rx, rz, up) => {
       const color = this.rgb(hex, up ? 1.04 : 0.78);
@@ -755,13 +755,9 @@ function buildFarSilhouette(id, scratch) {
     return null;
   }
   if (!scratch) return g.toGeometry();
-  // Only the current building owns a span. The next one overwrites the
-  // same double-precision working arrays after the UV adjustments above.
-  if (g.count) return [g.pos, g.nor, g.uv, g.col].map((values, i) => {
-    const out = new Float32Array(g.count * (i === 2 ? 2 : 3));
-    for (let j = 0; j < out.length; j++) out[j] = values[j];
-    return out;
-  });
+  // The page consumes the adjusted UVs before the next building
+  // overwrites the same double-precision working arrays.
+  if (g.count) return g;
 }
 
 // ── 동적 충돌 폴리곤 생성 (광화문 3홍예문 보행 통과 포함) ────────────────

@@ -2,8 +2,19 @@
 export function compression(c){
   const {T,scene}=c, cells=new Map(), limit=c.g.env?.quality==='low'?384:1536;
   const history=new Map(),retained=limit*3;
-  const plane=new T.CircleGeometry(.23,8);
-  const mat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false,blending:T.MultiplyBlending,premultipliedAlpha:true,polygonOffset:true,polygonOffsetFactor:-1});
+  // A single soft mask for all contacts. Keep the centre pressure while
+  // fading into neighbouring cells, without drawing polygon edges.
+  const plane=new T.PlaneGeometry(.46,.46);
+  const size=32,pixels=new Uint8Array(size*size*4).fill(255);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const r=Math.hypot(x+.5-size/2,y+.5-size/2)/(size/2-1);
+    const a=Math.max(0,Math.min(1,(1-r)/.8));
+    pixels[(y*size+x)*4+3]=Math.round(255*a*a*(3-2*a));
+  }
+  const mask=new T.DataTexture(pixels,size,size);
+  mask.minFilter=mask.magFilter=T.LinearFilter;
+  mask.needsUpdate=true;
+  const mat=new T.MeshBasicMaterial({map:mask,color:0xffffff,transparent:true,depthWrite:false,blending:T.MultiplyBlending,premultipliedAlpha:true,polygonOffset:true,polygonOffsetFactor:-1});
   const mesh=new T.InstancedMesh(plane,mat,limit), m=new T.Matrix4(), color=new T.Color();
   mesh.name='compressed snow';mesh.frustumCulled=false;mesh.count=0;scene.add(mesh);
   const key=(x,y,z)=>Math.floor(x/.32)+','+Math.round(y/1.5)+','+Math.floor(z/.32);
@@ -55,6 +66,6 @@ export function compression(c){
       mesh.count=i;mesh.visible=i>0;
       if(i)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
     },
-    dispose(){scene.remove(mesh);mesh.dispose();mat.dispose();plane.dispose();cells.clear();history.clear();}
+    dispose(){scene.remove(mesh);mesh.dispose();mask.dispose();mat.dispose();plane.dispose();cells.clear();history.clear();}
   };
 }

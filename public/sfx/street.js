@@ -182,7 +182,7 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
     const e = g.camera?.matrixWorld?.elements; ears.x = P.x; ears.y = (P.y || 0) + (driving ? 1.1 : 1.6); ears.z = P.z; if (e) { ears.rx = e[0]; ears.rz = e[2]; }
     const height = max(0, (P.y || 0) - (g.heightAt?.(P.x, P.z) ?? P.y ?? 0)), open = driving && g.fleet?.currentSpec?.kind === 'moto';
     if (st.metro || st.space || height > 1500) { if (voices.size || Object.keys(loops).length) silence(); ramp(bus.gain, 0, .3); return; } // 지하철 안, 우주
-    const damp=snowMuffle(W?.snowCover);
+    const damp=snowMuffle(W?.lying ?? W?.snowCover);
     inside = indoor || driving || riding; ramp(bus.gain, LOUD * damp.gain * (indoor ? .28 : open ? .8 : driving ? .5 : riding ? .4 : flying ? .55 : 1), .3); ramp(mute.frequency, indoor ? 650 : open ? damp.cut : driving || riding ? 1500 : damp.cut, .3);
     const t = ctx.currentTime, wet = W?.wetCover || 0, rain = W?.mode === 'rain' ? 1 : W?.mode === 'snow' ? .5 : 0, hour = Number(g.hour ?? g.clockH?.()) || 0, A = g.traffic?.agents;
 

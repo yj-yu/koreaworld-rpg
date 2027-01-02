@@ -7,5 +7,12 @@ const c={g,T,scene,p,time:0,cover:1,fall:1,burial:0,at:()=>({snow:1}),fx:{add(){
 g.streamer.collider.roadCeilAt=(x,z,y)=>y<3?4:Infinity;
 const w=winterField(T,scene,g);w.update(.1,p,1,1);
 assert.equal(w.at(0,0,0).snow,0);assert.equal(w.at(0,6,0).snow,1);
+assert.equal(w.at(4,1,0).snow,0);
+assert.equal(w.at(4,6,0).snow,1);
+g.tunnels={coveredAt:(x,y,z)=>x===4&&y===6&&z===0};
+assert.deepEqual(w.at(4,6,0),{snow:0,wet:0,ice:false,clean:true,roof:true,mu:1});
+assert.equal(w.at(4,9,0).snow,1);
+delete g.tunnels;
+assert.equal(w.at(4,6,0).snow,1);
 g.heightAt=()=>10;assert.ok(w.sheltered(8,0,0));w.dispose();
 console.log('PASS frost-shelter');

@@ -20,11 +20,27 @@ const text=x=>typeof x==='string'&&x.length<=512;
 const fields=(value,names)=>map(value) && Object.keys(value).every(k=>names.includes(k));
 const records=(value,test)=>map(value)&&Object.entries(value).every(([key,x])=>text(key)&&test(x));
 
+function validPasses(rows) {
+  const day = n => Number.isSafeInteger(n) && Math.abs(n) <= 100000000;
+  const ranges = a => Array.isArray(a) && a.length > 0 && a.length % 2 === 0 &&
+    a.every((n,i)=>day(n) && (i === 0 || (i % 2 ? n >= a[i-1] : n > a[i-1] + 1)));
+  return map(rows) && Object.entries(rows).every(([id,r])=>text(id) && id.length>1 && id[0]==='@' &&
+    fields(r,['rent','rentDays','ticket','ticketDays','voucher']) && ('rent' in r || 'ticket' in r) &&
+    ['rent','ticket'].every(key => (key in r ? day(r[key]) : !(key+'Days' in r)) &&
+      (!(key+'Days' in r) || ranges(r[key+'Days']))) &&
+    (!('voucher' in r) || ('ticket' in r && count(r.voucher))));
+}
+
 function validQuest(k,value) {
+  if (k==='dayPasses') return validPasses(value);
   if (k==='xp') return count(value);
   // quests.js initializes jumps even on a new game. Both it and the job
   // streak belong to the player, while the wallet stays with the citizen.
   if (['visited','jobsDone','jumps','gates','career'].includes(k)) return records(value,count);
+  if (k==='football') return fields(value,['slot','games','ticks','goals','passes','tackles','saves','earned','fixture','through','bonus']) &&
+    Object.values(value).every(count) && value.slot<22;
+  if (k==='baseball') return fields(value,['club','order','games','pa','hits','hr','rbi','walks','bf','pitches','so','steals','catches','earned']) &&
+    Object.values(value).every(count) && value.club<10 && value.order<10;
   if (k==='shift') return fields(value,['n','at']) && count(value.n) && value.n>0 && count(value.at);
   if (k==='photos') return records(value,x=>fields(x,['name','takenAt'])&&text(x.name)&&count(x.takenAt));
   // The walk writes one ordered prefix per season. Reject any row the

@@ -386,12 +386,16 @@ console.log('[PASS] shared driver rig, cancellation, fall, pursuit and release')
     window.__game.quests = { won: 50000, stats() { return { won: this.won }; }, addWon(n) { this.won += n; payments.push(n); return true; } };
     window.__game.traffic.wantedSpec = { fine: [0, 30000, 100000, 300000, 700000, 1500000], tow: 40000 };
     payments.length = 0; messages.length = 0;
+    let order;
+    window.__game.traffic.dispatch = { impound(car, taken) { assert.equal(car, isolated.car); assert.ok(!order); order = taken; return true; } };
     isolated.mode = 'drive'; const y0 = isolated.car.pos.y;
     wanted.add(3);
     for (let i = 0; i < 360; i++) { wanted.tick(dt, true, incident); render(); }
     assert.deepEqual(payments, [-50000], 'fine capped by the wallet, nothing left for the tow');
     assert.ok(messages.includes('bustedShort 300,000 50,000'), messages.join('|'));
-    assert.ok(isolated.car.pos.y < y0 - 1000, 'towed');
+    assert.equal(isolated.car.pos.y, y0, 'awaits a tow truck on the road');
+    assert.equal(typeof order, 'function'); order();
+    assert.deepEqual(payments, [-50000], 'the tow cannot overdraft the wallet');
     isolated.car.pos.y = y0; globalThis.__koopLib = lib;
   } finally {
     window.__game = game;

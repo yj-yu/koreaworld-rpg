@@ -53,6 +53,13 @@ async function start(id, mobile) {
     g.endShot();
     await g.teleport(x,z);
   }, {site, pos:frame(site).map(0,52+site.stop-4)});
+  await page.evaluate(async id => {
+    const q = await __game.ensureQuests();
+    q.state.career.baseball = 1;
+    await q.startJob('baseball');
+    __game.st.duty.job.sign(id === 'a' ? 0 : 2, id === 'a' ? 0 : 1);
+    q.toggle(false);
+  }, id);
   await page.click('.kb-open');
   await page.waitForSelector('.kb-lineup');
   await page.evaluate(() => {
@@ -93,10 +100,13 @@ try {
   }, 130);
   await a.evaluate(() => __game.online.join('kbotest','TesterA'));
   await a.waitForFunction(() => game.online && game.leader);
-  await a.evaluate(() => { game.choose(11); game.start(2,0,Date.now()); });
+  await a.evaluate(() => { game.start(2,0,Date.now()); game.begin(Date.now()+11000); });
+  await a.click('.kb-lineup');
+  await a.click('.kb-contract button');
   await b.evaluate(() => __game.online.join('kbotest','TesterB'));
   await b.waitForFunction(() => game.count === 2 && game.s.clubs.join() === '2,0');
-  await b.evaluate(() => game.choose(game.batter));
+  await b.tap('.kb-lineup');
+  await b.tap('.kb-contract button');
   await play(a,true);
   await play(b,false);
   await a.waitForFunction(() => game.count === 2 && game.owners.size === 2);
@@ -104,9 +114,15 @@ try {
   const result = await a.evaluate(() => plays.find(r => r[1] === 38 && r[2] > 1));
   await b.waitForFunction(t => plays.some(r => r[0] === t), result[0], {timeout:5000});
   assert.ok((await b.evaluate(() => plays)).some(r => isDeepStrictEqual(r,result)));
+  for (const [page, job, other] of [[a,'bf','pa'],[b,'pa','bf']]) {
+    await page.waitForFunction(job => __game.quests.state.baseball[job] > 0, job, {timeout:90000});
+    const row = await page.evaluate(() => __game.quests.state.baseball);
+    assert.ok(row.earned > 0 && row.games === 1 && !row[other]);
+  }
+  console.log('[PASS] Two contracts, one shared plate appearance, separate career records and pay');
   for(const page of [a,b])await page.evaluate(()=>{window.stopInput=true;});
   await b.evaluate(()=>game.choose(2));
-  await a.evaluate(async()=>{
+  const setupTime=await a.evaluate(async()=>{
     const {initial,play}=await import('/grounds/kbo/rules.js');
     const now=game.t+game.time*1000;
     game.s={...initial(2,0),next:[1,0],on:[2,0,0]};
@@ -123,8 +139,11 @@ try {
       }
       return false;
     };
+    return game.t;
   });
-  await b.waitForFunction(()=>game.s.on[0]===2&&!game.pitch,null,{timeout:7000});
+  // The paid plate appearance can itself put the leadoff hitter on first.
+  // Wait for the new pitch clock too, or the replacement is sent for the old pitch.
+  await b.waitForFunction(t=>game.t===t&&game.s.on[0]===2&&!game.pitch,setupTime,{timeout:7000});
   await b.tap('.kb-lineup');
   await b.tap('.kb-tabs button:first-child');
   await b.selectOption('.kb-subs select','2');

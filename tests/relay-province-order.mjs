@@ -82,7 +82,8 @@ for (const left of [7,0]) {
 // route. Progress replaces passMail with a new array after each first stamp.
 const all = REGIONS.flatMap(region=>listings.get(region));
 assert.equal(all.filter(route=>!route.round).length,726);
-assert.equal(all.filter(route=>route.round).length,264);
+// 264 rounds within one county and 94 that link two counties (relay-rounds.mjs).
+assert.equal(all.filter(route=>route.round).length,264+94);
 const national = all.map(route=>route.id);
 assert.equal(new Set(national).size,national.length);
 const saved = {};

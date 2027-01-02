@@ -2,13 +2,63 @@
 // ground (public/props/landmark-ground.js). Every number has to be the one three would have given, whatever the file stores.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { bounds, boundsOf, copyRow, orderOf, rowOf } from '../public/lib/corner-rows.js';
+import { bounds, boundsOf, copyRow, cornerPage, orderOf, rowOf } from '../public/lib/corner-rows.js';
 import { mergeSteps } from '../src/landmarks/merge-glb.js';
 
 let seed = 7;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 const same = (a, b, what) => { assert.equal(a.length, b.length, what); for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) assert.fail(`${what}: number ${i} is ${a[i]}, three says ${b[i]}`); };
 const byThree = (a, n, size, none = 0) => { const out = new Float64Array(n * size); for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) out[i * size + c] = c < a.itemSize ? a.getComponent(i, c) : none; return out; };
+
+// Only share corners whose eleven Float32 values agree. A later
+// building has its own transform even if all local coordinates match.
+{
+  const wall = () => ({
+    count: 6, pos: [1,0,0, 1,1,0, 0,1,0, 1,0,0, 0,1,0, 0,0,0],
+    nor: Array(6).fill([0,0,1]).flat(), col: Array(18).fill(.75),
+    uv: [0,0, 1,0, 1,1, 0,0, 1,1, 0,1],
+  });
+  const indices = source => {
+    const page = cornerPage(1, () => {}), row = {};
+    page.add(row, source);
+    return [...page.index([row])];
+  };
+  const q = wall();
+  q.pos[9] += Number.EPSILON;
+  assert.deepEqual(indices(q), [0, 1, 2, 0, 2, 3]);
+  for (const [key, size] of [['pos', 3], ['nor', 3], ['uv', 2], ['col', 3]]) {
+    const seam = wall();
+    seam[key][3 * size + 1] = key === 'col' ? .8 : -0;
+    assert.deepEqual(indices(seam), [0, 1, 2, 3, 2, 4], key);
+  }
+
+  // Check a partial column copy followed by cancellation. No source
+  // belongs to the page, each temporary buffer gets returned once.
+  const dropped = new Set();
+  const pair = cornerPage(2, a => { assert.ok(!dropped.has(a)); dropped.add(a); });
+  pair.add({}, q);
+  pair.add({}, wall());
+  assert.equal(pair.vertices, 8);
+  const positions = pair.column(0, 3);
+  pair.discard();
+  assert.equal(dropped.size, 5);
+  assert.ok(!dropped.has(positions));
+  assert.deepEqual(positions.subarray(12), positions.subarray(0, 12));
+
+  // 65535 is reserved for primitive restart when drawing with shorts.
+  const count = 65532, pos = new Float32Array(count * 3), zero = new Float32Array(count * 3);
+  for (let j = 0; j < count; j++) pos[3 * j] = j;
+  for (const size of [65535, 65536]) {
+    const page = cornerPage(2, () => {}), rows = [{}, {}];
+    page.add(rows[0], { count, pos, nor: zero, col: zero, uv: zero });
+    page.add(rows[1], { ...wall(), count: size === 65535 ? 3 : 6 });
+    const ix = page.index(rows);
+    assert.equal(page.vertices, size);
+    assert.equal(ix.BYTES_PER_ELEMENT, size === 65535 ? 2 : 4);
+    assert.equal(rows[1].start, count * ix.BYTES_PER_ELEMENT);
+    assert.deepEqual([...ix.subarray(count)], [0, 1, 2, 0, 2, 3].slice(0, rows[1].count).map(i => count + i));
+  }
+}
 
 // 1. Every kind of number, plain and woven into one buffer with others, as it is and as a share of the largest
 const KINDS = [Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array];

@@ -34,7 +34,8 @@ export const sites = [
     before:'175763620325df46360ecb08fd637f97b1c979b0c7ac4174b63adbd509f335c7',
     // settle-lots (8d8e0a3dd) lowered 38 yard vertices elsewhere in this tile; none under this grade.
     // The ground under raised roads (grade-road-terrain --decks, 2026-12-24) lowered 25 vertices 300 m west of it.
-    after:'d0c352e9deab4d0dc7ca6d8f6372bdff6e045f15662bbb84e47461243e1e689e',
+    // ease-cycle-climbs (2027-01-02) moved 75 vertices under the cycle path of the river bank, two of them on the last shoulder of this grade (weight .02 and .16).
+    after:'d7deecb24e1aaaeb5e7f442361726b38783d621b18f3662bc6de33bafe224fe3',
     profile:[
       [-143,12.35,-.035945],[-117,11.58,-.021724],[-92,11.15,0],[-69,11.45,.021141],
       [-45,12.82,.054810],[-32,13.51,.001620],[-20,13.52,0],[0,13.04,-.003692],
@@ -49,7 +50,8 @@ export const sites = [
     // settle-lots (8d8e0a3dd) lowered 375 yard vertices and estate lawn (f12693089) recovered 11 cells elsewhere in this tile;
     //   grade-road-terrain --decks (2026-12-24) lowered 8 vertices 250 m west of it;
     //   none under this grade. grade-seongsu-south (2026-12-25) brought the streets of the tile to the survey, this one too.
-    after:'ca433d1e676d567b02d9593d0ba4c732c49dbd8ec9e40b20b4bd8060c5316b20',
+    // ease-cycle-climbs (2027-01-02) moved 31 vertices of the tile, none under this grade.
+    after:'0515ee51fe3ae7c488cbd11a58f49767b04b9ba8bab5df5bd071029170d916c9',
     profile:[
       [-190,22.8,0],[-150,22.6,-.009475],[-117,20.65,-.065273],[-85,18.32,-.07241],
       [-50,15.8,-.04223],[-32,15.23,0],[-20,15.28,.006587],[0,15.7,.02218],

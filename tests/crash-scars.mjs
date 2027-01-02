@@ -2,9 +2,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as T from 'three';
-import { CAP, FAR, createGlassBits } from '../public/app-ext/glass-bits.js';
 import { addFall } from '../public/app-ext/scooter-scars.js';
 import { findWheels } from '../public/app-ext/fleet-wheels.js';
+
+// Glass captures Math.random at import. Replay the same scatter for the
+// single-window sample without changing the fleet's other sources of randomness.
+const originalRandom = Math.random;
+let seed = 42;
+Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const { CAP, FAR, createGlassBits } = await import('../public/app-ext/glass-bits.js').finally(() => {
+  Math.random = originalRandom;
+});
+
 const dir = new URL('../public/', import.meta.url), read = p => fs.readFileSync(new URL(p, dir));
 globalThis.fetch = async url => new Response(read(url.replace('fleet-core', 'fleet-pack')));
 globalThis.document = { baseURI: dir.href, getElementById: () => null, createElement: () => ({ getContext: () => new Proxy({ getTransform: () => ({ e: 0 }) }, { get: (o, k) => o[k] || (() => {}) }) }) };
@@ -26,16 +35,16 @@ const pieces = m => { // middle of every piece, in the world
 };
 
 // 1) A door hit: the pieces fall on that side of the car, lie on the ground, stay there and then cost no more writing
-{
+for (const side of [-1, 1]) {
   const { c, run, bits, scene } = game('sedan_c'), W = specs.sedan_c.width / 2;
-  c.onHit(2.5, -1, 0); run(); assert.ok(!bits(), 'a tap breaks nothing and adds no draw');
-  c.hitAt = { x: -W, z: 0, half: .8 }; c.onHit(9, -1, 0); run(300);
+  c.onHit(2.5, side, 0); run(); assert.ok(!bits(), 'a tap breaks nothing and adds no draw');
+  c.hitAt = { x: side * W, z: 0, half: .8 }; c.onHit(9, side, 0); run(300);
   const m = bits(), at = pieces(m); assert.ok(m.visible && at.length > 60 && at.length <= CAP, at.length + ' pieces');
   assert.ok(at.every(p => Math.abs(p[1] - GROUND) < .03), 'all on the ground');
-  assert.ok(at.filter(p => p[0] < FX - W + .15).length > at.length * .85, 'beside the broken window');
+  assert.ok(at.filter(p => side * (p[0] - FX) > W - .15).length > at.length * .85, 'beside the broken window');
   const v = m.geometry.attributes.position.version; run(120); assert.equal(m.geometry.attributes.position.version, v, 'lying pieces are not written again');
   assert.ok(m.frustumCulled && m.geometry.boundingSphere.radius < 12);
-  c.onHit(9, -1, 0); run(200); assert.equal(pieces(m).length, at.length, 'a broken window does not break again');
+  c.onHit(9, side, 0); run(200); assert.equal(pieces(m).length, at.length, 'a broken window does not break again');
   c.pos.x += FAR + 5; run(70); assert.ok(!m.visible, 'left behind');
   let n = 0; scene.traverse(o => { n += o.name === 'glass-bits'; }); assert.equal(n, 1);
 }

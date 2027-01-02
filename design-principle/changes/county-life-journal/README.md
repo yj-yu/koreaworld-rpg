@@ -4,12 +4,12 @@
 
 The PR identifies the proposed commit. Both sides use the real NPC controls and translator with the same minimal walker, before starting a journal. The visual comparison isolates the two buttons, excluding the 3D scene and other HUD elements. Chromium, CSS pixels, DPR 1, Asia/Seoul, reduced motion, fresh storage. See journal-ko and journal-en for Korean and English.
 
-| 입력 / Input | 크기 / Viewport | 차이 / Changed KO · EN |
+| 입력 / Input | 크기 / Viewport | 차이 / Changed KO, EN |
 | --- | --- | --- |
-| PC | 1280 × 720 | 0.62% · 0.65% |
-| 세로 터치 / Portrait touch | 390 × 844 | 2.18% · 2.42% |
-| 가로 터치 / Landscape touch | 844 × 390 | 1.42% · 1.89% |
+| PC | 1280 × 720 | 0.62%, 0.65% |
+| 세로 터치 / Portrait touch | 390 × 844 | 2.18%, 2.42% |
+| 가로 터치 / Landscape touch | 844 × 390 | 1.42%, 1.89% |
 
-기존 단추는 변형된 말풍선 안에서 줄이 바뀌며 가로 화면 위로 잘렸다. 수정본에서는 일정 따라가기 위에 14px 글자와 44px 높이의 터치 영역으로 표시되고 지도·사진·모달·실내에서는 숨는다.
+기존 단추는 변형된 말풍선 안에서 줄이 바뀌며 가로 화면 위로 잘렸다. 수정본에서는 일정 따라가기 위에 14px 글자와 44px 높이의 터치 영역으로 표시되고 지도, 사진, 모달, 실내에서는 숨는다.
 
 The transformed bubble previously wrapped the label and clipped it in landscape (top −86px KO, −35px EN). The journal now sits above Follow schedule on one line (top 120px in both languages, 44px touch target, 14px type), hidden in map, photo, modal and indoor modes.

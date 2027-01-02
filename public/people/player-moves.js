@@ -87,6 +87,14 @@ const LIST = {
   sleep: [(o, t) => { const b = sin(t * 1.35); o.spine(-.012 * b); o.head(.22, .10); o.knee('L', .02, .04, .07); o.knee('R', .22, .42, .12); o.hand('L', { at: 'belly', off: [.02, .02, .022 + .006 * b], palm: [-.1, .05, -1], fingers: [-.95, .1, 0], pole: [1, -.35, -.5], hand: 'rest' }); o.hand('R', { off: [.30, -.98, .0], palm: [-.2, 0, -1], fingers: [.05, -1, 0], pole: [1, 0, -.3], hand: 'rest', level: true }); o.mood({ blink: 1 }); }, .7],
 
   // ---- at home
+  // The home's pot supplies both targets. Its spoon moves with the
+  // cooking clock, including after a skipped render.
+  stirPot: [(o) => {
+    const g = o.arg; if (!g?.hand || !g.handle) return;
+    o.spine(.18); o.head(.29);
+    o.hand(o.side, { point:g.hand, palm:[-.72, -.48, .28], fingers:[-.22, -.78, .68], pole:[.88, -.7, -.28], hand:'shaft', via:'grip' });
+    o.hand(o.other, { point:g.handle, palm:[-.25, -.93, 0], fingers:[-.15, -.08, 1], pole:[.85, -.77, -.31], hand:'shaft', via:'grip' });
+  }, .25],
   stir: [(o, t) => { const a = t * 3.6, y = top(o); o.spine(.12); o.head(.34); o.hand(o.side, { point: front(o, -.14 + .055 * cos(a), y + .17, .42 + .055 * sin(a)), palm: [-.6, -.5, -.4], fingers: [-.35, -.55, .75], pole: [.9, -.7, -.3], hand: 'pinch', via: 'index' }); o.hand(o.other, { point: front(o, .20, y + .07, .34), palm: [-.6, -.7, 0], fingers: [-.2, -.05, 1], pole: [.9, -.7, -.4], hand: 'shaft', via: 'grip' }); }, .4, 'spoon'],
   scrub: [(o, t) => { const a = t * 6.5, y = top(o); o.spine(.24); o.head(.32); o.hand(o.side, { point: front(o, -.05 + .05 * cos(a), y + .03 + .02 * sin(a), .40 + .04 * sin(a)), palm: [-.9, -.3, -.2], fingers: [-.4, -.3, .8], pole: [.9, -.7, -.3], hand: 'cup' }); o.hand(o.other, { point: front(o, .07, y + .02, .42), palm: [-.9, .3, -.2], fingers: [-.35, -.1, .9], pole: [.9, -.7, -.3], hand: 'cup' }); }, .4],
   wash_face: [(o, t) => { const u = (t % 2.6) / 2.6, k = smooth((u - .28) / .16) * smooth((.86 - u) / .14), y = top(o); o.spine(.52 + .06 * k); o.head(.30); both((s, z) => { o.hand(s, { point: front(o, z * .045, y + .10, .34), palm: [-.5, .85, 0], fingers: [-.25, 0, 1], pole: [.9, -.6, -.3], hand: 'cup' }); o.hand(s, { at: 'cheek', off: [.012, .008 + .018 * sin(t * 13), .022], palm: [-.35, 0, -1], fingers: [-.2, 1, 0], pole: [.8, -1, .1], hand: 'flat', via: 'palm', k }); }); o.mood({ blink: .15 + .85 * k }); }, .4],

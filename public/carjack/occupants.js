@@ -14,6 +14,7 @@ export const CABIN = {
   cab_2s: {}, // 자율주행차라 운전대가 없다
   ambulance: { wheel: [.96, .90] },
   truck_1t: { wheel: [1.24, 1.77], rim: .2, lean: -.95, roof: 1.92, floor: .66, seats: [[.5, .67, 1.27], [-.5, .67, 1.27]] },
+  snowplow: { wheel: [1.953, 1.831], rim: .21, lean: -.95, roof: 2.68, floor: 1.05 },
   firetruck: { wheel: [1.65, 3.60], rim: .2, lean: -.95, roof: 2.42, floor: 1.14, seats: [[.62, 1.22, 3.0], [-.62, 1.22, 3.0]] },
   swat: { wheel: [1.70, .80], rim: .2, lean: -.95, roof: 2.36, floor: .97, seats: [[.5, 1.2, .30], [-.5, 1.2, .30]] },
   shuttle: { wheel: [1.20, 4.66], roof: 2.7, floor: .46 },
@@ -263,6 +264,8 @@ export function createPanes(THREE, budget = 3) {
   }
   const list = [];
   function show(ext, id) {
+    // The plough already has a separate translucent pane and animated blade.
+    if (ext.plough) { hide(); return true; }
     // 거리에 따라 형상이 바뀌면(fleet-light.js) 새 형상에서 다시 나눈다
     let k = id; list.length = 0;
     ext.traverse(o => { if (o.isMesh && !o.userData.pane) { list.push(o); k += '|' + (swaps.get(o)?.to === o.geometry ? swaps.get(o).from : o.geometry).id; } });

@@ -3,6 +3,7 @@
 import { HZ, breakAt, secondAt, endAt, interval, finished, attack, lost, stats } from './clock.js';
 export const LIVE = 0, KICKOFF = 1, THROW = 2, CORNER = 3, SIX = 4, OFFSIDE = 5, FREE = 6, PENALTY = 7, GOAL = 8;
 export const PASS = 1, SHOT = 2, CHIP = 3, TACKLE = 4;
+export const teams = ['레드','블루'];
 export const roles = ['GK','RB','CB','CB','LB','DM','CM','CM','RW','ST','LW'];
 export const shirts = [1,2,4,5,3,6,8,10,7,9,11];
 const shape = [[0,-50],[-23,-27],[-8,-31],[8,-31],[23,-27],[0,-19],[-13,-10],[13,-10],[-22,-4],[0,-1],[22,-4]];
@@ -15,11 +16,15 @@ function random(s) {
   return s.seed / 4294967296;
 }
 
+// One stint per controller. Keep the counters with the simulation so a
+// substitute never inherits a kick and dropped snapshots lose no actions.
+export const stint = () => ({ticks:0, active:0, goals:0, passes:0, saves:0, tackles:0});
+export const activity = 10*HZ;
 export function match(seed = 1) {
   const players = Array.from({length:22}, (_, i) => ({
-    i, team: +(i >= 11), role: i % 11, x:0, z:0, vx:0, vz:0, dx:0, dz:1, energy:1, cool:0, call:0, kick:0, volley:0, power:0
+    i, team: +(i >= 11), role: i % 11, play:null, x:0, z:0, vx:0, vz:0, dx:0, dz:1, energy:1, cool:0, call:0, kick:0, volley:0, power:0
   }));
-  const s = { players, tick:-1, seed, score:[0,0], added:[0,0],
+  const s = { players, tick:-1, seed, fixture:seed>>>0, manual:false, score:[0,0], added:[0,0],
     stats:[stats(),stats()], delivery:0, penaltyFlight:0, goalTick:-1, scorer:-1,
     ball:{}, owner:-1, last:-1, held:0, off:0, restart:0, wait:0 };
   kickoff(s, 0);
@@ -125,6 +130,7 @@ function kick(s,p,action,human,power=.5) {
   let x = p.dx, z = p.dz, speed = 17, lift = 1;
   if (s.restart === THROW) { action = PASS; b.y = 2; }
   if (s.restart === PENALTY) action = SHOT;
+  s.manual = human;
   s.delivery = action;
   s.penaltyFlight = s.restart===PENALTY ? 2*HZ : 0;
   if (action === SHOT) {
@@ -167,11 +173,19 @@ function kick(s,p,action,human,power=.5) {
   s.last = p.i; s.owner = -1; s.held = s.wait = s.restart = 0;
 }
 
+function saveShot(s,p) {
+  s.stats[p.team].saves++;
+  if (p.play?.active) p.play.saves++;
+}
 function take(s,p) {
   if (s.off >> p.i & 1) return setPiece(s,OFFSIDE,1-p.team,p.x,p.z);
   const last = s.players[s.last], stat = s.stats[p.team];
-  if (s.delivery===SHOT && !p.role && p.team!==last.team) stat.saves++;
-  if ((s.delivery===PASS || s.delivery===CHIP) && p!==last && p.team===last.team) stat.complete++;
+  if (s.delivery===SHOT && !p.role && p.team!==last.team) saveShot(s,p);
+  if ((s.delivery===PASS || s.delivery===CHIP) && p!==last && p.team===last.team) {
+    stat.complete++;
+    if (s.manual && last.play) last.play.passes++;
+  }
+  s.manual = false;
   const volley = p.volley;
   s.delivery = s.penaltyFlight = s.off = s.held = 0;
   s.last = s.owner = p.i;
@@ -201,7 +215,7 @@ function loose(s) {
       const keeper = !p.role && box(p,-attack(s,p.team)), diving = keeper && p.kick;
       if (b.y > (keeper ? 2.48 : 1.55) || dist(b,p) > (diving ? 2.27 : keeper ? 1.15 : speed>20 ? .53 : .94)) continue;
       if (keeper && speed>18 && random(s)<.47) {
-        if (s.delivery===SHOT && p.team!==s.players[s.last].team) s.stats[p.team].saves++;
+        if (s.delivery===SHOT && p.team!==s.players[s.last].team) saveShot(s,p);
         s.delivery = 0;
         p.cool = 10; s.last = p.i; b.vz *= random(s) < .29 ? .18 : -.28; b.vx = sign(b.x || 1)*12; b.vy = 4;
         return;
@@ -217,6 +231,8 @@ function boundary(s) {
   } else if (abs(b.z)>52.61) {
     const d = sign(b.z), team = +(attack(s,0)!==d);
     if (abs(b.x)<3.55 && b.y<2.33) {
+      const play = s.players[s.last].play;
+      if (team===last && play && (s.delivery ? s.manual : s.owner===s.last && play.active)) play.goals++;
       s.scorer = s.last; s.goalTick = s.tick;
       s.delivery = s.penaltyFlight = 0;
       s.score[team]++; s.restart = GOAL; s.owner = -1; s.wait = HZ*8;
@@ -245,6 +261,7 @@ function challenge(s,p,o,human) {
     if (box(o,d)) setPiece(s,PENALTY,o.team,0,41.5*d);
     else setPiece(s,FREE,o.team,o.x,o.z);
   } else if (random(s)<(human ? .83 : behind ? .22 : .5)) {
+    if (human && p.play) p.play.tackles++;
     o.cool = 15;
     take(s,p);
   }
@@ -366,7 +383,10 @@ export function tick(s, inputs = []) {
   s.tick++;
   if (s.tick===breakAt(s) || finished(s)) {
     s.restart = s.wait = s.delivery = s.off = 0; s.owner = -1;
-    for (const p of s.players) p.vx = p.vz = p.kick = p.volley = 0;
+    for (const p of s.players) {
+      p.vx = p.vz = p.kick = p.volley = 0;
+      if (p.play) p.play.active = 0;
+    }
     Object.assign(s.ball,{vx:0,vy:0,vz:0,y:.11});
     if (!finished(s)) s.ball.x = s.ball.z = 0;
     return;
@@ -386,6 +406,12 @@ export function tick(s, inputs = []) {
     if (p.volley) p.volley--;
     const u = inputs[p.i];
     if (u) {
+      // Allow time to hold a defensive line or watch a shot in flight.
+      if (p.play) {
+        const moving = (u.x && p.x*sign(u.x)<34) || (u.z && p.z*sign(u.z)<52.5);
+        if (u.action || (moving && !(s.restart && p===o))) p.play.active = activity;
+        if (p.play.active) { p.play.active--; p.play.ticks++; }
+      }
       p.dx = Math.sin(u.yaw); p.dz = Math.cos(u.yaw);
       if (p!==o && u.action===PASS) p.call = HZ*3;
       if (!s.restart && p!==o && u.action===SHOT) {
@@ -433,6 +459,7 @@ export function tick(s, inputs = []) {
       // as intercepting a shot. Test the ball, not the attacker's body.
       if (u?.action===TACKLE) p.kick = 11;
       if (holder && (u ? p.kick && dist(p,b)<1.65 : dist(p,b)<1.28 && s.held>5)) {
+        if (p.play?.active) p.play.tackles++;
         holder.cool = 12;
         take(s,p);
       }

@@ -182,8 +182,12 @@ body.mb-touch #quest-modal #q-body[data-section=guide] kbd+span {display:block;m
 body.mb-port #quest-hud .qh-acts { gap:6px; margin-top:7px; }
 body.mb-port #quest-hud .qh-acts button { padding:4px 7px; }
 /* The portrait driving card shares its row with the speedometer. */
-body.mb-port #quest-hud .qh-acts:has([data-qact=empty]) { flex-direction:column; }
-body.mb-port #quest-hud .qh-acts:has([data-qact=empty]) button { white-space:normal; overflow-wrap:anywhere; min-height:44px; }
+body.explore.mb-port #quest-hud:has([data-qact=blade]) .qh-top[aria-expanded=true] { flex-wrap:wrap; gap:0 4px; }
+body.explore.mb-port #quest-hud:has([data-qact=blade]) .qh-top[aria-expanded=true] > span:first-child { overflow-wrap:normal; }
+body.mb-port #quest-hud .qh-acts:has([data-qact=empty], [data-qact=blade]) { flex-direction:column; }
+body.mb-port #quest-hud .qh-acts:has([data-qact=empty], [data-qact=blade]) button { white-space:normal; overflow-wrap:anywhere; min-height:44px; }
+#quest-hud .qh-acts:has([data-qact=shovel], [data-qact=blade]) { flex-wrap:wrap; }
+#quest-hud .qh-acts:has([data-qact=shovel], [data-qact=blade]) button { white-space:normal; overflow-wrap:anywhere; }
 body.mb-port #quest-hud .qh-acts button[data-qact=cancel] { flex:none; }
 /* 휴대폰 세로: 펼친 퀘스트 칸이 길어지면 접힌 소원 단추는 조이스틱 바로 위로 내려간다 */
 body.mb-touch.mb-port:has(#quest-hud[style*="block"] .qh-top[aria-expanded=true]) #god-wish.min { bottom:calc(env(safe-area-inset-bottom,0px) + 150px); }
@@ -241,3 +245,13 @@ body.explore.mb-touch #quest-hud .qh-top[aria-expanded=false] > span+span { font
   font: inherit;
 }
 #quest-modal #q-city-section:focus-visible { outline: 2px solid #ffd875; outline-offset: -2px; }
+#quest-modal .q-club { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:12px; }
+#quest-modal .q-club label { display:grid; gap:6px; color:#c7d8eb; font-size:14px; }
+#quest-modal .q-club select { width:100%; font:600 16px/1.4 system-ui,sans-serif; padding:10px; min-height:48px; border:1px solid #ffffff38; border-radius:10px; background:#182e43; color:#fff; }
+#quest-modal .q-pro-stats { display:grid; gap:6px; font-size:14px; font-variant-numeric:tabular-nums; white-space:pre-wrap; background:#ffffff0c; padding:14px; border-radius:12px; }
+#quest-modal .q-pro-stats strong { color:#a8f2c5; }
+#quest-hud .qh-acts:has([data-qact=contract]) button { white-space:normal; overflow-wrap:anywhere; }
+body.explore.mb-port:has(#quest-hud[style*="block"] [data-qact=contract]) { --col-q:max(50px,var(--contract-height,50px)); }
+body.explore.mb-port:has(#quest-hud[style*="block"] [data-qact=contract]) :is(#gov-chip,#nw-here,#seoul-metro-prompt) {
+  top:max(calc(var(--mb-stack) + var(--mb-nav,0px)),calc(var(--col-top) + var(--col-q) + var(--col-w) + var(--line-gap,0px) + 6px))!important;
+}
