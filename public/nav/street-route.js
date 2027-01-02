@@ -107,7 +107,7 @@ export function follow(G) {
         temporaryPairs: snapshot.temporaryPairs,
         routeId: snapshot.state.routeId,
         controlIds: snapshot.controlIds,
-        activeControlLabels: snapshot.activeControls.map(control => control.label || control.name || control.id),
+        activeControlLabels: snapshot.activeControlLabels, // activeControlLabels: snapshot.activeControls.map(control => control.label || control.name || control.id)
         nextTransition: snapshot.nextTransition,
         messageKo: snapshot.messageKo,
         messageEn: snapshot.messageEn,

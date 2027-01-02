@@ -205,8 +205,16 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   function clear() {
-    if (!works.size) return false;
+    // Expired windows are already restored; do not report a second clear
+    // action merely because their historical timeline entries remain.
+    const live = [...works.values()].filter(control =>
+      activeWindow(control) || (control?.start != null && timeOf(control.start) > timeOf(now())));
+    if (!live.length) {
+      works.clear();
+      return false;
+    }
     works.clear();
+    for (const control of live) works.set(control.id, control);
     state.revision++;
     state.controlled = false;
     state.controlled = false;
