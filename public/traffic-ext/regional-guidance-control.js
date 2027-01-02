@@ -87,7 +87,6 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.reason === 'temporary-control' || state.reason === 'route-deviation';
     if (wasControlled && active.length === 0) {
       state.controlled = false;
-      state.controlled = false;
       state.recovered = true;
       state.phase = 'restored';
       state.reason = 'control-cleared';
@@ -192,6 +191,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     const changed = works.delete(id);
     if (changed) state.revision++;
     if (changed && activeControls().length === 0 && (state.controlled || state.phase !== 'idle')) {
+      state.controlled = false;
       state.recovered = true;
       state.phase = 'restored';
       state.reason = 'control-cleared';
