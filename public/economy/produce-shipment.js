@@ -16,6 +16,8 @@ export function normalizeFieldPlan(plan = {}) {
     countyId: String(x.countyId || x.county || plan.countyId || 'county'),
     label: String(x.label || x.name || x.id || 'market-' + i),
     capacity: x.capacity == null || x.capacity === Infinity ? Infinity : int(x.capacity, 'capacity', 0),
+    demand: x.demand == null || x.demand === Infinity ? Infinity : int(x.demand, 'demand', 0),
+    reserveBy: String(x.reserveBy || x.deadline || ''),
     open: x.open !== false,
   }));
 }
@@ -45,7 +47,8 @@ function openStatus(x) { return x.status !== STATUS.CANCELLED && x.status !== ST
 function capacity(s, marketId, ignore = '') {
   const m = findMarket(s, marketId);
   if (m.capacity === Infinity) return Infinity;
-  return m.capacity - Object.values(s.shipments).filter(x => x.id !== ignore && x.marketId === marketId && openStatus(x)).reduce((n, x) => n + x.remaining, 0);
+  const booked = Object.values(s.shipments).filter(x => x.id !== ignore && x.marketId === marketId && openStatus(x)).reduce((n, x) => n + x.remaining, 0);
+  return Math.min(m.capacity, m.demand) === Infinity ? Infinity : Math.min(m.capacity, m.demand) - booked;
 }
 function event(s, type, shipmentId, detail = {}) {
   s.ledger.push({ id: ++s.sequence, at: new Date().toISOString(), type, shipmentId, ...clone(detail) });
@@ -86,10 +89,11 @@ function apiFor(s) {
         deliveredUnsettledAmount: cash(deliveredUnsettled.reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
         settledAmount: cash(settled.reduce((n, x) => n + x.paid, 0)),
         cancelledQuantity: shipments.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
+        rejectedQuantity: shipments.reduce((n, x) => n + (x.rejected || 0), 0),
       };
     },
     listMarketDays() {
-      return s.markets.map(m => ({ ...m, reserved: Object.values(s.shipments).filter(x => x.marketId === m.id && openStatus(x)).reduce((n, x) => n + x.remaining, 0), remainingCapacity: capacity(s, m.id) }));
+      return s.markets.map(m => ({ ...m, demandRemaining: m.demand === Infinity ? Infinity : Math.max(0, m.demand - Object.values(s.shipments).filter(x => x.marketId === m.id && openStatus(x)).reduce((n, x) => n + x.remaining, 0)), reserved: Object.values(s.shipments).filter(x => x.marketId === m.id && openStatus(x)).reduce((n, x) => n + x.remaining, 0), remainingCapacity: capacity(s, m.id) }));
     },
     reserve({ marketId, cropId, quantity, unitPrice, sellerId = s.actorId, note = '' }) {
       const m = findMarket(s, marketId), lot = s.lots[String(cropId)];
@@ -100,7 +104,7 @@ function apiFor(s) {
       if (qty > capacity(s, marketId)) throw new Error('Market-day capacity exceeded');
       const id = 'shipment-' + (++s.sequence);
       lot.available -= qty;
-      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, lotId: lot.id, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null, reassignments: [] };
+      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, lotId: lot.id, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, inspected: 0, accepted: 0, rejected: 0, rejectedReassigned: 0, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null, reassignments: [] };
       event(s, 'reserved', id, { quantity: qty, marketId: m.id, cropId: lot.cropId });
       return pub(s.shipments[id]);
     },
@@ -131,11 +135,29 @@ function apiFor(s) {
       (x.reassignments ||= []).push({ from, to: target.id, reason: String(reason), at: new Date().toISOString() });
       event(s, 'reassigned', x.id, { from, to: target.id, reason: String(reason) }); return pub(x);
     },
+    inspectQuality({ shipmentId, quantity, rejectedQuantity = 0, note = '' }) {
+      const x = findShipment(s, shipmentId);
+      if (![STATUS.PARTIAL, STATUS.DELIVERED].includes(x.status)) throw new Error('Only delivered produce can be inspected');
+      const uninspected = x.delivered - (x.inspected || 0), qty = int(quantity), rejected = int(rejectedQuantity, 'rejectedQuantity', 0);
+      if (qty > uninspected || rejected > qty) throw new Error('Quality inspection quantity is outside the uninspected delivery');
+      x.inspected = (x.inspected || 0) + qty; x.rejected = (x.rejected || 0) + rejected; x.accepted = (x.accepted || 0) + qty - rejected;
+      const lot = s.lots[x.lotId]; lot.available += rejected;
+      event(s, 'quality-inspected', x.id, { quantity: qty, accepted: qty - rejected, rejected, note: String(note) }); return pub(x);
+    },
+    reassignRejected({ shipmentId, marketId, quantity }) {
+      const x = findShipment(s, shipmentId), available = (x.rejected || 0) - (x.rejectedReassigned || 0), qty = int(quantity);
+      if (qty > available) throw new Error('Reassignment exceeds rejected quantity');
+      const moved = apiFor(s).reserve({ marketId, cropId: x.cropId, quantity: qty, unitPrice: x.unitPrice, sellerId: x.sellerId, note: 'quality-rejected from ' + x.id });
+      moved.reassignedFromShipmentId = x.id; s.shipments[moved.id].reassignedFromShipmentId = x.id; x.rejectedReassigned = (x.rejectedReassigned || 0) + qty;
+      event(s, 'rejected-reassigned', x.id, { targetShipmentId: moved.id, marketId, quantity: qty }); return pub(s.shipments[moved.id]);
+    },
     settle({ shipmentId }) {
       const x = findShipment(s, shipmentId);
       if (x.status === STATUS.SETTLED) return pub(x);
       if (x.status !== STATUS.DELIVERED) throw new Error('Only fully delivered shipments can be settled');
-      const total = cash(x.delivered * x.unitPrice), outstanding = cash(total - x.paid);
+      if ((x.inspected || 0) < x.delivered) throw new Error('Quality inspection is required before settlement');
+      const accepted = x.inspected ? (x.accepted || 0) : x.delivered;
+      const total = cash(accepted * x.unitPrice), outstanding = cash(total - x.paid);
       x.paid = total; s.cash = cash(s.cash + outstanding); move(x, STATUS.SETTLED);
       event(s, 'settled', x.id, { paid: outstanding, total, cash: s.cash }); return pub(x);
     },
@@ -176,7 +198,7 @@ function apiFor(s) {
         ...clone(market),
         reservedQuantity: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
         deliveredQuantity: rows.reduce((n, x) => n + x.delivered, 0),
-        dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + (x.inspected ? (x.accepted || 0) : x.delivered) * x.unitPrice, 0)),
         settledAmount: cash(rows.filter(x => x.status === STATUS.SETTLED).reduce((n, x) => n + x.paid, 0)),
         cancelledQuantity: rows.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
       };
@@ -189,7 +211,7 @@ function apiFor(s) {
     getSettlementReceipt(shipmentId) {
       const x = findShipment(s, shipmentId);
       const settled = s.ledger.findLast?.(row => row.shipmentId === shipmentId && row.type === 'settled') || s.ledger.slice().reverse().find(row => row.shipmentId === shipmentId && row.type === 'settled');
-      return settled ? { shipmentId: x.id, marketId: x.marketId, cropId: x.cropId, quantity: x.delivered, unit: x.unit, unitPrice: x.unitPrice, amount: x.paid, cashAfter: settled.cash, settledAt: settled.at } : null;
+      return settled ? { shipmentId: x.id, marketId: x.marketId, cropId: x.cropId, quantity: x.inspected ? (x.accepted || 0) : x.delivered, unit: x.unit, unitPrice: x.unitPrice, amount: x.paid, cashAfter: settled.cash, settledAt: settled.at } : null;
     },
     settleAllDelivered() {
       const ids = Object.values(s.shipments).filter(x => x.status === STATUS.DELIVERED).map(x => x.id);
