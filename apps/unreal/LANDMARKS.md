@@ -235,7 +235,20 @@
 
 [실내 마감](../../public/palaces/hall.js)을 함께 사용해 천장과 바닥, 벽과 문에 원래 색으로 간접광을 더합니다.
 램프 가림값 0.46과 원래 표면 지도를 보존합니다. 본체 41부품의 배치와 텍스처, 온전한 기본 모델 회귀는
-`node tests/pc-unreal.mjs`와 `npm run test:unreal`에서 확인합니다. 이 단계는 정적인 실측 모델입니다. 출입문 동작과 실내 전시는 포함하지 않습니다.
+`node tests/pc-unreal.mjs`와 `npm run test:unreal`에서 확인합니다.
+
+#### 석조전 현관
+
+[브라우저의 현관](../../public/palaces/hall.js)에서 문틀과 양쪽 문을 자른 뒤
+[언리얼 입력 변환기](../../tools/pc/world/palace-entry.mjs)가 세 조각과 경첩 두 개를 저장합니다.
+기존 벽의 삼각형 1,066개를 덜어 내고 원본 UV와 접촉 음영을 보존한 1,878개를 더합니다.
+세 조각은 Nanite의 정점 격자에서 절단부가 사라지므로 원래 정밀도의 작은 메시로 유지합니다.
+문을 열기 전과 후에 발과 눈높이 등 12개 시선으로 통로가 비는지 검사합니다.
+
+석재와 목재, 황동 마감은 가상 전시입니다. 국가유산청 실측 범위에 넣지 마세요.
+원본 그림 도구와 한글 글꼴이 있으면 안내판 세 개를 한 번에 그립니다.
+한글을 표시하지 못하는 환경에서는 안내판 그림만 생략합니다. 그림이 있으면 위의 삼각형 수에
+안내판 6개 면이 포함됩니다. 기존 실행기와 정적 검사 화면에서는 닫힌 상태입니다.
 
 [정원 배치](../../public/palaces/grounds.js)에서 관목 528개와 청동 장식은 표면별로 한 번씩 합칩니다.
 수목은 느티나무 8그루와 소나무 8그루입니다. 북쪽 경계를 넘는 소나무 두 그루는
@@ -250,7 +263,7 @@
 [자세와 지느러미, 눈꺼풀, 수염 자국, 노즐](../../tools/pc/world/palace-bronze.mjs)을 추정했습니다.
 실측 자료의 범위는 본관입니다. 받침과 물개 네 마리는 Nanite 메시 하나에 삼각형 120,256개입니다.
 같은 메시에 수반과 수직 노즐을 더하면 삼각형 205,536개입니다.
-석조전 상세 모델은 현재 삼각형 1,491,498개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
+석조전 상세 모델은 현재 삼각형 1,492,940개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
 
 [청동 재질](Source/KOOPWorldEditor/KoopGardenBronze.h)의 UV0은 물개 기준 가로 위치와
 수면 위 높이(m), UV1은 깊이(m)와 마찰로 드러난 금속 비율입니다. 수면은 원본 수반의 유리 면에서 읽습니다.
@@ -787,8 +800,20 @@ Keep all 17,034 triangles in base. An authored `detail` takes precedence.
 
 Reuse the [interior finish](../../public/palaces/hall.js) for the painted bounce on ceilings, floors, walls
 and doors. Preserve the 0.46 lamp cutoff and original surface maps. Run `node tests/pc-unreal.mjs` and `npm run test:unreal` for the
-41 survey parts, placement, paint and intact fallback. This is the static survey. Moving doors and
-the interior exhibition are separate work.
+41 survey parts, placement, paint and intact fallback.
+
+#### Seokjojeon vestibule
+
+Let the [browser hall](../../public/palaces/hall.js) cut the opening before the
+[Unreal input converter](../../tools/pc/world/palace-entry.mjs) records both pivots, the reveal and the two leaves.
+Remove 1,066 original wall triangles and return 1,878 with the original UVs and contact shading.
+Use full precision for these three small meshes. Nanite grid rounding can collapse the slivers at the cuts.
+Cast twelve rays at foot, eye and transom heights with the doors closed and open.
+
+The stone, wood and brass room is the game's interpretive exhibit. Keep it distinct from the KHS survey.
+Reuse the original painter for three boards on one atlas when Chromium and Korean fonts are available.
+Omit only the pictures if Hangul cannot be drawn. The triangle total includes six faces for the boards.
+The original viewer and static inspector keep the leaves closed.
 
 The [garden](../../public/palaces/grounds.js) supplies 528 shrubs and the bronze fittings in two batches.
 Reuse the eight zelkovas and eight pines. Sample the adjacent terrain for the two northern pines and retire
@@ -802,7 +827,7 @@ and eight original [jet starts](../../public/app-ext/fountains.js).
 The [sculpt](../../tools/pc/world/palace-bronze.mjs) estimates pose, fins, eyelids, whisker pores and fittings
 from the [documented subject](https://www.kmib.co.kr/article/20110720500451). The survey covers the hall.
 Plinths and figures contribute 120,256 triangles. With the bowls and vertical nozzles the same Nanite mesh
-has 205,536 triangles. The current detail scene has 1,491,498
+has 205,536 triangles. The current detail scene has 1,492,940
 triangles. Retain the 17,034 triangle base and the existing priority of custom packages.
 
 The [bronze material](Source/KOOPWorldEditor/KoopGardenBronze.h) reads local width and height above water

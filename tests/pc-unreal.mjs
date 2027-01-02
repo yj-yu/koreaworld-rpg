@@ -475,7 +475,9 @@ try {
             if (/Wall|Ceiling|Floor/.test(m.getName())) assert.equal(m.getEmissiveTexture(),m.getBaseColorTexture());
           }
           parts.push({name:m.getName(),sourceNode:n.getName(),indices:p.getIndices().getCount(),metal:m.getMetallicFactor(),
-                      mesh:/^palace-(spray|boxwood|seals|basin|coping)-seokjojeon$/.test(n.getName())?p:null});
+                      pose:survey?new T.Matrix4().copy(model.matrixWorld).invert()
+                        .multiply(new T.Matrix4().fromArray(n.getWorldMatrix())).toArray():null,
+                      mesh:survey||n.getName().startsWith('palace-')?p:null});
         }
       });
       if (parts.some(p=>p.name.startsWith('MI_SJJ_')))
@@ -528,12 +530,75 @@ try {
     }
     assert.equal(edges.size,0);
     assert.equal(triangles,4*(len-skin)/5);
-    const shell=detail.parts.filter(p=>!p.surveyPaint && !extra.includes(p));
+    const {entrance}=detail.palaceSurvey;
+    const room=detail.parts.filter(p=>entrance.names.includes(p.sourceNode));
+    assert.deepEqual(room.map(p=>p.sourceNode),entrance.names);
+    assert.deepEqual(room.slice(0,3).map(p=>p.metal),[0,0,.45]);
+    if (room[3]) {
+      const label=room[3].mesh;
+      assert.equal(label.getIndices().getCount(),18);
+      assert.equal(label.getMaterial().getBaseColorTexture().getMimeType(),'image/png');
+    }
+    const shell=detail.parts.filter(p=>!p.surveyPaint && !extra.includes(p) && !room.includes(p));
     const art=detail.parts.filter(p=>p.surveyPaint);
     assert.deepEqual(variants,[detail,base]);
-    assert.equal(art.length,41);
+    assert.equal(art.length,44);
     assert.ok(art.every(p=>p.surveyPaint.hall==='seokjojeon' && p.name===p.surveyPaint.name));
-    assert.equal(art.reduce((q,p)=>q+p.indices/3,0),509244);
+    assert.equal(art.slice(0,-3).reduce((q,p)=>q+p.indices/3,0)+entrance.removed,509244);
+    assert.equal(entrance.removed,1066);
+    assert.equal(entrance.reach,1200);
+    const cuts=art.slice(-3);
+    assert.deepEqual(cuts.map(p=>p.sourceNode),['reveal','left','right'].map(k=>'palace-door-'+k+'-seokjojeon'));
+    assert.deepEqual(cuts.map(p=>p.indices/3),[595,635,648]);
+    const restore=([north,east,height])=>new T.Vector3(east,height,-north)
+      .multiplyScalar(.01).applyMatrix4(model.matrixWorld.clone().invert());
+    const pins=entrance.hinges.map(restore);
+    assert.ok(pins[0].x<0 && pins[1].x>0 && pins[0].distanceTo(pins[1])>1.8);
+    assert.ok(restore(entrance.lamp).y>pins[0].y+2);
+    // A closed leaf covers the centre, and the open pair must not leave
+    // a second wall in the passage. Check the actual sliced scan.
+    const portal=[];
+    for (const part of art) {
+      const {mesh,pose}=part;
+      const pts=mesh.getAttribute('POSITION'),indices=mesh.getIndices();
+      const data=new T.BufferGeometry();
+      data.setAttribute('position',new T.BufferAttribute(pts.getArray(),3,pts.getNormalized()));
+      data.setIndex(new T.BufferAttribute(indices.getArray(),1));
+      const ob=new T.Mesh(data,new T.MeshBasicMaterial({side:T.DoubleSide}));
+      ob.matrixAutoUpdate=false;ob.matrix.fromArray(pose);
+      ob.geometry.computeBoundingBox();
+      const bounds=ob.geometry.boundingBox.clone().applyMatrix4(ob.matrix);
+      if (bounds.max.z>=pins[0].z-2 && bounds.min.z<=pins[0].z+2) portal.push(ob);
+      ob.updateMatrixWorld(true);
+      if (!cuts.includes(part)) continue;
+      assert.equal(part.nanite,false);
+      assert.equal(mesh.getAttribute('COLOR_0').getCount(),pts.getCount());
+      assert.equal(mesh.getAttribute('TEXCOORD_0').getCount(),pts.getCount());
+      assert.equal(pts.getCount(),part.indices);
+      assert.equal(mesh.getMaterial(),cuts[0].mesh.getMaterial());
+      const n=mesh.getAttribute('NORMAL');
+      const xyz=i=>new T.Vector3().fromArray(pts.getElement(i,[])),dir=i=>new T.Vector3().fromArray(n.getElement(i,[]));
+      for (let i=0;i<pts.getCount();i+=3) {
+        const start=xyz(i),face=xyz(i+1).sub(start).cross(xyz(i+2).sub(start));
+        assert.ok(face.dot(dir(i).add(dir(i+1)).add(dir(i+2)))>0);
+      }
+    }
+    const passage=closed=>{
+      for (const x of [.043,-.412,.412,.62]) for (const y of [.13,1.6,2.31]) {
+        const at=new T.Vector3(x,pins[0].y+y,pins[0].z+2);
+        const hits=new T.Raycaster(at,new T.Vector3(0,0,-1),0,4).intersectObjects(portal);
+        assert.equal(hits.length>0,closed);
+      }
+    };
+    passage(true);
+    for (let i=0;i<2;++i) {
+      const ob=portal.at(i-2),p=pins[i];
+      const spin=new T.Matrix4().makeRotationY((i?1:-1)*Math.PI/2);
+      spin.setPosition(p.clone().sub(p.clone().applyMatrix4(spin)));
+      ob.matrix.premultiply(spin);ob.updateMatrixWorld(true);
+    }
+    passage(false);
+    for (const o of portal) {o.geometry.dispose();o.material.dispose();}
     assert.ok(art.some(p=>p.name==='MI_SJJ_Lamp01a'));
     let count=0;
     const original=await readModel(glb,id);

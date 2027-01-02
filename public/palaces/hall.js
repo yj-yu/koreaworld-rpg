@@ -130,7 +130,20 @@ const halls={
     stairs:[[20.5,0],[14.1,3]],story:'1910년에 준공된 석조전에서 고종은 외국 사절을 만났습니다. 이 현관 안쪽은 실내 자료가 없어 추정해 구성한 공간입니다.'},
   gyeonghoeru:{title:'경복궁 경회루',story:'왕이 신하들과 연회를 열고 외국 사신을 맞이하던 누각입니다. 바깥 마루를 따라 걸으며 연못과 궁궐을 둘러보세요.'}
 };
-function vestibule(model){
+export function paintExhibition(title,lines){
+  const canvas=document.createElement('canvas');canvas.width=640;canvas.height=800;
+  const g=canvas.getContext('2d');
+  g.fillStyle='#132f32';g.fillRect(0,0,640,800);g.textAlign='center';
+  g.strokeStyle='#c8a468';g.lineWidth=4;g.strokeRect(22,22,596,756);
+  g.lineWidth=1;g.strokeRect(33,33,574,734);
+  g.fillStyle='#dabb81';g.font='26px serif';g.fillText('DEOKSUGUNG',320,136);
+  g.font='bold 74px serif';g.fillText(title,320,292);
+  g.fillRect(258,357,124,3);g.fillStyle='#fff2d8';
+  g.font='34px sans-serif';lines.forEach((v,j)=>g.fillText(v,320,460+j*62));
+  g.fillStyle='#c8a468';g.font='25px sans-serif';g.fillText('가상 전시  /  추정 공간',320,699);
+  return canvas;
+}
+function vestibule(model,boards){
   const stone=new T.MeshStandardMaterial({color:0xddd2ba,roughness:.86});
   const wood=new T.MeshStandardMaterial({color:0x643524,roughness:.62});
   const trim=new T.MeshStandardMaterial({color:0xb19159,metalness:.45,roughness:.32});
@@ -155,19 +168,13 @@ function vestibule(model){
     [0,'석 조 전',['1910년 준공','대한제국의 서양식 궁전']],
     [3,'황제의 접견',['고종이 이곳에서','외국 사절을 만났습니다']]
   ]){
-    const canvas=document.createElement('canvas');canvas.width=640;canvas.height=800;
-    const g=canvas.getContext('2d');
-    g.fillStyle='#132f32';g.fillRect(0,0,640,800);g.textAlign='center';
-    g.strokeStyle='#c8a468';g.lineWidth=4;g.strokeRect(22,22,596,756);
-    g.lineWidth=1;g.strokeRect(33,33,574,734);
-    g.fillStyle='#dabb81';g.font='26px serif';g.fillText('DEOKSUGUNG',320,136);
-    g.font='bold 74px serif';g.fillText(title,320,292);
-    g.fillRect(258,357,124,3);g.fillStyle='#fff2d8';
-    g.font='34px sans-serif';lines.forEach((v,j)=>g.fillText(v,320,460+j*62));
-    g.fillStyle='#c8a468';g.font='25px sans-serif';g.fillText('가상 전시  /  추정 공간',320,699);
-    const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+    let map;
+    if(!boards){
+      map=new T.CanvasTexture(paintExhibition(title,lines));map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+    }
     box(trim,x,5.22,3.76,1.55,1.93,.14);
-    const board=new T.Mesh(new T.PlaneGeometry(1.5,1.875),new T.MeshBasicMaterial({map,toneMapped:false}));
+    const board=new T.Mesh(new T.PlaneGeometry(1.5,1.875),new T.MeshBasicMaterial({map:map??null,toneMapped:false}));
+    if(boards)boards.push({title,lines,mesh:board});
     board.position.set(x,5.22,3.84);model.add(board);
   }
   for(let x=-4.5;x<=4.5;x+=3){
@@ -183,6 +190,28 @@ export function installHall(id,model,s,signal){
   const work=buildHall(id,model,s);
   if(!signal){while(!work.next().done){}return}
   return sliceHall(work,signal);
+}
+// The cook supplies an array for the interpretive boards. A headless
+// walker supplies only an empty model in the original placement frame.
+// Both paths use the same hinges, collision, prompt and light as play.
+export function stageHall(id,model,boards){
+  if(!halls[id]||rooms.has(model))throw Error('Invalid hall stage');
+  const work=buildHall(id,model,null,{boards});
+  // The cook and the direct player never schedule browser callbacks.
+  while(!work.next().done){}
+  const r=rooms.get(model);
+  return {
+    leaves:r.leaves,light:r.light,
+    press(){
+      if(active===r&&(r.view==='inside'||r.view&&action===r))activate();
+    },
+    sample(){
+      if(active!==r)return null;
+      return {angle:r.leaves[1]?.rotation.y??0,intensity:r.light.intensity,
+        prompt:r.view==='entry',inside:r.view==='inside',reading:r.view==='inside'&&!!read,
+        button:!!r.view&&action===r,opening:!!r.target};
+    }
+  };
 }
 async function sliceHall(work,signal){
   while(!signal.aborted){
@@ -207,13 +236,13 @@ export function finishInterior(model,three=T){
   });
 }
 
-function* buildHall(id,model,s){
+function* buildHall(id,model,s,stage){
   const c=s?{survey:s,title:s.title,story:s.story,h:s.portal?s.base:s.h,z:s.portal||s.door,w:.86/s.scale,
     high:s.portal?s.base+2.65/s.scale:s.h+2.22/s.scale,slab:.57/s.scale}:halls[id];if(!c)return;
   finishInterior(model);
   const leaves=c.z&&!s?.open?(yield* doors(model,c)):[];
   if(s?.outer)leaves.push(...(yield* doors(model,{...c,z:s.outer})));
-  if(id==='seokjojeon')vestibule(model);
+  if(id==='seokjojeon'&&(!stage||stage.boards))vestibule(model,stage?.boards);
   const light=new T.PointLight(c.extendedDoor?0xffefd5:0xffebca,0,id==='seokjojeon'?12:19,2);
   light.position.set(0,(c.h||5.4)+2.65,c.z?c.z-1:11);
   if(!s&&!sharedLight)model.add(light);
@@ -221,7 +250,7 @@ function* buildHall(id,model,s){
   if(c.extendedDoor&&!c.gate){
     light.position.set(0,c.h+3.4,c.z-3);
   }
-  rooms.set(model,{id,c,model,leaves,light,open:0});
+  rooms.set(model,{id,c,model,leaves,light,open:0,stage});
 }
 export function releaseHall(obj){
   const model=obj.children[0];
@@ -285,7 +314,16 @@ function toggle(){
   if(!action)return;
   action.target=!action.target;
 }
+function activate(){if(action)toggle();else read=!read}
 function panel(r,q,p){
+  const view=q.inside?'inside':q.steps?'steps':'entry';
+  const {c}=r;
+  action=!c.survey?.open&&q.near&&!q.inside&&(!r.target||abs(p.z-c.z)>1.48)?r:null;
+  if(r.stage){
+    if(r.view!==view)read=q.inside;
+    r.view=view;
+    return;
+  }
   if(!ui){
     ui=document.createElement('aside');ui.id='royal-hall';ui.hidden=true;
     ui.innerHTML=`<style>
@@ -299,22 +337,19 @@ function panel(r,q,p){
     #royal-hall [hidden],#royal-hall[hidden]{display:none!important}
     </style><b></b><button type="button"></button><p></p>`;
     document.body.append(ui);
-    ui.querySelector('button').onclick=()=>action?toggle():(read=!read);
+    ui.querySelector('button').onclick=activate;
     const claimed=e=>e.code==='KeyO'&&!ui.hidden&&(!!action||ui.dataset.view==='inside')&&
       !e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.closest?.('input,textarea,[contenteditable]');
     claimKey(claimed);
     window.addEventListener('keydown',e=>{
       if(!e.repeat&&claimed(e)){
         e.preventDefault();e.stopImmediatePropagation();
-        if(action)toggle();else read=!read;
+        activate();
       }
     },true);
   }
-  const view=q.inside?'inside':q.steps?'steps':'entry';
   if(ui.dataset.view!==view||ui.dataset.id!==r.id||ui.hidden)read=q.inside;
   ui.hidden=false;ui.dataset.id=r.id;ui.dataset.view=view;
-  const {c}=r;
-  action=!c.survey?.open&&q.near&&!q.inside&&(!r.target||abs(p.z-c.z)>1.48)?r:null;
   const note=c.survey?.open&&!q.inside?'마루를 향해 천천히 걸어가세요.':q.inside?read?c.story:'':c.z?
     (r.target?'열린 문 중앙으로 들어가세요.':q.near?'중앙 문을 열고 앞으로 걸어가세요.':'정면 계단을 따라 가운데 문으로 가세요.'):
     q.steps?'계단을 따라 마루까지 계속 걸어가세요.':'남쪽 양 끝에 있는 나무 계단으로 2층에 오를 수 있습니다.';
@@ -356,6 +391,7 @@ function surveyFloor(r,x,z){
 }
 function reset(){
   if(active){
+    active.view=null;
     active.light.intensity=0;
     if(sharedLight)sharedLight.intensity=0;
     if(active.c.survey&&active.lit){
@@ -455,6 +491,7 @@ export function hallStep(P,oldX,oldZ,dt,st,heightAt){
     }
     if(c.gate){action=null;if(ui)ui.hidden=true;}
     else if(q.inside||!c.z||abs(b.x)<4.4&&b.z>c.z)panel(r,q,b);
+    else if(r.stage){r.view=null;action=null}
     else if(ui)ui.hidden=true;
     return e[13]+q.y;
   }

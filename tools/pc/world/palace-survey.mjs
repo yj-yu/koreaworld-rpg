@@ -5,7 +5,8 @@ import { readFileSync } from './build-inputs.mjs';
 import * as T from 'three';
 import { heritageSites,placeHeritage,finish } from '../../../src/landmarks/palace-detail.js';
 import { swap } from '../../../public/palaces/delivery.js';
-import { bind,finishInterior,installHall,releaseHall } from '../../../public/palaces/hall.js';
+import { bind,installHall,releaseHall } from '../../../public/palaces/hall.js';
+import { mountEntrance,cutEntrance } from './palace-entry.mjs';
 import { bindImages,readModel } from '../gltf.mjs';
 
 // One source slot per host. The web plan supplies the actual placement
@@ -143,25 +144,24 @@ function apply(mat,m) {
 
 function placeSurvey(doc,{spec,model,obj,gate}) {
   const survey=spec[0],materials=new Map(),order=[];
-  frame(doc,model.matrixWorld);
-  // The browser hall attaches light maps to the original paint and
-  // treats door paper as translucent. No new door, trigger or ground.
+  const mounted=survey==='seokjojeon'?new Map():null;
+  // Keep the survey in model space until the original door cut finishes.
   try {
     staticScene(doc).traverse(node=>{
       for (const prim of node.getMesh()?.listPrimitives()??[]) {
         const mat=prim.getMaterial();
         if (!materials.has(mat)) materials.set(mat,dress(mat,survey));
-        const mesh=new T.Mesh(undefined,materials.get(mat));
+        const mesh=mounted ? mountEntrance(node,prim,materials.get(mat)) : new T.Mesh(undefined,materials.get(mat));
+        if (mounted) mounted.set(mesh,{prim,index:mesh.geometry.index});
         model.add(mesh);
         order.push(mat);
       }
     });
     if (!order.length) throw Error('Empty survey');
-    if (survey==='gyeonghoeru') {
-      bind(T,null,null);
-      installHall(survey,model);
-    }
-    if (survey==='seokjojeon') finishInterior(model,T);
+    if (mounted || survey==='gyeonghoeru') bind(T,null,null);
+    if (survey==='gyeonghoeru') installHall(survey,model);
+    const entry=mounted ? cutEntrance(doc,model,mounted,order) : null;
+    frame(doc,model.matrixWorld);
     const finishes=new Map();
     for (const [mat,m] of materials) {
       const paint=apply(mat,m);
@@ -170,10 +170,10 @@ function placeSurvey(doc,{spec,model,obj,gate}) {
       else if (survey!=='gyeonghoeru') paint.bridge=survey;
       finishes.set(mat,paint);
     }
-    return {obj,spec,finishes:order.map(mat=>finishes.get(mat))};
+    return {obj,spec,entry,finishes:order.map(mat=>finishes.get(mat))};
   } finally {
-    if (survey==='gyeonghoeru') releaseHall(obj);
-    for (const mesh of model.children) if (mesh.isMesh) mesh.geometry.dispose();
+    if (mounted || survey==='gyeonghoeru') releaseHall(obj);
+    model.traverse(mesh=>{if(mesh.isMesh)mesh.geometry.dispose();});
     for (const m of materials.values()) m.dispose();
   }
 }
@@ -183,6 +183,7 @@ function revision(ground,bytes,spec,approach,hashes) {
   key.update(JSON.stringify([ground.sourceHash,ground.images,spec,hashes]));
   key.update(bytes);
   if (approach) key.update(approach.key);
+  if (spec[0]==='seokjojeon') key.update(readFileSync(new URL('./palace-entry.mjs',import.meta.url)));
   for (const path of ['./palace-survey.mjs','../../../public/palaces/delivery.js',
       '../../../public/palaces/hall.js','../../../src/landmarks/palace-detail.js'])
     key.update(digest(readFileSync(new URL(path,import.meta.url))));
@@ -224,6 +225,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     const shell=await readModel(raw,id);
     const removed=cutPalace(shell,[slot],gate??host,!!gate)+(await approach?.refine(shell)??0);
     const grounds=await approach?.appendTo(shell,doc);
+    const entrance=await slot.entry?.(shell);
     const court=await parts(id,'detail',entry,'prop',null,shell);
     if (grounds?.cut) {
       for (const field of ['stream','lining']) {
@@ -234,11 +236,17 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     }
     const art=await parts(id,'detail',entry,'prop',null,doc);
     if (art.parts.length!==slot.finishes.length) throw Error('Incomplete survey');
-    art.parts.forEach((p,i)=>{p.surveyPaint=slot.finishes[i];});
+    art.parts.forEach((p,i)=>{
+      p.surveyPaint=slot.finishes[i];
+      // Leave the cut edge and two small moving leaves at full precision.
+      // Even a 1/64 cm grid collapses slivers along the original reveal.
+      if (entrance && p.sourceNode.startsWith('palace-door-')) p.nanite=false;
+    });
     // A stand-alone survey is a complete replacement. Never publish a
     // blank shell or keep both copies when part conversion fails.
     detail={...court,parts:[...court.parts,...art.parts],palaceSurvey:{
-      name:survey,base:base.sourceHash,model:digest(bytes),removed,count:art.parts.length,...(grounds?{grounds}:{})
+      name:survey,base:base.sourceHash,model:digest(bytes),removed,count:art.parts.length,
+      ...(grounds?{grounds}:{}),...(entrance?{entrance}:{})
     }};
   }
   variants.splice(variants.indexOf(base),0,detail);

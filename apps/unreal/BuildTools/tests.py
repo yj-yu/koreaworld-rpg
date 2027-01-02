@@ -790,6 +790,31 @@ class LocalTools(unittest.TestCase):
                        dict(rim, alpha="Blend"), dict(rim, nanite=False), dict(rim, maps={})):
             with self.assertRaises(ValueError):
                 verify(complete, [cast, hedge, spray, water, broken])
+        joinery = [dict(sourceNode="palace-entry-" + n + "-seokjojeon",
+                        material="prop", twoSided=True, nanite=False, vertices=24, indices=36)
+                   for n in ("stone", "wood", "brass")]
+        panels = dict(joinery[0], sourceNode="palace-entry-panels-seokjojeon", vertices=12, indices=18,
+                      maps=dict(albedo={}))
+        door = [dict(stone, sourceNode="palace-door-" + n + "-seokjojeon",
+                     nanite=False, indices=1800, vertices=1800, hash=str(i+1)*64)
+                for i, n in enumerate(("reveal", "left", "right"))]
+        pins = [[-1300, -80, 300], [-1292, 124, 300]]
+        entry = dict(hinges=pins, lamp=[-1196, 20, 565], reach=1200, removed=1066,
+                     names=[p["sourceNode"] for p in joinery])
+        def entrance(e, frame, leaves):
+            v = dict(detail, palaceSurvey=dict(survey, grounds=complete, count=4, entrance=e),
+                     parts=[shell, cast, hedge, spray, water, rim, *frame, lamp, *leaves])
+            prepare.check_palace_survey(group, v)
+        entrance(entry, joinery, door)
+        labelled = dict(entry, names=entry["names"] + [panels["sourceNode"]])
+        entrance(labelled, joinery + [panels], door)
+        for bad in (dict(entry, hinges=pins[::-1]), dict(entry, hinges=pins[:1]), dict(entry, removed=1824),
+                    dict(entry, reach=1e20), dict(entry, lamp=[0, 0, float("nan")]), labelled):
+            with self.assertRaises(ValueError):
+                entrance(bad, joinery, door)
+        for bad in (door[::-1], door[:2] + [door[1]], [dict(door[0], nanite=True)] + door[1:]):
+            with self.assertRaises(ValueError):
+                entrance(entry, joinery, bad)
         for broken in (dict(water, vertices=396), dict(water, indices=1245), dict(water, alpha="Blend"),
                        dict(water, twoSided=True), dict(water, nanite=True), dict(water, maps={})):
             with self.assertRaises(ValueError):

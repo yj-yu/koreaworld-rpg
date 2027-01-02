@@ -407,6 +407,47 @@ def check_garden_grounds(slot, grounds, shell):
     return shell[:-len(names)]
 
 
+def check_garden_entry(entrance, shell, art):
+    # The display and stone, wood and brass are the browser exhibition.
+    # The last three KHS parts are unquantised fragments of the real door.
+    ensure(isinstance(entrance, dict) and set(entrance) == {"hinges", "lamp", "reach", "removed", "names"}
+           and type(entrance["removed"]) is int and 0 < entrance["removed"] <= 65536,
+           "Missing palace entrance")
+    pins = entrance["hinges"]
+    ensure(isinstance(pins, list) and len(pins) == 2, "Missing door hinge")
+    for at in [*pins, entrance["lamp"]]:
+        ensure(isinstance(at, list) and len(at) == 3
+               and all(type(x) in (int, float) and abs(x) < 8000 for x in at), "Invalid entrance placement")
+    ensure(120 < math.dist(*pins) < 500 and pins[0][1] < pins[1][1] and abs(pins[0][2]-pins[1][2]) < .1
+           and type(entrance["reach"]) in (int, float) and 0 < entrance["reach"] <= 2400,
+           "Invalid entrance dimensions")
+    names = ["palace-entry-" + k + "-seokjojeon" for k in ("stone", "wood", "brass", "panels")]
+    count = 4 if entrance["names"] == names else 3
+    ensure(entrance["names"] == names[:count] and len(shell) > count and len(art) >= 4,
+           "Missing vestibule")
+    for i, (name, part) in enumerate(zip(names, shell[-count:])):
+        n, v = part.get("indices"), part.get("vertices")
+        ensure(part.get("sourceNode") == name and part.get("material") == "prop"
+               and part.get("twoSided") is True and part.get("nanite") is False
+               and type(n) is int and type(v) is int and 0 < n < 1536 and n * 2 == v * 3
+               and not ({"alpha", "surveyPaint", "vertexLight", "pond", "bridgeSurface", "lampTint"} & part.keys()),
+               "Invalid vestibule surface")
+        if i == 3:
+            ensure(n == 18 and isinstance(part.get("maps"), dict) and set(part["maps"]) == {"albedo"},
+                   "Invalid exhibition")
+        else:
+            ensure(n % 36 == 0 and "maps" not in part, "Invalid room joinery")
+    for side, part in zip(("reveal", "left", "right"), art[-3:]):
+        n = part.get("indices")
+        ensure(part.get("sourceNode") == "palace-door-" + side + "-seokjojeon"
+               and part.get("nanite") is False and part.get("material") == "prop"
+               and type(n) is int and 0 < n < 65536 and not n % 3 and part.get("vertices") == n
+               and "alpha" not in part and part.get("surveyPaint") == art[-1].get("surveyPaint")
+               and part.get("maps") == art[-1].get("maps"), "Invalid doorway")
+    ensure(sum(p["indices"] for p in art[-3:]) >= 3 * entrance["removed"], "Incomplete doorway cut")
+    return shell[:-count]
+
+
 def check_palace_survey(group, variant):
     parts = variant["parts"]
     marked = [i for i, part in enumerate(parts) if "surveyPaint" in part]
@@ -437,6 +478,12 @@ def check_palace_survey(group, variant):
            and marked == list(range(len(parts)-count, len(parts)))
            and type(removed) is int, "Invalid survey ranges")
     shell, art = parts[:-count], parts[-count:]
+    doors = [p for p in parts if str(p.get("sourceNode", "")).startswith("palace-door-")]
+    if "entrance" in survey:
+        ensure(slot == "seokjojeon" and "grounds" in survey and len(doors) == 3, "Unexpected palace door")
+        shell = check_garden_entry(survey["entrance"], shell, art)
+    else:
+        ensure(not doors, "Missing palace hinges")
     if "grounds" in survey:
         verify_grounds = check_gate_grounds if gate else check_bridge_grounds
         if slot == "seokjojeon":
@@ -468,7 +515,7 @@ def check_palace_survey(group, variant):
                    and ("normal" in maps or name == "MI_SJJ_Roof01b")
                    and maps.get("glow", maps["albedo"]) == maps["albedo"]
                    and part.get("alpha") == ("Mask460000" if name == "MI_SJJ_Lamp01a" else None)
-                   and part.get("nanite") is (part["indices"] >= 1536), "Invalid Seokjojeon finish")
+                   and part.get("nanite") is (part["indices"] >= 1536 and part not in doors), "Invalid Seokjojeon finish")
         elif gate:
             ensure(set(paint) == {"gate", "name", "tint"} and paint["gate"] == slot
                    and re.fullmatch(r"MI_(?!KHL_|SJJ_)[A-Za-z0-9_]{1,93}", paint["name"])
