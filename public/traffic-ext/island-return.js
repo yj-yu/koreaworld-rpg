@@ -125,7 +125,16 @@ export function createIslandReturn(config = {}) {
   const routePlan = input => planReturn({ routes, ports, buses, ...input });
 
   function select(input) {
-    const plan = routePlan(input);
+    let plan = routePlan(input);
+    // A route card may point at a sailing that is cancelled. Re-route immediately
+    // through the declared alternatives so the player never enters a dead-end panel.
+    if (!plan.candidates?.length && input.routeId) {
+      const source = routes.map(normalizeRoute).find(r => r.id === input.routeId);
+      for (const id of source?.alternatives || []) {
+        const candidate = routePlan({ ...input, routeId: id });
+        if (candidate.candidates?.length) { plan = { ...candidate, reason: 'cancelled-reroute', cancelledFrom: input.routeId }; break; }
+      }
+    }
     if (plan.reason === 'next-day-ferry' && !plan.candidates?.length) return fail('오늘 귀환선이 없습니다. 다음 날 첫 배를 안내합니다.');
     return emit('selected', { status: RETURN_STATUS.BOARDING, now: input.now, day: plan.baseDay ?? (input.day || 0), plan, interruptedFrom: null });
   }

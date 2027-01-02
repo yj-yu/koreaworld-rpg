@@ -97,7 +97,7 @@ const cancelledRoute = createIslandReturn({
   ports, buses: { 'jeju-port-gate': [{ id: 'night', to: 'home', departures: [23 * 60], rideMinutes: 35 }] },
 });
 const fallback = cancelledRoute.select({ routeId: 'cancelled', now: 7 * 60, day: 3, finalStop: 'home' });
-assert.equal(fallback.plan.routeId, 'next-day-ferry');
+assert.equal(fallback.plan.routeId, 'backup');
 assert.equal(fallback.status, RETURN_STATUS.BOARDING);
 
 console.log('island-return: cross-day timing, cancellation, resume and idempotent reward scenarios passed');
