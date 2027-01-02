@@ -1,4 +1,4 @@
-import {empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, extendBundle, cancel, returnLoan, visit, restore, summary, resumeLoanId} from './loan-relay-core.js';
+import {empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, extendBundle, reviseTransport, reviseTransportBundle, cancel, returnLoan, visit, restore, summary, resumeLoanId} from './loan-relay-core.js';
 
 const DAY = 86400000;
 const number = value => Number.isFinite(Number(value)) ? Number(value) : null;
@@ -129,6 +129,21 @@ export function mount(ui) {
         action(controls, text('신청 취소', 'Cancel request'), () => apply(cancel(state, loan.id, now, 'player'),
           text('대여 신청을 취소했어요.', 'Loan request cancelled.')));
       } else if (loan.state === 'scheduled') {
+        const delayDays = field(controls, text('지연 일수', 'Delay days'), '1', 'number');
+        const rerouteDestination = field(controls, text('대체 동선 목적지', 'Reroute destination'), loan.destination);
+        action(controls, text('운송 지연·동선 변경', 'Delay and reroute'), () => {
+          const days = Math.max(1, Math.min(30, number(delayDays.value) || 1));
+          const next = bundleFor(loan)
+            ? reviseTransportBundle(state, bundleFor(loan).id, now, days, rerouteDestination.value)
+            : reviseTransport(state, loan.id, now, days, 'reroute', {destination: rerouteDestination.value});
+          apply(next, text('운송 지연을 반영하고 다음 동선으로 변경했어요.', 'Transport delay recorded and route changed.'));
+        });
+        const replacement = field(controls, text('대체 소장품명', 'Replacement collection'), loan.title);
+        action(controls, text('운송 지연·대체품 선택', 'Delay and choose substitute'), () => {
+          const days = Math.max(1, Math.min(30, number(delayDays.value) || 1));
+          apply(reviseTransport(state, loan.id, now, days, 'replacement', {replacementTitle: replacement.value}),
+            text('운송 지연으로 대체 소장품을 선택했어요.', 'A substitute collection was selected after the transport delay.'));
+        });
         action(controls, text('출발 처리', 'Depart'), () => apply(depart(state, loan.id, now),
           text('운송이 출발했어요.', 'The transport has departed.')), true);
         action(controls, text('일정 취소', 'Cancel schedule'), () => apply(cancel(state, loan.id, now, 'schedule-change'),

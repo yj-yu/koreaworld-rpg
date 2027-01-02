@@ -110,6 +110,60 @@ export function scheduleBatch(state, ids, departureAt, arrivalAt, slot) {
   return {...next, bundles: [...(next.bundles || []), bundle]};
 }
 
+
+const TRANSPORT_DELAY_MAX_DAYS = 30;
+
+export function reviseTransport(state, id, at, delayDays, mode, details = {}) {
+  if (!state || !integer(delayDays) || delayDays < 1 || delayDays > TRANSPORT_DELAY_MAX_DAYS ||
+      !['reroute', 'replacement'].includes(mode) || !validDate(at)) return null;
+  const loan = find(state, id);
+  if (!loan || !['scheduled', 'inTransit'].includes(loan.state) || at < loan.requestedAt) return null;
+  const scheduleIndex = loan.events.findIndex(row => row.type === 'scheduled');
+  const scheduled = loan.events[scheduleIndex];
+  if (!scheduled || !validDate(scheduled.departureAt) || !validDate(scheduled.arrivalAt) ||
+      (loan.state === 'scheduled' && at > scheduled.departureAt) ||
+      (loan.state === 'inTransit' && at > scheduled.arrivalAt)) return null;
+  const shift = delayDays * 86400000;
+  const departureAt = scheduled.departureAt + (loan.state === 'scheduled' ? shift : 0);
+  const arrivalAt = scheduled.arrivalAt + shift;
+  if (!validDate(departureAt) || !validDate(arrivalAt)) return null;
+  const previous = {destination: loan.destination, title: loan.title};
+  let destination = loan.destination;
+  let title = loan.title;
+  if (mode === 'reroute') {
+    if (!nonEmpty(details.destination) || details.destination === loan.destination) return null;
+    destination = details.destination;
+  } else {
+    if (!nonEmpty(details.replacementTitle) || details.replacementTitle === loan.title) return null;
+    title = details.replacementTitle;
+  }
+  const changedSchedule = {...scheduled, departureAt, arrivalAt,
+    delayedByDays: (scheduled.delayedByDays || 0) + delayDays};
+  const changed = {
+    ...loan,
+    destination,
+    title,
+    events: loan.events.map((row, index) => index === scheduleIndex ? changedSchedule : row)
+      .concat(event('transportDelayed', at, {delayDays, mode, previous, destination, title, departureAt, arrivalAt})),
+  };
+  return update(state, changed);
+}
+
+export function reviseTransportBundle(state, bundleId, at, delayDays, destination) {
+  if (!state?.bundles || !nonEmpty(bundleId) || !nonEmpty(destination)) return null;
+  const bundle = state.bundles.find(row => row.id === bundleId);
+  if (!bundle || bundle.destination === destination) return null;
+  const rows = bundle.loanIds.map(id => find(state, id));
+  if (rows.some(row => !row || !['scheduled', 'inTransit'].includes(row.state))) return null;
+  let next = state;
+  for (const row of rows) {
+    next = reviseTransport(next, row.id, at, delayDays, 'reroute', {destination});
+    if (!next) return null;
+  }
+  const bundles = next.bundles.map(row => row.id === bundleId ? {...row, destination} : row);
+  return {...next, bundles};
+}
+
 export function depart(state, id, at) {
   const loan = find(state, id);
   const scheduled = loan?.events.find(row => row.type === 'scheduled');

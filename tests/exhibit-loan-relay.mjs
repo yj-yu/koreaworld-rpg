@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, extendBundle, cancel, returnLoan, visit, restore, summary, bundleSummary, resumeLoanId,
+  empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, extendBundle, reviseTransport, reviseTransportBundle, cancel, returnLoan, visit, restore, summary, bundleSummary, resumeLoanId,
 } from './loan-relay-core.js';
 
 const day = 86400000;
@@ -89,4 +89,34 @@ assert.equal(batchState.released.at(-1).partial, false);
 assert.deepEqual(restore(JSON.stringify(batchState), 'gyeongnam').bundles, batchState.bundles);
 assert.equal(resumeLoanId(batchState), 'batch-b', 're-entry selects the remaining active bundle item');
 
-console.log('museum loan relay: 30 assertions passed');
+
+let delayed = empty('jeonnam');
+delayed = request(delayed, {...input, id:'delay-a', title:'Wooden screen', destination:'Mokpo'});
+delayed = schedule(delayed, 'delay-a', at(2), at(3), 'van-delay');
+delayed = reviseTransport(delayed, 'delay-a', at(2), 2, 'reroute', {destination:'Jinju'});
+assert.equal(delayed.loans[0].destination, 'Jinju');
+assert.equal(delayed.loans[0].events.find(row => row.type === 'scheduled').departureAt, at(4));
+assert.equal(delayed.loans[0].events.find(row => row.type === 'scheduled').arrivalAt, at(5));
+assert.equal(delayed.loans[0].events.at(-1).type, 'transportDelayed');
+delayed = depart(delayed, 'delay-a', at(4));
+delayed = display(delayed, 'delay-a', at(5), 'jinju-gallery');
+assert.equal(delayed.loans[0].state, 'displayed');
+let substitute = empty('jeonnam');
+substitute = request(substitute, {...input, id:'delay-b', title:'Original celadon'});
+substitute = schedule(substitute, 'delay-b', at(2), at(3), 'van-delay');
+substitute = reviseTransport(substitute, 'delay-b', at(2), 1, 'replacement', {replacementTitle:'Replica celadon'});
+assert.equal(substitute.loans[0].title, 'Replica celadon');
+assert.equal(substitute.loans[0].events.at(-1).mode, 'replacement');
+let delayedBundle = empty('gyeongnam');
+delayedBundle = requestBatch(delayedBundle, [
+  {...batchInputs[0], id:'delay-c'},
+  {...batchInputs[1], id:'delay-d'},
+]);
+delayedBundle = scheduleBatch(delayedBundle, ['delay-c', 'delay-d'], at(2), at(3), 'sealed-delay-van');
+delayedBundle = reviseTransportBundle(delayedBundle, delayedBundle.bundles[0].id, at(2), 2, 'Jinju');
+assert.equal(delayedBundle.bundles[0].destination, 'Jinju');
+assert.equal(delayedBundle.loans.every(row => row.destination === 'Jinju'), true);
+assert.equal(delayedBundle.loans.every(row => row.events.find(event => event.type === 'scheduled').arrivalAt === at(5)), true);
+assert.equal(reviseTransportBundle(delayedBundle, delayedBundle.bundles[0].id, at(2), 1, 'Jinju'), null);
+
+console.log('museum loan relay: transport delay + bundle reroute assertions passed');
