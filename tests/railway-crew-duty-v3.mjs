@@ -43,6 +43,12 @@ assert.equal(restored.phase, 'on-board');
 assert.equal(restored.checked, 1);
 assert.equal(restored.segmentIndex, 0);
 
+let blockedDelay = run();
+for (const ticket of expected) blockedDelay = reduce(blockedDelay, ACTIONS.CHECK_TICKET, { ticket });
+assert.equal(blockedDelay.phase, 'service-check');
+blockedDelay = reduce(blockedDelay, ACTIONS.REPORT_DELAY, { minutes: 20 });
+assert.equal(blockedDelay.phase, 'service-check');
+
 let noReport = run();
 for (const ticket of expected) noReport = reduce(noReport, ACTIONS.CHECK_TICKET, { ticket });
 noReport = reduce(noReport, ACTIONS.HANDOVER, { note: '충분한 인계 메모' });

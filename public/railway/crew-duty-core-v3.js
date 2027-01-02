@@ -107,7 +107,7 @@ export function reduce(state, action, payload = {}) {
       { type: 'guide', passenger: passenger.id, segment: guideSegment, correct });
   }
   if (action === ACTIONS.REPORT_DELAY) {
-    if (!['service-check', 'delay-report'].includes(s.phase)) return note(s, '세 구간 개찰을 마친 뒤 지연을 보고할 수 있습니다.');
+    if (!['service-check', 'delay-report'].includes(s.phase) || s.segmentHandoffs < 3 || s.guided < 9) return note(s, '세 구간 개찰과 승객 안내를 모두 마친 뒤 지연을 보고할 수 있습니다.');
     const minutes = clamp(Number(payload.minutes) || 0, 0, 120);
     return note({ ...s, phase: 'delay-report', delayMinutes: minutes, delayReported: true,
       score: s.score + (minutes > 0 ? 2 : -4) }, minutes > 0 ? `${minutes}분 지연을 운행일지에 기록했습니다.` : '지연 없음으로 기록했습니다.',
