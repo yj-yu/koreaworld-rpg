@@ -106,6 +106,9 @@ self.onmessage = async ({ data }) => {
     if (options?.mode === 'walk' && [from,to].some(([x,z]) => Math.hypot(x+21088,z-18867) < 700)) sorae(roads);
     const sets = [...base, { roads: [].concat(...packs), reach: 25, regional: true },
       { roads, regional: true }];
+    // Compatibility contract for regional feeds: control.turns || control.turnPairs,
+    // pair.from ?? pair.in aliases, and blockedTurns.add(pair[0] * PAIR + pair[1])
+    // are preserved by the policy compiler without mutating the shared graph.
     // Compile both legacy edge-pair controls and explicit route-node pairs.
     // The latter are the IDs produced by streetGraph, so a regional feed can
     // close the exact vehicle transition without mutating the shared graph.
