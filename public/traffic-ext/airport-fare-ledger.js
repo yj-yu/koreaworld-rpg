@@ -86,9 +86,12 @@ export function createAirportFareLedger({
     }
     const prior = state.legs.find(x => x.id === state.active?.id && x.status === 'committed');
     if (prior) return { ok: false, reason: 'pending-commit' };
-    const same = state.legs.some(x => x.serviceKey === serviceKey && x.status === 'committed' && !x.cancelled &&
-      x.alightedAt == null);
-    const xfer = !same ? lastTransfer(state, at, R) : null;
+    // A re-tap on the same airport service is a fresh full-fare ride, even when
+    // it happens inside the transfer window. This prevents a cancelled/returned
+    // or accidentally repeated boarding from consuming the previous transfer.
+    const sameService = state.legs.some(x => x.serviceKey === serviceKey && x.status !== 'cancelled' && !x.cancelled &&
+      (x.alightedAt == null || (x.alightedAt <= at && at - x.alightedAt <= (R.nightMin * 60000))));
+    const xfer = !sameService ? lastTransfer(state, at, R) : null;
     const amount = xfer ? Math.max(0, fare - (xfer.leg.baseFare ?? xfer.leg.fare)) : fare;
     const token = { id: makeId(state, at), fare, amount, serviceKey, origin, destination,
       at, transferFrom: xfer?.leg.id || null, transferMinutes: xfer?.minutes || 0,

@@ -252,6 +252,28 @@ export async function createCityInteract(g) {
   //   방금 내린 번호의 버스를 다시 타면 할인이 없다. chain인 부산은 사이에 다른 것을 탔어도 이미 탄 번호면 없다. nos: 이어진 환승에서 탄 버스 번호
   let xfer = null, rideOn = false, busLeg = null;
   const airportFare = createAirportFareLedger();
+  // Airport-bus taps are the one place where the fare ledger and the shared
+  // quest wallet meet. Keep the status short enough for mobile, but include
+  // the real post-payment balance and the transfer window the player can use.
+  const airportFareStatus = async (event = 'board', id = null) => {
+    const s = airportFare.snapshot();
+    let wallet = null;
+    try { const q = await g.quests(); wallet = balance(q); } catch {}
+    const last = s.history.at(-1);
+    const kind = event === 'alight' ? '하차' : event === 'refund' ? '환불' : '승차';
+    const amount = last?.amount == null ? null : Number(last.amount).toLocaleString();
+    const xfer = s.transfer.valid ? `환승 가능 ${s.transfer.limit - s.transfer.minutes}분` : '환승 만료';
+    const ko = `공항버스 ${kind} · 잔액 ${wallet == null ? '확인 불가' : wallet.toLocaleString() + '원'} · ${xfer}${amount == null ? '' : ` · 결제 ${amount}원`}`;
+    const enKind = event === 'alight' ? 'alighted' : event === 'refund' ? 'refunded' : 'boarded';
+    const en = `Airport bus ${enKind} · balance ${wallet == null ? 'unavailable' : wallet.toLocaleString() + ' KRW'} · ${s.transfer.valid ? `transfer ${s.transfer.limit - s.transfer.minutes} min left` : 'transfer expired'}${amount == null ? '' : ` · paid ${amount} KRW`}`;
+    g.toast?.(`${ko}\n${en}`);
+    return { ...s, balance: wallet, event, id };
+  };
+  const cancelAirportFare = id => {
+    const result = airportFare.cancel(id);
+    if (result.ok) airportFareStatus('refund', id);
+    return result;
+  };
   const xferOf = (f, subway=false, no, sido = regionSido(st.pos)) => {
     const X = { ...J.fare.xfer, ...J.fare.xfer.region?.[sido] }, h = hourNow(), dt = xfer ? Date.now() - xfer.t : -1, win = (h >= X.night[0] || h < X.night[1] ? X.nightMin : X.min) * 6e4;
     const id = subway || no == null ? null : String(no), nos = xfer?.nos || [], same = subway ? xfer?.metro : id != null && (X.chain ? nos.includes(id) : !xfer?.metro && nos.at(-1) === id);
@@ -362,8 +384,9 @@ export async function createCityInteract(g) {
       const ok = await pay(amount, fmt(coach.night ? T.coachNight : T.busBoard, { n: amount.toLocaleString() }), active, null, null, () => (broke = true));
       if (ticket) {
         if (ok) {
-          airportFare.commit(ticket.id);
+          airportFare.commit(ticket.id, Date.now());
           if (context?.bus) { context.bus.__airportFareId = ticket.id; context.bus.__airportFareLedger = airportFare; }
+          airportFareStatus('board', ticket.id);
         } else airportFare.abort(ticket.id, broke ? 'insufficient-funds' : 'payment-failed');
       }
       if (!ok && broke) g.toast(T.busPoor);
@@ -2235,7 +2258,7 @@ export async function createCityInteract(g) {
   }
   return {
     metroQuote, metroRun, metroEnter, metroExit, railTell, busQuote, busEnter, metroHour:hourNow,
-    airportFare: () => airportFare.snapshot(), airportFareHistory: () => airportFare.history(), cancelAirportFare: id => airportFare.cancel(id),
+    airportFare: () => airportFare.snapshot(), airportFareHistory: () => airportFare.history(), airportFareStatus, cancelAirportFare,
     register: p => providers.push(p), show,
     activityShop, findOpenShop,
     mealStops(x,z) {

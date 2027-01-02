@@ -516,7 +516,10 @@ export function createBusBoarding(c) {
     if (!bus || open(bus) < .5) return false;
     gate = gate === 0 || gate === 'front' || oneDoor(bus) ? 0 : 1;
     const say = c.text('alight', bus), no = c.no(bus);
-    bus.__airportFareLedger?.alight?.(bus.__airportFareId);
+    const fareId = bus.__airportFareId;
+    const fareLedger = bus.__airportFareLedger;
+    fareLedger?.alight?.(fareId);
+    G()?.interact?.airportFareStatus?.('alight', fareId);
     delete bus.__airportFareId; delete bus.__airportFareLedger;
     c.drop();
     const [x, z] = doorPoint(bus, gate, IN), [ox, oz] = doorPoint(bus, gate, 2.35), y0 = ground(ox, oz, bus.motion[5]);

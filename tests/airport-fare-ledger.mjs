@@ -17,6 +17,7 @@ const board = (serviceKey, fare, destination = '광주') => {
   clock += 40 * 60_000;
   const q = l.begin({ serviceKey: 'airport:MWX>KWJ', fare: 11_600, destination: '광주', at: clock });
   assert.equal(q.amount, 11_600, 'same service reboarding is never a transfer');
+  assert.equal(q.transfer, false, 'same service reboarding must not consume a transfer');
   l.abort(q.id);
 }
 {
@@ -49,6 +50,17 @@ const board = (serviceKey, fare, destination = '광주') => {
   const d = l.begin({ serviceKey: 'airport:KPO>TAE', fare: 7_000, destination: '대구', at: clock });
   assert.equal(d.duplicate, true); assert.equal(d.amount, 0);
   l.abort(p.id);
+}
+// A committed ride survives a fresh ledger instance and keeps the refund amount exact.
+{
+  const before = ledger().history().length;
+  const p = ledger().begin({ serviceKey: 'airport:KWJ>CJU', fare: 9_000, destination: '제주', at: clock });
+  ledger().commit(p.id, clock);
+  const restored = ledger();
+  assert.equal(restored.snapshot().history.length, before + 1);
+  const refund = restored.cancel(p.id, clock + 1_000);
+  assert.equal(refund.refund, 9_000);
+  assert.equal(restored.cancel(p.id).ok, false);
 }
 assert.equal(JSON.parse(storage.getItem(LEDGER_KEY)).version, 1);
 console.log('airport-fare-ledger: ok');
