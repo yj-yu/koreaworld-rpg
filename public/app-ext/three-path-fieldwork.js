@@ -2,6 +2,7 @@ import {
   SECTION_COUNT, choicesFor, createThreePath, endings, readThreePath,
   reviewEntry, rewardSummary, threePathJournal, THREE_PATH_STORAGE_KEY,
 } from '../journey/local-quiz/expedition/three-path.js';
+import {trailAccessNotes, trailTitle, trailsForRegion} from '../journey/local-quiz/expedition/three-trails.js';
 
 const REGIONS = [
   ['gw', '강원 영월군', 'Yeongwol, Gangwon'],
@@ -47,12 +48,14 @@ export function createFieldworkController(storage, {english = false} = {}) {
   const journal = threePathJournal(storage);
   let state = journal.active;
   let region = state?.region || REGIONS[0][0];
+  let trail = state?.trailId || 'generic';
   const currentMeta = () => {
     const row = REGIONS.find(item => item[0] === region) || REGIONS[0];
     return {
         region: row[0],
         seed: row[0] + '/three-path/fieldwork',
         en: english,
+        trailId: trail,
         siteKeys: siteKeys(row[0]),
         sites: regionSites(row[0]),
       };
@@ -72,7 +75,14 @@ export function createFieldworkController(storage, {english = false} = {}) {
       // must explicitly discard it before changing the active field site.
       if (state && state.section < SECTION_COUNT && state.region !== value) return region;
       region = value;
+      if (!trailsForRegion(region).some(row => row.id === trail)) trail = trailsForRegion(region)[0]?.id || 'generic';
       return region;
+    },
+    setTrail(value) {
+      if (value !== 'generic' && !trailsForRegion(region).some(row => row.id === value)) return trail;
+      if (state && state.section < SECTION_COUNT && state.trailId !== value) return trail;
+      trail = value;
+      return trail;
     },
     begin({restart = false} = {}) {
       if (state && state.section < SECTION_COUNT && !restart) return this.state;
@@ -148,30 +158,37 @@ export function installThreePathFieldwork(W = window) {
     const intro = W.document.createElement('p'); intro.textContent = t('현장 선택과 관찰 기록이 다음 구간과 결말을 바꿉니다. 닫아도 진행은 저장됩니다.', 'Your site choices and observations change the next section and ending. Progress is saved when you close.'); body.append(intro);
     const meta = W.document.createElement('div'); meta.className = 'tp-meta'; meta.textContent = t('답사 수첩', 'Field notebook') + ' · ' + snap.completed + t('개 기록', ' completed entries'); body.append(meta);
     const regions = W.document.createElement('div'); regions.className = 'tp-grid';
-    for (const row of REGIONS) regions.append(button(english ? row[2] : row[1], () => { controller.setRegion(row[0]); controller.begin(); renderPlay(); }, controller.region === row[0] ? 'tp-good' : ''));
+    for (const row of REGIONS) regions.append(button(english ? row[2] : row[1], () => { controller.setRegion(row[0]); renderHome(); }, controller.region === row[0] ? 'tp-good' : ''));
     body.append(regions);
+    const trailGrid = W.document.createElement('div'); trailGrid.className = 'tp-grid';
+    const availableTrails = trailsForRegion(controller.region);
+    for (const row of availableTrails) trailGrid.append(button(english ? row.en : row.ko, () => { controller.setTrail(row.id); controller.begin(); renderPlay(); }, controller.state?.trailId === row.id ? 'tp-good' : ''));
+    trailGrid.append(button(t('세 길 공통 답사', 'Shared fieldwork'), () => { controller.setTrail('generic'); controller.begin(); renderPlay(); }, controller.state?.trailId === 'generic' ? 'tp-good' : ''));
+    body.append(trailGrid);
     if (controller.state) body.append(button(t('이어서 답사', 'Resume fieldwork'), () => { renderPlay(); }, 'tp-choice'));
     body.append(button(t('결말 도감과 답사 기록', 'Ending collection and field notes'), renderCollection));
   }
   function renderPlay() {
     controller ||= createFieldworkController(storage, {english});
     if (!controller.state) controller.begin();
-    const route = createThreePath({region: controller.state.region, seed: controller.state.seed, en: english, siteKeys: controller.state.siteKeys}, controller.state);
+    const route = createThreePath({region: controller.state.region, seed: controller.state.seed, en: english, trailId: controller.state.trailId || 'generic', siteKeys: controller.state.siteKeys}, controller.state);
     const choices = route.choices();
     body.replaceChildren();
     const h = W.document.createElement('h2'); h.textContent = t('세 길 답사기', 'Three-path fieldwork'); body.append(h);
-    const meta = W.document.createElement('div'); meta.className = 'tp-meta'; meta.textContent = t('제', 'Section ') + (route.state.section + 1) + '/' + SECTION_COUNT + ' · ' + (english ? REGIONS.find(r => r[0] === route.state.region)[2] : REGIONS.find(r => r[0] === route.state.region)[1]); body.append(meta);
-    const prompt = W.document.createElement('p'); prompt.textContent = t('현장에서 무엇을 먼저 관찰할까요?', 'What will you observe first on site?'); body.append(prompt);
-    for (const option of choices) {
+    const meta = W.document.createElement('div'); meta.className = 'tp-meta'; meta.textContent = t('제', 'Section ') + (route.state.section + 1) + '/' + SECTION_COUNT + ' · ' + trailTitle(route.state.trailId, english) + ' · ' + (english ? REGIONS.find(r => r[0] === route.state.region)[2] : REGIONS.find(r => r[0] === route.state.region)[1]); body.append(meta);
+    const prompt = W.document.createElement('p'); prompt.textContent = trailAccessNotes(route.state.trailId, english) + ' ' + t('현장에서 무엇을 먼저 관찰할까요?', 'What will you observe first on site?'); body.append(prompt);
+    for (const option of choices.filter(row => row.available)) {
       const b = button(option.label, () => { const result = controller.observe(option.id, option.siteKey); if (result.ok && result.state) renderPlay(); else if (result.finished) renderResult(result.finished); }, 'tp-choice');
       const d = W.document.createElement('div'); d.className = 'tp-muted'; d.textContent = (option.siteName ? option.siteName + ' · ' : '') +
         option.tags.join(' · ') + ' → ' + t('다음 구간', 'next section') + ' ' + (option.next + 1); b.append(d); body.append(b);
     }
+    const blocked = choices.filter(row => !row.available);
+    for (const option of blocked) { const p = W.document.createElement('p'); p.className = 'tp-muted'; p.textContent = '🔒 ' + option.label + ' · ' + option.blockedReason; body.append(p); }
     body.append(button(t('답사 메뉴로 돌아가기', 'Back to fieldwork menu'), renderHome));
   }
   function renderResult(finished) {
     body.replaceChildren();
-    const h = W.document.createElement('h2'); h.textContent = t(endings[finished.entry.ending][0], endings[finished.entry.ending][1]); body.append(h);
+    const h = W.document.createElement('h2'); h.textContent = trailTitle(finished.entry.trailId, english) + ' · ' + t(endings[finished.entry.ending][0], endings[finished.entry.ending][1]); body.append(h);
     const p = W.document.createElement('p'); p.textContent = t(endings[finished.entry.ending][2], endings[finished.entry.ending][2]); body.append(p);
     body.append(button(t('결말 도감 보기', 'View ending collection'), renderCollection));
     body.append(button(t('다른 선택으로 재답사', 'Replay with different choices'), () => { controller.restart(); renderPlay(); }, 'tp-choice'));
@@ -185,7 +202,7 @@ export function installThreePathFieldwork(W = window) {
       const p = W.document.createElement('p'); p.textContent = (row.unlocked ? '✓ ' : '○ ') + row.label + (row.rewardClaimed ? ' · ★' : ''); body.append(p);
     }
     for (const entry of collection.entries.slice(-9).reverse()) {
-      const details = W.document.createElement('details'); const summary = W.document.createElement('summary'); summary.textContent = entry.region + ' · ' + entry.title; details.append(summary);
+      const details = W.document.createElement('details'); const summary = W.document.createElement('summary'); summary.textContent = trailTitle(entry.trailId, english) + ' · ' + entry.region + ' · ' + entry.title; details.append(summary);
       for (const row of entry.rows) { const p = W.document.createElement('p'); p.className = 'tp-muted'; p.textContent = (row.section + 1) + '. ' + row.choice +
           (row.siteName ? ' · ' + row.siteName : (row.siteKey ? ' · ' + row.siteKey : '')); details.append(p); }
       body.append(details);
