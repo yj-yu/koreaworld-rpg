@@ -40,4 +40,19 @@ assert.equal(session.step(900, 0, 30).done, true);
 assert.equal(session.open(route.id), null, 'replay cannot mint a second completion');
 assert.deepEqual(session.routeRecord(route.id).missing, []);
 assert.ok(JSON.parse(bag.get('journey')).boundary.done[route.id]);
-console.log('boundary-tour-live-resume: saved card resume, reverse continuation, persistence, and no-reward replay passed');
+
+const partial = {
+  boundary: {
+    routes: { [route.id]: { visited: ['서쪽 거점', '중간 거점'], active: { direction: 1, hub: '서쪽 거점', detours: [] } } },
+    closed: {},
+    done: {},
+  },
+};
+const reverse = createBoundaryTourSession({ routes: [route], saved: partial, storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } });
+assert.ok(reverse.resumeSaved(route.id, { direction: 1, hub: '서쪽 거점' }));
+assert.ok(reverse.resumeAt('중간 거점', -1));
+assert.equal(reverse.snapshot().active.direction, -1);
+assert.equal(reverse.snapshot().next.stop.name, '중간 거점');
+assert.ok(reverse.revisit(route.id));
+assert.equal(reverse.snapshot().next.stop.name, '경계 마을');
+console.log('boundary-tour-live-resume: saved card resume, reverse continuation, persistence, missing-section revisit, and no-reward replay passed');
