@@ -2,7 +2,7 @@ import { checkAbort } from '../abort.js';
 import { clock, departures, destinations, timetable, trainStop, types } from './rail-data.js';
 import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
-import { clock, lateDepartures, recoverMissed, encodeLatePlan } from './rail-last.js';
+import { lateDepartures, recoverMissed, encodeLatePlan } from './rail-last.js';
 
 const SIZE = 8;
 const days = ['일', '월', '화', '수', '목', '금', '토'];
@@ -117,7 +117,7 @@ export async function railGuide(command, value, state, context) {
     html += '<b>출발 → 도착, (+1)은 다음 날</b>';
   }
   html += pageNav(page, options.length);
-  for (const item of options.slice(page * SIZE, (page + 1) * SIZE)) {
+  if (!(late && !list)) for (const item of options.slice(page * SIZE, (page + 1) * SIZE)) {
     if (list) html += button(late ? 'raillatedest:' + item[0] : 'railto:' + item[0], name(item[0]) + ' (' + item[1] + ')');
     else {
       const [type, no, dep, arr] = item;
