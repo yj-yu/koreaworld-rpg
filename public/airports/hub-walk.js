@@ -323,7 +323,7 @@ export function hubs(field, api) {
       baggage.acknowledgeNotice(screen.notice.id);
       persistBaggage();
     }
-    api.ui.recovery?.({ screen, tag: J.tag, done(choice) {
+    api.ui.recovery?.({ screen, manifest: screen.manifest, tag: J.tag, done(choice) {
       if (!on || !st || st.airTrip !== J || J.tag !== originalTag) return;
       const claimAction = choice.action === 'owner' || choice.action === 'delegate';
       // A changed handoff location is still a physical pickup: never let a
@@ -354,7 +354,7 @@ export function hubs(field, api) {
           bag.near = true;
           bag.t = 28;
         }
-        say(toast, '수하물 인수 장소를 변경했습니다.', 'must');
+        say(toast, `수하물 인수 장소를 변경했습니다: ${baggageLocationLabel(result.location)}.`, 'must');
       } else if (result.action === 'wait' && result.step === 'waiting') {
         const remaining = result.remainingMs ?? (result.record?.availableAt == null ? 0 : result.record.availableAt - api.time.now());
         const seconds = Math.ceil(Math.max(0, remaining) / 1000);
@@ -368,7 +368,7 @@ export function hubs(field, api) {
       } else if (result.step === 'complete') {
         if (bag && S.bag === bag) S.bag = null;
         J.bag = ''; J.tag = null; J.delegateCode = null; aimKey = ''; near = null;
-        say(toast, result.rewardGranted ? '수하물을 인수했습니다. 보상도 지급되었습니다.' : '수하물을 인수했습니다. 나가는 곳으로 가세요.', 'must');
+        say(toast, result.rewardGranted ? `수하물을 인수했습니다: ${baggageLocationLabel(result.location)}. 보상도 지급되었습니다.` : `수하물을 인수했습니다: ${baggageLocationLabel(result.location)}. 나가는 곳으로 가세요.`, 'must');
       } else if (result.step === 'cancelled') {
         if (bag && S.bag === bag) S.bag = null;
         J.bag = ''; J.tag = null; J.delegateCode = null; aimKey = ''; near = null;

@@ -127,6 +127,8 @@ export function createBaggageRecoveryFlow({
       notice: current.notice,
       options: optionsFor(current, context),
       record: current.record,
+      manifest: recovery.manifest(tag, now),
+      locationLabel: baggageLocationLabel(current.location),
       // Keep a bounded, immutable view of the notification trail on every
       // revisit. The UI can explain what happened while the passenger was
       // away, and save/restore keeps the explanation with the handoff.

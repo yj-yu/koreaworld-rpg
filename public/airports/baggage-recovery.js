@@ -420,6 +420,42 @@ export function createBaggageRecovery({
     };
   }
 
+  // A compact, save-safe manifest for the rendered recovery desk. It keeps
+  // eligibility and the physical handoff together so a re-entry UI cannot
+  // accidentally show a fresh claim while the record is still delayed.
+  function manifest(tag, now = at()) {
+    const record = status(tag, now);
+    if (!record) return { found: false, tag, canClaim: false, canDelegate: false };
+    const ready = record.state === BAGGAGE_STATES.accepted;
+    const delegateExpired = record.delegateExpiresAt != null && at(now) >= record.delegateExpiresAt;
+    return {
+      found: true,
+      tag: record.tag,
+      state: record.state,
+      flight: record.flight ? { ...record.flight } : null,
+      location: record.location,
+      acceptedAt: record.acceptedAt,
+      checkInClosesAt: record.checkInClosesAt,
+      availableAt: record.availableAt,
+      remainingMs: record.state === BAGGAGE_STATES.delayed && record.availableAt != null
+        ? Math.max(0, record.availableAt - at(now))
+        : 0,
+      handoffAt: Array.isArray(record.handoffAt) ? [...record.handoffAt] : null,
+      ownerId: record.ownerId,
+      delegateCode: record.delegateCode,
+      delegateExpiresAt: record.delegateExpiresAt,
+      delegateExpired,
+      canClaim: ready,
+      canDelegate: ready && !!record.delegateCode && !delegateExpired,
+      claimedBy: record.claimedBy,
+      claimedAt: record.claimedAt,
+      reward: record.reward ? { ...record.reward } : null,
+      payoutGranted: record.payoutGranted === true,
+      revision: record.revision,
+      notice: record.notice ? { ...record.notice } : null,
+    };
+  }
+
   function exportState() {
     // Saves are authoritative snapshots, so do not persist an elapsed delay
     // merely because no UI happened to read the record before autosave.
@@ -475,6 +511,7 @@ export function createBaggageRecovery({
     pollNotices,
     acknowledgeNotice,
     rewardStatus,
+    manifest,
     activeFor,
     exportState,
     restoreState,
