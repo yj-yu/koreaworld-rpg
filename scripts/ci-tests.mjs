@@ -968,7 +968,7 @@ const owners = [
   [/^(?:public\/grounds\/(?:farms\/|pits\/rows|golf\/surface|barriers\/lay)|public\/data\/grounds\/farms_|scripts\/(?:bake-grounds-farms\.mjs|lib\/grounds\/(?:[\w-]+\.mjs|farms\/|pits\/))|data\/grounds\/farms|public\/countryside\/(?:animals\/(?:farmyards|sheds)|works\/(?:ground|parts)|town\/forms|field\/parts)\.js|tests\/lib\/grounds-farms\.mjs)/, ['grounds-farms', 'grounds-farms-data', 'grounds-farms-bake']],
   [/^(?:public\/korea\/sg_|scripts\/paint-farms-ground\.mjs|scripts\/lib\/grounds\/ground-paint\.mjs)/, ['grounds-farms-bake']],
   [/^(?:public\/grounds\/barriers\/|public\/data\/grounds\/barriers_|scripts\/(?:bake-grounds-barriers\.mjs|lib\/grounds\/(?:[\w-]+\.mjs|barriers\/))|data\/grounds\/barrier)/, ['grounds-barriers', 'grounds-barriers-data', 'grounds-barriers-yards', 'grounds-barriers-drawn']],
-  [/^public\/countryside\/village\//, ['countryside-village']],
+  [/^public\/countryside\/village\//, ['countryside-village', 'village-gate-read']],
   [/^public\/countryside\/yard\//, ['countryside-yard']],
   [/^public\/countryside\/field\//, ['countryside-field']],
   [/^public\/countryside\/hill\//, ['countryside-hill']],

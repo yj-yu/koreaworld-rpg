@@ -57505,5 +57505,20 @@
   "왕후박나무": "Machilus",
   "긴잎느티나무": "Zelkova",
   "수종 반송, 수령 약 {0}년": "Species: multi-stemmed red pine (bansong), about {0} years old",
-  "수종 반송": "Species: multi-stemmed red pine (bansong)"
+  "수종 반송": "Species: multi-stemmed red pine (bansong)",
+  "솟대는 긴 장대 끝에 나무로 깎은 새를 올려 마을 어귀에 세운 것입니다. 새는 대개 오리이고, 풍년과 마을의 평안을 빕니다. 지방에 따라 짐대, 진또배기라고도 부릅니다.": "A sotdae is a tall pole with a carved wooden bird on top, set up at the entrance of a village. The bird is usually a duck, and the pole is a prayer for a good harvest and a peaceful village. Some regions call it jimdae or jinttobaegi.",
+  "장승은 마을 어귀에 세워 나쁜 기운과 돌림병이 들지 못하게 막던 사람 얼굴 모양의 기둥입니다. 마을의 경계를 알리고 길을 가리키는 구실도 했습니다.": "A jangseung is a post with a human face, set up at the entrance of a village to keep out bad luck and epidemics. It also marked the boundary of the village and showed the way.",
+  "보통 남녀 한 쌍으로 세우며, 남자 장승에는 천하대장군, 여자 장승에는 지하여장군이라고 가장 흔히 씁니다. 나무 장승은 비바람에 오래 가지 못해 마을 사람들이 몇 해마다 새로 깎아 세웁니다.": "They usually stand as a pair, a man and a woman. The man most often bears the words Cheonha Daejanggun (Great General of All under Heaven) and the woman Jiha Yeojanggun (Female General of the Underworld). Wooden posts do not last long in wind and rain, so the villagers carve new ones every few years.",
+  "솟대는 음력 정월 대보름 무렵 마을 제사를 지낼 때 새로 세우곤 했습니다. 장승 곁에 함께 세우는 마을도 많습니다.": "New poles were often raised for the village rite around the first full moon of the lunar year. Many villages set them beside their jangseung.",
+  "마을 어귀의 돌탑은 막돌을 원뿔 모양으로 쌓은 것으로, 장승이나 솟대처럼 마을로 들어오는 나쁜 기운을 막는다고 믿었습니다. 조탑이라고도 부릅니다.": "The cairn at the entrance of a village is a cone of rough stones. Like a jangseung or a sotdae, it was believed to stop bad luck from entering the village. It is also called jotap.",
+  "충북 옥천을 비롯한 금강 상류의 산골 마을에 많이 남아 있고, 음력 정월 대보름 무렵 탑 앞에서 마을 제사인 탑제를 지냅니다.": "Many remain in the mountain villages of the upper Geum River, such as Okcheon in North Chungcheong. Around the first full moon of the lunar year the village holds a rite before the cairn, called tapje.",
+  "방사탑은 제주에서 마을의 한쪽이 허하다고 여긴 곳에 현무암을 쌓아 올린 탑입니다. 나쁜 기운과 재앙을 막는다는 뜻이며 거욱대라고도 부릅니다.": "A bangsatap is a tower of basalt built on Jeju where one side of a village was thought to be weak. It is meant to ward off bad luck and disaster, and is also called geoukdae.",
+  "꼭대기에는 새 모양이나 사람 모양의 돌이나 나무를 올립니다.": "On top sits a stone or a piece of wood in the shape of a bird or a person.",
+  "마을 표지석은 길가에서 이곳이 어느 고장인지 알리는 돌입니다. 자연석을 세우거나 다듬은 돌을 받침 위에 올립니다.": "A village name stone by the road tells travellers where they are. It is a natural stone set upright or a cut stone on a plinth.",
+  "실제 표지석에는 보통 마을 이름을 새기지만, 자료에 마을 이름이 없어 이 게임에서는 읍면 이름을 적었습니다.": "A real stone usually bears the name of the village. The data has no village names, so in this game it bears the name of the eup or myeon.",
+  "읍은 군이나 시에 딸린 행정구역으로, 시가지를 이룬 곳입니다. 면이 읍이 되려면 인구가 2만 명 이상이어야 하지만 군청이 있는 면은 그보다 적어도 읍이 될 수 있고, 그 뒤 인구가 줄어든 읍도 많습니다. 읍 아래에 여러 리가 있고, 리가 곧 마을입니다.": "An eup is a town within a county or a city, with a built-up centre. A myeon needs 20,000 people or more to become an eup, but the myeon with the county office may become one with fewer, and many eup have lost people since. An eup is divided into ri, and a ri is a village.",
+  "면은 군이나 시에 딸린 농어촌의 행정구역입니다. 면 아래에 여러 리가 있고, 리가 곧 마을이며 마을 일은 이장이 맡습니다.": "A myeon is a rural township within a county or a city. A myeon is divided into ri, and a ri is a village whose affairs are looked after by its head, the ijang.",
+  "동은 시와 구에 딸린 행정구역입니다. 도시에 들어간 옛 농촌 마을은 동 아래의 통으로 묶여 통장이 마을 일을 맡습니다.": "A dong is a neighbourhood within a city or a district. Old farming villages that became part of a city are grouped into tong under the dong, each looked after by its head, the tongjang.",
+  "읍면과 시군 이름은 행정구역 자료의 값입니다. 어느 마을에 무엇이 서 있는지와 그 모양은 지역별 비율에 따른 추정이고, 실제 조사가 아닙니다.": "The names of the eup or myeon and of the county are from administrative data. Which village has what, and how it looks, is an estimate from regional shares, not a survey.",
+  "마을 어귀 살펴보기": "Look at the village entrance"
 }
