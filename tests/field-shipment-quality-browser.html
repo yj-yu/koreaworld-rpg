@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>KW23 quality shipment browser flow</title>
+<main id="result">running</main>
+<script type="module">
+import { createFieldShipment } from '../public/economy/field-shipment.js';
+const result = document.querySelector('#result');
+const click = selector => document.querySelector(selector).click();
+const wait = () => new Promise(resolve => setTimeout(resolve, 20));
+try {
+  localStorage.clear();
+  const shipment = createFieldShipment();
+  shipment.setPlan({ countyId: 'goseong', marketDays: [
+    { id: 'm-05', day: '2027-01-05', label: '고성 오일장', capacity: 10, demand: 6 },
+    { id: 'm-10', day: '2027-01-10', label: '고성 다음 장', capacity: 10, demand: 10 },
+  ] });
+  shipment.setInventory([{ id: 'cabbage', name: '배추', unit: '상자', available: 10, unitPrice: 9000 }]);
+  shipment.open();
+  document.querySelector('[data-field="qty"]').value = '6';
+  click('[data-action="reserve"]'); await wait();
+  const first = Object.keys(shipment.snapshot().shipments)[0];
+  document.querySelector('[data-field="deliver-' + first + '"]').value = '6';
+  click('[data-action="deliver"][data-id="' + first + '"]'); await wait();
+  document.querySelector('[data-field="reject-' + first + '"]').value = '2';
+  click('[data-action="inspect"][data-id="' + first + '"]'); await wait();
+  click('[data-action="settle-all"]'); await wait();
+  document.querySelector('[data-field="reassign-' + first + '"]').value = 'm-10';
+  document.querySelector('[data-field="rejected-' + first + '"]').value = '2';
+  click('[data-action="reassign-rejected"][data-id="' + first + '"]'); await wait();
+  const second = Object.keys(shipment.snapshot().shipments).find(id => id !== first);
+  document.querySelector('[data-field="deliver-' + second + '"]').value = '2';
+  click('[data-action="deliver"][data-id="' + second + '"]'); await wait();
+  document.querySelector('[data-field="reject-' + second + '"]').value = '0';
+  click('[data-action="inspect"][data-id="' + second + '"]'); await wait();
+  click('[data-action="settle-all"]'); await wait();
+  const beforeClose = shipment.snapshot();
+  if (beforeClose.cash !== 54000 || !shipment.book.getAuditReport().ok) throw Error('quality flow did not settle');
+  click('[data-action="close"]');
+  const reentered = createFieldShipment(); reentered.open(); await wait();
+  const afterReentry = reentered.snapshot();
+  if (afterReentry.cash !== 54000 || !reentered.book.getAuditReport().ok) throw Error('re-entry lost ledger');
+  result.textContent = JSON.stringify({ ok: true, cash: afterReentry.cash, audit: reentered.book.getAuditReport() });
+} catch (error) {
+  result.textContent = JSON.stringify({ ok: false, error: error.message });
+}
+</script>
