@@ -2,7 +2,7 @@
 export const VERSION = 3;
 export const ACTIONS = Object.freeze({
   SIGN_ON:'sign-on', ACCEPT:'accept-train', CHECK_TICKET:'check-ticket',
-  GUIDE:'guide-passenger', REPORT_DELAY:'report-delay', HANDOVER:'handover',
+  GUIDE:'guide-passenger', REPORT_DELAY:'report-delay', HANDOVER:'handover', RETRAIN:'retrain',
   FINISH:'finish-duty', CANCEL:'cancel'
 });
 export const STATIONS = Object.freeze([
@@ -35,7 +35,7 @@ export const shiftFor=(station,id)=>station?.shifts.find(x=>x.id===id)||station?
 export const freshState=(stationId=STATIONS[0].id)=>({
   v:VERSION,stationId,shiftId:null,phase:'off-duty',segmentIndex:0,passengerIndex:0,
   checked:0,correctChecks:0,guided:0,correctGuidance:0,delayMinutes:0,delayReason:'',
-  delayReported:false,handedOver:false,score:0,completed:0,rewardedShifts:[],history:[],lastResult:null,log:[]
+  delayReported:false,handedOver:false,trainingRequired:false,trainingPassed:false,reworkCount:0,score:0,completed:0,rewardedShifts:[],history:[],lastResult:null,log:[]
 });
 export const encode=s=>JSON.stringify({...freshState(s.stationId),...s,v:VERSION});
 export const decode=raw=>{try{const v=JSON.parse(raw);if(!v||v.v!==VERSION||typeof v.stationId!=='string')return null;
@@ -76,7 +76,12 @@ export function reduce(state,action,payload={}){
   if(action===ACTIONS.HANDOVER){
     if(s.phase!=='delay-report')return note(s,'지연 보고를 먼저 마쳐야 인계할 수 있습니다.');
     const hasNote=String(payload.note||'').trim().length>=8, hasReason=s.delayReason.length>=2, timely=Boolean(s.delayReported&&hasNote&&hasReason);
-    return note({...s,phase:'complete',handedOver:timely,score:s.score+(timely?15:-10)},timely?'지연 시각·사유·승객 상황을 다음 승무원에게 인계했습니다.':'인계 메모가 부족해 재교육 대상이 되었습니다.',{type:'handover',timely});
+    if(!timely)return note({...s,phase:'reeducation',trainingRequired:true,trainingPassed:false,reworkCount:s.reworkCount+1,handedOver:false,score:s.score-10},'인계가 불완전합니다. 재교육을 이수한 뒤 다시 인계하세요.',{type:'handover',timely:false,reeducation:true});
+    return note({...s,phase:'complete',handedOver:true,trainingRequired:false,trainingPassed:s.trainingPassed,score:s.score+15},'지연 시각·사유·승객 상황을 다음 승무원에게 인계했습니다.',{type:'handover',timely:true,reeducation:s.trainingPassed});
+  }
+  if(action===ACTIONS.RETRAIN){
+    if(s.phase!=='reeducation')return note(s,'재교육은 인계 실패 후에만 시작할 수 있습니다.');
+    return note({...s,phase:'delay-report',trainingRequired:true,trainingPassed:true,score:s.score+5},'재교육을 이수했습니다. 인계 메모를 다시 작성하세요.',{type:'retraining',reworkCount:s.reworkCount});
   }
   if(action===ACTIONS.FINISH){
     if(s.phase!=='complete')return note(s,'인계를 완료한 뒤 근무를 종료하세요.');
