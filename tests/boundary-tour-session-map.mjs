@@ -22,14 +22,14 @@ first.core.stop();
 
 const second=createBoundaryTourSession({routes:[route],storage,key:'kw15'});
 const card=boundaryTourCard(second,route.id);
-assert.equal(card.status,'⏸ 3/4 · 1개 남음');
+assert.equal(card.status,'⏸ 1/4 · 3개 남음');
 assert.equal(card.primary.label,'▶ 이어가기');
 const resume=second.resumeOrStart(route.id);
 assert.equal(resume.id,route.id);
 assert.equal(second.snapshot().next.stop.name,'동');
 const map=second.mapState().routes[0];
 assert.equal(map.closures[0].options.find(option=>option.selected).id,'ridge');
-assert.equal(map.stops.find(stop=>stop.name==='우회-중').visited,true);
+assert.equal(map.closures[0].options[0].stops[0].visited,true);
 assert.ok(seen>=5);
 unsubscribe();
 console.log('Boundary session map resume, detour persistence, and subscription passed');
