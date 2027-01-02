@@ -6,13 +6,14 @@ function storage() {
   const map = new Map();
   return { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k) };
 }
-function fakeLife() {
+function fakeLife(result = null) {
   let state = { stage: 'idle' };
   const started = [];
   return {
     started, counties: () => [{ name: '남원시' }, { name: '순천시' }],
     start: (kind, county) => { started.push({ kind, county: county.name }); state = { stage: 'active' }; return true; },
     stop: () => { state = { stage: 'idle' }; }, current: () => state,
+    lastResult: () => result,
     finish: () => { state = { stage: 'idle' }; },
   };
 }
@@ -26,6 +27,17 @@ test('three time windows connect family, job and meal with one schedule reward',
   schedule.step({ hour: 19, at: now }); life.finish(); schedule.step({ hour: 20, at: now });
   assert.equal(schedule.current().stage, 'complete'); assert.equal(rewards.length, 1); assert.equal(rewards[0].points, 30);
   schedule.restore(); schedule.step({ hour: 20, at: now }); assert.equal(rewards.length, 1);
+});
+test('job branch result flows into the schedule ending', () => {
+  const at = Date.UTC(2027, 0, 2, 12); const rewards = [];
+  const life = fakeLife({ outcome: 'work-market', jobPath: 'market' });
+  const schedule = createCountyLifeSchedule({ life, g: { reward: x => rewards.push(x) }, storage: storage(), now: () => at });
+  schedule.start({ county: { name: '남원시' }, role: 'job' });
+  schedule.step({ hour: 12, at }); life.finish(); schedule.step({ hour: 13, at });
+  schedule.step({ hour: 19, at }); life.finish(); schedule.step({ hour: 20, at });
+  assert.equal(schedule.current().outcome, 'work-market');
+  assert.equal(schedule.current().jobPath, 'market');
+  assert.equal(rewards.length, 1);
 });
 test('absence can be handed to another resident and cancellation pays nothing', () => {
   const life = fakeLife(); life.start = () => false; const rewards = [];
