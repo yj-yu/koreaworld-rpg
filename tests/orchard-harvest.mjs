@@ -26,7 +26,7 @@ assert.equal(summary(save, 200).farm.visits, 4);
 assert.equal(summary(save, 200).farm.history.length, 4);
 assert.equal(summary(save, 200).nextSeason, null);
 assert.equal(weather(80).id, 'rain');
-assert.deepEqual(weather(80).choices, ['Pick under shelter','Wait for a break']);
+assert.deepEqual(weather(80, true).choices, ['Pick under shelter','Wait for a break']);
 assert.equal(choiceText('warm', false), '서리 난 열매를 덥히기');
 assert.equal(begin(null, 160, true).weatherName, 'Wind');
 assert.equal(growth(300).season, 3);
