@@ -152,11 +152,11 @@ try {
     const {placeHeritage}=await import('../src/landmarks/palace-detail.js');
     const {connect}=await import('../public/palaces/grounds.js');
     const rows=[
-      ['changgyeonggung','okcheongyo',747,97490,5],
-      ['palace-changdeokgung','changdeok-bridge',1216,65728,12],
-      ['palace-deoksugung','deoksu-bridge',0,56064,4]
+      ['changgyeonggung','okcheongyo',747,97490,5,8],
+      ['palace-changdeokgung','changdeok-bridge',1216,65728,12,6],
+      ['palace-deoksugung','deoksu-bridge',0,56064,4,13]
     ];
-    for (const [host,name,removed,triangles,count] of rows) {
+    for (const [host,name,removed,triangles,count,trees] of rows) {
       const id='models/heroes/'+host;
       const raw=readFileSync(join(root,'public',id+'.glb'));
       const base={tier:'base',sourceHash:createHash('sha256').update(raw).digest('hex')};
@@ -195,7 +195,20 @@ try {
                 assert.ok(prim.getAttribute(k).getArray().every(Number.isFinite));
               ++inserts;
             }
-            parts.push({indices:prim.getIndices().getCount(),paint:mat.getName(),two:mat.getDoubleSided()});
+            const node=n.getName();
+            if (node==='palace-stream-'+name) {
+              assert.equal(prim.getIndices().getCount(),2*14*5*6);
+              const pos=prim.getAttribute('POSITION'),uv=prim.getAttribute('TEXCOORD_0');
+              assert.equal(pos.getCount(),2*15*6);
+              assert.equal(pos.getCount(),uv.getCount());
+              for (let i=0;i<pos.getCount();++i) {
+                const [x,y,z]=pos.getElement(i,[]);
+                assert.ok(Number.isFinite(x+y+z));
+                assert.deepEqual(uv.getElement(i,[]),[x,z]);
+                assert.ok(prim.getAttribute('NORMAL').getElement(i,[])[1]>.6);
+              }
+            }
+            parts.push({sourceNode:node,indices:prim.getIndices().getCount(),paint:mat.getName(),two:mat.getDoubleSided()});
           }
         });
         frame=scene.listChildren()[0].getWorldMatrix();
@@ -204,6 +217,13 @@ try {
       const art=await addSurvey(id,variants,()=>raw,pack,{get(){}});
       assert.deepEqual(variants,[art,base]);
       assert.equal(art.palaceSurvey.removed,removed);
+      const {grounds}=art.palaceSurvey;
+      assert.equal(grounds.trees.zelk.length,trees);
+      assert.equal(grounds.trees.pine?.length??0,Number(name==='deoksu-bridge'));
+      assert.ok(Math.abs(Math.hypot(...grounds.axis)-1)<1e-7);
+      assert.ok(grounds.channel.every(v=>v>0));
+      assert.deepEqual(grounds.names.slice(0,4),['bank','path','shrubs','stream'].map(k=>'palace-'+k+'-'+name));
+      assert.deepEqual(art.parts.slice(-count-grounds.names.length,-count).map(p=>p.sourceNode),grounds.names);
       assert.equal(inserts,Number(name==='deoksu-bridge'));
       assert.ok(frame.every((v,i)=>Math.abs(v-deck.matrixWorld.elements[i])<(i===13 ? .001 : 1e-7)));
       const bridge=art.parts.filter(p=>p.surveyPaint);

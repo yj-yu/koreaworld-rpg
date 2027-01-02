@@ -1,13 +1,14 @@
-// Deoksugung fits the deck and both abutments to the loaded terrain.
-// Run the same fitting pass offline. The game owns the walking surface.
+// The player, citizens and offline cook share the same approach fits.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createHash } from 'node:crypto';
-import { connect } from '../../../public/palaces/grounds.js';
+import { palaceFloors } from './palace-contact.mjs';
+import { appendStream,grove } from './palace-stream.mjs';
+import { canPaint } from './transport-paint.mjs';
 import { TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
 import { surfaceAt } from '../surface.mjs';
 import { append } from './landmark-stands.mjs';
-import { locations,placements } from './landmarks.mjs';
+import { palaces } from './landmarks.mjs';
 import { openMap } from './terrain.mjs';
 import { readFileSync } from './build-inputs.mjs';
 
@@ -33,42 +34,50 @@ function paving(blocks) {
 }
 
 export async function fitApproach(id,obj,name) {
-  const owners=locations.filter(({row})=>row.asset===id);
-  if (owners.length!==1 || name!=='deoksu-bridge') throw Error('Ambiguous bridge host');
+  const owners=palaces.filter(({row})=>row.asset===id);
+  if (owners.length!==1) throw Error('Ambiguous bridge host');
   const {row}=owners[0];
   const map=await openMap();
   try {
-    const ground=await map.mesh(...row.tile);
-    const owner=placements(...row.tile,ground).find(p=>p.asset===id);
-    if (!owner || row.scale!==1) throw Error('Missing bridge reference');
-    const base=new T.Group();
-    base.position.set(row.x,owner.location[2]*.01,row.z);
-    base.rotation.y=row.ry;
-    base.add(obj);
-    const sample=surfaceAt(ground);
-    // These joints lie inside the host tile. Stop on a changed layout
-    // instead of using an unrelated tile or extrapolating zero height.
-    connect(T,obj,name,(x,z)=>{
+    const sample=surfaceAt(await map.mesh(...row.tile));
+    // These fittings lie inside the host tile. Stop if the layout moves
+    // rather than using an unrelated tile or extrapolating zero height.
+    const heightAt=(x,z)=>{
       if (Math.floor(x/size)!==row.tile[0] || Math.floor(z/size)!==row.tile[1])
         throw Error('Approach crossed tile');
       const y=sample(x,z);
       if (!Number.isFinite(y)) throw Error('Missing ground at bridge');
       return y;
-    });
-    base.remove(obj);
+    };
+    let layout;
+    const floors=palaceFloors(palaces,heightAt,{owner:row.id,obj,collect:v=>{layout=v;}});
+    try { floors.update(new Set([row.tile.join(',')])); }
+    finally { floors.close(); }
     obj.updateMatrixWorld(true);
+    if (!layout || layout.group.name!=='grounds-'+name) throw Error('Missing bridge layout');
     const blocks=obj.getObjectByName('palace-join-'+name);
-    if (!blocks?.isInstancedMesh || !blocks.instanceColor || !blocks.count) throw Error('Missing bridge joints');
     const key=createHash('sha256').update(JSON.stringify(obj.children[0].matrixWorld.elements));
-    key.update(blocks.instanceMatrix.array).update(blocks.instanceColor.array);
-    for (const path of ['./palace-approach.mjs','./landmark-stands.mjs','../../../public/palaces/grounds.js'])
+    if (name==='deoksu-bridge') {
+      if (!blocks?.isInstancedMesh || !blocks.instanceColor || !blocks.count) throw Error('Missing bridge joints');
+      key.update(blocks.instanceMatrix.array).update(blocks.instanceColor.array);
+    }
+    const {group,buckets,pos,colors,labels,channel,trees,patch:{c,s}}=layout;
+    const grounds={channel,axis:[c,s],trees:grove(layout,row.tile)};
+    key.update(JSON.stringify([group.matrixWorld.elements,buckets,pos,colors,labels,trees,grounds,canPaint()]));
+    for (const path of ['./palace-approach.mjs','./palace-contact.mjs','./palace-stream.mjs','./landmark-stands.mjs',
+                        '../../../public/palaces/grounds.js','../../../src/landmarks/platforms.js'])
       key.update(readFileSync(new URL(path,import.meta.url)));
     return {
       key:key.digest('hex'),
-      appendTo(doc) {
-        const mesh=paving(blocks);
-        append(doc,doc.getRoot().listScenes()[0],mesh);
-        mesh.geometry.dispose();
+      async appendTo(doc) {
+        const scene=doc.getRoot().listScenes()[0];
+        if (blocks) {
+          const mesh=paving(blocks);
+          append(doc,scene,mesh);
+          mesh.geometry.dispose();
+        }
+        const names=await appendStream(doc,scene,name,layout);
+        return {...grounds,names};
       }
     };
   } finally { map.restore(); }

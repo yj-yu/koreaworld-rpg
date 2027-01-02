@@ -237,6 +237,41 @@ def check_districts(directory, paints, textures):
             codes.add(code)
 
 
+def check_palace_trees(trees):
+    ensure(isinstance(trees, list) and len(trees) <= 128, "Invalid palace tree list")
+    for tree in trees:
+        ensure(isinstance(tree, list) and len(tree) == 5 and all(type(n) in (float, int) for n in tree)
+               and -100000 <= tree[0] <= 0 <= tree[1] <= 100000 and abs(tree[2]) <= 400000
+               and 0 < tree[3] <= 100 and abs(tree[4]) <= 180, "Invalid palace tree")
+
+
+def check_bridge_grounds(slot, grounds, shell):
+    ensure(slot != "gyeonghoeru" and isinstance(grounds, dict), "Unexpected bridge grounds")
+    channel, axis, trees = (grounds.get(k) for k in ("channel", "axis", "trees"))
+    ensure(isinstance(channel, list) and len(channel) == 3
+           and all(type(n) in (float, int) and 0 < n < 32 for n in channel)
+           and isinstance(axis, list) and len(axis) == 2
+           and all(type(n) in (float, int) and abs(n) <= 1 for n in axis)
+           and abs(sum(n*n for n in axis)-1) < 1e-5, "Invalid bridge frame")
+    ensure(isinstance(trees, dict) and trees and trees.keys() <= {"zelk", "pine"}, "Unknown bridge trees")
+    for rows in trees.values():
+        check_palace_trees(rows)
+        ensure(rows, "Empty bridge planting")
+    names = ["palace-" + key + "-" + slot for key in ("bank", "path", "shrubs", "stream")]
+    if slot != "changdeok-bridge" and grounds.get("names") == names + ["palace-label-" + slot]:
+        names = grounds["names"]
+    ensure(grounds.get("names") == names and len(shell) > len(names), "Incomplete bridge grounds")
+    parts = shell[-len(names):]
+    for i, (part, name) in enumerate(zip(parts, names)):
+        ensure(part.get("sourceNode") == name and part.get("material") == "prop" and part.get("twoSided") is True
+               and not ({"alpha", "palaceSurface", "surveyPaint", "pond", "lampTint", "vertexLight"} & part.keys())
+               and isinstance(part.get("maps", {}), dict)
+               and set(part.get("maps", {})) == ({"albedo"} if i == 4 else set()), "Unexpected ground surface")
+    ensure(parts[3]["indices"] == 2*14*5*6 and (len(parts) == 4 or parts[4]["indices"] == 6),
+           "Incomplete stream or inscription")
+    return shell[:-len(names)]
+
+
 def check_palace_survey(group, variant):
     parts = variant["parts"]
     marked = [i for i, part in enumerate(parts) if "surveyPaint" in part]
@@ -259,6 +294,8 @@ def check_palace_survey(group, variant):
     ensure(type(count) is int and 0 < count < len(parts) and marked == list(range(len(parts)-count, len(parts)))
            and type(removed) is int, "Invalid survey ranges")
     shell, art = parts[:-count], parts[-count:]
+    if "grounds" in survey:
+        shell = check_bridge_grounds(slot, survey["grounds"], shell)
     if slot == "deoksu-bridge":
         # This site adds a bridge with a single batch of 70 approach slabs.
         # No original mesh should be cut or interchanged in this palace.
@@ -809,10 +846,7 @@ def check_garden(group):
            and type(own) is bool and type(level) in (float, int) and 0 < level < 4000
            and isinstance(trees, list) and len(trees) <= 128
            and "OpenStreetMap" in base.get("credit", ""), "Invalid palace pond plan")
-    for tree in trees:
-        ensure(isinstance(tree, list) and len(tree) == 5 and all(type(n) in (float, int) for n in tree)
-               and -100000 <= tree[0] <= 0 <= tree[1] <= 100000 and abs(tree[2]) <= 400000
-               and 0 < tree[3] <= 100 and abs(tree[4]) <= 180, "Invalid island pine")
+    check_palace_trees(trees)
     roles = ["stone", "earth", "water"] if own else ["stone", "earth"]
     ensure([p.get("pond") for p in base["parts"]] == roles, "Incomplete or duplicate pond")
     for part in base["parts"]:

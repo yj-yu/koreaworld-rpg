@@ -164,7 +164,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
   const bytes=readSurvey(new URL('../../../public/models/khs/'+survey+'.glb',import.meta.url));
   const model=new T.Group(),obj=placeHeritage(T,model,spec);
   let approach;
-  if (survey==='deoksu-bridge') {
+  if (survey!=='gyeonghoeru') {
     const {fitApproach}=await import('./palace-approach.mjs');
     approach=await fitApproach(id,obj,survey);
   }
@@ -183,13 +183,13 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     if (digest(raw)!==base.sourceHash) throw Error('Stale palace host');
     const shell=await readModel(raw,id);
     const removed=cutPalace(shell,[slot],host);
-    if (approach) approach.appendTo(shell);
+    const grounds=await approach?.appendTo(shell);
     const court=await parts(id,'detail',entry,'prop',null,shell);
     const art=await parts(id,'detail',entry,'prop',null,doc);
     if (art.parts.length!==slot.finishes.length) throw Error('Incomplete survey');
     art.parts.forEach((p,i)=>{p.surveyPaint=slot.finishes[i];});
     detail={...court,parts:[...court.parts,...art.parts],palaceSurvey:{
-      name:survey,base:base.sourceHash,model:digest(bytes),removed,count:art.parts.length
+      name:survey,base:base.sourceHash,model:digest(bytes),removed,count:art.parts.length,...(grounds?{grounds}:{})
     }};
   }
   variants.splice(variants.indexOf(base),0,detail);

@@ -233,6 +233,10 @@
 
 `node tests/palace-grounds.mjs`와 `npm run test:unreal`로 높이와 교체 범위를 확인하세요. 현장에서는 양쪽에서 걸어 들어가며 첫 석판과 상판 사이의 틈, 발 높이와 돌난간을 살핍니다. 멀어졌다 다시 돌아올 때 다리가 겹치거나 사라지는지도 확인하세요.
 
+[언리얼 수로 변환기](../../tools/pc/world/palace-stream.mjs)는 세 다리에서 같은 배치 결과를 그대로 읽습니다. 다리마다 제방과 부속물, 길, 관목, 수면을 네 묶음으로 만듭니다. 원본의 수면 상자 140개는 양쪽 물길로 이어 붙여 겹치는 면을 없앱니다. UV0는 수로의 미터 좌표입니다. 오프라인 페인트 도구에서 한글을 그릴 수 있으면 명정문과 금천교 표지 앞면을 각각 한 장 더 보탭니다.
+
+느티나무 27그루와 소나무 한 그루는 기존 수목 모델을 재사용합니다. 위치는 이미 지형 셀 기준이므로 궁궐 회전을 다시 적용하지 마세요. 실측 본체가 모두 준비된 셀에만 나무를 표시합니다. 상위 제작본이나 기본 모델이 선택되면 별도로 생성하지 않습니다.
+
 #### 다리 앞에서 바로 시작하기
 
 ```sh
@@ -617,6 +621,10 @@ The [shared platform query](../../src/landmarks/platforms.js) reads the western 
 Inspect the guardians, turtle and balusters at arm's length in Unreal. The [stone material](Source/KOOPWorldEditor/KoopSurveyGranite.h) reorients the gate granite grain around the survey normal. The 40 cm repeat fades first. When a pixel spans 2.15 cm, the 125 cm layer also skips sampling. Keep the survey tint, normal and contact shading throughout. Share the grain on Gyeonghoeru’s lower stone columns and masonry. Skip the painted red posts and the sand at Deoksugung. Rain softens the relief and snow on horizontal faces masks the grain. Walk across the district boundary and back to check for sliding patterns or glints at seams and on oblique faces.
 
 Run `node tests/palace-grounds.mjs` and `npm run test:unreal` to check height and replacement. Walk both directions and inspect the first joint, foot clearance and rails. Leave and return to the district to check for a gap or a second bridge.
+
+The [Unreal stream converter](../../tools/pc/world/palace-stream.mjs) reads that layout at each crossing. It batches banks and fittings, paths, shrubs and water separately. Joining the tops of 140 overlapping water boxes into two sheets removes coincident faces. Keep UV0 in channel metres. Where the offline painter supports Korean, the Myeongjeongmun and Geumcheongyo signs each add one painted face.
+
+The 27 zelkovas and one pine reuse the existing tree assets. Their positions already use cell coordinates. Never apply the palace rotation again. Show trees with the completed survey only. An authored replacement or a fallback to base skips that planting.
 
 #### Start on a bridge approach
 

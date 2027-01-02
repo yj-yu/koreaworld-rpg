@@ -86,9 +86,16 @@ const bytes=(b64,type=Float32Array)=>{
 };
 
 function asTrees(plan,matrices,tile) {
-  const trees=[];
   const n=plan.islands.reduce((sum,i)=>sum+(i.pines||0),0);
   if (matrices.length!==n*16 || n>128) throw Error('Incomplete garden trees');
+  return treeTransforms(matrices,tile);
+}
+
+// Tree instances for the shared world cell, in Unreal cm.
+export function treeTransforms(matrices,tile) {
+  const trees=[];
+  if (matrices.length%16 || matrices.length>128*16)
+    throw Error('Invalid tree matrices');
   for (let i=0;i<matrices.length;i+=16) {
     const m=matrices.slice(i,i+16);
     const yaw=-Math.atan2(m[8],m[0])*180/Math.PI;

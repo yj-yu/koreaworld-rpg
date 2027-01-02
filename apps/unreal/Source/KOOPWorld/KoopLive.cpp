@@ -248,38 +248,56 @@ struct FSiteInstances
     bool bTree=false;
     int32 VisibleFrom=KoopScenery::Streets;
 };
-// These are original addTrees matrices, including the island elevation.
-// Terrain sampling would bury the pines under the lake. Keep them in the
-// same cell and at the same detail range as the garden, including unload.
-void AddGardenTrees(const FJsonLink& Group,TArray<FSiteInstances>& Displays)
+// Reuse the original addTrees matrices including the sampled elevation.
+// Resampling here would bury the island pines and move the bridge trees.
+using FTreeRows = TArray<TSharedPtr<FJsonValue>>;
+bool ReadGardenTrees(const FTreeRows& Trees,FSiteInstances& Set)
 {
-    const auto& Variants=Group->GetArrayField(TEXT("variants"));
-    if (Variants.Num()!=1 || !Variants[0].IsValid() || Variants[0]->Type!=EJson::Object) return;
-    const FJsonLink* Garden=nullptr;
-    const TArray<TSharedPtr<FJsonValue>>* Trees=nullptr;
-    if (!Variants[0]->AsObject()->TryGetObjectField(TEXT("garden"),Garden) || !Garden ||
-        !(*Garden)->TryGetArrayField(TEXT("trees"),Trees) || !Trees ||
-        Trees->Num()<1 || Trees->Num()>128) return;
-    FSiteInstances Pines;
-    Pines.Asset=TreeIDs[0];
-    Pines.bTree=true;
-    Pines.VisibleFrom=KoopScenery::District;
-    for (const auto& Tree:*Trees)
+    if (Trees.IsEmpty() || Trees.Num()>128) return false;
+    for (const auto& Tree:Trees)
     {
         const TArray<TSharedPtr<FJsonValue>>* Row=nullptr;
-        if (!Tree.IsValid() || !Tree->TryGetArray(Row) || !Row || Row->Num()!=5) return;
+        if (!Tree.IsValid() || !Tree->TryGetArray(Row) || !Row || Row->Num()!=5) return false;
         double V[5];
         for (int32 I=0;I<5;++I)
         {
             const auto& Number=(*Row)[I];
             if (!Number.IsValid() || Number->Type!=EJson::Number ||
-                !Number->TryGetNumber(V[I]) || !FMath::IsFinite(V[I])) return;
+                !Number->TryGetNumber(V[I]) || !FMath::IsFinite(V[I])) return false;
         }
         if (V[0]<-100000 || V[0]>0 || V[1]<0 || V[1]>100000 || FMath::Abs(V[2])>400000 ||
-            V[3]<=0 || V[3]>100 || FMath::Abs(V[4])>180) return;
-        Pines.Transforms.Emplace(FRotator(0,V[4],0),FVector(V[0],V[1],V[2]),FVector(V[3]));
+            V[3]<=0 || V[3]>100 || FMath::Abs(V[4])>180) return false;
+        Set.Transforms.Emplace(FRotator(0,V[4],0),FVector(V[0],V[1],V[2]),FVector(V[3]));
     }
-    Displays.Add(MoveTemp(Pines));
+    Set.bTree=true;
+    return true;
+}
+void AddGardenTrees(const FJsonLink& Group,TArray<FSiteInstances>& Displays)
+{
+    const auto& Variants=Group->GetArrayField(TEXT("variants"));
+    if (Variants.Num()!=1 || !Variants[0].IsValid() || Variants[0]->Type!=EJson::Object) return;
+    const FJsonLink* Garden=nullptr;
+    const FTreeRows* Trees=nullptr;
+    if (!Variants[0]->AsObject()->TryGetObjectField(TEXT("garden"),Garden) || !Garden ||
+        !(*Garden)->TryGetArrayField(TEXT("trees"),Trees) || !Trees) return;
+    FSiteInstances Pines;
+    Pines.Asset=TreeIDs[0];
+    Pines.VisibleFrom=KoopScenery::District;
+    if (ReadGardenTrees(*Trees,Pines)) Displays.Add(MoveTemp(Pines));
+}
+template<class Visitor>
+void VisitBridgeTrees(const FJsonLink& Variant,Visitor Visit)
+{
+    const FJsonLink *Survey=nullptr,*Grounds=nullptr,*Trees=nullptr;
+    if (!Variant || !Variant->TryGetObjectField(TEXT("palaceSurvey"),Survey) || !Survey ||
+        !(*Survey)->TryGetObjectField(TEXT("grounds"),Grounds) || !Grounds ||
+        !(*Grounds)->TryGetObjectField(TEXT("trees"),Trees) || !Trees) return;
+    for (int32 Kind=0;Kind<2;++Kind)
+    {
+        const FTreeRows* Rows=nullptr;
+        if ((*Trees)->TryGetArrayField(Kind ? TEXT("zelk") : TEXT("pine"),Rows) && Rows &&
+            !Rows->IsEmpty() && Rows->Num()<=128) Visit(Kind,*Rows);
+    }
 }
 
 struct FPendingRegion
@@ -1580,7 +1598,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                           const FVector& Offset, TArray<FPartMotion>* Moving = nullptr, bool bOnlyArt=false,
                           const KoopLandmark::Schedule* Clock=nullptr,TArray<FSiteLight>* SiteLights=nullptr,
                           bool bStage=false,FKoopSeatLayer* Stand=nullptr,FKoopEaveLayer* Trim=nullptr,
-                          TArray<FYardPart>* Outdoor=nullptr,int32 Layer=KoopScenery::Streets)
+                          TArray<FYardPart>* Outdoor=nullptr,int32 Layer=KoopScenery::Streets,
+                          FJsonLink* Selected=nullptr)
 {
     FInstanceList Result;
     if (!Group) return Result;
@@ -1854,6 +1873,7 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
             Result.Add(Batch);
             if (Moving) Moving->Add(Motion);
         }
+        if (Selected && !Result.IsEmpty()) *Selected=Variant;
         break;
     }
     return Result;
@@ -1969,6 +1989,39 @@ void FKoopLiveView::PrefetchProps()
         FSoftObjectPath Path(Package+TEXT(".")+FPaths::GetCleanFilename(Package));
         if (!Path.ResolveObject()) Paths.Add(MoveTemp(Path));
     };
+    auto IncludeGroup=[&](const FJsonLink& Group,int32 Instances) -> FJsonLink
+    {
+        if (!Group) return {};
+        for (const auto& Value : Group->GetArrayField(TEXT("variants")))
+        {
+            const auto Variant=Value->AsObject();
+            if (bBaseOnly && Variant->GetStringField(TEXT("tier"))!=TEXT("base")) continue;
+            if (!KoopSurfaces::AllowVariant(*Variant,bCinematic,Upload->Level)) continue;
+            const auto& Parts=Variant->GetArrayField(TEXT("parts"));
+            if (!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan")) &&
+                (!bCinematic || Instances!=1)) continue;
+            FString Package;
+            if (Variant->TryGetStringField(TEXT("package"),Package))
+            {
+                if (!Package.StartsWith(TEXT("/Game/KOOP/Art/"))) continue;
+                Include(Package);
+            }
+            else for (const auto& Part : Parts)
+            {
+                Include(KoopSurfaces::PartPackage(*Part->AsObject(),
+                    KoopSurfaces::SelectFinish(Instances==1 && Variant->HasField(TEXT("yardFinish")),
+                        bCinematic && !bBaseOnly,*Group,*Variant,*Part->AsObject(),Upload->Level)));
+                if (Roofs)
+                {
+                    Include(Roofs->Package(*Variant,*Part->AsObject()));
+                    const FString Trim=KoopEaveAsset::Package(*Roofs,*Variant,*Part->AsObject());
+                    if (!Trim.IsEmpty() && FPackageName::DoesPackageExist(Trim)) Include(Trim);
+                }
+            }
+            return Variant;
+        }
+        return {};
+    };
     for (const auto& Set : Upload->Props)
     {
         if (Set.River)
@@ -1981,34 +2034,12 @@ void FKoopLiveView::PrefetchProps()
         if (!Group) continue;
         if (Set.Lamps && !bBaseOnly && FPackageName::DoesPackageExist(KoopSkyline::FView::Package()))
             Include(KoopSkyline::FView::Package());
-        for (const auto& Value : Group->GetArrayField(TEXT("variants")))
-        {
-            const auto Variant=Value->AsObject();
-            if (bBaseOnly && Variant->GetStringField(TEXT("tier"))!=TEXT("base")) continue;
-            if (!KoopSurfaces::AllowVariant(*Variant,bCinematic,Upload->Level)) continue;
-            const auto& Parts=Variant->GetArrayField(TEXT("parts"));
-            if (!Parts.IsEmpty() && Parts.Last()->AsObject()->HasField(TEXT("seatPlan")) &&
-                (!bCinematic || Set.Transforms.Num()!=1)) continue;
-            FString Package;
-            if (Variant->TryGetStringField(TEXT("package"),Package))
+        const FJsonLink Candidate=IncludeGroup(Group,Set.Transforms.Num());
+        if (!Set.bTree && Set.Transforms.Num()==1)
+            VisitBridgeTrees(Candidate,[&](int32 Kind,const FTreeRows& Rows)
             {
-                if (!Package.StartsWith(TEXT("/Game/KOOP/Art/"))) continue;
-                Include(Package);
-            }
-            else for (const auto& Part : Parts)
-            {
-                Include(KoopSurfaces::PartPackage(*Part->AsObject(),
-                    KoopSurfaces::SelectFinish(Set.Transforms.Num()==1 && Variant->HasField(TEXT("yardFinish")),
-                        bCinematic && !bBaseOnly,*Group,*Variant,*Part->AsObject(),Upload->Level)));
-                if (Roofs)
-                {
-                    Include(Roofs->Package(*Variant,*Part->AsObject()));
-                    const FString Trim=KoopEaveAsset::Package(*Roofs,*Variant,*Part->AsObject());
-                    if (!Trim.IsEmpty() && FPackageName::DoesPackageExist(Trim)) Include(Trim);
-                }
-            }
-            break;
-        }
+                IncludeGroup(Catalog.FindRef(TreeIDs[Kind]),Rows.Num());
+            });
     }
     if (!Paths.IsEmpty())
         TileUpload.Art=UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths.Array());
@@ -2026,9 +2057,11 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
     FKoopSeatLayer Stand;
     FKoopEaveLayer Trim;
     const bool bSingle=Set.Transforms.Num()==1;
+    FJsonLink Selected;
     auto Batches=LiveBatches(Owner,*this,Catalog.FindRef(Set.Asset),Offset,nullptr,false,
                              &Set.Clock,&Prepared.SiteLights,true,bSingle ? &Stand : nullptr,bSingle ? &Trim : nullptr,
-                             bSingle ? &Prepared.Outdoor : nullptr,Upload->Level);
+                             bSingle ? &Prepared.Outdoor : nullptr,Upload->Level,
+                             bSingle && !Set.bTree ? &Selected : nullptr);
     if (Set.bTree && Set.Asset!=TreeIDs[0] && Batches.IsEmpty())
         Batches=LiveBatches(Owner,*this,Catalog.FindRef(TreeIDs[0]),Offset,nullptr,false,
                             nullptr,nullptr,true);
@@ -2072,6 +2105,16 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
     if (bCinematic && !bBaseOnly && Set.Asset==TEXT("models/heroes/gocheok-dome") && !Batches.IsEmpty())
         Hall.Exterior=Batches[0];
     Prepared.Props.Append(Batches);
+    // Only plant for a fully loaded detail variant. The rows are cell
+    // transforms, independent of the palace rotation. Keep the trees in
+    // this upload so cancellation or fallback never leaves orphan props.
+    if (Selected && bCinematic && !bBaseOnly)
+        VisitBridgeTrees(Selected,[&](int32 Kind,const FTreeRows& Rows)
+        {
+            FSiteInstances Trees;
+            Trees.Asset=TreeIDs[Kind];
+            if (ReadGardenTrees(Rows,Trees)) StageGroup(Owner,Trees,Offset);
+        });
 }
 
 void KoopLiveInternal::ReadProps(FPendingRegion& Destination,const FJsonLink& Layout)

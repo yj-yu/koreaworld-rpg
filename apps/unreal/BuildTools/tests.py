@@ -715,6 +715,25 @@ class LocalTools(unittest.TestCase):
                         dict(maps=dict(maps, glow={})), dict(maps=dict(albedo={})), dict(alpha="Blend")):
                 with self.assertRaises(ValueError):
                     prepare.check_palace_survey(group, dict(detail, parts=shell + [dict(part, **bad)]))
+            names = ["palace-" + role + "-" + name for role in ("bank", "path", "shrubs", "stream")]
+            grounds = dict(channel=[3.5, 5.4, 2], axis=[0, 1], trees=dict(zelk=[[-4, 5, 12, 6, 60]]), names=names)
+            bank = [dict(material="prop", twoSided=True, sourceNode=n, indices=840) for n in names]
+            def with_grounds(plan, blocks=bank):
+                prepare.check_palace_survey(group, dict(detail, palaceSurvey=dict(survey, grounds=plan),
+                                                       parts=shell + blocks + [part]))
+            with_grounds(grounds)
+            for bad in (None, dict(grounds, channel=[1, 3, -4]), dict(grounds, axis=[1, 1]),
+                        dict(grounds, axis=[0, float("nan")]), dict(grounds, names=names[:-1]),
+                        dict(grounds, trees={}), dict(grounds, trees={"oak": grounds["trees"]["zelk"]}),
+                        dict(grounds, trees={"zelk": [[4, 5, 12, 6, 60]]})):
+                with self.assertRaises(ValueError):
+                    with_grounds(bad)
+            for bad in (bank[::-1], bank[:-1], bank[:-1] + [dict(bank[-1], indices=834)]):
+                with self.assertRaises(ValueError):
+                    with_grounds(grounds, bad)
+            if name != "changdeok-bridge":
+                label = dict(bank[-1], sourceNode="palace-label-" + name, maps=dict(albedo={}), indices=6)
+                with_grounds(dict(grounds, names=names + [label["sourceNode"]]), bank + [label])
             if insert:
                 for bad in ([shell[0]], [dict(shell[0], hash="d"*64), shell[1]],
                             [shell[0], dict(shell[1], indices=69*36)]):
