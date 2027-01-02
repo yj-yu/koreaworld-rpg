@@ -78,6 +78,15 @@ for (const f of files) {
   assert.deepEqual(got.wf, want.wf, f); assert.deepEqual(got.cover, want.cover, f); assert.deepEqual(got.heights, want.heights, f); banks++;
   // The road worker gets a copy of the tile the game has decoded, the same as one of its own
   const tile = decodeSurfaceTile(buf), [own] = lowTiles([buf]), [cold] = lowTiles([buf.slice(0)]); assert.deepEqual(own, cold); if (own) { assert.notEqual(own.heights, tile.heights); assert.deepEqual(own.heights, tile.heights); assert.notEqual(own.cover, tile.cover); }
+  // A tile without a bank to lay paths on (outside `own`, as everywhere out of Seoul): nothing is copied for it
+  { const far = buf.slice(0), live = decodeSurfaceTile(far), slice = Float32Array.prototype.slice, bytes = Uint8Array.prototype.slice; let copies = 0;
+    Float32Array.prototype.slice = function (...a) { copies++; return slice.apply(this, a); }; Uint8Array.prototype.slice = function (...a) { copies++; return bytes.apply(this, a); };
+    try { assert.deepEqual(lowTiles([far], new Set()), []); } finally { Float32Array.prototype.slice = slice; Uint8Array.prototype.slice = bytes; }
+    assert.equal(copies, 0, f + ' copied for no bank'); assert.ok(live.heights.length && live.cover.length, 'the game keeps its grid'); assert.deepEqual(lowTiles([far], new Set()), []);
+    // ... and a grid decoded only to find that out leaves memory at once
+    const made = []; const F = Float32Array, spy = new Proxy(F, { construct(T, a) { const x = new T(...a); made.push(x); return x; } });
+    globalThis.Float32Array = spy; try { assert.deepEqual(lowTiles([buf.slice(0)], new Set()), []); } finally { globalThis.Float32Array = F; }
+    assert.ok(made.some(x => x.byteLength === 0) && !made.some(x => x.length === live.heights.length), f + ' decode for no bank left in memory'); }
 }
 assert.equal(banks, 9);
 

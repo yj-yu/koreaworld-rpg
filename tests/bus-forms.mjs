@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { FORMS, formFor, isMetro, paintOf, sharePoints } from '../public/traffic-ext/bus-forms.js';
+import { FORMS, formFor, isMetro, paintOf, sharePoints, shedLists } from '../public/traffic-ext/bus-forms.js';
 import { planOf, STAIRS, UP } from '../public/traffic-ext/bus-form-rooms.js';
 import { createCompany } from '../public/traffic-ext/bus-cabin.js';
 import { doorPoint, gateZ, onBus, setForm } from '../public/traffic-ext/bus-doors.js';
@@ -46,7 +46,10 @@ for (const [kind, F] of Object.entries(FORMS)) {
   }
   assert.ok(n.near > n.std && n.std > n.far); assert.ok(fs.statSync(`public/models/bus-forms/${kind}.fmb`).size < 500e3);
   // 세 형상이 점을 나눠 써도 삼각형마다 점의 값이 그대로다. 노선버스 세 종류를 다 받아도 그래픽 메모리 2 MB 아래, 기동대 버스는 부를 때만 받고 0.8 MB 아래
-  { const G = ['near', 'std', 'far'].map(k => p.getGeo(p.models[k])), old = G.map(g => { g.setAttribute('aCoat', new THREE.BufferAttribute(new Int8Array(g.attributes.position.count * 4), 4)); return g.clone(); }), t = performance.now(); sharePoints(THREE, G); const ms = performance.now() - t;
+  { const G = ['near', 'std', 'far'].map(k => p.getGeo(p.models[k])), old = G.map(g => { g.setAttribute('aCoat', new THREE.BufferAttribute(new Int8Array(g.attributes.position.count * 4), 4)); return g.clone(); }), before = G.flatMap(g => [...Object.values(g.attributes), g.index]), shed = shedLists(G), t = performance.now(); sharePoints(THREE, G); const ms = performance.now() - t;
+    // 모으기 전의 목록은 아무도 다시 읽지 않는다: 바로 비우고, 새 목록은 그대로 둔다
+    shed(); assert.ok(before.every(a => a.array.byteLength === 0), kind + ' 옛 목록을 비운다'); for (const g of G) for (const a of [...Object.values(g.attributes), g.index]) assert.ok(a.array.byteLength > 0, kind + ' 새 목록은 남는다');
+    { const H = ['near', 'std'].map(k => p.getGeo(p.models[k])), keep = shedLists(H); keep(); assert.ok(H.every(g => g.attributes.position.array.byteLength > 0), '바뀌지 않은 목록은 비우지 않는다'); }
     G.forEach((g, i) => { assert.equal(g.index.count, old[i].index.count); for (let k = 0; k < g.index.count; k++) for (const n of ['position', 'normal', 'color']) for (const c of ['getX', 'getY', 'getZ']) { const a = g.attributes[n][c](g.index.array[k]), b = old[i].attributes[n][c](old[i].index.array[k]); assert.ok(Math.abs(a - b) < 1e-6, n); } });
     assert.ok(G[0].attributes.position === G[2].attributes.position); const size = Object.values(G[0].attributes).reduce((s, a) => s + a.array.byteLength, 0) + G.reduce((s, g) => s + g.index.array.byteLength, 0); if (F.route === false) assert.ok(size < .8e6, kind + ' 그래픽 메모리 ' + size); else bytes += size; console.log(`${kind} 그래픽 메모리 ${(size / 1e6).toFixed(2)} MB, 모으기 ${ms.toFixed(0)} ms`); }
   const motion = new Float64Array(16); motion[7] = 1; const bus = { kind: 'blueBus', len: F.len, motion }; setForm(bus, F);

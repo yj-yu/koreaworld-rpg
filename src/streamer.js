@@ -25,7 +25,7 @@ const sunSetAt = (la, lo) => {
 };
 import * as THREE from './three-ns.js';
 import { facadeGrid } from './facade-grid.js';
-import { TILE, drop, spent, wasRead } from './spent.js';
+import { TILE, drop, spent, wasRead, treeLists, treesGone, whole } from './spent.js';
 import { trisNear } from './road-near.js';
 // The walkers' own file, not a second copy of it in the bundle: a road waits for it before it is built (runCJ).
 let crossings = null;
@@ -702,8 +702,11 @@ export function lowTiles(bufs, own) {
       // The streamer has usually decoded the same file already: copy that instead of a second 5 to 14 ms.
       const source = tileSources.get(buf), near = source?.spine === HAN_RIVER_SPINE ? source.made.deref() : null;
       const { tx, tz, x0, z0, n, cell, heights: H, cover: CV, wf } = near || decodeTerrainTile(buf, 1, dryHanBank);
-      const heights = near ? H.slice() : H, cover = near ? CV.slice() : CV;
-      lowBanks.set(buf, t = wf?.some(f => f > 0) && (!own || own.has(terrainTileKey(tx, tz))) ? { tx, tz, x0, z0, n, cell, heights, cover } : null);
+      // Most tiles have no bank: copy only for one that has. A flight over tiles without any made 0.8 MB of copies in 20 s
+      // that nobody read, and a decode made here for nothing is emptied at once.
+      const bank = wf?.some(f => f > 0) && (!own || own.has(terrainTileKey(tx, tz)));
+      if (!bank && !near) for (const a of [H, CV, wf]) if (whole(a)) spent(a);
+      lowBanks.set(buf, t = bank ? { tx, tz, x0, z0, n, cell, heights: near ? H.slice() : H, cover: near ? CV.slice() : CV } : null);
     }
     if (t) out.push(t);
   }
@@ -2452,6 +2455,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const ROAD_PACK = [...TILE, 'packed', 'verge'];
   const shellFree = g => {
     for (const h of g.userData.shell || []) h.p ? detachTrees(h) : shell.free(h);
+    treesGone(g.userData.shell); // no pool reads a detached list again: the worker's tree matrices go back now, not at the next clean up
     const was = g.userData.roadWas; // after this call the tile's shapes are disposed: then nothing reads the road arrays it replaced
     if (was) { g.userData.roadWas = null; queueMicrotask(() => drop(was, ROAD_PACK)); }
   };
@@ -2740,7 +2744,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       }
       const m = new THREE.Mesh(makeGeo(built[k]), mat); m.castShadow = cs; m.receiveShadow = true; g.add(m); return m;
     }
-    let complete = false;
+    let complete = false, own = null;
     try {
       if (near && !ARCH_ON) {
         built.facadeGrid ||= yield* facadeGrid([built.wall,built.det,built.glass,built.shop], sliced);
@@ -2766,18 +2770,22 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         yield;
       }
       if (built.trees0Mats || built.trees1Mats) {
+        // A list that a step below replaces, or that ends without a tree, would wait for the browser's clean up (2.5 MB in a
+        // flight of 20 s over Pyongyang). Lent lists (addTrees) stay with their owner.
+        if (!built.lent) own = treeLists(built);
         // The coast can move broadleaves to the pine list. Finish each
         // clearance pass on both lists before starting the next one.
-        if (krMod?.north?.clearTrees) { krMod.north.clearTrees(built); if (sliced) yield; }
-        if (krMod?.clearTrack) { krMod.clearTrack(built); if (sliced) yield; }
-        if (krMod?.clearPlazas) { krMod.clearPlazas(built); if (sliced) yield; }
-        dryTrees(built);
+        if (krMod?.north?.clearTrees) { krMod.north.clearTrees(built); own?.note(); if (sliced) yield; }
+        if (krMod?.clearTrack) { krMod.clearTrack(built); own?.note(); if (sliced) yield; }
+        if (krMod?.clearPlazas) { krMod.clearPlazas(built); own?.note(); if (sliced) yield; }
+        dryTrees(built); own?.note();
         if (sliced) yield;
         const b = built.treeBs, mouths = b && entrancesNear(b[0], b[2], b[3]);
         if (sliced && b) yield;
         settleBankTrees(built, getCachedT, readH, coverAt, mouths);
         if (sliced) yield;
         if (near) for (const k of ['trees0Mats', 'trees1Mats']) { const fit = fitTreesToWalls(built[k], built.coll); let s; while (!(s = fit.next()).done) if (sliced) yield; built[k] = s.value; }
+        own?.note();
         const tk = chunkSpecies(built.tx, built.tz, built.trees1Mats, !near).slice(0, 4);
         // A ginkgo must not carry the mark of a cherry: it would blossom in April and turn orange in autumn.
         if (near && tk === 'gink' && built.trees1Mats) for (let a = built.trees1Mats, i = 12; i < a.length; i += 16) a[i] = markCherry(a[i], false);
@@ -2797,7 +2805,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           if (shell) {
             const crown = near && sl.endsWith('C'), pine = sl === 'pineC', lod = near && (crown ? lodOf = { pine, reach: built.treeReach } : lodOf);
             const put = (sl, m) => {
-              const p = getTPool(sl, m), h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9], on: false, lod };
+              const p = getTPool(sl, m), h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9], on: false, lod, mine: !!own };
               // Even the last slice can miss this frame. The owner attaches
               // these handles when it publishes the group.
               (g.userData.shell ||= []).push(h);
@@ -2811,11 +2819,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
           if (built.treeBs) im.boundingSphere = mkBs(built.treeBs); else im.computeBoundingSphere();
           if (!tGlbDone) tSwap.push({ im, sl }); g.add(im);
         }
+        // With the pool the handles draw from the lists until the tile goes (shellFree). Without it each mesh has its own copy.
+        if (own) { const o = own; own = null; o.end([pines, leaves], shell ? [pines, leaves] : []); }
       }
       complete = true;
       return g;
     } finally {
-      if (!complete) { shellFree(g); defDisp(g, false); }
+      if (!complete) { shellFree(g); own?.end(); defDisp(g, false); }
     }
   }
 
@@ -3732,7 +3742,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     // 청크 밖(캠퍼스 존 등)에서 청크 가로수와 같은 나무를 세운다. kind: 'pine' | 'zelk' | 'gink', mats: 인스턴스 행렬(16 × n, 배율 = 나무 높이 m),
     // bs: 경계 구 [x, y, z, r]. 반환: 해제 함수. 청크 나무와 같은 풀,재질을 쓰므로 Draw Call 이 늘지 않는다.
     addTrees(kind, mats, bs, treeReach) { // treeReach: metres to which these trees keep their full model
-      const it = assemble({ lod: 'near', tx: kind === 'gink' ? 1 : 0, tz: 0, [kind === 'pine' ? 'trees0Mats' : 'trees1Mats']: mats, treeBs: bs, treeReach }); // tx 홀짝이 은행/느티를 고른다
+      const it = assemble({ lod: 'near', tx: kind === 'gink' ? 1 : 0, tz: 0, [kind === 'pine' ? 'trees0Mats' : 'trees1Mats']: mats, treeBs: bs, treeReach, lent: true }); // tx 홀짝이 은행/느티를 고른다
       let st; do st = it.next(); while (!st.done); // assemble 은 프레임 예산용 제너레이터다. 나무 몇 그루라 한 번에 끝까지 돌린다.
       const g = st.value;
       root.add(g);

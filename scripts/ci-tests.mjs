@@ -241,7 +241,7 @@ const shared = new Map(Object.entries({
   'src/tree-species.js': ['tree-distance', 'worker-tree-clearance', 'pc-compat', 'pc-world'],
   'src/road-near.js': ['surface-lookup', 'sidewalk-cell', 'stream-collision-grid'],
   'src/props/streetlight-placement.js': ['surface-lookup', 'streetlights', 'curb-layout', 'korea-c3-lamps'],
-  'src/streamer.js': ['tree-distance', 'surface-lookup', 'stream-collision-grid', 'stream-job-stages', 'stream-shell-prepare', 'zero-hitch-skip', 'seoul-stream-water', 'korea-crossings', 'dusk-blend'],
+  'src/streamer.js': ['tree-distance', 'surface-lookup', 'stream-collision-grid', 'stream-job-stages', 'stream-shell-prepare', 'zero-hitch-skip', 'seoul-stream-water', 'korea-crossings', 'dusk-blend', 'tree-lists-spent'],
   'src/shell-pool.js': ['heap-audit', 'stream-shell-prepare'],
   'public/lib/tile-ready.js': ['stream-shell-prepare', 'flight-streaming'],
   'public/lib/clusters.js': ['stream-shell-prepare', 'webgpu-cull', 'flight-streaming'],
@@ -1070,6 +1070,7 @@ const owners = [
   [/^(?:src\/(?:frame-block|main)\.js|scripts\/vite-(?:three-lean|glsl-minify)\.mjs)$/, ['frame-block', 'shader-shelf']],
   [/^public\/ui\/read-target\.js$/, ['read-target', 'stripped-three-calls']],          // stills read a frame later on WebGL2
   [/^(?:public\/lib\/geometry-rest\.js|src\/spent\.js|scripts\/vite-three-lean\.mjs)$/, ['geometry-rest', 'webgpu-memory']],
+  [/^src\/(?:spent|tree-walls|tile-presentation)\.js$/, ['tree-lists-spent']],
   [/^scripts\/(?:three-plain-rows|vite-three-lean|vite-webgpu)\.mjs$/, ['three-plain-rows', 'geometry-rest', 'webgpu-memory']],
   [/^public\/mobile\/mobile\.js$/, ['phone-quality']],
   [/^(?:public\/app-ext\/first-files\.js|src\/(?:glb-lite|steady-fetch|props\/rooftop-props)\.js)$/, ['first-files']],
