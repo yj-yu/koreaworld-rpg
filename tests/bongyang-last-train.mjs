@@ -21,8 +21,8 @@ test('평일·주말 마스크와 자정 경계를 유지한다', () => {
   ]);
   assert.equal(weekday[1].arrival, 1485);
   const weekend = lateDepartures(page, 6, 1);
-  assert.deepEqual(weekend.map(row => row.number), [2002]);
-  assert.equal(weekend[0].dayOffset, 0);
+  assert.deepEqual(weekend.map(row => row.number), [2002, 2001]);
+  assert.deepEqual(weekend.map(row => row.dayOffset), [0, 1]);
 });
 
 test('놓친 막차 뒤에는 환승 여유를 확보한 다음 운행만 복원한다', () => {
