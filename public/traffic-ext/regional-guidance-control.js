@@ -209,12 +209,9 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     // action merely because their historical timeline entries remain.
     const live = [...works.values()].filter(control =>
       activeWindow(control) || (control?.start != null && timeOf(control.start) > timeOf(now())));
-    if (!live.length) {
-      works.clear();
-      return false;
-    }
+    const hadLive = live.length > 0;
     works.clear();
-    for (const control of live) works.set(control.id, control);
+    if (!hadLive) return false;
     state.revision++;
     state.controlled = false;
     state.controlled = false;
