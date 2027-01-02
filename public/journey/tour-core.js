@@ -77,7 +77,14 @@ function resume(t, active, saved) {
     if (matches(old) > matches(order)) previous = old;
   }
   const got = [...new Set(indices.map(i => order.indexOf(previous[i])).filter(i => i >= 0))];
-  return got.length === order.length ? null : { id: t.id, order, got: arrivalOrder(t.id, got), direction: active.direction === -1 ? -1 : 1 };
+  const direction = active.direction === -1 ? -1 : 1;
+  // A reverse hand-off is intentionally allowed to contain a gap: the player
+  // may have reached the far hub before turning back.  Trimming to a
+  // consecutive forward prefix here would erase that hub and make reload send
+  // the player forward again.  Keep the legacy prefix repair only for forward
+  // imports whose route order may have changed.
+  const restored = direction === -1 ? got : arrivalOrder(t.id, got);
+  return restored.length === order.length ? null : { id: t.id, order, got: restored, direction };
 }
 
 const isLink = id => typeof id === 'string' && id.startsWith('district:link:');
@@ -280,7 +287,7 @@ export function createTourCore(tours, saved, resolveDistrict) {
     syncPaused();
     // A shortened route must not pay completion credit on load.
     act = S.active = {
-      id, order, got: got.length === order.length ? [] : arrivalOrder(id, got),
+      id, order, got: got.length === order.length ? [] : savedDirection === -1 ? got : arrivalOrder(id, got),
       direction: savedDirection,
     };
     if (S.pausedDirection) {
@@ -358,5 +365,8 @@ export function createTourCore(tours, saved, resolveDistrict) {
 
   return { tours, byId, start, startIfIdle, stop, step, next, progress, restore,
     closeSegment, chooseDetour, reverseAtHub,    get pending() { return !active() && S.active || null; },
-    get active() { return active(); }, get got() { return active() ? act.got.slice() : []; }, get saved() { active(); return S; } };
+    get active() {
+      const t = active();
+      return t ? { ...t, direction: act.direction === -1 ? -1 : 1 } : null;
+    }, get got() { return active() ? act.got.slice() : []; }, get saved() { active(); return S; } };
 }
