@@ -2,7 +2,7 @@
 // The game shell owns proximity and presentation; this module owns the full duty loop.
 export const VERSION = 2;
 export const ACTIONS = Object.freeze({
-  SIGN_ON: 'sign-on', ACCEPT: 'accept-train', CHECK_TICKET: 'check-ticket',
+  SIGN_ON: 'sign-on', ACCEPT: 'accept-train', SAFETY_BRIEF: 'safety-brief', CHECK_TICKET: 'check-ticket',
   GUIDE: 'guide-passenger', REPORT_DELAY: 'report-delay', HANDOVER: 'handover',
   FINISH: 'finish-duty', CANCEL: 'cancel'
 });
@@ -36,7 +36,7 @@ export const shiftFor = (station, shiftId) =>
 export const freshState = (stationId = STATIONS[0].id) => ({
   v: VERSION, stationId, shiftId: null, phase: 'off-duty', segmentIndex: 0, passengerIndex: 0,
   checked: 0, correctChecks: 0, guided: 0, correctGuidance: 0, delayMinutes: 0,
-  delayReported: false, handedOver: false, score: 0, completed: 0, rewardedShifts: [],
+  delayReported: false, handedOver: false, briefed: false, score: 0, completed: 0, rewardedShifts: [],
   lastResult: null, log: []
 });
 export const encode = state => JSON.stringify({ ...freshState(state.stationId), ...state, v: VERSION });
@@ -81,7 +81,11 @@ export function reduce(state, action, payload = {}) {
   }
   if (action === ACTIONS.ACCEPT) {
     if (s.phase !== 'signed-on') return note(s, '먼저 근무표에 서명하세요.');
-    return note({ ...s, phase: 'on-board' }, '열차를 인수했습니다. 첫 구간 개찰을 시작합니다.', { type: 'accept' });
+    return note({ ...s, phase: 'pre-departure' }, '열차를 인수했습니다. 출발 전 안전방송과 출입문 확인을 진행하세요.', { type: 'accept' });
+  }
+  if (action === ACTIONS.SAFETY_BRIEF) {
+    if (s.phase !== 'pre-departure') return note(s, '열차 인수 뒤 출발 준비를 진행하세요.');
+    return note({ ...s, phase: 'on-board', briefed: true }, '안전방송과 출입문 확인을 마쳤습니다. 첫 구간 개찰을 시작합니다.', { type: 'safety-brief' });
   }
   if (action === ACTIONS.CHECK_TICKET) {
     if (s.phase !== 'on-board') return note(s, '열차를 인수한 뒤 개찰할 수 있습니다.');

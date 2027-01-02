@@ -5,6 +5,8 @@ const run = (stationId = 'daejeon') => {
   let state = freshState(stationId);
   state = reduce(state, ACTIONS.SIGN_ON, { shiftId: shiftFor(STATIONS.find(s => s.id === stationId)).id });
   state = reduce(state, ACTIONS.ACCEPT);
+  assert.equal(state.phase, 'pre-departure');
+  state = reduce(state, ACTIONS.SAFETY_BRIEF);
   return state;
 };
 let state = run();

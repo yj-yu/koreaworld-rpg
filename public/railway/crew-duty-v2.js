@@ -24,8 +24,8 @@ const card = async (title, body, choices) => {
 };
 const resultLine = () => {
   const e = evaluation(state);
-  return text(`구간 ${Math.min(3, state.segmentIndex + 1)}/3 · 개찰 ${e.checks} · 안내 ${e.guidance} · 지연 ${e.delay} · 인계 ${e.handover}`,
-    `Section ${Math.min(3, state.segmentIndex + 1)}/3 · Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover}`);
+  return text(`구간 ${Math.min(3, state.segmentIndex + 1)}/3 · 개찰 ${e.checks} · 안내 ${e.guidance} · 안전 ${e.brief} · 지연 ${e.delay} · 인계 ${e.handover}`,
+    `Section ${Math.min(3, state.segmentIndex + 1)}/3 · Tickets ${e.checks} · Guidance ${e.guidance} · Brief ${e.brief} · Delay ${e.delay} · Handover ${e.handover}`);
 };
 const passengerLine = () => {
   if (!['on-board', 'service-check'].includes(state.phase)) return '';
@@ -36,6 +36,7 @@ const passengerLine = () => {
 const choicesFor = () => {
   if (state.phase === 'off-duty') return [{ label: text('근무표에 서명', 'Sign the roster'), action: 'sign' }, { label: text('취소', 'Cancel'), action: 'cancel' }];
   if (state.phase === 'signed-on') return [{ label: text('열차 인수', 'Accept the train'), action: 'accept' }, { label: text('취소', 'Cancel'), action: 'cancel' }];
+  if (state.phase === 'pre-departure') return [{ label: text('안전방송·출입문 확인', 'Safety briefing and door check'), action: 'brief' }, { label: text('근무 취소', 'Cancel duty'), action: 'cancel' }];
   if (state.phase === 'on-board') return [
     { label: text('승차권 개찰', 'Check ticket'), action: 'check' },
     { label: text('오승객 안내', 'Guide passenger'), action: 'guide' },
@@ -78,6 +79,7 @@ async function open(station) {
     state = reduce(state, ACTIONS.SIGN_ON, { shiftId: chosen.id });
   }
   if (action === 'accept') state = reduce(state, ACTIONS.ACCEPT);
+  if (action === 'brief') state = reduce(state, ACTIONS.SAFETY_BRIEF);
   if (action === 'check') {
     const result = await card(text('구간 개찰', 'Section ticket check'), text(`${routeText(station)} · 승객의 표 종류를 고르세요.`, `${routeText(station)} · Choose the ticket type.`), [
       { label: text('일반 승차', 'General'), aria: 'general' },
