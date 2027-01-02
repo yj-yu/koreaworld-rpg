@@ -32,6 +32,12 @@ export function createBoundaryTourSession({routes, storage=defaultStorage(), key
     // session. This is intentionally explicit so a background tab never
     // moves the player's destination without an input event.
     sync:()=>mutate(()=>core.merge(read())),
+    listen(target=typeof window !== 'undefined' ? window : null) {
+      if (!target?.addEventListener) return () => {};
+      const onStorage=event => { if (!event || event.key === key) this.sync(); };
+      target.addEventListener('storage',onStorage);
+      return () => target.removeEventListener?.('storage',onStorage);
+    },
     routeRecord:id=>core.routeRecord(id),
     snapshot:()=>core.snapshot(),
     clear:()=>storage.removeItem(key),
