@@ -143,8 +143,9 @@ console.log('[PASS] county life schedule handoff, restore, branches and reward g
     completed: [{ day: 20, step: 0, role: 'family', delegated: false }],
     rewarded: ['20:현재시군'], history,
   }));
+  const labels = [];
   const schedule = createCountyLifeSchedule({
-    life: fakeLife(), data: [], storage: saved, now: () => 21 * 86400000,
+    life: fakeLife(), data: [], onLabel: value => labels.push(value), storage: saved, now: () => 21 * 86400000,
   });
   schedule.start({ county: { name: '다음시군' }, startDay: 21, role: 'meal' });
   const current = schedule.current();
@@ -152,7 +153,9 @@ console.log('[PASS] county life schedule handoff, restore, branches and reward g
   assert.equal(current.history[0].county, '이전시군-5', 'oldest history is trimmed first');
   assert.equal(current.history.at(-1).county, '현재시군', 'latest completed cycle is retained');
   assert.equal(current.rewarded.includes('20:현재시군'), true, 'reward ledger survives history trimming');
+  assert.match(labels.at(-1), /이전 일정 16회/, 'history count is visible in the schedule label');
   console.log('PASS bounded NPC schedule history');
 }
+
 
 
