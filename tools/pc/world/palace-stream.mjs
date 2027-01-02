@@ -122,6 +122,8 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
     put('spray',sprayGeometry(layout),.14,null,new T.Matrix4());
     const {basinGeometry}=await import('./palace-basin.mjs');
     put('basin',basinGeometry(layout),.125);
+    const {gardenCoping}=await import('./palace-coping.mjs');
+    put('coping',gardenCoping(layout),.87);
   }
   if (plan) {
     const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));

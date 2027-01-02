@@ -782,6 +782,14 @@ class LocalTools(unittest.TestCase):
                      nanite=False, twoSided=False)
         filled = dict(figures, names=figures["names"] + [water["sourceNode"]])
         verify(filled, [cast, hedge, spray, water])
+        rim = dict(material="prop", sourceNode="palace-coping-seokjojeon", vertices=5779, indices=18360,
+                   nanite=True, twoSided=True)
+        complete = dict(filled, names=filled["names"] + [rim["sourceNode"]])
+        verify(complete, [cast, hedge, spray, water, rim])
+        for broken in (dict(rim, vertices=5778), dict(rim, indices=18357), dict(rim, twoSided=False),
+                       dict(rim, alpha="Blend"), dict(rim, nanite=False), dict(rim, maps={})):
+            with self.assertRaises(ValueError):
+                verify(complete, [cast, hedge, spray, water, broken])
         for broken in (dict(water, vertices=396), dict(water, indices=1245), dict(water, alpha="Blend"),
                        dict(water, twoSided=True), dict(water, nanite=True), dict(water, maps={})):
             with self.assertRaises(ValueError):

@@ -354,6 +354,11 @@ inline bool GardenBronze(const FJsonObject& Part)
     return GardenCasting(Part,TEXT("palace-seals-seokjojeon"));
 }
 
+inline bool GardenCoping(const FJsonObject& Part)
+{
+    return GardenCasting(Part,TEXT("palace-coping-seokjojeon"));
+}
+
 inline bool Boxwood(const FJsonObject& Part)
 {
     return GardenCasting(Part,TEXT("palace-boxwood-seokjojeon"));
@@ -499,6 +504,11 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
     {
         constexpr uint64 Stamp=KOOP_GARDEN_SPRAY_KEY;
         return FString::Printf(TEXT("_Spray%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
+    }
+    if (GardenCoping(Part))
+    {
+        constexpr uint64 Stamp=KOOP_CHANNEL_KEY;
+        return FString::Printf(TEXT("_Coping16_%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (PalacePaving(Part))
     {

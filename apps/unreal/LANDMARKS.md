@@ -250,7 +250,7 @@
 [자세와 지느러미, 눈꺼풀, 수염 자국, 노즐](../../tools/pc/world/palace-bronze.mjs)을 추정했습니다.
 실측 자료의 범위는 본관입니다. 받침과 물개 네 마리는 Nanite 메시 하나에 삼각형 120,256개입니다.
 같은 메시에 수반과 수직 노즐을 더하면 삼각형 205,536개입니다.
-석조전 상세 모델은 현재 삼각형 1,485,534개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
+석조전 상세 모델은 현재 삼각형 1,491,498개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
 
 [청동 재질](Source/KOOPWorldEditor/KoopGardenBronze.h)의 UV0은 물개 기준 가로 위치와
 수면 위 높이(m), UV1은 깊이(m)와 마찰로 드러난 금속 비율입니다. 수면은 원본 수반의 유리 면에서 읽습니다.
@@ -282,6 +282,12 @@
 공유한 모서리의 중점은 한 번만 만들고 UV0에 수심(m), UV1에 수평 흐름을 넣습니다.
 시네마틱에서는 [궁궐 연못](Source/KOOPWorldEditor/KoopLakeFinish.h)과 같은 Single Layer Water를 씁니다.
 별도 수면 시계나 조명은 두지 않습니다. 미술관 유리와 기본 모델은 그대로 유지합니다.
+
+[분수 둘레](../../tools/pc/world/palace-coping.mjs)는 원본에서 폭과 색을 읽고
+[기존 테두리 함수](../../public/landmarks/shapes.js)로 만든 삼각형 156개를 모두 찾은 뒤에만 바꿉니다.
+26개 변의 바깥쪽 평행선을 교차시켜 오목한 모서리도 닫습니다. 한 부품에 덮개돌 71개와
+연속 받침을 넣고, 물에 닿는 면은 [금천의 화강석 재질](Source/KOOPWorldEditor/KoopChannelFinish.h)을 씁니다.
+줄눈 9mm와 모서리 마모는 추정치입니다. 앉은 시점에서 물가를 돌아보며 틈과 겹침을 확인합니다.
 
 #### 석조전 화단과 잎
 
@@ -796,7 +802,7 @@ and eight original [jet starts](../../public/app-ext/fountains.js).
 The [sculpt](../../tools/pc/world/palace-bronze.mjs) estimates pose, fins, eyelids, whisker pores and fittings
 from the [documented subject](https://www.kmib.co.kr/article/20110720500451). The survey covers the hall.
 Plinths and figures contribute 120,256 triangles. With the bowls and vertical nozzles the same Nanite mesh
-has 205,536 triangles. The current detail scene has 1,485,534
+has 205,536 triangles. The current detail scene has 1,491,498
 triangles. Retain the 17,034 triangle base and the existing priority of custom packages.
 
 The [bronze material](Source/KOOPWorldEditor/KoopGardenBronze.h) reads local width and height above water
@@ -827,6 +833,12 @@ Send [the garden pool and two dish surfaces](../../tools/pc/world/palace-basin.m
 416-triangle part. Use a shared midpoint per edge, depth in metres in UV0 and horizontal flow in UV1.
 Cinematic uses the same [Single Layer Water](Source/KOOPWorldEditor/KoopLakeFinish.h) as the palace ponds.
 Keep their shared clock and lighting. Preserve the museum glass and the original base model.
+
+Read the [coping](../../tools/pc/world/palace-coping.mjs) width and colours from the assembled model.
+Replace all 156 triangles only after a full match against the [web rim builder](../../public/landmarks/shapes.js).
+Intersect offsets at all 26 corners, including the re-entrant ones. Batch 71 caps and a continuous backing
+in one part. Use the [stream granite finish](Source/KOOPWorldEditor/KoopChannelFinish.h) along the waterline.
+The 9 mm joints and edge wear are estimates. Check for gaps and overlaps from a low angle all around the pool.
 
 #### Seokjojeon beds and leaves
 

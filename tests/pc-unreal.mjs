@@ -475,7 +475,7 @@ try {
             if (/Wall|Ceiling|Floor/.test(m.getName())) assert.equal(m.getEmissiveTexture(),m.getBaseColorTexture());
           }
           parts.push({name:m.getName(),sourceNode:n.getName(),indices:p.getIndices().getCount(),metal:m.getMetallicFactor(),
-                      mesh:/^palace-(spray|boxwood|seals|basin)-seokjojeon$/.test(n.getName())?p:null});
+                      mesh:/^palace-(spray|boxwood|seals|basin|coping)-seokjojeon$/.test(n.getName())?p:null});
         }
       });
       if (parts.some(p=>p.name.startsWith('MI_SJJ_')))
@@ -486,7 +486,7 @@ try {
     const detail=await addSurvey(id,variants,()=>glb,record,always);
     const {grounds}=detail.palaceSurvey;
     assert.deepEqual(grounds.names,['palace-seals-seokjojeon','palace-boxwood-seokjojeon',
-      'palace-spray-seokjojeon','palace-basin-seokjojeon']);
+      'palace-spray-seokjojeon','palace-basin-seokjojeon','palace-coping-seokjojeon']);
     const {pine,zelk}=grounds.trees;
     assert.equal(pine.length,8);
     assert.equal(zelk.length,8);
@@ -683,7 +683,6 @@ try {
     const before=sample.getRoot().listMeshes().flatMap(m=>m.listPrimitives()).map(p=>[p,p.getIndices()]);
     const trim=detachBowl(sample);
     assert.equal(trim.removed,3*palaceGarden.fnt.filter(f=>f[0]==='stone').reduce((n,r)=>n+r[5],0));
-    assert.equal(trim.removed+hero+palaceGarden.poolTri.length/3,detail.palaceSurvey.removed);
     assert.equal(before.filter(([p,idx])=>p.getIndices()!==idx).length,1);
     assert.ok(before.every(([p,idx])=>p.getIndices()===idx || p.getMaterial().getName()==='stone'));
     assert.throws(()=>detachBowl(sample),/Missing fountain foot|Incomplete garden vessel/);
@@ -692,6 +691,38 @@ try {
     assert.equal(sheet.level,basinY);
     assert.equal(sheet.faces.length*3,palaceGarden.poolTri.length);
     assert.throws(()=>detachBasin(sample),/Missing garden plane/);
+    const {detachCoping}=await import('../tools/pc/world/palace-coping.mjs');
+    const lip=detachCoping(sample);
+    assert.equal(lip.removed,6*outline.length);
+    assert.equal(trim.removed+hero+sheet.faces.length+lip.removed,detail.palaceSurvey.removed);
+    assert.throws(()=>detachCoping(sample),/Unmatched garden coping/);
+    const coping=extra[4].mesh;
+    const stones=coping.getAttribute('POSITION'),grad=coping.getAttribute('NORMAL');
+    const damp=coping.getAttribute('TEXCOORD_1'),rock=coping.getIndices().getArray();
+    const caps=outline.reduce((n,[x,z],i)=>{
+      const [u,v]=outline[(i+1)%outline.length];
+      return n+Math.max(1,Math.round(Math.hypot(x-u,z-v)/.82));
+    },0);
+    assert.equal(stones.getCount(),outline.length*12+caps*77);
+    assert.equal(rock.length/3,outline.length*6+caps*84);
+    // Every backing run meets its neighbour on all six edges, even at
+    // inward corners. Both walls must cross the real water plane.
+    for (let i=0;i<outline.length;++i) {
+      const j=12*i,k=12*((i+1)%outline.length);
+      for (let t=0;t<12;t+=2) assert.ok(vec(stones,j+t+1).equals(vec(stones,k+t)));
+      assert.ok(vec(stones,j).y<basinY && vec(stones,j+2).y>basinY);
+      assert.ok(vec(stones,j+4).equals(vec(stones,j+2)));
+      assert.ok(vec(stones,j+6).equals(vec(stones,j+8)));
+    }
+    for (let i=0;i<stones.getCount();++i)
+      assert.ok(Math.abs(damp.getElement(i,[])[0]+basinY-vec(stones,i).y)<1e-5);
+    for (let i=0;i<rock.length;i+=3) {
+      const [x,y,z]=rock.subarray(i,i+3);
+      const snapped=j=>vec(stones,j).applyAxisAngle(turn,palaceGarden.ry).multiplyScalar(1600).round();
+      const start=snapped(x);
+      axis.copy(vec(grad,x)).add(vec(grad,y)).add(vec(grad,z)).applyAxisAngle(turn,palaceGarden.ry);
+      assert.ok(snapped(y).sub(start).cross(snapped(z).sub(start)).dot(axis)>0);
+    }
     let first=0;
     for (const [i,j] of sources.entries()) {
       const arch=j.kind===arc,local=i>=jets.length;

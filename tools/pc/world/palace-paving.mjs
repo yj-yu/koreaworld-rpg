@@ -14,7 +14,7 @@ function point([a,b,c,d],u,v) {
   return a.map((x,k)=>first*x+mid*c[k]+last*edge[k]);
 }
 
-function batches(count,bed) {
+export function stoneBatch(count,bed) {
   const vertices=count*(1+perimeter+16*(segments+1)+(bed?4:0));
   const indices=new Uint32Array(count*(7*perimeter+(bed?2:0))*3);
   const xyz=new Float32Array(vertices*3),rgb=new Float32Array(vertices*3);
@@ -124,7 +124,7 @@ function batches(count,bed) {
 export function dressTerrace(geometry) {
   const {position:p,color,uv}=geometry.attributes;
   if (!p.count || p.count>20*24000 || p.count%20 || geometry.index.count!==p.count*1.5) throw Error('Unexpected terrace layout');
-  const batch=batches(p.count/20,false);
+  const batch=stoneBatch(p.count/20,false);
   for (let i=0;i<p.count;i+=20) {
     const top=corners.map((_,j)=>[p.getX(i+j),p.getY(i+j),p.getZ(i+j),uv.getX(i+j),uv.getY(i+j)]);
     batch.stone(top,[color.getX(i),color.getY(i),color.getZ(i)],p.getY(i+4));
@@ -138,7 +138,7 @@ export function dressPath({pos,uv,colors,indices,patch}) {
   const count=pos.length/12;
   if (!count || !Number.isInteger(count) || indices.length!==count*6 || count>24000)
     throw Error('Unexpected paving layout');
-  const batch=batches(count,true);
+  const batch=stoneBatch(count,true);
   let n=0;
   for (const {du,dv,x0,z0,nx,nz} of patch.paving) {
     for (let i=0;i<nx;++i) for (let j=0;j<nz;++j,++n) {

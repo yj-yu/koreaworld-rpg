@@ -77,7 +77,9 @@ export async function fitApproach(id,obj,name) {
     const grounds={trees:grove(layout,row.tile)};
     if (garden) {
       if (!layout.fountainSource) throw Error('Missing garden basin');
-      for (const path of ['./palace-jets.mjs','./palace-bronze.mjs','./palace-bowl.mjs','./palace-basin.mjs','./palace-boxwood.mjs','../../../public/app-ext/fountains.js'])
+      for (const path of ['./palace-jets.mjs','./palace-bronze.mjs','./palace-bowl.mjs','./palace-basin.mjs',
+                          './palace-boxwood.mjs','./palace-coping.mjs','../../../public/app-ext/fountains.js',
+                          '../../../public/landmarks/shapes.js'])
         key.update(readFileSync(new URL(path,import.meta.url)));
     }
     if (plan) {
@@ -102,7 +104,9 @@ export async function fitApproach(id,obj,name) {
         const {detachBasin}=await import('./palace-basin.mjs');
         layout.bowl=detachBowl(doc);
         layout.basin=detachBasin(doc);
-        return layout.bowl.removed+layout.basin.faces.length;
+        const {detachCoping}=await import('./palace-coping.mjs');
+        layout.coping=detachCoping(doc);
+        return layout.bowl.removed+layout.basin.faces.length+layout.coping.removed;
       },
       async appendTo(doc,survey) {
         const scene=doc.getRoot().listScenes()[0];

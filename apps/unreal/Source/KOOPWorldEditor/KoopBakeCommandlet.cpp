@@ -388,7 +388,7 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         if (!KoopJeongjeonFinish::Bind(Material,Grain)) return nullptr;
     }
     if (Finish==KoopSurfaces::EFinish::JeongjeonRoof && !KoopJeongjeonGiwa::Bind(Material,BakeKilnPress())) return nullptr;
-    const bool bWaterline=KoopSurfaces::BridgeFace(*Part,TEXT("lining"));
+    const bool bWaterline=KoopSurfaces::BridgeFace(*Part,TEXT("lining")) || KoopSurfaces::GardenCoping(*Part);
     if (bWaterline || KoopSurfaces::PalacePaving(*Part))
     {
         auto* Rock=BakeDetailMap(TEXT("Granite"),KOOP_GRANITE_KEY,KoopGranite::Edge,true,KoopGranite::Paint);
@@ -1200,7 +1200,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         if (Group.GetStringField(TEXT("id"))!=TEXT("models/heroes/jongmyo") || !Fit.Read(*Part)) return false;
     }
     if ((KoopSurfaces::GardenSpray(*Part) || KoopSurfaces::Boxwood(*Part) ||
-         KoopSurfaces::GardenBronze(*Part) || KoopSurfaces::GardenBasin(*Part)) &&
+         KoopSurfaces::GardenBronze(*Part) || KoopSurfaces::GardenBasin(*Part) ||
+         KoopSurfaces::GardenCoping(*Part)) &&
         Group.GetStringField(TEXT("id"))!=TEXT("models/procedural/seokjojeon")) return false;
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
@@ -1310,7 +1311,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     Nanite.bEnabled = !bLods && Part->GetBoolField(TEXT("nanite"));
     // All dressed blocks share a 1/16 cm grid. A coarse, automatic
     // precision can collapse the narrow lips between the upper facets.
-    if (Nanite.bEnabled && KoopSurfaces::PalacePaving(*Part)) Nanite.PositionPrecision=4;
+    if (Nanite.bEnabled && (KoopSurfaces::PalacePaving(*Part) || KoopSurfaces::GardenCoping(*Part)))
+        Nanite.PositionPrecision=4;
     // The smallest mouth fitting has a recess of only a few millimetres.
     if (Nanite.bEnabled && KoopSurfaces::GardenBronze(*Part)) Nanite.PositionPrecision=5;
     if (Nanite.bEnabled && KoopSurfaces::Boxwood(*Part))

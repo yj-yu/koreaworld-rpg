@@ -333,6 +333,16 @@ def check_garden_grounds(slot, grounds, shell):
     spray = "palace-spray-" + slot
     basin = "palace-basin-" + slot
     fixtures = grounds["names"]
+    rim = "palace-coping-" + slot
+    coping = None
+    if fixtures == names + [spray, basin, rim]:
+        ensure(len(shell) > len(names) + 3, "Missing garden coping")
+        coping = shell[-1]
+        ensure(coping.get("sourceNode") == rim and coping.get("material") == "prop"
+               and coping.get("nanite") is True and coping.get("twoSided") is True
+               and not ({"maps", "alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
+                         "vertexLight"} & coping.keys()), "Unexpected garden coping")
+        shell, fixtures = shell[:-1], fixtures[:-1]
     if fixtures == names + [spray, basin]:
         ensure(cast == "seals" and len(shell) > len(names) + 2, "Missing garden basin")
         part = shell[-1]
@@ -346,6 +356,13 @@ def check_garden_grounds(slot, grounds, shell):
                and part.get("twoSided") is False and part.get("nanite") is False
                and not ({"maps", "alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
                          "vertexLight"} & part.keys()), "Unexpected garden water")
+        if coping is not None:
+            # Three quads per run, plus one or more 84-face capstones.
+            count = coping.get("indices")
+            ensure(type(count) is int, "Missing coping indices")
+            stones, rem = divmod(count - 18 * corners, 252)
+            ensure(not rem and corners <= stones <= 1024 and coping.get("vertices") == 12 * corners + 77 * stones,
+                   "Incomplete garden coping")
         shell, fixtures = shell[:-1], fixtures[:-1]
     if fixtures == names + [spray]:
         ensure(len(shell) > len(names) + 1, "Missing fountain")
