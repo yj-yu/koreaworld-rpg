@@ -18,7 +18,7 @@ state = reduce(state, ACTIONS.GUIDE, { destination: 'transfer' });
 assert.equal(state.correctGuidance, 1);
 state = reduce(state, ACTIONS.REPORT_DELAY, { minutes: 20 });
 assert.equal(state.phase, 'delay-report');
-state = reduce(state, ACTIONS.HANDOVER, { note: '다음 승무원에게 지연을 인계함' });
+state = reduce(state, ACTIONS.HANDOVER, { note: '다음 승무원에게 지연과 승객 상황을 인계함' });
 assert.equal(state.handedOver, true);
 state = reduce(state, ACTIONS.FINISH);
 assert.equal(state.phase, 'off-duty');
