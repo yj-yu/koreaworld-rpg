@@ -23,6 +23,7 @@ import { decodeSlotRecords } from './patch-korea-buildings-overture.mjs';
 import { readPacks } from './lib/regional-packs.mjs';
 import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 import { YARD, away } from './fit-ttukseom.mjs';
+import { laneSpots } from './lib/lane-spots.mjs';
 import { onYeouidoFloor } from './lib/yeouido-floor.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks'), CHECK = process.argv.includes('--check'), PASS = Number(process.argv.find(a => a.startsWith('--pass='))?.slice(7) ?? 5);
@@ -58,6 +59,9 @@ const road = (x, z) => streets.at(x, z).reduce((m, s) => min(m, far(x, z, s) - s
 const home = (x, z) => homes.at(x, z).reduce((m, p) => { let hit = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { m = min(m, far(x, z, [p[j], p[j + 1], p[i], p[i + 1]])); if (p[i + 1] > z !== p[j + 1] > z && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) hit = !hit; } return hit ? -1 : m; }, 99);
 const fineAt = (x, z) => tileAt(x, z)?.fine?.get(floor(x / 50) * 2048 + floor(z / 50));
 const yard = (x, z) => away(x, z, YARD) < 16; // the level pool yard of Ttukseom (fit-ttukseom.mjs)
+// Spot heights of the 1:5,000 map that the survey patches were fitted to: measured, so they stay (tests/han-bank-survey.mjs). 0 up to 2 m from one, 1 from 7 m.
+const spotHeights = [...J('tests/han-bank-anchors.json'), ...J('tests/han-bank-extension.json')].filter(([x, z]) => !laneSpots.some(s => hypot(s.x - x, s.z - z) < 1)), measured = grid(); for (const [x, z] of spotHeights) measured.add(x - 8, z - 8, x + 8, z + 8, [x, z]);
+const unmeasured = (x, z) => measured.at(x, z).reduce((m, [a, b]) => min(m, max(0, (hypot(x - a, z - b) - 2) / 5)), 1);
 // 0 up to 2 m from the outer edge of a survey patch, 1 from EDGE metres in
 const inland = (x, z) => { const u = x - floor(x / 50) * 50, v = z - floor(z / 50) * 50; if (min(u, v) > EDGE && max(u, v) < 50 - EDGE) return 1; for (let d = 0; d < EDGE; d++) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (!fineAt(x + a * (d + .5), z + b * (d + .5))) return max(0, d - 2) / (EDGE - 2); return 1; };
 const props = new Set(propTerrainVertices(ROOT).reduce((o, v, i, A) => (i % 2 ? o.push(A[i - 1] + ',' + v) : 0, o), []));
@@ -78,7 +82,7 @@ let climbs = 0; const steepAt = () => { climbs = 0; const out = new Set(), n = S
 const steep = steepAt(), long = climbs, work = new Set(), todo = [...steep].map(i => [i, 0]); // the steep stretches and 60 m round them
 for (const i of steep) work.add(i); for (let h = 0; h < todo.length; h++) { const [i, d] = todo[h]; if (d < 30) for (const j of N[i].near) if (!work.has(j)) { work.add(j); todo.push([j, d + 1]); } }
 for (let i = 0; i < N.length; i++) { const q = N[i]; if (!work.has(i)) { q.pin = true; continue; }
-  q.pin = wet(q.x, q.z) || road(q.x, q.z) < .5 || home(q.x, q.z) < 2 || onYeouidoFloor(q.x, q.z) || yard(q.x, q.z) || spans.at(q.x, q.z).some(([x, z]) => hypot(x - q.x, z - q.z) < 3) || (fineAt(q.x, q.z) ? inland(q.x, q.z) < .5 : tri(q.x, q.z).filter(([x, z, a]) => a > .15 && !loose(x, z)).length > 1); }
+  q.pin = wet(q.x, q.z) || road(q.x, q.z) < .5 || home(q.x, q.z) < 2 || onYeouidoFloor(q.x, q.z) || yard(q.x, q.z) || unmeasured(q.x, q.z) < .3 || spans.at(q.x, q.z).some(([x, z]) => hypot(x - q.x, z - q.z) < 3) || (fineAt(q.x, q.z) ? inland(q.x, q.z) < .5 : tri(q.x, q.z).filter(([x, z, a]) => a > .15 && !loose(x, z)).length > 1); }
 const live = pairs.filter(([a, b]) => !(N[a].pin && N[b].pin));
 for (let n = 0; n < 3000; n++) { let left = 0; for (let k = 0; k < live.length; k++) { const [i, j, m] = live[n & 1 ? live.length - 1 - k : k], a = N[i], b = N[j], d = a.y - b.y, o = abs(d) - m; if (o < .004) continue; left++; const e = sign(d) * o * (a.pin || b.pin ? 1 : .5); if (!a.pin) a.y -= e; if (!b.pin) b.y += e; } if (!left) break; }
 for (const q of N) q.y = max(q.old - MOST, min(q.old + MOST, q.y));
@@ -102,7 +106,15 @@ for (const i of turn) { const q = N[i]; if (!fineAt(q.x, q.z)) continue; const m
   for (const j of q.near) { const b = N[j]; for (let s = 0; s < n; s++) { const t = s / n, X = q.x + (b.x - q.x) * t, Z = q.z + (b.z - q.z) * t, y = q.y + (b.y - q.y) * t, r = q.w / 2 + WIDE; if (hypot(b.x - q.x, b.z - q.z) > 3) break;
     for (let x = ceil(X - r - FADE); x <= X + r + FADE; x++) for (let z = ceil(Z - r - FADE); z <= Z + r + FADE; z++) { const d = hypot(x - X, z - Z), k = x + ',' + z, was = bed.get(k); if (d < r + FADE && (!was || d < was[0])) bed.set(k, [d, y, r, x, z]); } } } }
 const fine = [];
-for (const [d, y, r, x, z] of bed.values()) { if (!fineAt(x, z) && !fineAt(x - 1, z) && !fineAt(x, z - 1)) continue; const old = ground(x, z), f = max(0, min(1, (r + FADE - d) / FADE)), g = f * f * (3 - 2 * f) * inland(x, z) * max(0, min(1, road(x, z) / 2)) * max(0, min(1, (home(x, z) - .5) / 2)) * (wet(x, z) || yard(x, z) ? 0 : 1), h = old + (y - old) * g; if (abs(h - old) > .03) fine.push([x, z, h]); }
+for (const [d, y, r, x, z] of bed.values()) { if (!fineAt(x, z) && !fineAt(x - 1, z) && !fineAt(x, z - 1)) continue; const old = ground(x, z), f = max(0, min(1, (r + FADE - d) / FADE)), g = f * f * (3 - 2 * f) * inland(x, z) * min(1, unmeasured(x, z)) * max(0, min(1, road(x, z) / 2)) * max(0, min(1, (home(x, z) - .5) / 2)) * (wet(x, z) || yard(x, z) ? 0 : 1), h = old + (y - old) * g; if (abs(h - old) > .03) fine.push([x, z, h]); }
+// No wall between two paths that lie side by side on a slope: where the bank would turn steeper than WALL and was not, the ground round it moves less (tests/han-bank-survey.mjs).
+const WALL = .95, NEAR = 4, bank = new Map(fine.map(p => [p[0] + ',' + p[1], { p, old: ground(p[0], p[1]), to: p[2], k: 1 }])), now = (x, z) => bank.get(x + ',' + z)?.p[2] ?? ground(x, z), slope = (h, x, z) => hypot(h(x + 1, z) - h(x - 1, z), h(x, z + 1) - h(x, z - 1)) / 2;
+for (const c of bank.values()) c.was = slope(ground, c.p[0], c.p[1]);
+for (let n = 0; n < 60; n++) {
+  const less = new Set(); for (const c of bank.values()) { const [x, z] = c.p; if (!(slope(now, x, z) > max(WALL, c.was + .02))) continue; for (let a = -NEAR; a <= NEAR; a++) for (let b = -NEAR; b <= NEAR; b++) { const o = hypot(a, b) <= NEAR && bank.get(x + a + ',' + (z + b)); if (o) less.add(o); } }
+  if (!less.size) break; for (const o of less) { o.k *= .9; o.p[2] = o.old + (o.to - o.old) * o.k; }
+}
+for (let i = fine.length - 1; i >= 0; i--) if (abs(fine[i][2] - ground(fine[i][0], fine[i][1])) <= .03) fine.splice(i, 1);
 console.log(`[cycle-climbs] ${long} m of ${round(lines.reduce((s, l) => s + l.length, 0) * STEP / 1000)} km climb more than ${STEEP * 100} % over ${SPAN} m`);
 if (CHECK) process.exit(long > LEFT ? 1 : 0);
 if (!PASS || !plane.length && !fine.length) process.exit(0);

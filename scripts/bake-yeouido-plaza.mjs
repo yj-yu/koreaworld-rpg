@@ -378,6 +378,13 @@ if (process.argv.includes('--refit')) {
   }
   for(const list of [saved.beds,saved.trees,saved.bank])
     for(const p of list)p[1]=round(heightAt(p[0],p[2]));
+  for(const p of saved.shades)p[1]=round(heightAt(p[0],p[2]));
+  for(const p of saved.signs)p[2]=round(heightAt(p[1],p[3]));
+  for(const p of saved.mats) {
+    const [x,,z]=p;
+    p.splice(1,1,round(heightAt(x,z)));
+    p.splice(3,2,round((heightAt(x+1,z)-heightAt(x-1,z))/2),round((heightAt(x,z+1)-heightAt(x,z-1))/2));
+  }
   // Keep visitors off granite seats, low divider walls, jets and the
   // edges between treads. The same person stands on either paving mesh.
   const clearSeat = (s,v) => BLOCKS.every(([u,w,l,b,a])=>{

@@ -89,6 +89,12 @@ const sheer = (x, z) => {
   const yeouido = h.length === 2601; if (yeouido && !NEW) return false;
   for (const [a, b] of [[1, 0], [0, 1], [.7, .7], [.7, -.7]]) if (abs(fine(x + a, z + b) - fine(x - a, z - b)) / 2 > (yeouido ? .084 : 1)) { if (yeouido) stopped.add([round(x), round(z)] + ''); return true; } return false; // NaN at an outer edge: not steep
 };
+// The survey ground of Yeouido is level only along the lines it was fitted to. Half a metre beside them it may be rough, so no path moves there (tests/yeouido-slopes.mjs).
+const rough = (x, z) => {
+  if (patched.get(floor(x / 1000) + ',' + floor(z / 1000))?.fine.get(floor(x / 50) * 2048 + floor(z / 50))?.length !== 2601) return false;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [a, b] of [[1, 0], [0, 1], [.7, .7], [.7, -.7]]) if (abs(fine(x + i * .5 + a, z + j * .5 + b) - fine(x + i * .5 - a, z + j * .5 - b)) / 2 > .09) return true;
+  return false;
+};
 const thin = P => { // points within 0.15 m of the chord go
   const keep = new Set([0, P.length - 1]), todo = [[0, P.length - 1]];
   while (todo.length) { const [a, b] = todo.pop(), [ax, az] = P[a], dx = P[b][0] - ax, dz = P[b][1] - az, L = hypot(dx, dz) || 1; let far = .15, k = -1; for (let i = a + 1; i < b; i++) { const d = abs((P[i][0] - ax) * dz - (P[i][1] - az) * dx) / L; if (d > far) { far = d; k = i; } } if (k > 0) { keep.add(k); todo.push([a, k], [k, b]); } }
@@ -103,7 +109,7 @@ for (const c of tiles.values()) {
   for (const r of c.roads) {
     if (!is(r, PLAIN) || !(r.flags & RFLAG_BRIDGE)) continue;
     const S = []; for (const q of sample(r.pts, STEP)) S.push([...q, S.length ? S.at(-1)[4] + hypot(q[0] - S.at(-1)[0], q[1] - S.at(-1)[1]) : 0]);
-    const lies = S.map(([x, z, dx, dz], i) => { const n = S[i + 1] || S[i - 1]; return clear(x, z, PLAIN / 2) && min(cycle.near(x, z, dx, dz).d, foot.near(x, z, dx, dz).d) < CLOSE && (!n || abs(water.height(n[0], n[1]) - water.height(x, z)) <= STEEP * max(1, hypot(n[0] - x, n[1] - z))); });
+    const lies = S.map(([x, z, dx, dz], i) => { const n = S[i + 1] || S[i - 1]; return clear(x, z, PLAIN / 2) && !rough(x, z) && min(cycle.near(x, z, dx, dz).d, foot.near(x, z, dx, dz).d) < CLOSE && (!n || abs(water.height(n[0], n[1]) - water.height(x, z)) <= STEEP * max(1, hypot(n[0] - x, n[1] - z))); });
     const runs = [];
     for (let i = 0; i < S.length; i++) {
       if (!lies[i]) continue;
@@ -145,7 +151,7 @@ for (const c of tiles.values()) for (const r of c.roads) {
     const q = beside.near(x, z, dx, dz, other); if (q.d < .6 || q.d > 4) return null;
     const need = (q.tag.w + r.w) / 2 + SLIT; if (q.d > need - .35) return null;
     const k = need / q.d, n = [q.px + (x - q.px) * k, q.pz + (z - q.pz) * k]; if (abs((x - q.px) * dx + (z - q.pz) * dz) > .3 * q.d) return null; // past the end of the cycle path
-    return clear(...n, r.w / 2) && beside.near(...n, dx, dz, other).d > need - .15 ? n : null;
+    return clear(...n, r.w / 2) && !rough(...n) && beside.near(...n, dx, dz, other).d > need - .15 ? n : null;
   });
   let any = 0; const P = [];
   for (let i = 0; i < S.length; i++) {
