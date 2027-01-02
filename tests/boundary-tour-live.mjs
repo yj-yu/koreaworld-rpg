@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const live = fs.readFileSync(new URL('../public/journey/boundary-tour-live.js', import.meta.url), 'utf8');
+const discovery = fs.readFileSync(new URL('../public/journey/city-discovery.js', import.meta.url), 'utf8');
+assert.match(live, /createBoundaryTourCore/);
+assert.match(live, /resolveDistrict/);
+assert.match(live, /game\.resumeSaved/);
+assert.match(live, /game\.close\(i, '임시 구간 통제'/);
+assert.match(live, /function choose\(id\)/);
+assert.match(discovery, /createBoundaryTourLive/);
+assert.match(discovery, /boundary\.tick\(p\.x, p\.z\)/);
+assert.match(discovery, /checkTour, boundary,/);
+console.log('Boundary live UI bridge, resume hook, detour choice, and tick wiring passed');
