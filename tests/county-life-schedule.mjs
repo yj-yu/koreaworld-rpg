@@ -109,3 +109,26 @@ console.log('[PASS] county life schedule handoff, restore, branches and reward g
   assert.equal(rewards.length, 0, 'legacy rewarded key blocks duplicate reward');
   console.log('PASS legacy save migration and reward guard');
 }
+
+{
+  const saved = storage();
+  saved.setItem('koreaworld.county-life-schedule.v1', JSON.stringify({
+    version: 1, stage: 'complete', day: 10, step: 3, county: '남원시',
+    completed: [{ day: 10, step: 0, role: 'family', delegated: false }],
+    rewarded: ['10:남원시'], handoffTrail: [{ day: 10, step: 1, assignee: '순천시' }],
+    branchTrail: [{ day: 10, step: 0, role: 'family', branch: 'family-table' }],
+    outcome: 'family-branch', branchPath: 'family-table',
+  }));
+  const schedule = createCountyLifeSchedule({
+    life: fakeLife(), data: [], storage: saved, now: () => 11 * 86400000,
+  });
+  schedule.start({ county: { name: '순천시' }, startDay: 11, role: 'job' });
+  const current = schedule.current();
+  assert.equal(current.day, 11, 'new day starts a fresh schedule');
+  assert.equal(current.history.length, 1, 'previous cycle is archived');
+  assert.equal(current.history[0].county, '남원시', 'archived county is retained');
+  assert.equal(current.history[0].branches[0].branch, 'family-table', 'archived branch trail is retained');
+  assert.equal(current.history[0].handoffs[0].assignee, '순천시', 'archived handoff trail is retained');
+  console.log('PASS multi-day NPC schedule history');
+}
+
