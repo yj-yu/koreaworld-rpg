@@ -12,11 +12,25 @@
 //   upload()  sends one frame's share of the staged tiles and returns how many ranges still wait
 //   make      the makers of the street, one after the other: together, on top of the tiles, the page's memory peaks higher
 //   files     addresses only the first picture asks for, read into the browser's cache
-const wait = ms => new Promise(ok => setTimeout(ok, ms));
+const skipped = Symbol();
+const wait = (ms, signal) => new Promise(ok => {
+  const id = setTimeout(ok, ms);
+  signal?.addEventListener('abort', () => clearTimeout(id), { once: true });
+});
 
 export async function streetAhead({ stop = () => false, here = () => true, after, tiles, prime, upload, make = [], files = [],
   get = (u, o) => fetch(u, o), rest = wait, clock = () => performance.now(), every = 50, stall = 8000, patience = 9000 } = {}) {
   const did = { tiles: false, sent: false, made: 0, files: 0 };
+  // The module itself can arrive after the press. Do not start downloads then.
+  const active = () => !stop() && here();
+  if (!active()) return did;
+  // A step can outlive its turn while it waits for a file. Close that turn
+  // in either order, and drop the timer when the step finished first.
+  const within = async (step, ms) => {
+    const turn = new AbortController();
+    try { return await Promise.race([step(turn.signal), rest(ms, turn.signal)]); }
+    finally { turn.abort(); }
+  };
   // The largest downloads first: on the start screen the line is free.
   const fetched = Promise.allSettled(files.map(async u => {
     const r = await get(u, { priority: 'low' });
@@ -27,7 +41,7 @@ export async function streetAhead({ stop = () => false, here = () => true, after
   // Step until nothing is left. A line that went away must not keep a timer going for as long as the start screen is up.
   const drain = async step => {
     let last = -1, moved = clock();
-    while (!stop() && here()) {
+    while (active()) {
       let left;
       try { left = step(); } catch (e) { console.warn('[street ahead]', e); return false; } // the ordinary way reports it again, where it counts
       if (!left) return true;
@@ -39,25 +53,25 @@ export async function streetAhead({ stop = () => false, here = () => true, after
     return false;
   };
   const street = async () => {
-    if (!tiles || !await drain(tiles)) return false;
+    if (!tiles || !await drain(tiles) || !active()) return false;
     if (!upload) return true;
     // All pages of these tiles exist now. A hidden tab gives no frame: then the buffers come with the press, as before.
-    await Promise.race([Promise.resolve().then(() => prime?.()).catch(() => {}), rest(1000)]);
+    try { await within(() => prime?.(), 1000); } catch { /* the first draw can prime it */ }
     did.sent = await drain(upload);
     return true;
   };
   did.tiles = await street();
   await after;
   for (const maker of make) {
-    if (stop() || !here()) break;
+    if (!active()) break;
     try {
-      await Promise.race([maker(), rest(patience)]);
+      if (await within(maker, patience) === skipped) break;
       did.made++;
     } catch (e) { console.warn('[street ahead]', e); }
     await rest(every);
   }
   // A maker can bring more of the street (the stops, the roofs). One more round, then the timers end.
-  if (did.tiles && !stop()) await street();
+  if (did.tiles && active()) await street();
   await fetched;
   return did;
 }
@@ -79,12 +93,20 @@ export function streetOf(G, { at, stop, after, files }, W = globalThis) {
   const { streamer, renderer, camera } = G, O = G.manifest.origin;
   // How far the button leads from here: to a pin on the map, else to the citizen on it, else nowhere.
   const away = () => { const p = W.__spawnPick || W.__bootSpawn; return p ? Math.hypot((p.lon - O.lon) * O.kx - at.x, (O.lat - p.lat) * O.kz - at.z) : 0; };
-  if (!(away() < NEAR)) return null;
+  const here = () => !W.__koopLean && !W.navigator?.connection?.saveData && away() < NEAR;
+  if (!here()) return null;
   return streetAhead({
-    stop, after, files, here: () => away() < NEAR,
+    stop, after, files, here,
     tiles: () => { streamer.update(at, null, true, camera); streamer.flushCommits(4); const q = streamer.stats(); return q.inFlight + q.queued + q.commitQueueLen; },
     prime: () => streamer.prime?.(renderer, camera),
-    upload: () => { if (streamer.pendingUploads) streamer.advanceUploads?.(renderer, camera); return streamer.pendingUploads; },
-    make: MAKE.map(([name, step, ms]) => async () => { if (step) await W.__koopWhen?.(step, ms); return G['ensure' + name]?.(); }),
+    upload: streamer.advanceUploads && (() => {
+      if (streamer.pendingUploads) streamer.advanceUploads(renderer, camera);
+      return streamer.pendingUploads;
+    }),
+    make: MAKE.map(([name, step, ms]) => async signal => {
+      if (step) await W.__koopWhen?.(step, ms);
+      if (signal.aborted || stop?.() || !here()) return skipped;
+      return G['ensure' + name]?.();
+    }),
   });
 }

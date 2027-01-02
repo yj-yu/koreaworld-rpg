@@ -192,10 +192,50 @@ assert.ok(NEAR >= 1200 && NEAR <= 1750, 'a citizen starts up to 1.2 km from the 
   assert.deepEqual(await pressed.go({ stop: () => true }), { tiles: false, sent: false, made: 0, files: 0 });
   assert.deepEqual(pressed.log, []);
 }
+// The module, or one maker's files, can arrive after the button or the pin changed.
+{
+  const requests = [];
+  const get = async u => { requests.push(u); return { ok: false }; };
+  for (const opts of [{ stop: () => true }, { here: () => false }])
+    await streetAhead({ ...opts, files: SHEETS, get });
+  assert.deepEqual(requests, []);
+}
+for (const change of ['press', 'pin', 'save', 'lean']) {
+  const { W, go, log } = game({ tiles: 0 });
+  let pressed = false, waited = false;
+  W.__koopWhen = async () => {
+    waited = true;
+    if (change === 'press') pressed = true;
+    if (change === 'pin') W.__spawnPick = { lat: 35.1, lon: 129 };
+    if (change === 'save') W.navigator = { connection: { saveData: true } };
+    if (change === 'lean') W.__koopLean = true;
+  };
+  const did = await go({ stop: () => pressed });
+  assert.ok(waited);
+  assert.equal(did.made, 0, change);
+  assert.deepEqual(log, ['update', 'prime'], change);
+}
+{ // The roof files can take 12 seconds. A turn that ended at 9 seconds must stay closed.
+  const S = stage();
+  let late, finished;
+  const result = S.run(streetAhead({ ...S.opts, make: [
+    signal => new Promise(ok => { late = signal; finished = ok; }),
+    () => { S.log.push('next'); },
+  ] }));
+  await result;
+  assert.ok(S.log.includes('next'));
+  assert.ok(late.aborted);
+  finished();
+}
 { // A renderer without this way of sending, a maker the game does not have, files that were never listed: nothing breaks.
   const { G, W, log, streamer, go } = game();
   delete streamer.prime; delete streamer.advanceUploads; delete G.ensureSubway; delete W.__koopWhen;
-  const did = await go({ files: ['a.webp'], });
+  let pending = 0, reads = 0;
+  Object.defineProperty(streamer, 'pendingUploads', {
+    get() { reads++; return pending; }, set(n) { pending = n; },
+  });
+  const did = await go({ files: ['a.webp'] });
+  assert.equal(reads, 2, 'only the two tile arrivals touch the counter when there is no upload method');
   assert.equal(did.tiles, true); assert.equal(did.made, 4);
   assert.ok(!log.includes('Subway') && log.includes('Rooftops'));
 }
