@@ -81,7 +81,7 @@ export function planReturn({ routes = [], ports = {}, buses = {}, routeId, now =
   const wanted = routeId ? all.filter(r => r.id === routeId) : all;
   const candidates = [];
   for (const route of wanted) for (const service of route.services) {
-    if (service.cancelled) continue;
+    if (route.cancelled || service.cancelled) continue;
     const port = ports[service.to] || ports[route.to];
     if (!port?.busStop) continue;
     const walkMinutes = Math.max(0, Number(port.walkMinutes || 0));
@@ -179,7 +179,10 @@ export function createIslandReturn(config = {}) {
     }
     alternative ||= routePlan({ now: at, day: state.day || 0, finalStop: state.plan.finalStop });
     if (alternative.reason === 'next-day-ferry') return emit('cancel', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-ferry', plan: null });
-    return emit('cancel', { status: RETURN_STATUS.BOARDING, now: at, reason, plan: alternative, interruptedFrom: state.plan.routeId });
+    return emit('cancel', {
+      status: RETURN_STATUS.BOARDING, now: at, reason, plan: alternative,
+      interruptedFrom: state.plan.routeId, cancelledAt: at, cancelledReason: reason,
+    });
   }
   function interrupt(at = state.now, reason = 'manual') {
     if (![RETURN_STATUS.IDLE, RETURN_STATUS.COMPLETE].includes(state.status)) return emit('interrupt', { status: RETURN_STATUS.INTERRUPTED, now: at, reason, interruptedStatus: state.status });

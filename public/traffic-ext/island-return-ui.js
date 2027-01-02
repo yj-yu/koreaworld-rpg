@@ -134,7 +134,11 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
       button('연결편 다시 계산', () => controller.refreshConnection(s.now), true);
       if (s.plan) button('여정 재개', () => controller.resume());
     }
-    if (![RETURN_STATUS.IDLE, RETURN_STATUS.COMPLETE].includes(s.status) && s.plan) button('귀환 취소 · 대체 항로', () => controller.cancel(s.now, 'player-cancel'));
+    if (![RETURN_STATUS.IDLE, RETURN_STATUS.COMPLETE].includes(s.status) && s.plan) {
+      const ferryStage = [RETURN_STATUS.BOARDING, RETURN_STATUS.SAILING].includes(s.status);
+      button(ferryStage ? '결항 처리 · 대체 항로' : '여정 중단 · 대체 항로',
+        () => controller.cancel(s.now, ferryStage ? 'ferry-cancelled' : 'player-cancel'));
+    }
     if (s.status === RETURN_STATUS.COMPLETE) button('새 귀환 여행', () => { controller.restore({ version: 1, status: RETURN_STATUS.IDLE, history: [], completed: s.completed }); save(); render(); });
   }
   launcher.onclick = () => { panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; render(); };
