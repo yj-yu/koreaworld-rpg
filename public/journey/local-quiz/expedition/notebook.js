@@ -332,6 +332,10 @@ export function openExpedition(ui, storage = deviceStorage()) {
         }
         note(t('관찰 기록은 기기 안에만 저장됩니다. 중간에 닫아도 이 구간부터 이어집니다.',
           'Observations stay on this device. If you close the view, you can resume from this section.'));
+        act(t('진행 중인 답사 중단', 'Discard active fieldwork'), () => {
+          pathLog.discard();
+          overview();
+        });
         if (run.state.observations.length) {
           note(run.state.observations.map(row => '• ' + row.choice + (row.siteKey ? ' / ' + row.siteKey : '')).join('\n'));
         }
