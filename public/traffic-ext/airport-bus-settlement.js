@@ -2,6 +2,14 @@
 // The ledger is deliberately small, serializable and idempotent: boarding is charged once,
 // cancellation refunds the active ride, and alighting opens the next-transfer window.
 export const TRANSFER_WINDOW_MIN = 90;
+export const LATE_TRANSFER_WINDOW_MIN = 120;
+const KST_OFFSET_MS = 9 * 3600000;
+// Airport-coach connections remain usable longer during the late-night service gap.
+// Keep the applied window on the transfer record so a save/reload cannot change its rule.
+export function transferWindowMinutes(at) {
+  const kstHour = new Date(at + KST_OFFSET_MS).getUTCHours();
+  return kstHour >= 21 || kstHour < 4 ? LATE_TRANSFER_WINDOW_MIN : TRANSFER_WINDOW_MIN;
+}
 const MAX_LEDGER = 24;
 const INITIAL_BALANCE = 50000;
 const VERSION = 1;
@@ -14,7 +22,7 @@ function read(value) {
   if (!value || value.version !== VERSION || !safeMoney(value.balance) || !Array.isArray(value.ledger)) return empty();
   const ledger = value.ledger.slice(0, MAX_LEDGER).filter(validRow).map(r => ({ ...r }));
   const transfer = value.transfer && Number.isSafeInteger(value.transfer.at) && text(value.transfer.to)
-    ? { at: value.transfer.at, to: value.transfer.to } : null;
+    ? { at: value.transfer.at, to: value.transfer.to, windowMin: transferWindow(value.transfer) } : null;
   const active = value.active && validRow({ ...value.active, refunded: value.active.refunded ?? 0 })
     ? { ...value.active, refunded: value.active.refunded ?? 0 } : null;
   return { version: VERSION, balance: value.balance, ledger, transfer, active };
@@ -25,8 +33,10 @@ function isAirport(route) {
 export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
   let state = read(sv.airportBusSettlement);
   const publish = () => { sv.airportBusSettlement = state; save?.(); };
+  const transferWindow = transfer => Number.isSafeInteger(transfer?.windowMin) && transfer.windowMin > 0
+    ? transfer.windowMin : TRANSFER_WINDOW_MIN;
   const clearExpired = at => {
-    if (state.transfer && at - state.transfer.at > TRANSFER_WINDOW_MIN * 60000) {
+    if (state.transfer && at - state.transfer.at > transferWindow(state.transfer) * 60000) {
       state.transfer = null;
       return true;
     }
@@ -36,14 +46,16 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
   const snapshot = () => {
     const at = now();
     if (clearExpired(at)) publish();
-    const transferValid = !!state.transfer && at - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000;
+    const transferMin = transferWindow(state.transfer);
+    const transferValid = !!state.transfer && at - state.transfer.at <= transferMin * 60000;
     return {
       balance: state.balance,
       transfer: transferValid,
       transferTo: transferValid ? state.transfer.to : '',
       transferStartedAt: transferValid ? state.transfer.at : null,
-      transferExpiresAt: transferValid ? state.transfer.at + TRANSFER_WINDOW_MIN * 60000 : null,
-      transferRemainingMin: transferValid ? Math.max(0, Math.ceil((state.transfer.at + TRANSFER_WINDOW_MIN * 60000 - at) / 60000)) : 0,
+      transferExpiresAt: transferValid ? state.transfer.at + transferMin * 60000 : null,
+      transferWindowMin: transferValid ? transferMin : 0,
+      transferRemainingMin: transferValid ? Math.max(0, Math.ceil((state.transfer.at + transferMin * 60000 - at) / 60000)) : 0,
       active: state.active ? { id: state.active.id, route: state.active.route, from: state.active.from,
         to: state.active.to, charged: state.active.charged, transfer: !!state.active.transfer, at: state.active.at } : null,
       ledger: state.ledger.slice(0, 8).map(r => ({ ...r })),
@@ -62,7 +74,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     clearExpired(at);
     if (state.active) return { ok: false, reason: 'duplicate' };
     const fare = quote({ route, air });
-    const transfer = !!state.transfer && at - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000;
+    const transfer = !!state.transfer && at - state.transfer.at <= transferWindow(state.transfer) * 60000;
     const charged = transfer ? 0 : fare;
     if (state.balance < charged) return { ok: false, reason: 'insufficient', fare, balance: state.balance };
     state.balance -= charged;
@@ -77,7 +89,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     active.to = String(to || active.to);
     state.ledger.unshift({ ...active, status: 'completed' });
     state.ledger = state.ledger.slice(0, MAX_LEDGER);
-    state.transfer = { at, to: active.to };
+    state.transfer = { at, to: active.to, windowMin: transferWindowMinutes(at) };
     state.active = null;
     publish();
     return { ok: true, airport: true, charged: active.charged, transfer: !!active.transfer,
@@ -102,5 +114,6 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     publish();
     return { ok: true, refunded: last.charged, balance: state.balance };
   };
-  return { snapshot, quote, board, alight, cancel, refundLast, transferWindow: TRANSFER_WINDOW_MIN };
+  return { snapshot, quote, board, alight, cancel, refundLast, transferWindow: TRANSFER_WINDOW_MIN,
+    lateTransferWindow: LATE_TRANSFER_WINDOW_MIN, transferWindowMinutes };
 }
