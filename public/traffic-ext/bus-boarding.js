@@ -172,7 +172,7 @@ export function createBusBoarding(c) {
       // ranking for every other coach and give the chosen one a strong tie break.
       const preferred = recovery.selection?.replacement;
       const score = preferred && String(retryId(a)) === preferred ? d - 1e6 : d;
-      if (score >= 0 && score < bd && !(call?.bad === a)) { bd = score; best = [a, tree, k]; }
+      if (d >= 0 && score < bd && !(call?.bad === a)) { bd = score; best = [a, tree, k]; }
     }
     if (S) { if (!best) { gap = 1; return; } } else if (bd > FAR) best = send(e, T3) || best;
     if (!best) { gap = 4; none = !fleet().some(a => a.active && !a.off) && ++idle > 2; return; }
