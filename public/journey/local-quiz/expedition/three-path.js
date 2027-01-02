@@ -158,7 +158,7 @@ function normalize(value) {
         (row.siteName !== undefined && row.siteName !== '' && !safeText(row.siteName, 120)) || !Array.isArray(row.tags) || row.tags.length < 1 || row.tags.length > 3 ||
         !row.tags.every(tag => safeText(tag, 20))) return null;
     observations.push({section: row.section, sectionId: row.sectionId ?? path[row.section], choice: row.choice,
-      siteKey: row.siteKey, ...(row.siteName ? {siteName: row.siteName} : {}), tags: row.tags.slice()});
+      siteKey: row.siteKey, ...(row.siteName !== undefined ? {siteName: row.siteName} : {}), tags: row.tags.slice()});
   }
   const result = {version: THREE_PATH_VERSION, region: value.region, seed: value.seed, en: value.en,
     section: value.section, path: path.slice(), siteKeys: value.siteKeys.slice(), sites, observations};
