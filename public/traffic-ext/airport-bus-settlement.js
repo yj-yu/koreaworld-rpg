@@ -46,7 +46,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
       transferTo: transferValid ? state.transfer.to : '',
       transferStartedAt: transferValid ? state.transfer.at : null,
       transferExpiresAt: transferValid ? transferExpiry(state.transfer) : null,
-      transferRemainingMin: transferValid ? Math.max(0, Math.ceil((state.transfer.at + TRANSFER_WINDOW_MIN * 60000 - at) / 60000)) : 0,
+      transferRemainingMin: transferValid ? Math.max(0, Math.ceil((transferExpiry(state.transfer) - at) / 60000)) : 0,
       active: state.active ? {
         id: state.active.id,
         route: state.active.route,
@@ -77,7 +77,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     return balance;
   };
   const clearExpired = at => {
-    if (state.transfer && at - state.transfer.at > TRANSFER_WINDOW_MIN * 60000) state.transfer = null;
+    if (state.transfer && at > transferExpiry(state.transfer)) state.transfer = null;
   };
   const quote = ({ route, air }) => {
     if (!route || route.kind !== 'airport') return 0;
@@ -113,7 +113,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     state.active = null;
     persist();
     return { ok: true, airport: true, charged: active.charged, transfer: active.transfer,
-      balance: state.balance, transferExpiresAt: at + TRANSFER_WINDOW_MIN * 60000 };
+      balance: state.balance, transferExpiresAt: at + minutes * 60000, transferMinutes: minutes };
   };
   const cancel = ({ at = now() } = {}) => {
     if (!state.active) return { ok: true, refunded: 0, balance: state.balance };
@@ -133,7 +133,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     if (!route || route.kind !== 'airport') return { ok: true, airport: false, charged: 0, transfer: false };
     if (state.active) return { ok: false, reason: 'duplicate' };
     const fare = quote({ route, air });
-    const transfer = !!state.transfer && at - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000;
+    const transfer = !!state.transfer && at <= transferExpiry(state.transfer);
     const charged = transfer ? 0 : fare;
     const funds = await walletBalance();
     if (funds < charged) return { ok: false, reason: 'insufficient', fare, balance: funds };
