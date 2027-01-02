@@ -100,7 +100,7 @@ function apiFor(s) {
       if (qty > capacity(s, marketId)) throw new Error('Market-day capacity exceeded');
       const id = 'shipment-' + (++s.sequence);
       lot.available -= qty;
-      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, lotId: lot.id, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null };
+      s.shipments[id] = { id, marketId: m.id, countyId: m.countyId, lotId: lot.id, cropId: lot.cropId, cropName: lot.name, unit: lot.unit, sellerId: String(sellerId), reserved: qty, delivered: 0, remaining: qty, unitPrice: cash(price), paid: 0, status: STATUS.RESERVED, note: String(note), reassignedFrom: null, reassignments: [] };
       event(s, 'reserved', id, { quantity: qty, marketId: m.id, cropId: lot.cropId });
       return pub(s.shipments[id]);
     },
@@ -128,6 +128,7 @@ function apiFor(s) {
       if (target.id === x.marketId) return pub(x);
       if (x.remaining > capacity(s, target.id, x.id)) throw new Error('Target market-day capacity exceeded');
       const from = x.marketId; x.marketId = target.id; x.countyId = target.countyId; x.reassignedFrom = from;
+      (x.reassignments ||= []).push({ from, to: target.id, reason: String(reason), at: new Date().toISOString() });
       event(s, 'reassigned', x.id, { from, to: target.id, reason: String(reason) }); return pub(x);
     },
     settle({ shipmentId }) {
@@ -181,6 +182,20 @@ function apiFor(s) {
       };
     },
     listLedger() { return s.ledger.map(pub); },
+    getShipmentTimeline(shipmentId) {
+      findShipment(s, shipmentId);
+      return s.ledger.filter(x => x.shipmentId === shipmentId).map(pub);
+    },
+    getSettlementReceipt(shipmentId) {
+      const x = findShipment(s, shipmentId);
+      const settled = s.ledger.findLast?.(row => row.shipmentId === shipmentId && row.type === 'settled') || s.ledger.slice().reverse().find(row => row.shipmentId === shipmentId && row.type === 'settled');
+      return settled ? { shipmentId: x.id, marketId: x.marketId, cropId: x.cropId, quantity: x.delivered, unit: x.unit, unitPrice: x.unitPrice, amount: x.paid, cashAfter: settled.cash, settledAt: settled.at } : null;
+    },
+    settleAllDelivered() {
+      const ids = Object.values(s.shipments).filter(x => x.status === STATUS.DELIVERED).map(x => x.id);
+      ids.forEach(id => apiFor(s).settle({ shipmentId: id }));
+      return ids.map(id => pub(s.shipments[id]));
+    },
     serialize() { return JSON.stringify(s); },
   };
 }

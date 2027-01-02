@@ -19,19 +19,22 @@ try {
   shipment.setPlan(plan);
   shipment.setInventory([{ id: 'cabbage', name: '배추', unit: '상자', available: 10, unitPrice: 9000 }]);
   shipment.open();
-  document.querySelector('[data-field="qty"]').value = '4';
+  document.querySelector('[data-field="qty"]').value = '2';
   click('[data-action="reserve"]'); await wait();
-  const id = shipment.snapshot().shipments[Object.keys(shipment.snapshot().shipments)[0]].id;
-  document.querySelector(`[data-field="deliver-${id}"]`).value = '2';
-  click(`[data-action="deliver"][data-id="${id}"]`); await wait();
-  document.querySelector(`[data-field="deliver-${id}"]`).value = '2';
-  click(`[data-action="deliver"][data-id="${id}"]`); await wait();
-  click(`[data-action="settle"][data-id="${id}"]`); await wait();
+  const ids = Object.keys(shipment.snapshot().shipments);
+  document.querySelector('[data-field="qty"]').value = '2';
+  click('[data-action="reserve"]'); await wait();
+  ids.push(Object.keys(shipment.snapshot().shipments).find(x => !ids.includes(x)));
+  for (const id of ids) {
+    document.querySelector(`[data-field="deliver-${id}"]`).value = '2';
+    click(`[data-action="deliver"][data-id="${id}"]`); await wait();
+  }
+  click('[data-action="settle-all"]'); await wait();
   const settled = shipment.snapshot();
-  if (settled.cash !== 36000 || settled.shipments[id].status !== 'settled') throw Error('settlement did not reach saved game state');
+  if (settled.cash !== 36000 || ids.some(id => settled.shipments[id].status !== 'settled')) throw Error('bulk settlement did not reach saved game state');
   click('[data-action="close"]'); shipment.open(); await wait();
   const reopened = shipment.snapshot();
-  if (reopened.cash !== 36000 || !document.querySelector('#koop-field-shipment')) throw Error('re-entry lost shipment ledger');
+  if (reopened.cash !== 36000 || !document.querySelector('#koop-field-shipment') || shipment.book.getSettlementSummary().deliveredUnsettledQuantity !== 0) throw Error('re-entry lost shipment ledger');
   result.textContent = JSON.stringify({ ok: true, cash: reopened.cash, status: reopened.shipments[id].status, inventory: shipment.book.getConservationReport() });
 } catch (error) {
   result.textContent = JSON.stringify({ ok: false, error: error.message });

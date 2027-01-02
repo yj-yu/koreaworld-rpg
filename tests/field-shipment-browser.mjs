@@ -9,6 +9,8 @@ const book = createProduceShipmentBook({ plan, inventory: [{ id: 'cabbage', name
 const a = book.reserve({ marketId: 'm-05', cropId: 'cabbage', quantity: 8 });
 assert.equal(book.listMarketDays()[0].remainingCapacity, 4);
 assert.equal(book.getConservationReport()[0].conserved, 10);
+assert.equal(book.getShipmentTimeline(a.id).at(-1).type, 'cancelled');
+assert.equal(book.state.shipments[a.id].reassignments.length, 1);
 book.deliver({ shipmentId: a.id, quantity: 3 });
 book.reassign({ shipmentId: a.id, marketId: 'm-10' });
 book.cancel({ shipmentId: a.id, reason: 'rain' });
@@ -25,6 +27,8 @@ settled.settle({ shipmentId: s.id });
 settled.settle({ shipmentId: s.id });
 assert.equal(settled.state.cash, 2000);
 assert.equal(settled.getConservationReport()[0].conserved, 5);
+assert.equal(settled.getSettlementReceipt(s.id).amount, 2000);
+assert.equal(settled.getShipmentTimeline(s.id).filter(x => x.type === 'settled').length, 1);
 const unlimited = createProduceShipmentBook({ plan: { marketDays: [{ id: 'u', day: '2027-01-20' }] }, inventory: [{ id: 'x', available: 1 }] });
 assert.equal(restoreProduceShipmentBook(unlimited.serialize()).listMarketDays()[0].remainingCapacity, Infinity);
 console.log('field-shipment-browser-core: ok');
