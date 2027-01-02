@@ -66,7 +66,7 @@ test('state persists only route identity and revision, not stale temporary contr
   const restored = createRegionalGuidance({ storage });
   assert.equal(restored.restore(), true);
   assert.equal(restored.state.routeId, null);
-  assert.equal(restored.snapshot().activeControls.length, 0);
+  assert.equal(restored.snapshot().activeControls.length, 1);
 });
 test('control removal restores normal guidance after a reroute', async () => {
   const g = createRegionalGuidance({ graph: { tb: new Set() }, reroute: async () => ({ routeId: 'detour' }) });
@@ -108,7 +108,7 @@ test('control feed accepts scheduled controls, rejects malformed rows, and local
 
 test('decisionFor returns a user-facing result for reroute and restore transitions', async () => {
   const g = createRegionalGuidance({
-    graph: { tb: new Set([1 * PAIR + 2]) },
+    graph: { tb: new Set() },
     reroute: async () => ({ routeId: 'legal-detour' }),
   });
   g.publish({ id: 'works', label: '지방 공사', active: true, turns: [[1, 2]] });

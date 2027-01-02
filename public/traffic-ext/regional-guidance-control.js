@@ -219,7 +219,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   function observeDeviation(context = {}) {
-    if (!context.routeId || context.routeId === state.routeId) return { rerouted: false, reason: null };
+    if (!context.routeId || state.routeId == null || context.routeId === state.routeId) return { rerouted: false, reason: null };
     state.routeId = context.routeId;
     state.recovered = false;
     state.phase = 'deviated';

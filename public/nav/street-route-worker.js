@@ -110,7 +110,11 @@ self.onmessage = async ({ data }) => {
       for (const pair of control.turns || control.turnPairs || []) {
         const normalized = Array.isArray(pair) ? pair : pair && typeof pair === 'object'
           ? [pair.from ?? pair.in ?? pair.incoming, pair.to ?? pair.out ?? pair.outgoing] : pair;
-        if (Array.isArray(normalized) && Number.isFinite(normalized[0]) && Number.isFinite(normalized[1])) blockedTurns.add(normalized[0] * PAIR + normalized[1]);
+        if (Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1])) {
+          blockedTurns.add(pair[0] * PAIR + pair[1]);
+        } else if (Array.isArray(normalized) && Number.isFinite(normalized[0]) && Number.isFinite(normalized[1])) {
+          blockedTurns.add(normalized[0] * PAIR + normalized[1]);
+        }
         else if (typeof normalized === 'number') blockedTurns.add(normalized);
       }
     }
