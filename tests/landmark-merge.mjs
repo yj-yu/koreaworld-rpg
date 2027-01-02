@@ -186,6 +186,59 @@ for (const s of ['mix(sampledDiffuseColor, vec4(1.), lmP[li].w)', 'mix(emissiveC
     if (transfer) assert.ok(pending.every(a => !a.byteLength), 'release the unpublished merge on cancellation during warm-up');
     assert.ok(shared.index.array.byteLength && shared.attributes.position.array.byteLength);
     assert.ok(!other.nearLoaded && !other.nearObj?.parent && !scene.children.length);
+
+    // Leave while the old renderer is still compiling, return to the
+    // same place, then let the first visit finish after its replacement.
+    // A distance check alone would now accept the old model.
+    const again = createLandmarkManager({ scene, heightAt: () => 12, mergeParts: () => true });
+    const place = again.get('coex');
+    let entered, resume;
+    const stalled = new Promise(resolve => { entered = resolve; });
+    const hold = new Promise(resolve => { resume = resolve; });
+    const buffers = group => {
+      const out = [];
+      group.traverse(({ geometry: g }) => {
+        if (g?.attributes.lmI) out.push(g.index.array, ...Object.values(g.attributes).map(a => a.array));
+      });
+      return out;
+    };
+    let compiles = 0;
+    renderer.compileAsync = group => {
+      if (++compiles > 1) return;
+      entered(buffers(group));
+      return hold;
+    };
+    const earlier = again.ensureNear(place);
+    try {
+      const old = await Promise.race([stalled, earlier.then(() => null)]);
+      assert.ok(old?.length && old.every(view => view.byteLength), 'first visit reached shader warm-up');
+      const gen = place.nearGen;
+      again.update({ x: place.x + 30000, z: place.z });
+      assert.ok(place.nearGen > gen && !place.nearPromise, 'far enough to evict the pending visit');
+      const next = again.ensureNear(place), live = place.nearPromise;
+      await next;
+      again.update(place);
+      assert.ok(place.nearLoaded && compiles === 2);
+      const model = place.nearGroup, parts = [...model.children], active = buffers(model);
+      const linked = new Set(place.glbMats);
+      let disposed = 0;
+      for (const mat of linked) mat.addEventListener('dispose', () => disposed++);
+      assert.ok(parts.length && linked.size && active.length);
+      resume();
+      await earlier;
+      assert.equal(disposed, 0, 'late cleanup must not dispose the new materials');
+      assert.equal(place.nearPromise, live);
+      assert.ok(place.nearLoaded && place.nearGroup === model && model.parent);
+      assert.equal(model.children.length, parts.length);
+      assert.ok(parts.every((part, i) => model.children[i] === part), 'no duplicate from the old visit');
+      assert.ok(active.every(view => view.byteLength), 'the replacement stays readable');
+      if (transfer) assert.ok(old.every(view => !view.byteLength), 'only discard the unpublished merge');
+    } finally {
+      resume();
+      await earlier;
+      again.dispose();
+    }
+    assert.equal(scene.children.length, 0);
   } finally { restore(); }
 }
 // A piece at a time (mergeSteps, mergeLandmarkGlbSoft): the same mesh, number for number, as the merge in one go, and the frame comes back

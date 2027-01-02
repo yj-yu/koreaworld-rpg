@@ -14,6 +14,7 @@ const skills = [
   ['koop-visit-state', /^public\/lib\/visitor\.js$/],
   ['koop-collision', /^(?:src\/(?:walking|streamer|props\/)|public\/(?:carjack\/|app-ext\/rooftops|data\/rooftop-props|interact\/(?:loose|vault)|people\/treads|props-ext\/)|scripts\/lib\/(?:park-props|roof-props|facility-props|prop-kit)\/|tests\/(?:street-tops|walking|landmark-slopes|bollards|regress-push|loose-things|promote-local-assets|shade-trees))/],
   ['koop-webgl-performance', /^(?:src\/(?:streamer|chunk|render|props\/|traffic\/)|public\/(?:people|props-ext|app-ext)\/|scripts\/(?:vite|bench-stream-commits|render-benchmark|mobile-benchmark|perf-ab|perf-duel)|vite\.config|tests\/(?:perf|scene-cost|memory-growth|flight-waste|webgpu))/],
+  ['koop-scene-lifetime', /^(?:src\/(?:landmarks\/(?:index|merge-glb)|zero-hitch)|public\/lib\/geometry-rest)\.js$/],
   ['koop-north-scenes', /^(?:public\/(?:app-ext\/north-|north\/)|scripts\/north\/|tests\/north-|docs\/NORTH(?:[_.]|$))/],
   ['koop-game-input', /^(?:public\/(?:mobile|pad)\/|src\/mobile-touch\.css$|tests\/(?:mobile-gestures|gamepad|visit-jegi-input)\.mjs$)/],
   ['koop-traffic', /^(?:public\/traffic-ext\/(?:dispatch|bypass|rush|riot-bus|make-way|turn-round|called-taxi)\.js$|tests\/(?:emergency-[\w-]+|helpers\/real-traffic)\.mjs$)/],
@@ -198,12 +199,13 @@ export function findExamples(query) {
     const word = /^[a-z]+$/.test(clue) && new RegExp('\\b' + clue + '\\b', 'i');
     const found = literalExamples(clue, cache).filter(hit => hit.file !== index && (!word || word.test(hit.text)));
     const frequency = new Set(found.map(hit => hit.file)).size;
-    if (frequency > skills.length / 2) continue;
+    const common = frequency > skills.length / 2;
     for (const hit of found) {
       if (!guides.has(hit.file)) guides.set(hit.file, new Map());
       const lines = guides.get(hit.file);
-      if (!lines.has(hit.line)) lines.set(hit.line, { ...hit, matched: [], letters: 0, frequency: 0, first: Infinity, last: 0 });
+      if (!lines.has(hit.line)) lines.set(hit.line, { ...hit, matched: [], specific: 0, letters: 0, frequency: 0, first: Infinity, last: 0 });
       const line = lines.get(hit.line);
+      if (!common) line.specific++;
       line.matched.push(clue);
       line.letters += clue.length;
       line.frequency += frequency;
@@ -219,8 +221,16 @@ export function findExamples(query) {
     Number(b.example) - Number(a.example) || b.letters - a.letters ||
     a.frequency - b.frequency || (a.last - a.first) - (b.last - b.first) ||
     Number(a.text.startsWith('description:')) - Number(b.text.startsWith('description:'));
+  // A common term can clarify a nearby place in a runnable example
+  // ("평양 모바일 로딩"). Avoid matching unrelated ends of a paragraph.
+  const useful = hit => {
+    if (hit.matched.length < 2) return false;
+    // A partial match in background reading needs a third clue.
+    if (!hit.example && hit.matched.length < Math.min(3, clues.size)) return false;
+    return hit.specific >= 2 || hit.specific === 1 && hit.example && hit.last - hit.first <= 30;
+  };
   const groups = [...guides.values()].map(lines =>
-    [...lines.values()].filter(hit => hit.matched.length >= 2).sort(rank)
+    [...lines.values()].filter(useful).sort(rank)
   ).filter(group => group.length).sort((a, b) => rank(a[0], b[0]));
   const count = groups[0]?.[0].matched.length;
   for (const group of groups) {

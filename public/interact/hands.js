@@ -68,7 +68,12 @@ export function createHands({ st, keys, velVec, coll, G = () => globalThis.__gam
   }
 
   // What the arms do for as long as something is carried. It gives way to everything else and comes back by itself.
-  function carry(name, { arg = null, side = 'R' } = {}) { if (load && st.doing === load) st.doing = null; load = name ? { do: name, arg, side, over: true, still: false } : null; }
+  function carry(name, { arg = null, side = 'R', only } = {}) {
+    // A previous activity can end after the next item is already in hand.
+    if (only && load?.arg !== only) return;
+    if (load && st.doing === load) st.doing = null;
+    load = name ? { do: name, arg, side, over: true, still: false } : null;
+  }
   function carrying() {
     if (!load) return; const free = st.mode === 'walk' && !st.seat && !job; if (st.doing === load) { if (!free) st.doing = null; } else if (free && !st.doing) st.doing = load;
   }
