@@ -92,6 +92,14 @@ test('live vehicle entry point invokes the recovery adapter on deviation and exp
 });
 
 
+test('live vehicle status carries active and scheduled controls to both map surfaces', async () => {
+  const routeSource = await readFile(new URL('../public/nav/street-route.js', import.meta.url), 'utf8');
+  assert.match(routeSource, /scheduledControls: snapshot\.scheduledControls/);
+  assert.match(routeSource, /controlTimeline: snapshot\.controlTimeline/);
+  assert.match(routeSource, /messageKo: snapshot\.messageKo/);
+  assert.match(routeSource, /activeControlLabels: snapshot\.activeControlLabels/);
+});
+
 test('worker accepts turnPairs aliases used by regional construction feeds', async () => {
   const workerSource = await readFile(new URL('../public/nav/street-route-worker.js', import.meta.url), 'utf8');
   assert.match(workerSource, /control\.turns \|\| control\.turnPairs/);

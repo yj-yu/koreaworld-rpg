@@ -98,11 +98,20 @@ export function follow(G) {
     },
     status() {
       const snapshot = guidance.sync();
-      return { ...snapshot.state, activeControls: snapshot.activeControls,
+      return { ...snapshot.state,
+        // One payload feeds the phone card and the large-map overlay. Keep the
+        // future schedule visible without sending it to the worker as active.
+        activeControls: snapshot.activeControls,
+        scheduledControls: snapshot.scheduledControls,
+        controlTimeline: snapshot.controlTimeline,
+        temporaryPairs: snapshot.temporaryPairs,
         routeId: snapshot.state.routeId,
         controlIds: snapshot.controlIds,
-        activeControlLabels: snapshot.activeControls.map(control => control.label || control.name || control.id),
-        nextTransition: snapshot.nextTransition, notice: api.notice };
+        activeControlLabels: snapshot.activeControlLabels,
+        nextTransition: snapshot.nextTransition,
+        messageKo: snapshot.messageKo,
+        messageEn: snapshot.messageEn,
+        notice: api.notice };
     },
     stop() {
     clearInterval(timer);
