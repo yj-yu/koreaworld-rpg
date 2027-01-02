@@ -17,7 +17,14 @@ const later = (f, ms) => { const t = setTimeout(f, ms); t.unref?.(); return t; }
 const wide = b => ArrayBuffer.isView(b) && b.byteLength;
 const main = () => globalThis.__game?.renderer;
 const awake = r => { if (r.asleep) { r.asleep = false; if (!r.ref) return; stats.resting--; stats.bytes -= r.bytes; sleepers.delete(r.ref); } };
-const gone = globalThis.FinalizationRegistry && new FinalizationRegistry(({ r, file }) => { awake(r); if (!--file.users) file.remove?.(); });
+// The shape itself is gone. Numbers read back from disk for it (a disposed shape may be drawn again, remove()) were never asked for:
+// the record still holds them here, so they are emptied now instead of waiting for one more clean up (0.6 MB in a 20 s flight over
+// Pyongyang). Nobody else can have them: wake() takes them out of the record before it hands them to a reader.
+const gone = globalThis.FinalizationRegistry && new FinalizationRegistry(({ r, file }) => {
+  const x = r.mine; r.mine = null;
+  if (x?.buffer instanceof ArrayBuffer && x.byteLength && x.byteLength === x.buffer.byteLength) x.buffer.transfer?.(0);
+  awake(r); if (!--file.users) file.remove?.();
+});
 
 function listen() {
   const canvas = main()?.domElement;
