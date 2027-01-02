@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { createCoachRecovery } from '../public/traffic-ext/coach-recovery.js';
+
+let clock = 1000;
+const saved = new Map();
+const recovery = createCoachRecovery({ now: () => clock, read: key => saved.get(key), write: (key, value) => saved.set(key, value), remove: key => saved.delete(key) });
+assert.equal(recovery.select({ origin: '청주공항', target: '대전복합터미널', point: { x: 1, z: 2 } }), true);
+recovery.beginTransfer({ connectionId: 'cj-daejeon', fromStop: '청주공항', toStop: '청주공항', departAt: 1005, target: '대전복합터미널' });
+clock = 1010;
+const missed = recovery.checkTransfer(clock, []);
+assert.equal(missed.transfer.status, 'missed');
+const options = [{ bus: 'cj-2', target: '대전복합터미널', min: 4, available: true }, { bus: 'cj-1', target: '대전복합터미널', min: 2, available: false }];
+const picked = recovery.rebook(options, { stop: '청주공항', target: '대전복합터미널', clock });
+assert.equal(picked.status, 'rebooked');
+assert.equal(recovery.status().transfer.rebookedAs, 'cj-2');
+const restored = createCoachRecovery({ now: () => clock, read: key => saved.get(key), write: (key, value) => saved.set(key, value), remove: key => saved.delete(key) });
+assert.equal(restored.status().transfer.status, 'rebooked');
+assert.equal(restored.status().transfer.rebookedAs, 'cj-2');
+assert.equal(restored.boardTransfer('cj-1'), false);
+assert.equal(restored.boardTransfer('cj-2'), true);
+assert.equal(restored.cancel(), true);
+assert.equal(restored.status().selected, false);
+console.log('coach transfer rebook recovery ok');
