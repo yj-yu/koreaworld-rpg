@@ -13,6 +13,8 @@ test('county life UI exposes role choice, saved-role restore and absence handoff
   assert.match(source, /npc-county-job-path/);
   assert.match(source, /county\.interact\(countyJob\.value\)/);
   assert.match(source, /countyJob\.hidden = !visible/);
+  assert.match(source, /const role = countySchedule\?\.current\?\.\(\)\.window\?\.role/);
+  assert.match(source, /countyRole\.value = role/);
   assert.match(source, /countyHandoff\.remove\(\)/);
 });
 
