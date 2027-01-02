@@ -1,6 +1,6 @@
-// KW24 railway crew-duty v3: lazy, mobile-safe presentation for the in-game regional work loop.
+// KW24 railway crew-duty v4: lazy, mobile-safe presentation for the in-game regional work loop.
 import { ACTIONS, STATIONS, stationAt, freshState, decode, encode, reduce, canReward, evaluation, shiftFor } from './crew-duty-core-v4.js';
-const KEY='koreaworld.railway-crew-duty.v3', G=()=>window.__game, en=()=>document.documentElement.lang==='en';
+const KEY='koreaworld.railway-crew-duty.v4', G=()=>window.__game, en=()=>document.documentElement.lang==='en';
 const tx=(ko,english)=>en()?english:ko;
 const read=()=>{try{return decode(localStorage.getItem(KEY));}catch{return null;}};
 let state=read()||freshState(), mounted=false;
@@ -76,7 +76,7 @@ export function start(){
  const game=G();if(!game?.interact?.register||mounted)return mounted;
  const origin=game.manifest?.origin;if(!origin)return false;mounted=true;
  const desks=STATIONS.map(station=>({station,px:(station.lon-origin.lon)*origin.kx,pz:(origin.lat-station.lat)*origin.kz}));
- game.interact.register({near(x,z,out){for(const d of desks){const distance=Math.hypot(x-d.px,z-d.pz);if(distance<52)out.push({kind:'railway-crew-duty-v4',placeId:`railway-v3-${d.station.id}`,x:d.px,z:d.pz,r:52,d:distance,icon:'🚆',label:tx('승무 교대실','Crew duty room'),run:()=>open(d.station)});}}});
+ game.interact.register({near(x,z,out){for(const d of desks){const distance=Math.hypot(x-d.px,z-d.pz);if(distance<52)out.push({kind:'railway-crew-duty-v4',placeId:`railway-v4-${d.station.id}`,x:d.px,z:d.pz,r:52,d:distance,icon:'🚆',label:tx('승무 교대실','Crew duty room'),run:()=>open(d.station)});}}});
  game.railwayCrewDutyV4={get state(){return state;},stationAt,evaluation,reset(){state=freshState();save();}};
  return true;
 }
