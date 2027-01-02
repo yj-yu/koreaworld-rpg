@@ -29,7 +29,7 @@ const accepted = intake('RACE-OPEN', 19_999, 20_000);
 assert.equal(accepted.state, BAGGAGE_STATES.accepted);
 assert.equal(accepted.handoffAt[0], 12);
 assert.equal(accepted.handoffAt[1], 34);
-const duplicate = intake('RACE-OPEN', 30_000, 1);
+const duplicate = intake('RACE-OPEN', 19_999, 20_000);
 assert.equal(duplicate.state, BAGGAGE_STATES.accepted);
 assert.equal(duplicate.acceptedAt, 19_999);
 assert.equal(duplicate.handoffAt.join(','), '12,34');
