@@ -30,7 +30,7 @@ export function screens(ui, state, actions) {
     const s = state.settlement?.snapshot?.();
     if (!s) return '';
     const transfer = s.transfer ? note(t('transferValid') + (s.transferTo ? ' · ' + esc(s.transferTo) : '') +
-      ' · ' + s.transferRemainingMin + '분') : '';
+      ' · ' + s.transferRemainingMin + '분 (' + s.transferWindowMin + '분 창)') : '';
     const refund = s.ledger?.[0]?.status === 'completed' ? btn(t('refund'), actions.refundLast, 'k') : '';
     return card(t('wallet'), arr(t('balance'), Number(s.balance).toLocaleString() + '원') +
       (s.active ? arr(t('charged'), Number(s.active.charged).toLocaleString() + '원') : '') + transfer + refund);
