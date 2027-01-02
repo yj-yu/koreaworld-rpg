@@ -44,8 +44,10 @@ async function visit({place,vehicle,weather,index,capture}) {
     const before=play.st.pos.clone();
     if (start.onFoot) {
       assert.ok(Math.abs(play.st.camYaw-(start.yaw-Math.PI))<1e-6);
+      if (start.faceLandmark) assert.ok(play.st.camPitch<0 && play.st.camPitch>-.3);
       let rise=0;
-      const frames=({'deoksu-bridge':32,hyangwonjeong:28,donhwamun:48,'daehanmun-gate':28})[place]??18;
+      const frames=({'deoksu-bridge':32,hyangwonjeong:28,donhwamun:48,'daehanmun-gate':28,
+        'seokjojeon-garden':23,'seokjojeon-basin':19})[place]??18;
       for (let i=0;i<frames;++i) {
         const y=play.st.pos.y;
         await step(10,'KeyW','ShiftLeft');

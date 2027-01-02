@@ -348,7 +348,7 @@ U의 부호로 결 방향을 표시합니다. 면적이 없거나 크기가 비�
 - [지형 처리](Source/KOOPWorld/KoopChannelTerrain.h)는 거리 단계의 시네마틱 셀에서만 동작합니다. 작업 스레드가 수로에 걸친 삼각형만 골라 원본과 절단면을 함께 준비합니다. 같은 셀에 있는 창덕궁과 창경궁도 독립적으로 선택합니다. 위치, 모델 버전, 면적이 맞고 실측 자산 전체를 읽은 경우에만 지면을 엽니다. 하나라도 빠지면 기존 면을 표시합니다.
 - `node tests/pc-unreal.mjs`에서 세 곳의 실제 지형과 120개 각도로 경계, 면 방향과 면적을 검사합니다. 에디터에서는 다리 옆으로 내려다보며 아치 뒤 물길과 반사, 돌의 젖은 띠를 확인하세요. `-KoopBase`로 다시 열어 지면이 끊기지 않는지도 봅니다.
 
-#### 문과 다리 앞에서 바로 시작하기
+#### 궁궐 정원과 문, 다리 앞에서 바로 시작하기
 
 ```sh
 npm run pc:dev -- --direct --graphics cinematic --place deoksu-bridge --weather rain --at 2026-09-12T17:15:00+09:00
@@ -358,6 +358,8 @@ npm run pc:dev -- --direct --graphics cinematic --place deoksu-bridge --weather 
 
 | 시작점 | `--place` | 가까이서 확인할 곳 |
 |---|---|---|
+| 덕수궁 석조전 중앙 정원 | `seokjojeon-garden` | 화단 사이에서 계단과 기둥 쪽으로 접근 |
+| 덕수궁 석조전 분수 | `seokjojeon-basin` | 수반을 왼쪽에 두고 물줄기와 회양목을 따라 걷기 |
 | 덕수궁 대한문 | `daehanmun-gate` | 현판과 기둥 사이로 열린 가운데 칸 |
 | 창덕궁 돈화문 | `donhwamun` | 월대 계단에서 어도를 따라 본 두 층의 공포 |
 | 덕수궁 금천교 | `deoksu-bridge` | 제방 끝과 석판, 돌짐승의 음각 |
@@ -852,12 +854,14 @@ The [channel section](../../tools/pc/world/palace-channel.mjs) reads the footpri
 - [Terrain processing](Source/KOOPWorld/KoopChannelTerrain.h) runs only in Cinematic at street range. The streaming worker isolates the affected triangles and keeps both versions of that patch. Changdeokgung and Changgyeonggung share one cell and can switch independently. Reveal the channel only when placement, revision, clipped area and all meshes match. Otherwise show the original faces.
 - Run `node tests/pc-unreal.mjs` for all three terrain samples and 120 rotations. It checks the perimeter, winding and coverage. In the editor look down the side of the bridge and inspect the channel behind the arches, its reflection and the waterline. Reopen with `-KoopBase` and look for gaps in the ground.
 
-#### Start on a gate or bridge approach
+#### Start in a palace garden or on a gate or bridge approach
 
 ```sh
 npm run pc:dev -- --direct --graphics cinematic --place deoksu-bridge --weather rain --at 2026-09-12T17:15:00+09:00
 ```
 
+Use `seokjojeon-garden` between the clipped beds facing the steps, or `seokjojeon-basin` to walk between
+the jets on your left and the eastern hedge. Both positions follow the garden plan.
 Use `daehanmun-gate` for the open bay at Deoksugung or `donhwamun` for the terrace steps into Changdeokgung.
 Use `deoksu-bridge`, `changdeok-bridge` or `okcheongyo` for the surveyed crossings. Use `gyeonghoeru` for the middle stone bridge or `hyangwonjeong` for Chwihyanggyo. Hold W to approach along the deck. Existing landmark IDs keep their street starts. Choose one place without a save slot or coordinates. Derive new [starts](../../tools/pc/world/palace-walk.mjs) from the original survey placement or pond bridge endpoints. Avoid a second set of map coordinates.
 

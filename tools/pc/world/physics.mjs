@@ -102,6 +102,8 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
     const car={pos:pos.clone(), yaw, id:'sedan_c', speed:0,steer:0,pitch:0,roll:0,vy:0};
     detach=energy.attach(car);
     const st={mode:'walk',pos,vy:0,yaw,onGround:true,walkPhase:0,car,camYaw:(street||onFoot) ? yaw-pi : pi*.95,camPitch:onFoot ? .13 : .28,flyVel:new Vector3()};
+    // Keep W on the path and allow a little headroom for the upper facade.
+    if (faceLandmark && onFoot) st.camPitch=-.1;
     if (faceLandmark && street && Math.hypot(pos.x-x,pos.z-z)>1) {
       st.camYaw=Math.atan2(pos.x-x,pos.z-z);
       st.camPitch=-.08;
