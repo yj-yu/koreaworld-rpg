@@ -335,6 +335,20 @@ def check_garden_grounds(slot, grounds, shell):
     fixtures = grounds["names"]
     rim = "palace-coping-" + slot
     court = "palace-court-" + slot
+    portico = "palace-portico-" + slot
+    if fixtures == names + [spray, basin, rim, court, portico]:
+        ensure(len(shell) > len(fixtures) and "flight" in grounds, "Missing museum front")
+        shaft = shell[-1]
+        verts, count = shaft.get("vertices"), shaft.get("indices")
+        # One turned shaft, two courses of twelve leaves and eight
+        # scrolls per column. Each part is a closed sphere topology.
+        ensure(type(verts) is int and type(count) is int and 96000 < verts <= 220000
+               and 6*verts-count == 12*6*(1+24+8) and verts % 6 == 0
+               and shaft.get("sourceNode") == portico and shaft.get("material") == "prop"
+               and shaft.get("nanite") is True and shaft.get("twoSided") is True
+               and not ({"maps", "alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
+                         "vertexLight"} & shaft.keys()), "Incomplete museum columns")
+        shell, fixtures = shell[:-1], fixtures[:-1]
     if "flight" in grounds:
         flight = grounds["flight"]
         ensure(fixtures == names + [spray, basin, rim, court] and isinstance(flight, list)

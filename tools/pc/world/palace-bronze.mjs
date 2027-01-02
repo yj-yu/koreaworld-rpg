@@ -9,6 +9,27 @@ import { palaceGarden } from './landmarks.mjs';
 const tau=2*Math.PI,up=new T.Vector3(0,1,0);
 const brass=new T.Color(0xc58c54),oxide=new T.Color(0x5e9688);
 
+export function ringSurface(pos,indices) {
+  // Welded rings, two poles and no duplicated longitude at the seam.
+  // Rows progress from the foot of the cast toward the crown.
+  function surface(sides,steps,point) {
+    const bottom=point(0,0,true);
+    for (let j=0;j<=steps;++j) {
+      const a=pos.length/3;
+      for (let k=0;k<sides;++k) point(tau*k/sides,j/steps,false);
+      for (let k=0;k<sides;++k) {
+        const i=a+k,b=a+(k+1)%sides;
+        if (!j) indices.push(bottom,b,i);
+        else indices.push(i-sides,b-sides,i,b-sides,b,i);
+      }
+    }
+    const top=point(0,1,true),a=top-sides;
+    for (let k=0;k<sides;++k) indices.push(top,a+k,a+(k+1)%sides);
+  }
+
+  return surface;
+}
+
 export function gardenBronze({buckets:{round,arch,block},fountainSource,bowl,basin:{level}}) {
   const streams=gardenJets(...fountainSource.centre);
   if (!round?.length || block?.length || arch?.length!==3*round.length || streams.length!==2*round.length)
@@ -30,22 +51,7 @@ export function gardenBronze({buckets:{round,arch,block},fountainSource,bowl,bas
     return id;
   }
 
-  // Welded rings, two poles and no duplicated longitude at the seam.
-  // Rows progress from the foot of the cast toward the crown.
-  function surface(sides,steps,point) {
-    const bottom=point(0,0,true);
-    for (let j=0;j<=steps;++j) {
-      const a=pos.length/3;
-      for (let k=0;k<sides;++k) point(tau*k/sides,j/steps,false);
-      for (let k=0;k<sides;++k) {
-        const i=a+k,b=a+(k+1)%sides;
-        if (!j) indices.push(bottom,b,i);
-        else indices.push(i-sides,b-sides,i,b-sides,b,i);
-      }
-    }
-    const top=point(0,1,true),a=top-sides;
-    for (let k=0;k<sides;++k) indices.push(top,a+k,a+(k+1)%sides);
-  }
+  const surface=ringSurface(pos,indices);
 
   // Axis to axis. The shorter intermediate rings keep the silhouette
   // rounded even when the camera is level with the water.

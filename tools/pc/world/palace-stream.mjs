@@ -126,7 +126,10 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
     const {gardenCoping}=await import('./palace-coping.mjs');
     put('coping',gardenCoping(layout),.87);
     const {courtGeometry}=await import('./palace-court.mjs');
-    put('court',courtGeometry(layout),.89,null,new T.Matrix4().makeRotationY(palaceGarden.ry));
+    const pose=new T.Matrix4().makeRotationY(palaceGarden.ry);
+    put('court',courtGeometry(layout),.89,null,pose);
+    const {porticoGeometry}=await import('./palace-gallery.mjs');
+    put('portico',porticoGeometry(layout.portico),.77,null,pose);
   }
   if (plan) {
     const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));

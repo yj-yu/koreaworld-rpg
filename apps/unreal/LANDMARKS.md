@@ -290,7 +290,12 @@
 원본 계단, 지형 충돌과 저장 좌표는 수정하지 않습니다. 접근로 가운데에서 석재 밑면이 끊기거나
 계단을 다 내려온 뒤 다시 솟으면 안 됩니다.
 
-석조전 상세 모델은 현재 삼각형 1,546,192개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
+서관은 [현관 기둥 여섯 개](https://art.chosun.com/site/data/html_dir/2018/05/11/2018051100267.html)가 있는 별도 미술관입니다. 원본의 사각 받침과 덮개, 바닥은 그대로 두고 사이의 회전체에서
+축과 높이, 반지름을 읽습니다. 기둥의 배흘림, 돌 이음, 잎과 소용돌이 조각은 실측 자료가 없는
+부분의 추정 표현입니다. 석조전 본관의 국가유산청 모델과 구분합니다. 한 번에 여섯 기둥을
+한 메시로 가공합니다. 옆에서 역광으로 본 뒤 단면에 틈이 없는지 점검합니다.
+
+석조전 상세 모델은 현재 삼각형 1,833,808개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
 
 [청동 재질](Source/KOOPWorldEditor/KoopGardenBronze.h)의 UV0은 물개 기준 가로 위치와
 수면 위 높이(m), UV1은 깊이(m)와 마찰로 드러난 금속 비율입니다. 수면은 원본 수반의 유리 면에서 읽습니다.
@@ -882,7 +887,12 @@ Extract the outer edge and height of each of the 18 surveyed treads. Only while 
 is prompting, project the third-person walker root onto these treads. Roll over the 8 cm on either side
 of a lip. Leave the camera and per-foot animation alone. Older packs use the original height.
 
-The current detail scene has 1,546,192
+The west wing is a separate museum with a [six-column porch](https://art.chosun.com/site/data/html_dir/2018/05/11/2018051100267.html).
+Use the web shaft courses for the axes, heights and radii. Keep the original square bases, caps and floor.
+The entasis, stone joints, leaves and scrolls are interpretive. They are separate from the KHS survey of
+the main building. Batch the columns together and inspect their silhouettes against a low sun.
+
+The current detail scene has 1,833,808
 triangles. Retain the 17,034 triangle base and the existing priority of custom packages.
 
 The [bronze material](Source/KOOPWorldEditor/KoopGardenBronze.h) reads local width and height above water

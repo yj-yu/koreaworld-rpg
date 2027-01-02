@@ -84,7 +84,7 @@ export async function fitApproach(id,obj,name) {
       const yaw=row.ry+obj.rotation.y,ca=Math.cos(yaw),sa=Math.sin(yaw);
       layout.grade=(u,v)=>heightAt(x+u*ca+v*sa,z-u*sa+v*ca)-origin.hostY;
       key.update(grade.digest()).update(JSON.stringify([x,z,yaw,origin.hostY]));
-      for (const path of ['./palace-court.mjs','./palace-jets.mjs','./palace-bronze.mjs','./palace-bowl.mjs','./palace-basin.mjs',
+      for (const path of ['./palace-gallery.mjs','./palace-court.mjs','./palace-jets.mjs','./palace-bronze.mjs','./palace-bowl.mjs','./palace-basin.mjs',
                           './palace-boxwood.mjs','./palace-coping.mjs','../../../public/app-ext/fountains.js',
                           '../../../public/landmarks/shapes.js'])
         key.update(readFileSync(new URL(path,import.meta.url)));
@@ -115,7 +115,9 @@ export async function fitApproach(id,obj,name) {
         layout.coping=detachCoping(doc);
         const {detachCourt}=await import('./palace-court.mjs');
         layout.court=detachCourt(doc,survey);
-        return layout.bowl.removed+layout.basin.faces.length+layout.coping.removed+layout.court.removed;
+        const {detachPortico}=await import('./palace-gallery.mjs');
+        layout.portico=detachPortico(doc);
+        return layout.portico.removed+layout.bowl.removed+layout.basin.faces.length+layout.coping.removed+layout.court.removed;
       },
       async appendTo(doc,survey) {
         const scene=doc.getRoot().listScenes()[0];

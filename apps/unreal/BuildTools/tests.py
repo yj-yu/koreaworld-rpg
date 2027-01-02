@@ -792,6 +792,15 @@ class LocalTools(unittest.TestCase):
         verify(dressed, finished)
         flight = [[1990, 64], [2022, 48], [2055, 32], [2088, 16]]
         verify(dict(dressed, flight=flight), finished)
+        colonnade = dict(rim, sourceNode="palace-portico-seokjojeon", vertices=144588, indices=288384*3)
+        museum = dict(dressed, flight=flight, names=dressed["names"] + [colonnade["sourceNode"]])
+        verify(museum, finished + [colonnade])
+        for wrong in (dict(colonnade, nanite=False), dict(colonnade, alpha="Blend"),
+                      dict(colonnade, vertices=144587), dict(colonnade, indices=288383*3)):
+            with self.assertRaises(ValueError):
+                verify(museum, finished + [wrong])
+        with self.assertRaises(ValueError):
+            verify(museum, finished)
         for invalid in ([], flight[::-1], flight + flight, flight[:3] + [[2088, True]],
                         flight[:3] + [[2056, 16]], flight[:3] + [[2088, 36]], flight[:3] + [None],
                         [[a, b+16] for a, b in flight]):

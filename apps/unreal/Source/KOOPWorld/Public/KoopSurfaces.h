@@ -382,7 +382,8 @@ inline bool PalacePaving(const FJsonObject& Part)
     if (!Part.TryGetStringField(TEXT("sourceNode"),Name) ||
         !(Name==TEXT("palace-terrace-donhwamun") || Name==TEXT("palace-path-daehanmun") ||
           Name==TEXT("palace-path-deoksu-bridge") || Name==TEXT("palace-path-changdeok-bridge") ||
-          Name==TEXT("palace-path-okcheongyo") || Name==TEXT("palace-court-seokjojeon"))) return false;
+          Name==TEXT("palace-path-okcheongyo") || Name==TEXT("palace-court-seokjojeon") ||
+          Name==TEXT("palace-portico-seokjojeon"))) return false;
     return Part.GetStringField(TEXT("material"))==TEXT("prop") && Part.GetBoolField(TEXT("twoSided")) &&
         !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("alpha")) &&
         !Part.HasField(TEXT("bridgeSurface")) && !Part.HasField(TEXT("surveyPaint"));

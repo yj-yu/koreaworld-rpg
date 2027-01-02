@@ -499,7 +499,8 @@ try {
       assert.ok(Math.abs(z-(1690.4+32.33*i))<.6 && Math.abs(y-(18-i)*16.65)<.2,[z,y]);
     });
     assert.deepEqual(grounds.names,['palace-seals-seokjojeon','palace-boxwood-seokjojeon',
-      'palace-spray-seokjojeon','palace-basin-seokjojeon','palace-coping-seokjojeon','palace-court-seokjojeon']);
+      'palace-spray-seokjojeon','palace-basin-seokjojeon','palace-coping-seokjojeon','palace-court-seokjojeon',
+      'palace-portico-seokjojeon']);
     const {pine,zelk}=grounds.trees;
     assert.equal(pine.length,8);
     assert.equal(zelk.length,8);
@@ -774,7 +775,36 @@ try {
     const {detachCoping}=await import('../tools/pc/world/palace-coping.mjs');
     const lip=detachCoping(sample);
     assert.equal(lip.removed,6*outline.length);
-    assert.equal(trim.removed+hero+sheet.faces.length+lip.removed+240,detail.palaceSurvey.removed);
+    assert.equal(trim.removed+hero+sheet.faces.length+lip.removed+240+768,detail.palaceSurvey.removed);
+    // Match the six source plinths. The close version removes all
+    // four rough rings on each one, even in the shadow of the abacus.
+    {
+      const pillars=extra[6].mesh,coords=pillars.getAttribute('POSITION'),axes=pillars.getAttribute('NORMAL');
+      const stride=coords.getCount()/6,ix=pillars.getIndices().getArray();
+      assert.equal(stride,24098);
+      assert.equal(ix.length,3*6*(2*stride-4*33));
+      assert.deepEqual(extra[6].pose,extra[5].pose);
+      const q=new T.Vector3(),low=new T.Vector3(),high=new T.Vector3();
+      for (let j=0;j<6;++j) {
+        low.setScalar(Infinity);high.setScalar(-Infinity);
+        const z=47.25+3*j;
+        for (let k=0;k<stride;++k) {
+          q.fromArray(coords.getElement(j*stride+k,[]));
+          assert.ok(Math.hypot(q.x+32.2,q.z-z)<.66);
+          low.min(q);high.max(q);
+        }
+        assert.ok(Math.abs(low.y-1.5)<.01 && Math.abs(high.y-11.55)<.01);
+        assert.ok(high.x-low.x>1.2 && high.z-low.z>1.2);
+      }
+      // Stress the same grid used for the geometry's virtual pages.
+      const point=k=>vec(coords,k).applyAxisAngle(turn,palaceGarden.ry).multiplyScalar(1600).round();
+      for (let j=0;j<ix.length;j+=3) {
+        const x=ix[j],y=ix[j+1],z=ix[j+2];
+        const a=point(x),normal=point(y).sub(a).cross(point(z).sub(a));
+        const face=vec(axes,x).add(vec(axes,y)).add(vec(axes,z)).applyAxisAngle(turn,palaceGarden.ry);
+        assert.ok(normal.dot(face)>0);
+      }
+    }
     const court=extra[5].mesh;
     const deck=court.getAttribute('POSITION'),surface=court.getAttribute('NORMAL'),run=court.getIndices().getArray();
     assert.equal(deck.getCount(),622*81);
