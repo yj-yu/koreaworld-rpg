@@ -157,3 +157,18 @@ assert.equal(manager.state.xp, priorXp + 100);
 assert.equal(manager.state.orchardHarvest.farm.visits, 2);
 manager.dispose();
 console.log('Harvest HUD choices, cancel, save/reopen and replay passed');
+
+manager = open();
+await manager.startHarvest();
+assert.equal(manager.activeMission.order.stamped, false);
+click('go');
+for (const c of ['warm', 'warm', 'premium', 'basket']) click('harvest:' + c);
+assert.equal(manager.activeMission, null);
+assert.equal(manager.state.xp, priorXp + 100, 'order retry cannot pay twice');
+manager.dispose();
+manager = open();
+await manager.startHarvest();
+assert.equal(manager.activeMission.order.stamped, true);
+assert.equal(manager.activeMission.order.progress, 1);
+manager.dispose();
+console.log('Autumn order fulfilled from HUD after a missed shipment and reload');

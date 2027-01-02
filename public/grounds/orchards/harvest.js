@@ -23,6 +23,43 @@ export const choiceText = (choice,en) => ({
   crate:['상자 포장','Crate pack'], basket:['바구니 포장','Basket pack'],
 }[choice]?.[Number(en)] || choice);
 
+// Seasonal requests are optional. A delivery stamp is permanent and separate
+// from first-harvest XP, so returning for a missed order never pays twice.
+const requests = [
+  { name: ['겨울 선물 세트', 'Winter gifts'], sort: 'premium', pack: 'crate' },
+  { name: ['봄 소풍 도시락', 'Spring picnic'], sort: 'market', pack: 'basket' },
+  { name: ['여름 과일 가게', 'Summer fruit stand'], sort: 'market', pack: 'crate' },
+  { name: ['가을 시식회', 'Autumn tasting'], sort: 'premium', pack: 'basket' },
+];
+function orderFor(state, season, weatherId, en) {
+  const order = requests[season];
+  const pick = choicesFor(weatherId)[0];
+  const name = text(order.name, en);
+  const stamped = Boolean(state.farm.orders[season]);
+  const requirements = [pick, order.sort, order.pack];
+  const guide = requirements.map(id => choiceText(id, en)).join(' / ');
+  const progress = state.farm.orders.filter(Boolean).length;
+  const title = name + (stamped ? (en ? ' (fulfilled)' : ' (납품 완료)') : '');
+  return { name, title, requirements, guide, stamped, progress };
+}
+
+function deliver(state, season, weatherId, day, active, en) {
+  const order = orderFor(state, season, weatherId, en);
+  if (order.stamped) return { delivered: false, note: order.title };
+  const values = [active.pick, active.sort, active.pack];
+  const missed = order.requirements.filter((id, i) => values[i] !== id);
+  if (missed.length) {
+    const hint = missed.map(id => choiceText(id, en)).join(' / ');
+    return { delivered: false, note: order.name + (en ? ' - Retry with ' : ' 재도전 조건: ') + hint };
+  }
+  state.farm.orders[season] = { day, weather: weatherId };
+  const count = order.progress + 1;
+  const note = count === 4
+    ? (en ? 'All orders filled! Four-season grower' : '모든 주문을 마쳤습니다! 사계절 농장 달인')
+    : order.name + (en ? ' delivered ' : ' 납품 완료 ') + count + '/4';
+  return { delivered: true, note };
+}
+
 const clean = raw => {
   const records = Array.isArray(raw?.records) ? raw.records.slice(0,4) : [];
   while (records.length < 4) records.push(null);
@@ -32,6 +69,11 @@ const clean = raw => {
   const farm = raw?.farm && typeof raw.farm === 'object' ? { ...raw.farm } : {};
   farm.visits = Number(farm.visits || 0); farm.quality = Number(farm.quality || 0);
   farm.history = Array.isArray(farm.history) ? farm.history.slice(-MAX_HISTORY) : [];
+  farm.orders = requests.map((_, i) => {
+    const entry = farm.orders?.[i];
+    return Number.isInteger(entry?.day) && entry.day >= 0 && seasonOf(entry.day) === i &&
+      entry.weather === weatherOf(entry.day) ? { day: entry.day, weather: entry.weather } : null;
+  });
   return { records, active, farm };
 };
 
@@ -55,10 +97,13 @@ export function begin(raw,day,en=false) {
   const phaseChoices = active.phase === 'weather' ? choicesFor(active.weather) :
     active.phase === 'pick' ? choicesFor(active.weather) : active.phase === 'sort' ? sort : pack;
   const site = VISIT_SITES[season % VISIT_SITES.length];
+  const order = orderFor(state, season, active.weather, en);
   const replay = !!state.records[season];
   return {
     id: HARVEST, season, phase: active.phase, weather: active.weather, replay,
-    x: site.x, z: site.z, targetName: text([g.stage, g.stage],en),
+    x: site.x, z: site.z, targetName: order.stamped ? order.title : order.name + ' / ' + choiceText(
+      order.requirements[active.phase === 'pack' ? 2 : active.phase === 'sort' ? 1 : 0], en),
+    order,
     choices: phaseChoices, line: g.hint,
     weatherName: weatherNames[active.weather][Number(en)],
   };
@@ -92,6 +137,11 @@ export function step(raw,mission,choice,day,en=false) {
     return { state, message: en ? 'The season changed. Open the harvest again.' : '계절이 바뀌었습니다. 수확을 다시 열어 주세요.' };
   }
   if (mission.weather !== currentWeather) return { state, message: en ? 'The weather changed. Reopen the orchard task.' : '날씨가 바뀌었습니다. 과수원 작업을 다시 열어 주세요.' };
+  const expected = state.active?.season === season && state.active.weather === currentWeather
+    ? state.active.phase : 'weather';
+  if (mission.phase !== expected) {
+    return { state, message: en ? 'Reopen your current harvest step.' : '현재 수확 단계를 다시 열어 주세요.' };
+  }
   const allowed = mission.phase === 'weather' || mission.phase === 'pick' ? choicesFor(currentWeather) :
     mission.phase === 'sort' ? sort : pack;
   if (!allowed.includes(choice)) return { state, message: en ? 'Choose one of the displayed orchard actions.' : '표시된 과수원 작업 중 하나를 선택하세요.' };
@@ -116,22 +166,28 @@ export function step(raw,mission,choice,day,en=false) {
   state.farm.quality = Number(state.farm.quality || 0) + points;
   state.farm.last = { season, grade, weather: currentWeather, quality: points, day };
   state.active = null;
+  const delivery = deliver(state, season, currentWeather, day, active, en);
   const reward = first ? 100 : 0;
   state.farm.history.push({ season, grade, weather: currentWeather, quality: points, day, reward });
   if (state.farm.history.length > MAX_HISTORY) state.farm.history.shift();
   const message = (en ? label(season,true) + ' harvest ' : label(season,false) + ' 수확 ') +
     grade + (first ? (en ? ': +100 XP, revisit safely.' : ': +100 XP, 다시 와도 보상은 한 번만 받아요.') :
       (en ? ': revisit recorded with no duplicate reward.' : ': 재방문을 기록했지만 중복 보상은 없습니다.'));
-  return { state, mission: null, xp: reward, message, grade, first, quality: points };
+  return { state, mission: null, xp: reward, message: message + ' ' + delivery.note, delivered: delivery.delivered, grade, first, quality: points };
 }
 
 export function summary(raw,day,en=false) {
   const state = clean(raw), done = state.records.filter(Boolean).length, g = growth(day,en);
-  const next = done === 4 ? null : (g.season + 1) % 4;
+  const order = orderFor(state, g.season, weatherOf(day), en);
+  const next = [1, 2, 3, 4].map(i => (g.season + i) % 4)
+    .find(i => !state.records[i] || !state.farm.orders[i]);
+  const status = order.progress === 4
+    ? (en ? 'Four-season grower' : '사계절 농장 달인')
+    : (en ? 'Orders ' : '납품 ') + order.progress + '/4. ' + order.title + (order.stamped ? '' : ' / ' + order.guide);
   return {
     title: (en ? 'Seogwipo seasonal harvest' : '서귀포 계절 과수원 수확'),
-    tip: en ? g.stage + ' ' + g.weather + '. Pick, sort, and pack; ' + done + '/4 seasons recorded. Farm quality ' + state.farm.quality + '.'
-      : g.stage + ' ' + g.weather + '에서 따고 선별하고 포장하세요. 계절 ' + done + '/4 기록, 농장 품질 ' + state.farm.quality + '.',
+    order, tip: status + '. ' + (en ? g.stage + ' ' + g.weather + '. Pick, sort, and pack; ' + done + '/4 seasons recorded. Farm quality ' + state.farm.quality + '.'
+      : g.stage + ' ' + g.weather + '에서 따고 선별하고 포장하세요. 계절 ' + done + '/4 기록, 농장 품질 ' + state.farm.quality + '.'),
     got: done === 4, done, nextSeason: next == null ? null : label(next,en),
     journal: state.farm.history.map(row => ({ season: label(row.season,en), weather: weatherNames[row.weather]?.[Number(en)] || row.weather, grade: row.grade, quality: row.quality, day: row.day, reward: row.reward })),
     farm: { ...state.farm, history: state.farm.history.slice() },

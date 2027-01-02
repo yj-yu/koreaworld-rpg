@@ -28,6 +28,44 @@ assert.equal(summary(save, 200).nextSeason, null);
 assert.equal(weather(80).id, 'rain');
 assert.deepEqual(weather(80, true).choices, ['Pick under shelter','Wait for a break']);
 assert.equal(choiceText('warm', false), '서리 난 열매를 덥히기');
+
+let orders;
+for (const [day, pick, sort, pack] of [
+  [0, 'careful', 'premium', 'crate'], [80, 'shelter', 'market', 'basket'],
+  [180, 'steady', 'market', 'crate'], [280, 'warm', 'premium', 'basket'],
+]) {
+  const deliver = packaging => {
+    let result;
+    for (const action of [pick, pick, sort, packaging]) {
+      const mission = begin(orders, day, true);
+      assert.deepEqual(mission.order.requirements, [pick, sort, pack]);
+      result = step(orders, mission, action, day, true);
+      orders = JSON.parse(JSON.stringify(result.state));
+      if (mission.phase === 'pack') {
+        const stale = step(orders, mission, action, day, true);
+        assert.deepEqual(stale.state, orders);
+        assert.equal(stale.xp, undefined);
+      }
+    }
+    return result;
+  };
+  const missed = deliver(pack === 'crate' ? 'basket' : 'crate');
+  assert.equal(missed.xp, 100);
+  assert.equal(missed.delivered, false);
+  assert.ok(missed.message.includes('Retry with ' + choiceText(pack, true)));
+  const retry = deliver(pack);
+  assert.equal(retry.xp, 0);
+  assert.equal(retry.delivered, true);
+  assert.equal(deliver(pack).delivered, false);
+}
+assert.equal(summary(orders, 0).order.progress, 4);
+assert.match(summary(orders, 80).tip, /사계절 농장 달인/);
+assert.equal(summary(orders, 0).nextSeason, null);
+const old = structuredClone(orders);
+delete old.farm.orders;
+assert.equal(summary(old, 0).order.progress, 0);
+assert.equal(summary(old, 0).done, 4);
+console.log('Four orders, failed packing, retry, stale input and legacy saves passed');
 assert.equal(begin(null, 160, true).weatherName, 'Wind');
 assert.equal(growth(300).season, 3);
 assert.equal(growth(300,true).hint.includes('Pick'), true);
