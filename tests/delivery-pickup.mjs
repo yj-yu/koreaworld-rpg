@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { decodeChunk } from '../src/chunk-format.js';
 import * as Dist from '../src/districts.js';
 import { ChunkCollider, colGeo, fmt, pointInPoly } from '../src/streamer.js';
+import { taskTravel } from '../src/task-travel.js';
 
 const read = path => fs.readFileSync('public/' + path);
 const json = path => JSON.parse(read(path));
@@ -31,7 +32,7 @@ const pins = sites.map(([, name]) => {
 const shaders = json('data/streamer-shaders.json');
 const en = json('i18n/en.json');
 let row, hud, moved, tile;
-const cards = [];
+const cards = [], toasts = [];
 const el = () => ({ children: [{}, {}], style: {}, querySelector: el, querySelectorAll: () => [], remove() {} });
 globalThis.document = {
   head: { appendChild() {} }, body: { classList: { contains() { return false; }, remove() {} } }, createElement: el, getElementById: () => null
@@ -69,7 +70,7 @@ const st = { pos, mode: 'walk' };
 const manifest = { origin, grid, chunks: {} };
 const manager = createQuestManager({
   scene: new THREE.Scene(), st, manifest,
-  heightAt: () => 0, assetUrl: p => p, teleport: (...p) => { moved = p; }
+  heightAt: () => 0, assetUrl: p => p, teleport: (...p) => { moved = p; }, onToast: text => toasts.push(text)
 });
 const go = () => {
   moved = null;
@@ -276,8 +277,16 @@ for (const [key, name, index, count] of sites) {
   assert.equal(m.phase, 'pickup', 'behind this shop wall');
   pos.set(541, 5, 187); manager.update(.25);
   assert.equal(m.phase, 'pickup', 'upstairs');
-  st.mode = 'fly'; step(541, 187); st.mode = 'walk';
+  // Hovering at the door collects nothing. Say so once in each phase.
+  const landing = '내려서 걸어가야 물건을 주고받을 수 있어요.';
+  const hints = () => toasts.filter(text => text === landing).length;
+  assert.ok(en[landing]);
+  assert.equal(hints(), 0);
+  st.mode = 'fly'; step(600, 187);
+  assert.equal(hints(), 0, 'no hint on the way');
+  step(541, 187); step(541, 187); st.mode = 'walk';
   assert.equal(m.phase, 'pickup');
+  assert.equal(hints(), 1);
   interact.inside = true; step(541, 187); interact.inside = false;
   assert.equal(m.phase, 'pickup');
   step(541, 187);
@@ -286,6 +295,9 @@ for (const [key, name, index, count] of sites) {
   const before = manager.state.jobsDone.delivery;
   step(m.toX + 18, m.toZ);
   assert.equal(manager.state.jobsDone.delivery, before);
+  st.mode = 'fly'; step(m.toX, m.toZ); step(m.toX, m.toZ); st.mode = 'walk';
+  assert.equal(manager.state.jobsDone.delivery, before);
+  assert.equal(hints(), 2);
   st.metro = true; step(m.toX, m.toZ); st.metro = false;
   assert.equal(manager.state.jobsDone.delivery, before);
   step(m.toX, m.toZ); step(m.toX, m.toZ);
@@ -329,9 +341,24 @@ for (const [key, name, index, count] of sites) {
   step(490, 187);
   assert.equal(reads, 1, 'no polling a street that has not changed');
   const earned = meal.carried;
+  // Automatic travel follows the pin from the address to the drawn door.
+  const map = globalThis.__game.map = { mission: () => manager.activeMission }, walked = [];
+  const walker = { go: (...to) => { walked.push(to.slice(0, 2)); return new Promise(() => {}); }, step() {}, stop() {} };
+  const trip = taskTravel(map, st, {
+    fly: {}, stopFly() {}, takeoff() { assert.fail('walk the last 50 m'); },
+    traffic: () => null, aircraft: () => false, walker: async () => walker
+  });
+  const settle = () => new Promise(done => setTimeout(done));
+  map.travel(meal); await settle();
+  assert.deepEqual(walked, [cafe.slice(0, 2)]);
   scene.userData.shopEntrances = leaves;
   step(490, 187);
   assert.equal(reads, 2);
+  trip.step(.25); await settle();
+  assert.ok(map.moving(meal), 'the walk continues when the pin moves to the door');
+  assert.deepEqual(walked, [cafe.slice(0, 2), [meal.x, meal.z]]);
+  trip.stop();
+  delete globalThis.__game.map;
   assert.equal(meal.carried, earned, 'the player did not move with the pin');
   step(554, 187);
   assert.equal(reads, 2);

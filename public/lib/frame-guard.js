@@ -100,6 +100,9 @@ export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, up
     t++; since++;
     if (!(fps > 0)) { slow = calm = 0; return null; }
     if (grace > 0) { grace--; return null; }
+    // A cap that does not divide the screen's rate (30 on 75, 50 or 144 Hz) is kept with long and short gaps in turn, and
+    // the usual gap can be the long one: 25 read where all 30 are shown. With the cap's pictures all there, they count.
+    if (cap && mean >= cap * .97 && mean > fps) fps = mean;
     const goal = cap ? Math.min(aim, cap * .9) : aim, frame = 1000 / fps;
     // A preset step taken while CPU bound must raise the frame rate by a tenth, or it is undone and
     // not tried again for five minutes.
@@ -115,7 +118,7 @@ export function frameGuard({ aim = 30, actions = {}, slowFor = 3, settle = 4, up
     // more lately is not held: there the graphics card takes two refreshes for a picture, and a run may win the rate back.
     const even = fps >= 28.5 && fps <= 31.5 && work < .5 * frame, faster = peak > 40 && t >= rested;
     const held = even && !faster && !run, rhythm = even && faster ? Math.min(peak, cap || peak) * .92 : 0;
-    if (run && Math.min(fps, mean) >= run.goal) rest = 300; // won: the next run, if it ever comes to one, waits the short time again
+    if (run && Math.min(fps, mean) >= run.goal) rest = 300, run.low = 0; // a good second ends a row of poor ones. Won: the next run, if it ever comes to one, waits the short time again
     if (held ? false : run ? Math.min(fps, mean) < run.goal : fps < goal) {
       calm = 0;
       // A run is a chase: two seconds between its steps, as for a chip that is far behind.

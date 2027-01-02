@@ -172,6 +172,36 @@ camera.updateMatrixWorld(); const body = new THREE.Vector3(100, 4.2, -50.3).proj
   }
   camera.updateMatrixWorld();
   assert.ok(point(3.63 - .2, 0) > point(3.63 + .16, -1.6), 'left shoulder');
+  // A wall close behind the camera cuts the boom. The picture keeps the
+  // walking heading there, and what lies ahead stays on the screen.
+  const off = () => { const e = camera.matrixWorld.elements, a = Math.atan2(e[8], e[10]) - st.camYaw; return Math.atan2(Math.sin(a), Math.cos(a)); };
+  for (const [w,h] of [[390,844],[430,932]]) {
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    for (let back = .4; back < 2.45; back += .1) {
+      st.pos.set(0, 0, 4 - back);
+      for (let i = 0; i < 90; i++) door.view(room, 1 / 60, 1.6);
+      camera.updateMatrixWorld();
+      assert.ok(Math.abs(point(0, 1 - back)) < .8, `the way ahead is off the screen ${back} m from the wall at ${w}x${h}`);
+      if (back < 1.15) assert.ok(Math.abs(off()) < .05, `the picture is turned ${off()} at ${back} m`);
+    }
+  }
+  // Beside a wall the shoulder changes while the camera turns. The
+  // picture may not leap in a single frame, nor the camera sideways.
+  // A shelf can still cut the boom at once.
+  const beside = () => (camera.position.x - st.pos.x) * Math.cos(st.camYaw) - (camera.position.z - st.pos.z) * Math.sin(st.camYaw);
+  st.pos.set(-3.6, 0, 0);
+  for (let i = 0; i < 60; i++) door.view(room, 1 / 60, 1.6);
+  camera.updateMatrixWorld();
+  for (let i = 0, was = off(), at = beside(); i < 723; i++) {
+    st.camYaw += .0087;
+    door.view(room, 1 / 60, 1.6);
+    camera.updateMatrixWorld();
+    const now = off();
+    assert.ok(Math.abs(now - was) < .06, `the picture leaps ${now - was} at yaw ${st.camYaw}`);
+    assert.ok(Math.abs(beside() - at) < .15, `the camera jumps ${beside() - at} m sideways at yaw ${st.camYaw}`);
+    was = now; at = beside();
+  }
   st.pos.copy(pos);
   Object.assign(st,{camYaw,camPitch});
   camera.aspect = aspect; camera.updateProjectionMatrix(); door.view(r,.5,1.6);

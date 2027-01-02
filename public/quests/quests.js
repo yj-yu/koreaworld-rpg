@@ -565,6 +565,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     checkedDoors = doors;
     const at = shopPickups(g, m.x, m.z, m.targetName)?.get([m.x, m.z, m.targetName].join(','));
     if (!at) return;
+    // Automatic travel is bound to the old pin. Take it on to the door.
+    const under = g.map?.moving?.(m);
     m.x = at.x; m.z = at.z; m.walkTo = { x: m.x, z: m.z };
     if (pickup) m.entrance = at.entrance;
     else {
@@ -573,6 +575,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       m.closest = Mn(m.closest, Mx(26, Mh(m.x - m.px, m.z - m.pz)));
     }
     upMark();
+    if (under && !g.map.moving(m)) g.map.travel?.(m);
   }
 
   async function startJob(kind, returning = false) {
@@ -754,6 +757,11 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (open) renderModal();
         onToast?.('가게에서 부탁을 거뒀어요. 다른 주문을 받을 수 있어요.');
         return;
+      }
+      // The suit can hover at the door with nothing happening. Say why once.
+      if (!isT && st.mode === 'fly' && m.hinted !== m.phase && d <= (m.phase === QI[18] ? 24 : 26)) {
+        m.hinted = m.phase;
+        onToast?.('내려서 걸어가야 물건을 주고받을 수 있어요.');
       }
       if (m.phase === QI[18] && (isT ? d <= 26 : canHandOver(st, m, m.entrance, d, 24, heightAt))) {
         m.phase = QI[19]; m.targetName = m.toName; m.x = m.toX; m.z = m.toZ;
