@@ -45,6 +45,8 @@ const resumed = store.restore(checkpoint, trip2, { ...route }, [], alight);
 assert.ok(resumed?.resumed);
 assert.equal(resumed.reservation, null);
 assert.equal(store.restore(checkpoint, {}, { ...route, showNo: '순환99' }, [], alight), null);
+assert.ok(store.restore(checkpoint, {}, { ...route, e: { sn: '범내골시장', stopS: 240 } }, [], alight)?.resumed);
+assert.equal(store.restore(checkpoint, {}, { ...route, direction: '북쪽' }, [], alight), null);
 
 // The arrival event is keyed by loop + route index, so passing the same named
 // stop on a later loop is a distinct physical visit.

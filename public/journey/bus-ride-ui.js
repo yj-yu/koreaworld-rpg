@@ -140,6 +140,7 @@ export function ridePanel(G, toast) {
         traffic.busTrip.stops = restored.stops;
         if (restored.arrival) traffic.busTrip.lastArrival = restored.arrival;
         drop = restored.reservation;
+        if (restored.resumed && !restored.reservation) toast?.('같은 방향 버스로 여행을 이어가요.');
       } else if (saved) {
         rideState.clear();
       }
