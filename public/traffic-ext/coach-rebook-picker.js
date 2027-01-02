@@ -1,6 +1,4 @@
 // 환승 실패 후 대체 시외버스 선택창.
-const esc = value => String(value ?? '');
-
 export function createRebookPicker({ tr = x => x, place = x => x, pick, cancel } = {}) {
   let box = null, off = null;
   const close = () => { if (!box) return; off?.(); box.remove(); box = off = null; };
@@ -13,11 +11,16 @@ export function createRebookPicker({ tr = x => x, place = x => x, pick, cancel }
       D.head.append(style);
     }
     box = make('div'); box.id = 'coach-rebook'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', tr('대체편 선택'));
-    const head = make('header'), x = make('button', '✕'); x.type = 'button'; x.setAttribute('aria-label', tr('닫기')); x.onclick = close;
+    const head = make('header'), x = make('button', '✕'); x.type = 'button'; x.setAttribute('aria-label', tr('닫기')); x.onclick = () => { close(); cancel?.(); };
     head.append(make('b', tr('환승 실패 · 대체편 선택')), x);
     box.append(head, make('small', target ? tr('{0}행 대체편').replace('{0}', place(target)) : tr('현재 정류장의 다음 운행편')));
     const ul = make('ul');
-    const rows = list.filter(row => row?.available !== false && (row?.bus ?? row?.id ?? row?.key) != null);
+    const seen = new Set();
+    const rows = list.filter(row => row?.available !== false && (row?.bus ?? row?.id ?? row?.key) != null).filter(row => {
+      const id = String(row.bus ?? row.id ?? row.key);
+      if (seen.has(id)) return false;
+      seen.add(id); return true;
+    });
     if (!rows.length) { const empty = make('div', tr('지금 선택할 수 있는 대체편이 없어요. 잠시 후 다시 확인하세요.')); empty.className = 'empty'; ul.append(empty); }
     for (const row of rows) {
       const id = row.bus ?? row.id ?? row.key;
