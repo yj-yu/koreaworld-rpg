@@ -61,7 +61,8 @@ test('persisted controls survive a fresh vehicle session and expire into restore
   assert.equal(second.isBlocked(incoming, turn), true);
   now = Date.parse('2027-01-02T04:00:00Z');
   assert.equal(second.sync().activeControls.length, 0);
-  assert.equal(second.state.phase, 'idle');
+  assert.equal(second.state.phase, 'restored');
+  assert.equal(second.snapshot().messageKo, '통제 해제: 기존 안내가 복구됨');
 });
 
 test('clear is idempotent and removes both active and future controls without duplicate recovery', () => {
