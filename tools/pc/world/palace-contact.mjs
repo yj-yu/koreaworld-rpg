@@ -88,12 +88,7 @@ export function palaceFloors(places,heightAt,exporter) {
     press(){room?.press();},
     get passage(){
       if (!entrance) return;
-      const r=room?.sample();
-      if (!r) return {};
-      // Resolve the rotated span before conversion to north/east. The
-      // browser scales model depth, not width, at Seokjojeon.
-      const {x,z}=entrance.scale;
-      return {...r,along:Math.cos(r.angle),across:Math.sin(r.angle)*z/x};
+      return room?.sample()??{};
     },
     update(needed) {
       for (const ref of live) {

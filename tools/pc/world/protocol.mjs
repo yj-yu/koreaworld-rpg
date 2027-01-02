@@ -165,9 +165,8 @@ export function encodeFrame(frame, session, serial) {
 // currently active session can drive it. A frozen or closed view releases keys.
 export const passageButton=1<<11,passageReady=1<<12;
 export function inputState(session, emit, look = () => {}, heartbeat = () => {}, passage) {
-  // Only a direct session accepts the second view's residency bit. It
-  // is state, never a key delivered to a browser or text input.
-  const limit=passage?2*passageReady:1<<keys.length;
+  // Only an opted-in view reports residency. Both bits stay out of
+  // the ordinary keyboard mask and never turn into a free-form key.
   let latched=false;
   let last = 0, held = 0, time = -Infinity;
   let prevX = 0, prevY = 0;
@@ -180,18 +179,19 @@ export function inputState(session, emit, look = () => {}, heartbeat = () => {},
   return async function receive(bytes, now, allowed = true) {
     if (bytes?.length === 24 && bytes.toString('latin1', 0, 4) === 'KWI2' &&
         bytes.readUInt32LE(4) === session && bytes.readUInt32LE(8) > last &&
-        bytes.readUInt32LE(12) < limit) {
+        bytes.readUInt32LE(12) < (passage?.enabled()?2*passageReady:1<<keys.length)) {
       last = bytes.readUInt32LE(8);
       time = now;
       heartbeat(now);
       const mask=allowed ? bytes.readUInt32LE(12) : 0;
       await set(mask);
-      if (passage) {
-        const ready=!!(mask&passageReady),button=ready && !!(mask&passageButton);
-        if (allowed) {
-          passage(ready,button && !latched);
-          latched=button;
-        }
+      if (passage?.enabled()) {
+        const raw=bytes.readUInt32LE(12);
+        const ready=!!(raw&passageReady),button=ready && !!(raw&passageButton);
+        if (allowed) await passage.apply(ready,button && !latched);
+        // A modal dialog may swallow the keydown. Never replay it
+        // when the user returns to the game with O still held.
+        latched=button;
       }
       // Cumulative pixel counts tolerate overwritten files. Signed subtraction
       // also handles rollover when looking around continuously.

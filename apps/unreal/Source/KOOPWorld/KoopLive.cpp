@@ -1102,8 +1102,8 @@ struct FKoopLiveView
         // Only send the new input bit after a live source has opted in.
         if (!bRelease && bCycleCamera && Owner->IsInputKeyDown(EKeys::C))
             Bits |= 1u << UE_ARRAY_COUNT(Keys);
-        // Advertise residency only to a new direct player, never to
-        // the browser relay or while a replacement tile is staging.
+        // Wait for the source to advertise a hall. Report only the
+        // committed leaves, never a replacement tile still staging.
         if (bPassage)
         {
             const auto Active=Entrance.Pin();

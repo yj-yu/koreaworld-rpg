@@ -255,7 +255,11 @@
 `--english`를 더하면 브라우저 영어 번역을 씁니다. 전시판 그림은 원래 한글을 유지합니다.
 계단에선 3인칭, 문 앞에서는 1.6m 눈높이로 바뀝니다. 내부에 들어가면 빗줄기를 가리고 정원은 계속 그립니다.
 
-건물 한 채의 두 문짝을 모두 올린 뒤에만 직접 실행의 `KWI2` 12번 비트로 준비를 알립니다.
+게임과 함께 실행할 때는 브라우저가 표시하는 현관 하나의 상태를 읽습니다.
+`O`는 현재 해설 창의 문 열기나 접기 단추만 한 번 누릅니다. 채팅이나 메뉴에 입력 중일 때는 무시합니다.
+별도로 보행이나 문을 계산하지 않습니다. 브라우저의 저장과 방문 기록도 그대로 사용합니다.
+
+건물 한 채의 두 문짝을 모두 올린 뒤에만 `KWI2` 12번 비트로 준비를 알립니다.
 `KXB1` 16384와 `PLS1` 16바이트를 주고받기 전에는 11번 비트의 문 입력도 보내지 마세요.
 문 각도와 통과 판정, 해설과 광량은 웹과 같은 함수가 담당합니다. 언리얼은 경첩을 기준으로
 두 메시의 위치만 바꾸고 조명 하나를 켭니다. 별도 전용 패키지와 기본 모델은 기존 동작을 유지합니다.
@@ -831,7 +835,11 @@ Walk up the steps with W. Press O to open the doors, walk through the middle, th
 reopen the guide. Captions come from the web dictionary. The painted panels retain the original Hangul.
 The camera moves to an eye height of 1.6 m at the door. Indoors, hide the rain streaks and keep the garden.
 
-Only acknowledge a committed pair of leaves in bit 12 of the direct player's `KWI2`. Wait for both
+In linked play, read the browser's current entrance. O presses its visible guide button once.
+Ignore it while typing, using menus or viewing another hall. The existing browser session owns
+walking, door state, visits and saves.
+
+Only acknowledge a committed pair of leaves in bit 12 of `KWI2`. Wait for both
 `KXB1` flag 16384 and a 16-byte `PLS1` before sending O in bit 11. Let the web hall own the swing,
 collision, text and lamp power. Move the two existing batches about their hinges and use one local light.
 Keep custom packages and base art independent. Replay entry, departure and a second visit with

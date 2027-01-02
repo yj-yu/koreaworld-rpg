@@ -205,6 +205,15 @@ export function worldFrame(g = globalThis.__game) {
     figure.quaternion.x,figure.quaternion.y,figure.quaternion.z,figure.quaternion.w,
     ...[joints.la,joints.ra,joints.ll,joints.rl].flatMap(l=>[l.rotation.x,l.rotation.z])];
   if (!finite(eye.x,eye.y,eye.z,q.x,q.y,q.z,q.w,yaw,camera.fov)) return null;
+  // Sample the already active room. No second simulation, scene walk,
+  // model export or serialized DOM in the linked session.
+  const visit=!inside && !secondary && !viewerFlags && st.mode==='walk' &&
+    globalThis.document?.getElementById?.('royal-hall')?.hallVisit;
+  let passage;
+  if (visit?.id==='seokjojeon') {
+    const {prompt,inside:entered,reading,button,opening,along,across,intensity}=visit;
+    passage={eye:!!st.hallEye,prompt,inside:entered,reading,button,opening,along,across,intensity};
+  }
   return {
     schema: 1, world: 'seoulworld-rpg', frame: g.worldFrames,
     wardrobe: body?.version?.(),
@@ -251,6 +260,7 @@ export function worldFrame(g = globalThis.__game) {
     ...(secondary && {secondary}),
     ...(match && {match}),
     ...(viewerFlags && {viewerFlags}),
+    ...(passage && {passage}),
     ...(!inside && !secondary && globalThis.__koopYards && {yards:globalThis.__koopYards(g,point)}),
     ...(sceneSample?.labels && {boards:sceneSample}),
     ...(!inside && !secondary && globalThis.__koopStreet && {fixtures:globalThis.__koopStreet(ox,oz)}),

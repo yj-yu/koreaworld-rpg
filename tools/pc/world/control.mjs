@@ -17,10 +17,12 @@ export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) 
       else play.drive(vehicle);
     } else if (key==='KeyG') play.suit();
     else play.keys.add(key);
-  },play.look,time=>{heartbeat=time;},(ready,press)=>{
-    if (!layers.passage || !play.ground?.presentHall) return;
-    play.ground.presentHall(ready && play.st.mode==='walk');
-    if (press) play.ground.pressHall();
+  },play.look,time=>{heartbeat=time;},{
+    enabled:()=>layers.passage && !!play.ground?.presentHall,
+    apply(ready,press) {
+      play.ground.presentHall(ready && play.st.mode==='walk');
+      if (press) play.ground.pressHall();
+    }
   });
   let sent=-Infinity;
   const write=async frame=>{

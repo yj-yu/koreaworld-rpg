@@ -173,6 +173,20 @@ export function linkBudgets(target,quality,threads,memory) {
   return {simulation,art,view:target && viewBudget(target,art)};
 }
 
+// Run in the local game window. Recheck both the input target and
+// the active hall after the trip across the process boundary.
+export function pressHall() {
+  const g=globalThis.__game;
+  if (!g || g.st?.mode!=='walk' || g.modalOpen || g.ui?.isOpen || g.map?.bigOpen ||
+      document.activeElement?.matches('input,textarea,select,[contenteditable]') ||
+      document.body.classList.contains('ui-modal')) return;
+  const panel=document.getElementById('royal-hall');
+  const visit=panel?.hallVisit;
+  if (panel?.hidden || visit?.id!=='seokjojeon' || !(visit.inside || visit.button)) return;
+  const button=panel.querySelector('button');
+  if (button && !button.hidden) button.click();
+}
+
 export function connect(page, folder, queue, budget, records,model,art=budget,paired=false) {
   const session = randomInt(1,0xffffffff);
   const changeView=paired && companion(page,folder,session);
@@ -209,6 +223,11 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       window.dispatchEvent(new MouseEvent('mousemove',{ buttons: 1, clientX: x, clientY: y }));
       window.dispatchEvent(new MouseEvent('mouseup'));
     }, [dx,dy]);
+  },undefined,{
+    enabled:()=>layers.passage,
+    apply(ready,press) {
+      if (ready && press) return page.evaluate(pressHall);
+    }
   });
   let requestedRainbow=false,requestedMoon=false,requestedStars=false;
   let serial = 0, past = -1, fault, pending, indoor = 0, installed = false, requestedSkyline = false;
@@ -444,14 +463,14 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
 }
 
 export async function run(args=process.argv.slice(2)) {
-  const { values: { pack, built, editor, client, radius, web, slot, exchange, profile:quality, graphics, base, model, paired } } = parseArgs({ args,options: { pack: { type:'string' },
-    paired:{type:'boolean'},
+  const { values: { pack, built, editor, client, radius, web, slot, exchange, profile:quality, graphics, base, model, paired, english } } = parseArgs({ args,options: { pack: { type:'string' },
+    paired:{type:'boolean'},english:{type:'boolean'},
     model:{type:'string'},base:{type:'boolean'},
     profile:{ type:'string' },graphics:{type:'string'},web:{type:'boolean'},built:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'},
     client:{type:'string'},
     editor: { type:'string' }, radius: { type:'string', default:'1' } } });
   if (web && (quality!==undefined || model!==undefined || graphics!==undefined)) throw Error('The browser uses its original settings');
-  const target=unrealClient({editor,client,web,graphics,base});
+  const target=unrealClient({editor,client,web,graphics,base,english});
   if (paired) {
     if (!target || pack!==undefined || built) throw Error('Use --paired with the local game and Unreal');
     target.args.push('-KoopCompanion');

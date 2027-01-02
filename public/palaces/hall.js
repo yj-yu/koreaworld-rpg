@@ -213,13 +213,18 @@ export function stageHall(id,model,boards){
     press(){
       if(active===r&&(r.view==='inside'||r.view&&action===r))activate();
     },
-    sample(){
-      if(active!==r)return null;
-      return {angle:r.leaves[1]?.rotation.y??0,intensity:r.light.intensity,
-        prompt:r.view==='entry',inside:r.view==='inside',reading:r.view==='inside'&&!!read,
-        button:!!r.view&&action===r,opening:!!r.target};
-    }
+    sample(){return visit(r,r.view)}
   };
+}
+// Read one current visit without exposing the mesh, model or controls.
+// The depth of a fitted hall can differ from its width in world units.
+function visit(r,view){
+  if(!r||active!==r)return null;
+  const angle=r.leaves[1]?.rotation.y??0,e=r.model.matrixWorld.elements;
+  const width=Math.hypot(e[0],e[1],e[2]),depth=Math.hypot(e[8],e[9],e[10]);
+  return {id:r.id,angle,intensity:r.light.intensity,along:Math.cos(angle),across:Math.sin(angle)*depth/width,
+    prompt:view==='entry',inside:view==='inside',reading:view==='inside'&&!!read,
+    button:!!view&&action===r,opening:!!r.target};
 }
 async function sliceHall(work,signal){
   while(!signal.aborted){
@@ -344,6 +349,9 @@ function panel(r,q,p){
     #royal-hall button{font:inherit;background:#f2deb0;color:#172b26;border:none;border-radius:8px;margin:4px 6px;padding:5px 12px;cursor:pointer}
     #royal-hall [hidden],#royal-hall[hidden]{display:none!important}
     </style><b></b><button type="button"></button><p></p>`;
+    Object.defineProperty(ui,'hallVisit',{get(){
+      return visit(active,ui.hidden||active?.id!==ui.dataset.id?null:ui.dataset.view);
+    }});
     document.body.append(ui);
     ui.querySelector('button').onclick=activate;
     const claimed=e=>e.code==='KeyO'&&!ui.hidden&&(!!action||ui.dataset.view==='inside')&&

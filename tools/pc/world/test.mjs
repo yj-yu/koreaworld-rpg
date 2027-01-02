@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { worldFrame } from './frame.mjs';
 import { streetCrowd } from './city.mjs';
 import { control } from './control.mjs';
-import { encodeFrame, frameSize, actorSize, inputState, keys, publish, publishFrame } from './protocol.mjs';
+import { encodeFrame, frameSize, actorSize, inputState, keys, publish, publishFrame, passageReady, passageButton } from './protocol.mjs';
 import { locate, manifest, targets, validTile } from './terrain.mjs';
-import { regionQueue,linkBudgets } from './link.mjs';
+import { regionQueue,linkBudgets,pressHall } from './link.mjs';
 import { companion,readyForView } from './companion.mjs';
 import { regionPlan,travelDirection } from './scenery.mjs';
 import { launchOptions,liveCommands,unrealClient,viewBudget } from './unreal-client.mjs';
@@ -188,6 +188,49 @@ assert.equal(await receive(msg(10,1024,100,0),705),1024);
 assert.equal(await receive(msg(11,0,100,0),706),0);
 assert.deepEqual(emitted.slice(-2),[['KeyC',true],['KeyC',false]]);
 assert.deepEqual(turns,[[-5,10],[10,10]]);
+
+// A linked session mirrors the live guide. An old viewer, repeated
+// heartbeat, shop or unrelated hall must never operate the button.
+{
+  let presses=0,enabled=false;
+  const button={click(){++presses;}};
+  const panel={hallVisit:{id:'seokjojeon',prompt:true,button:true,private:'private',along:1,across:0,intensity:16},
+    querySelector:key=>key==='button' ? button : null};
+  const oldDocument=globalThis.document,oldGame=globalThis.__game;
+  globalThis.document={getElementById:key=>key==='royal-hall' ? panel : null,body:{classList:{contains:()=>false}}};
+  globalThis.__game=game;
+  try {
+    assert.ok(worldFrame(game).passage.button);
+    assert.ok(!JSON.stringify(worldFrame(game).passage).includes('private'));
+    const door=inputState(77,()=>assert.fail('Unexpected key'),undefined,undefined,{
+      enabled:()=>enabled,async apply(ready,press){if (ready && press) {await Promise.resolve();pressHall();}}
+    });
+    const down=passageReady|passageButton;
+    await door(msg(1,down|1),1);
+    assert.equal(presses,0);
+    enabled=true;
+    await door(msg(2,down),2);
+    await door(msg(3,down),3);
+    await door(msg(4,passageReady),4);
+    await door(msg(5,down),5,false);
+    await door(msg(6,down),6);
+    assert.equal(presses,1);
+    await door(msg(7,passageReady),7);
+    globalThis.__game={...game,modalOpen:true};
+    await door(msg(8,down),8);
+    globalThis.__game=game;
+    panel.hidden=true;
+    pressHall();
+    panel.hidden=false;
+    panel.hallVisit.id='other';
+    assert.equal(worldFrame(game).passage,undefined);
+    pressHall();
+    assert.equal(presses,1);
+  } finally {
+    if (oldDocument===undefined) delete globalThis.document; else globalThis.document=oldDocument;
+    if (oldGame===undefined) delete globalThis.__game; else globalThis.__game=oldGame;
+  }
+}
 
 // A focused UE reader cannot send input after 500 ms without a new serial.
 // Keep the paused player's frame fresh without advancing time or trips.
