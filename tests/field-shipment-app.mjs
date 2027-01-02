@@ -21,7 +21,8 @@ assert.match(app.render(ui), /<card><button><note>/);
 const button = calls.find(row => row[0] === 'btn');
 button[2]();
 assert.equal(opened, 1);
-assert.equal(calls.at(-1)[0], 'note');
+assert.equal(calls.some(row => row[0] === 'close'), true);
+assert.equal(calls.some(row => row[0] === 'note'), true);
 
 const game = { st: {}, phoneApps: [] };
 const installed = installFieldShipmentPhoneApp({ game, shipment: fakeShipment });
