@@ -23,7 +23,7 @@ clock += 2 * 60000;
 const paid = s.board({ route: { ...route, name: '공항리무진 3' }, from: '구미', to: '대구', air: { fare: () => 8000 }, at: clock });
 assert.equal(paid.transfer, false);
 assert.equal(paid.charged, 8000);
-const night = Date.UTC(2027, 0, 2, 22, 0);
+const night = Date.UTC(2027, 0, 2, 13, 0);
 assert.equal(transferWindow(night), 60 * 60000);
 assert.equal(quoteAirportBus({ fare: 10000, routeId: 'A>B', previous: { status: 'alighted', at: night - 50 * 60000, routeId: 'X>Y', paid: 4000, transfers: 0 }, at: night }).net, 6000);
 const restored = createAirportBusSettlement({ store, now: () => clock });
