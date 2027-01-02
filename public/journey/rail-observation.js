@@ -34,13 +34,15 @@ export function openRailObservation(options = {}, cd = {}) {
   }
   const obs = createRailObservations(RAIL_DATA, previous || {});
   const currentPosition = nearestStation(options.position, cd.rail);
+  const stationList = obs.observationStations;
+  const positionName = currentPosition && stationList.some(station => station.name === currentPosition.name) ? currentPosition.name : null;
   const save = () => {
     cd.railObservation = obs.saved;
     try { localStorage.setItem(key, JSON.stringify(cd.railObservation)); } catch {}
     options.onChange?.(cd.railObservation);
     cd.save?.();
   };
-  const render = (selected = obs.current || currentPosition?.name || obs.stations[0]?.name) => {
+  const render = (selected = (stationList.some(station => station.name === obs.current) && obs.current) || positionName || stationList[0]?.name) => {
     root.replaceChildren(); status.hidden = true;
     const current = obs.peek(selected);
     const p = obs.progress();
@@ -49,7 +51,7 @@ export function openRailObservation(options = {}, cd = {}) {
     element('b', top, tr('역 현장 관찰 여행'));
     element('small', top, `${p.stations}/51역 · ${p.clues}/${p.totalClues}단서 · ${p.courses}/9코스`);
     const select = element('select', head); select.setAttribute('aria-label', tr('관찰할 역'));
-    for (const station of obs.stations) { const o = element('option', select); o.value = station.name; o.textContent = station.name; o.selected = station.name === selected; }
+    for (const station of stationList) { const o = element('option', select); o.value = station.name; o.textContent = station.name; o.selected = station.name === selected; }
     select.onchange = () => render(select.value);
     const visit = element('section', root);
     element('div', visit, `${current.revisit ? tr('재방문') : tr('미방문')} · ${current.station.name}`, 'ro-head');
@@ -59,7 +61,7 @@ export function openRailObservation(options = {}, cd = {}) {
     } else {
       element('small', visit, current.pending.length ? tr('놓친 단서는 이 역을 다시 찾아 관찰할 수 있습니다.') : tr('이 역의 등록 단서를 모두 관찰했습니다.'));
     }
-    if (currentPosition?.name === selected && current.first) {
+    if (positionName === selected && current.first) {
       button(visit, tr('현재 위치 역 방문'), () => { obs.visit(selected); save(); render(selected); });
     }
     if (!current.first) {
