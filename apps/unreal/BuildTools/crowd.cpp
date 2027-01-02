@@ -89,8 +89,21 @@ int main(int Argc,char** Argv)
             std::memcpy(Invalid.data()+Invalid.size()-4,&Bits,4);
             assert(!F.Open(Invalid.data(),Invalid.size()));
         }
+        const auto Tray=Read(Path+"/Dishes.kxl");
+        assert(F.Open(Tray.data(),Tray.size()) && F.Base.Room.Serial==8 && F.Serving==3);
+        for (const auto End:{4u,8u})
+        {
+            auto Invalid=Tray;
+            std::memset(Invalid.data()+Invalid.size()-End,0,4);
+            assert(!F.Open(Invalid.data(),Invalid.size()));
+        }
+        for (const auto* Name:{"/TableOutside.kxl","/TrayHall.kxl","/HallTray.kxl"})
+        {
+            const auto Invalid=Read(Path+Name);
+            assert(!F.Open(Invalid.data(),Invalid.size()));
+        }
         assert(!F.Open(Outside.data(),Outside.size()));
-        assert(F.Open(Plain.data(),Plain.size()) && F.Interior.Visible==1);
+        assert(F.Open(Plain.data(),Plain.size()) && F.Interior.Visible==1 && F.Serving==0);
     }
     assert(F.Open(Envelope.data(),Envelope.size()));
     for (const int Mask : {2,3})

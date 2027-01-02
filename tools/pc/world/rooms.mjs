@@ -2,10 +2,10 @@ import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 
 const inflate = promisify(gunzip);
-export async function roomParts({mesh,compressed,room}) {
-  const maxOutputLength = 256*1024*1024;
+export async function roomParts({mesh,compressed,room},serving=false) {
+  const maxOutputLength = (serving ? 16 : 256)*1024*1024;
   const count = room?.sections?.count ?? 1;
-  if (!Number.isInteger(count) || count < 1 || count > 32 ||
+  if ((serving && count!==1) || !Number.isInteger(count) || count < 1 || count > 32 ||
       typeof mesh !== 'string' || mesh.length > maxOutputLength*1.5) throw Error('Invalid room upload');
   const payload = Buffer.from(mesh,'base64');
   const bytes = compressed ? await inflate(payload,{ maxOutputLength }) : payload;
@@ -29,7 +29,7 @@ export async function roomParts({mesh,compressed,room}) {
 export function installRooms() {
   const g = window.__game;
   if (!g?.renderer || window.__koopRoom) return;
-  const state = window.__koopRoom = { scene:null, shop:null, group:null, key:'', serial:0 };
+  const state = window.__koopRoom = { scene:null, shop:null, group:null, key:'', serial:0, lastServing:0 };
   const draw = g.renderer.render;
   g.renderer.render = function(scene,camera) {
     if (camera === g.camera && scene !== g.scene && g.interact?.inside) {
@@ -51,7 +51,7 @@ export function installRooms() {
 // Executed inside the same temporary game, once per room, floor or tile.
 // Positions use the same tile-relative axes as outdoor KWM1. Batch static
 // furniture. Interactions, occlusion tests and navigation stay with the game.
-export async function readRoom([tx,tz,known,partitions]) {
+export async function readRoom([tx,tz,known,partitions,servings]) {
   const g = window.__game, state = window.__koopRoom;
   const home = g.home?.active && g.home.room;
   const group = home ? home.built.group : g.interact?.inside && state?.shop;
@@ -85,6 +85,20 @@ export async function readRoom([tx,tz,known,partitions]) {
       for (const r of floor.rooms) key += r.group?.visible ? '1' : '0';
     }
   }
+  // Actual trays are children of the shop. The shader prewarm sample
+  // (userData.nextTray) is never attached and must never appear on a table.
+  // Only split out food when the viewer can keep furniture resident.
+  const separate = !!servings && !home;
+  const tables = [];
+  let stamp = '';
+  if (separate && group.visible) {
+    key += ':servings';
+    for (const node of group.children) {
+      if (!node.visible || !node.isInstancedMesh || !node.count || !node.userData.serving) continue;
+      tables.push(node);
+      stamp += ':'+node.id+'/'+node.count+'/'+node.userData.serving;
+    }
+  }
   const lamps = [];
   const at = new Vector3();
   (home ? home.scene : state.scene).traverseVisible(node => {
@@ -95,16 +109,20 @@ export async function readRoom([tx,tz,known,partitions]) {
   const room = { lights:lamps, ambient:home ? home.lightsOn ? .6 : .18 : .84 };
   if (deck) room.sections = { count:deck.length,
     visible:deck.reduce((mask,r,i)=>mask+(r.visible ? 2**i : 0),0) };
-  if (group === state.group && key === state.key && known === state.serial)
+  const resident = group === state.group && key === state.key && known === state.serial;
+  if (resident && stamp === state.stamp) {
+    if (state.serving) room.serving = state.serving;
     return { room:{ ...room, serial:known } };
+  }
 
-  group.updateWorldMatrix(true,true);
-  function pack(layer,budget) {
+  if (!resident) group.updateWorldMatrix(true,true);
+  function pack(layer,budget,food=false) {
     // Size the buffers before transforming vertices. A forum floor can
     // contain a million vertices even when it has only a few draw calls.
     const draws = [];
     let capacity = 0, count = 0, largest = 0;
     function collect(mesh) {
+      if (!food && separate && mesh.parent===group && mesh.userData?.serving && mesh.isInstancedMesh) return;
       if (!mesh.isMesh || mesh.isSkinnedMesh || mesh.morphTargetInfluences) return;
       const geometry = mesh.geometry, size = geometry.attributes.position;
       const copies = mesh.isInstancedMesh ? mesh.count : 1;
@@ -125,7 +143,12 @@ export async function readRoom([tx,tz,known,partitions]) {
       } else include(mesh.material,draw);
       if (ranges.length) draws.push({ mesh,geometry,ranges,copies });
     }
-    if (deck) {
+    if (food) {
+      for (const mesh of tables) {
+        if (resident) mesh.updateWorldMatrix(true,false);
+        collect(mesh);
+      }
+    } else if (deck) {
       // Skip the zone visibility itself. Its mask can change while this
       // immutable geometry is on its way to the native reader.
       for (const child of layer.children) child.traverseVisible(collect);
@@ -200,30 +223,43 @@ export async function readRoom([tx,tz,known,partitions]) {
     if (vertices !== capacity) new Uint32Array(buffer,16+56*vertices,count).set(indices);
     return new Uint8Array(buffer,0,16+56*vertices+4*count);
   }
+  async function transfer(parts,length) {
+    const compressed = length > 1024*1024 && typeof CompressionStream === 'function';
+    let data = parts[0];
+    if (compressed) {
+      const stream = new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'));
+      data = new Uint8Array(await new Response(stream).arrayBuffer());
+    } else if (parts.length > 1) data = new Uint8Array(await new Blob(parts).arrayBuffer());
+    let result;
+    if (data.toBase64) result = data.toBase64();
+    else {
+      const fragments = [];
+      for (let i = 0; i < data.length; i += 0x4000)
+        fragments.push(String.fromCharCode(...data.subarray(i,i+0x4000)));
+      result = btoa(fragments.join(''));
+    }
+    return { mesh:result,compressed };
+  }
   const parts = [];
   let length = 0;
-  for (const layer of deck ?? [group]) {
+  if (!resident) for (const layer of deck ?? [group]) {
     const part = pack(layer,256*1024*1024-length);
     if (!part) return null;
     parts.push(part);
     length += part.length;
   }
-  const compressed = length > 1024*1024 && typeof CompressionStream === 'function';
-  let data = parts[0];
-  if (compressed) {
-    const stream = new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'));
-    data = new Uint8Array(await new Response(stream).arrayBuffer());
-  } else if (parts.length > 1) data = new Uint8Array(await new Blob(parts).arrayBuffer());
-  let result;
-  if (data.toBase64) result = data.toBase64();
-  else {
-    const fragments = [];
-    for (let i = 0; i < data.length; i += 0x4000)
-      fragments.push(String.fromCharCode(...data.subarray(i,i+0x4000)));
-    result = btoa(fragments.join(''));
+  // Snapshot both arrays before awaiting compression. A plate can finish
+  // loading during the first room transfer and dispose the original bowls.
+  const served = tables.length ? pack(group,16*1024*1024,true) : null;
+  const data = resident ? {} : await transfer(parts,length);
+  if (served) {
+    data.trays = await transfer([served],served.length);
+    room.serving = ++state.lastServing;
   }
+  state.serving = room.serving;
+  state.stamp = stamp;
   state.key = key;
   state.group = group;
-  state.serial++;
-  return { room:{ ...room, serial:state.serial }, mesh:result, compressed };
+  if (!resident) state.serial++;
+  return { room:{ ...room, serial:state.serial }, ...data };
 }

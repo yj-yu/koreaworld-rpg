@@ -390,7 +390,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     const newSample = force || frame && (changed || finished || nearby || frame.frame !== past || entering !== !!indoor);
     let ready = !!frame;
     if (newSample && entering) {
-      const data = await page.evaluate(readRoom,[...frame.tile,indoor,layers.partitions]);
+      const data = await page.evaluate(readRoom,[...frame.tile,indoor,layers.partitions,layers.servings]);
       if (data) {
         if (data.mesh) {
           const bytes = bundle(...frame.tile,await roomParts(data));
@@ -399,6 +399,13 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
           // directory is private and is discarded at disconnect.
           if (data.room.serial > 2)
             rmSync(join(folder,'Room_'+(data.room.serial-2)+'.kwr'),{ force:true });
+        }
+        if (data.trays) {
+          const stamp = data.room.serving;
+          if (!Number.isInteger(stamp) || stamp<1 || stamp>0xffffffff) throw Error('Invalid tray revision');
+          const bytes = bundle(...frame.tile,await roomParts(data.trays,true));
+          publish(join(folder,'Trays_'+stamp+'.kwr'),bytes);
+          if (stamp>2) rmSync(join(folder,'Trays_'+(stamp-2)+'.kwr'),{force:true});
         }
         indoor = data.room.serial;
         frame.room = data.room;

@@ -190,11 +190,26 @@ try {
     save('Features.kxl',ack.subarray(0,12));
     const extra=Buffer.from('KXB1........');
     extra.writeUInt32LE(session,4);
-    extra.writeUInt32LE(4,8);
+    extra.writeUInt32LE(4|8192,8);
     save('Features2.kxl',extra);
     const indoors={...frame,player:{...frame.player,inside:true},actors:[],room:{serial:8,lights:[],ambient:.5}};
     assert.deepEqual(src.write(indoors,7),encodeFrame(indoors,95,7));
     assert.equal(src.partitions,session===95);
+    assert.equal(src.servings,session===95);
+    const meal=(serving,sections)=>src.write({...indoors,room:{...indoors.room,serving,sections}},7);
+    if (session!==95) assert.throws(()=>meal(3));
+    else {
+      for (const invalid of [0,-1,2.5,2**32,NaN]) assert.throws(()=>meal(invalid));
+      assert.throws(()=>meal(2,{count:2,visible:1}));
+      const dish=meal(3);
+      assert.equal(dish.toString('latin1',dish.length-16,dish.length-12),'TRY1');
+      save('Dishes.kxl',dish);
+      save('TableOutside.kxl',withLayers(base,{TRY1:dish.subarray(-8)}));
+      const section=Buffer.from([2,0,0,0,1,0,0,0]);
+      const bare=encodeFrame(indoors,95,7);
+      save('HallTray.kxl',withLayers(bare,{RMS1:section,TRY1:dish.subarray(-8)}));
+      save('TrayHall.kxl',withLayers(bare,{TRY1:dish.subarray(-8),RMS1:section}));
+    }
     assert.equal(src.match,false);
     const mask=(count,visible)=>src.write({...indoors,room:{...indoors.room,sections:{count,visible}}},7);
     if (session!==95) assert.throws(()=>mask(6,33));

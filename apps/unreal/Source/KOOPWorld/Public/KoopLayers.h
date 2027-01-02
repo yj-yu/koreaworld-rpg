@@ -212,6 +212,7 @@ struct Frame
 {
     KoopLive::Packet Base;
     RoomSections Interior;
+    U32 Serving=0; // Optional furniture-independent tray revision for a shop.
     KoopTransport::Batch Transport;
     KoopActivity::Batch Activities;
     KoopScene::Scene Secondary,Labels;
@@ -415,9 +416,17 @@ struct Frame
             {
                 if (Result.Base.State.Inside || Result.Base.State.Mode==3 || !Result.Windbreaks.Open(Data+Cursor,Bytes)) return false;
             }
+            else if (!std::memcmp(Tag,"TRY1",4))
+            {
+                if (!Result.Base.State.Inside || Result.Interior.Count!=1 || Bytes!=8) return false;
+                U32 RoomId;
+                std::memcpy(&RoomId,Data+Cursor,4);
+                std::memcpy(&Result.Serving,Data+Cursor+4,4);
+                if (RoomId!=Result.Base.Room.Serial || !Result.Serving) return false;
+            }
             else if (!std::memcmp(Tag,"RMS1",4))
             {
-                if (!Result.Base.State.Inside || Bytes!=sizeof(Result.Interior)) return false;
+                if (!Result.Base.State.Inside || Result.Serving || Bytes!=sizeof(Result.Interior)) return false;
                 std::memcpy(&Result.Interior,Data+Cursor,Bytes);
                 if (!Result.Interior.Valid()) return false;
             }

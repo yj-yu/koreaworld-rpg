@@ -85,6 +85,71 @@ assert.equal(index[24],8);
 assert.equal((await sample(full.room.serial)).mesh,undefined);
 await assert.rejects(roomMesh({mesh:full.mesh.slice(0,-12),compressed:true}));
 await assert.rejects(roomMesh({mesh:foyer.mesh.slice(4)}));
+
+// Late dishes replace the simple bowls. No room upload, shader warmup
+// plane or repeated serving while someone animates the cup in their hand.
+const meal=(serial,x=2)=>read([x,-4,serial,true,true]);
+const bowl=new THREE.InstancedMesh(new THREE.BoxGeometry(),material,1);
+const stamp=mesh=>{
+  mesh.instanceMatrix.needsUpdate=true;
+  mesh.userData.serving=mesh.instanceMatrix.version;
+};
+bowl.setMatrixAt(0,new THREE.Matrix4().makeTranslation(2,.75,3));
+stamp(bowl);
+bowl.userData.nextTray=new THREE.InstancedMesh(new THREE.PlaneGeometry(),material,0);
+fittings.add(bowl);
+const initial=await meal(full.room.serial);
+const shopId=initial.room.serial;
+assert.deepEqual(await roomMesh(initial),bytes);
+const serving=async data=>(await roomParts(data.trays,true))[0].bytes;
+const bowls=await serving(initial);
+assert.equal(bowls.readUInt32LE(4),24);
+assert.equal(initial.room.serving,1);
+bowl.instanceMatrix.needsUpdate=true;
+const lift=await meal(shopId);
+assert.equal(lift.mesh,undefined);
+assert.equal(lift.trays,undefined);
+assert.equal(lift.room.serving,1);
+fittings.remove(bowl);
+const plate=new THREE.InstancedMesh(new THREE.PlaneGeometry(),material,2);
+plate.count=1;
+plate.setMatrixAt(0,new THREE.Matrix4().makeTranslation(2,.75,3));
+plate.setColorAt(0,new THREE.Color(0,0,1));
+stamp(plate);
+fittings.add(plate);
+const plated=await meal(shopId), dish=await serving(plated);
+assert.equal(plated.room.serial,shopId);
+assert.equal(plated.room.serving,2);
+assert.equal(plated.mesh,undefined);
+assert.equal(dish.readUInt32LE(4),4);
+assert.equal(dish.readFloatLE(16+40),0);
+assert.ok(dish.readFloatLE(16+48)>0);
+plate.setMatrixAt(0,new THREE.Matrix4().makeTranslation(3,.75,3));
+stamp(plate);
+const moved=await meal(shopId), next=await serving(moved);
+assert.equal(moved.mesh,undefined);
+assert.equal(next.readFloatLE(20)-dish.readFloatLE(20),100);
+assert.equal(moved.room.serving,3);
+assert.equal((await meal(shopId)).trays,undefined);
+plate.count=0;
+const cleared=await meal(shopId);
+assert.equal(cleared.room.serial,shopId);
+assert.equal(cleared.room.serving,undefined);
+assert.equal(cleared.mesh,undefined);
+assert.equal(cleared.trays,undefined);
+plate.count=1;
+const backAtTable=await meal(shopId);
+assert.deepEqual(await serving(backAtTable),next);
+assert.equal(backAtTable.room.serving,4);
+const west=await meal(shopId,1);
+assert.ok(west.mesh && west.trays && west.room.serial!==shopId);
+assert.equal((await serving(west)).readFloatLE(20)-next.readFloatLE(20),100000);
+const old=await sample(west.room.serial);
+assert.equal(old.room.serving,undefined);
+assert.equal(old.trays,undefined);
+assert.equal((await roomMesh(old)).readUInt32LE(4),copies*8+4);
+fittings.remove(plate);
+
 // New viewers keep the whole floor resident. Enter a hall while the
 // previous upload is in flight, then switch the mask without a second mesh.
 game.interact.inside=false;
@@ -118,4 +183,4 @@ assert.equal(plain.room.sections,undefined);
 assert.deepEqual(await roomMesh(plain),await roomMesh(hall));
 group.add(new THREE.Group());
 assert.equal((await step(0)).room.sections,undefined);
-console.log('[PASS] Visible foyer, hall, lift, floor masks, lights, tile, exit and compressed shop instances');
+console.log('[PASS] Visible foyer, hall, lift, floor masks, late servings, lights, tile, exit and compressed shop instances');

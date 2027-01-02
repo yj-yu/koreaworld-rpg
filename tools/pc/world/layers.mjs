@@ -332,6 +332,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   const extension=join(folder,'Features2.kxl');
   let rainbow=false,visibility=false,moon,stars;
   let seasons=false,fineRoster=false,tower=false,sports=false,supporters=false,badges=false,roster=false,partitions=false,onsong=false;
+  let servings=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -419,6 +420,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               rainbow=!!((advertised&capabilities.atmosphere) && (features&512));
               visibility=!!((advertised&capabilities.atmosphere) && (features&4096));
               partitions=!!(features&4);
+              servings=!!(features&8192);
               onsong=!!((advertised&capabilities.street) && (features&8));
               seasons=!!((advertised&capabilities.street) && (features&256));
             }
@@ -461,6 +463,14 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     if ((advertised&capabilities.scene) && !frame.player.inside) {
       if (advertised&capabilities.hall) blocks.HLL1=hallBlock(frame);
       if (!blocks.HLL1) blocks.SCN1=frame.scene;
+    }
+    if (frame.room?.serving!=null) {
+      const {serial:room,serving}=frame.room;
+      if (!servings || frame.room.sections || !Number.isInteger(serving) || serving<1 || serving>0xffffffff)
+        throw Error('Invalid meal service');
+      const tray=blocks.TRY1=Buffer.alloc(8);
+      tray.writeUInt32LE(room);
+      tray.writeUInt32LE(serving,4);
     }
     if (frame.room?.sections) {
       const {count,visible}=frame.room.sections;
@@ -513,6 +523,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     },
     get scene(){return !!(advertised&capabilities.scene);},
     get partitions(){return partitions;},
+    get servings(){return servings;},
     get onsong(){return onsong;},
     get seasons(){return seasons;},
     get match(){return sports;},

@@ -758,7 +758,9 @@ struct FKoopLiveView
     KoopLocalLights::Pool<uint32> CarSlots;
     void Headlights(AKoopController* Owner,TArrayView<const FVehicleLights> Cars);
     double StreetAt = 0;
-    TWeakObjectPtr<UProceduralMeshComponent> Room;
+    TWeakObjectPtr<UProceduralMeshComponent> Room,Trays;
+    TFuture<FIncoming> PendingTrays;
+    uint32 Serving=0;
     KoopTransport::FView Transport;
     KoopActivity::FView Activities;
     KoopScene::FView Secondary;
@@ -871,7 +873,7 @@ struct FKoopLiveView
     {
         // Floor sections have no art dependency. Sports additionally
         // require the secondary scene and a working pose material.
-        uint32 Capability=4u;
+        uint32 Capability=4u | 8192u; // Room visibility and independent table settings.
         if ((Features&KoopLayers::WeatherData) && Rainbow.Ready()) Capability|=512u;
         if ((Features&KoopLayers::WeatherData) && Lunar.Ready()) Capability|=1024u;
         if ((Features&KoopLayers::WeatherData) && Stars.Ready()) Capability|=2048u;
@@ -944,8 +946,16 @@ struct FKoopLiveView
         Roster.Pump(Owner,Folder,KoopLiveInternal::BuildVertex);
     }
 
+    void ClearTrays()
+    {
+        if (Trays.IsValid()) Trays->DestroyComponent();
+        Trays.Reset();
+        PendingTrays=TFuture<FIncoming>();
+        Serving=0;
+    }
     void ClearRoom()
     {
+        ClearTrays();
         if (Room.IsValid()) Room->DestroyComponent();
         Room.Reset();
         for (const auto& Bulb : Bulbs) if (Bulb.IsValid()) Bulb->DestroyComponent();
@@ -1208,7 +1218,7 @@ struct FKoopLiveView
     bool Tour(AKoopController* Owner,const KoopScene::Hall& Request,const FVector& Eye);
     void Animate(AKoopController* Owner, const KoopLayers::Frame& Layers);
     void Interior(AKoopController* Owner, const KoopLive::Packet& Packet,
-        const KoopLayers::RoomSections& Sections,bool Isolated)
+        const KoopLayers::RoomSections& Sections,uint32 Meal,bool Isolated)
     {
         const auto& State = Packet.Room;
         if (State.Serial != RoomSerial || bCutaway!=Isolated)
@@ -1230,6 +1240,19 @@ struct FKoopLiveView
             const FString Path = FPaths::Combine(Folder,FString::Printf(TEXT("Room_%u"),RoomSerial));
             const auto Tile = Centre;
             Furniture = Async(EAsyncExecution::ThreadPool,[Path,Tile]() { return ReadRegion(Path,Tile); });
+        }
+        if (Meal!=Serving)
+        {
+            if (!Meal) ClearTrays();
+            else
+            {
+                // Keep the current bowls until the matching tray is ready.
+                // Replacing the future drops stale replies, including after exit.
+                Serving=Meal;
+                const FString File=FPaths::Combine(Folder,FString::Printf(TEXT("Trays_%u"),Meal));
+                const auto Tile=Centre;
+                PendingTrays=Async(EAsyncExecution::ThreadPool,[File,Tile]() { return ReadRegion(File,Tile); });
+            }
         }
         // Keep the latest mask even when the floor is still loading.
         if (Sections.Count==RoomLayout.Count && Sections.Visible!=RoomLayout.Visible)
@@ -1405,13 +1428,23 @@ struct FKoopLiveView
         if (bCutaway) return;
         if (bInside)
         {
-            if (!Furniture.IsValid() || !Furniture.IsReady()) return;
-            const auto Data = Furniture.Get();
-            Furniture = TFuture<FIncoming>();
-            if (!Data || Data->Key != Centre || uint32(Data->Data.Num())!=RoomLayout.Count ||
+            // One upload per pass. Load the room first, then swap only
+            // the small component containing the visible table settings.
+            const bool bMeal=Room.IsValid();
+            auto& Pending=bMeal ? PendingTrays : Furniture;
+            if (!Pending.IsValid() || !Pending.IsReady()) return;
+            const auto Data=Pending.Get();
+            Pending=TFuture<FIncoming>();
+            const auto Layout=bMeal ? KoopLayers::RoomSections{} : RoomLayout;
+            if (!Data || Data->Key != Centre || uint32(Data->Data.Num())!=Layout.Count ||
                 Data->Data.ContainsByPredicate([](const auto& Part){ return Part.Key!=KoopLive::Surface::Model; }))
             {
-                UE_LOG(LogTemp,Warning,TEXT("KOOP_LINK discarded invalid room"));
+                if (bMeal)
+                {
+                    if (Trays.IsValid()) Trays->DestroyComponent();
+                    Trays.Reset();
+                }
+                UE_LOG(LogTemp,Warning,TEXT("KOOP_LINK discarded invalid interior geometry"));
                 return;
             }
             auto* Mesh = NewObject<UProceduralMeshComponent>(Owner);
@@ -1423,12 +1456,17 @@ struct FKoopLiveView
             for (int32 I=0; I<Data->Data.Num(); ++I)
             {
                 auto& Part=Data->Data[I].Value;
-                Part.bSectionVisible=RoomLayout.Shows(uint32(I));
+                Part.bSectionVisible=Layout.Shows(uint32(I));
                 Mesh->SetMaterial(I,Finish);
                 Mesh->SetProcMeshSection(I,Part);
             }
             Mesh->RegisterComponent();
-            Room = Mesh;
+            if (bMeal)
+            {
+                if (Trays.IsValid()) Trays->DestroyComponent();
+                Trays=Mesh;
+            }
+            else Room=Mesh;
             return;
         }
         if (!HasStaging() && Reading.IsValid() && Reading.IsReady())
@@ -2570,7 +2608,7 @@ void AKoopController::TickLocalGame()
                 L.Sports.Submit(Layers.Match);
                 L.Roster.Submit(Layers.Match,Layers.Roster,L.bCinematic ? Layers.FineRoster : KoopRoster::CloseView{});
             }
-            L.Interior(this,Packet,Layers.Interior,bTour || Layers.Secondary.Enclosed(
+            L.Interior(this,Packet,Layers.Interior,Layers.Serving,bTour || Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
             const bool bLightPitch=!L.bBaseOnly && PitchLights.GetValueOnGameThread()!=0;
             const bool bLightPaper=!L.bBaseOnly && LanternLights.GetValueOnGameThread()!=0;

@@ -349,6 +349,14 @@
 - 원본 외벽 96면에서 위아래 폭과 방향을 읽고, 경계에서 만나는 점을 유지하면서 곡면을 만듭니다. 같은 색 지도에 그려진 작은 창의 위치를 읽어 안으로 파고 창 주변에 턱을 만듭니다. 3m 간격 줄눈과 폭, 깊이는 연출을 위한 추정입니다.
 - 지면에서 위를 볼 때 수평 줄눈이 휘거나 세로 이음새에서 하늘이 비치지 않는지 확인합니다. [검사](BuildTools/tower.cpp)는 1/16cm 반올림 전후에 면 방향을 비교하고 외벽의 두 연결선이 일치하는지 확인합니다. 원본 지도나 형식이 다르면 보강을 건너뜁니다.
 
+### 식당과 카페의 상차림
+
+[원본 실내](../../public/interact/interiors.js)가 주문, 자리와 식기를 결정합니다. 그릇을 놓을 때 인스턴스 행렬의 버전을 `userData.serving`에 기록합니다. 컵을 드는 도중에는 바꾸지 않습니다. [로컬 연결](../../tools/pc/world/rooms.mjs)은 실제 가게 그룹에 붙은 그릇만 읽습니다. 입장 전에 셰이더를 준비하는 빈 접시, 주문명, 손님 정보와 저장값은 보내지 않습니다.
+
+- 같은 세션에서 `KXB1`의 8192 비트를 확인한 경우만 상차림을 분리합니다. 가구는 기존 방에 두고, 진열이 바뀔 때 보이는 식기들을 `KWR1` 한 묶음으로 보냅니다. `TRY1`의 8바이트는 방 번호와 상차림 번호입니다. 전시장 층과는 함께 쓰지 않습니다. 구버전에서는 원래 실내 전송 방식을 씁니다.
+- 김밥을 주문하고 내려받기가 끝날 때까지 그릇을 확인하세요. 같은 자리에 상세 모델이 나타나는 동안 바닥, 의자와 전등이 유지돼야 합니다. 퇴장 직전에 주문하고 다른 가게에 들어가도 이전 음식이 보이면 안 됩니다. 접시 모델을 못 읽을 때는 원본 간이 그릇이 남습니다.
+- `node tools/pc/world/test-rooms.mjs`와 `npm run test:pc-layers -- --sanitize`로 빈 자리, 접시 교체, 좌석 이동, 잘못된 방 번호와 구버전 연결을 검사합니다.
+
 ### 전시장 층 전환
 
 - 벡스코 제1전시장과 제2전시장에서는 [전시장 공용 코드](../../public/places/forum-space.js)가 로비와 각 방을 표시한다. 로컬 PC 연결도 그 그룹 순서와 표시 상태를 그대로 따른다. 문턱, 승강기, 동선과 충돌 처리는 원본에 둔다. 간판 글자, 화면 내용, 사람 이름과 저장 데이터는 이 경로에 싣지 않는다.
@@ -701,6 +709,14 @@ Use the same mesh and material as the steel. Follow the transverse joints of the
 
 - Fit a curve between the edges of each of the 96 original panels. Read openings from the same base colour map and recess the glass behind a small lip. The three metre joint spacing, widths and depths are estimates.
 - Look up from ground level. Check the course lines and watch for gaps at the vertical joints. The [probe](BuildTools/tower.cpp) pairs vertices along both horizontal seams and checks winding before and after rounding to 1/16 cm. Unsupported maps or layouts keep the original tower.
+
+### Restaurant and cafe tables
+
+The [original room](../../public/interact/interiors.js) owns orders, seats and tableware. Record the instance matrix version in `userData.serving` on placement. Keep it stable while a guest lifts a cup. The [local link](../../tools/pc/world/rooms.mjs) reads the actual trays attached to the shop. It omits shader warmup objects, order labels, customer data and save fields.
+
+- Only split out tableware on a session acknowledging bit 8192 of `KXB1`. Keep furniture in the resident room. Publish one `KWR1` batch of visible tableware when the setting changes. The eight bytes in `TRY1` carry the room and serving revisions. Reject this block on a convention floor. Older viewers retain the combined room.
+- Order gimbap while the dish model loads. The plate should replace the bowls at the same seat while chairs, floor and lights remain in place. Leave during an order and enter another shop to check that a late delivery stays behind. A missed download keeps the game's simple bowls on the table.
+- Run `node tools/pc/world/test-rooms.mjs` and `npm run test:pc-layers -- --sanitize` for clearing, plate swaps, seat changes, mismatched rooms and legacy viewers.
 
 ### Convention floors
 
