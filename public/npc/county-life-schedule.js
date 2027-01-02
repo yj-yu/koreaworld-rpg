@@ -27,7 +27,7 @@ export function createCountyLifeSchedule({
 } = {}) {
   let state = read(storage);
   if (!state || state.version !== 1 || !Array.isArray(state.completed)) {
-    state = { version: 1, stage: 'idle', day: dayOf(now()), step: 0, county: null, assignee: null, delegated: false, revisit: false, completed: [], rewarded: [], handoffTrail: [], branchTrail: [], history: [], outcome: null, branchPath: null };
+    state = { version: 1, stage: 'idle', day: dayOf(now()), step: 0, county: null, assignee: null, resident: null, delegated: false, revisit: false, completed: [], rewarded: [], handoffTrail: [], branchTrail: [], history: [], outcome: null, branchPath: null };
   }
   let active = null;
   let lastLifeStage = life?.current?.()?.stage || null;
@@ -53,6 +53,16 @@ export function createCountyLifeSchedule({
       branchPath: latest?.branchPath ?? null,
       handedOff: Boolean(latest?.handoffs?.length),
     };
+  };
+  const priorResidents = county => {
+    const names = [];
+    for (const entry of historyForCounty(county)) {
+      for (const handoff of entry.handoffs || []) {
+        const name = clean(handoff.assignee);
+        if (name && !names.includes(name)) names.push(name);
+      }
+    }
+    return names;
   };
   const label = () => {
     if (state.stage === 'idle') return '시군 일정 시작 / Start county schedule';
@@ -118,7 +128,7 @@ export function createCountyLifeSchedule({
     const county = chooseCounty(state.assignee || state.county);
     if (!w || !county || typeof life?.start !== 'function') return false;
     state.county = county.name;
-    const ok = life.start(w.kind, county);
+    const ok = life.start(w.kind, county, { resident: state.resident, revisit: state.revisit });
     if (!ok) {
       state.stage = 'handoff';
       save();
@@ -132,7 +142,7 @@ export function createCountyLifeSchedule({
     refresh();
     return true;
   };
-  const start = ({ county, startDay = dayOf(now()), role = 'meal' } = {}) => {
+  const start = ({ county, startDay = dayOf(now()), role = 'meal', resident = null } = {}) => {
     const first = role === 'family' ? 0 : role === 'job' ? 1 : 2;
     const nextCounty = chooseCounty(county)?.name || null;
     const history = Array.isArray(state.history) ? state.history : [];
@@ -149,7 +159,7 @@ export function createCountyLifeSchedule({
       });
     }
     const retainedHistory = history.slice(-MAX_HISTORY);
-    state = { version: 1, stage: 'scheduled', day: startDay, step: first, county: nextCounty, assignee: null, delegated: false, revisit, completed: [], rewarded: state.rewarded || [], handoffTrail: [], branchTrail: [], history: retainedHistory, outcome: null, jobPath: null, branchPath: null };
+    state = { version: 1, stage: 'scheduled', day: startDay, step: first, county: nextCounty, assignee: null, resident: clean(resident) || null, delegated: false, revisit, completed: [], rewarded: state.rewarded || [], handoffTrail: [], branchTrail: [], history: retainedHistory, outcome: null, jobPath: null, branchPath: null };
     active = null;
     save();
     refresh();
@@ -159,6 +169,7 @@ export function createCountyLifeSchedule({
   const handoff = ({ assignee = 'neighbor', county } = {}) => {
     if (state.stage !== 'handoff' && state.stage !== 'scheduled') return false;
     state.assignee = clean(assignee) || 'neighbor';
+    state.resident = state.assignee;
     state.county = chooseCounty(county || state.county)?.name || state.county;
     state.delegated = true;
     state.handoffTrail = [...(state.handoffTrail || []), { day: state.day, step: state.step, assignee: state.assignee }];
@@ -185,6 +196,7 @@ export function createCountyLifeSchedule({
     state.rewarded = Array.isArray(state.rewarded) ? state.rewarded : [];
     state.handoffTrail = Array.isArray(state.handoffTrail) ? state.handoffTrail : [];
     state.branchTrail = Array.isArray(state.branchTrail) ? state.branchTrail : [];
+    state.resident = clean(state.resident) || null;
     const loadedHistory = Array.isArray(state.history) ? state.history : [];
     state.history = loadedHistory.slice(-MAX_HISTORY);
     state.outcome = state.outcome || null;
@@ -210,7 +222,7 @@ export function createCountyLifeSchedule({
     return state.stage;
   };
   refresh();
-  return { start, step, handoff, cancel, restore, historyForCounty, revisitSummary, current: () => ({ ...state, window: currentWindow() }), windows: scheduleWindows };
+  return { start, step, handoff, cancel, restore, historyForCounty, priorResidents, revisitSummary, current: () => ({ ...state, window: currentWindow() }), windows: scheduleWindows };
 }
 
 
