@@ -24,6 +24,7 @@ test('job selection reaches the job follow-up and rewards once', () => {
   assert.deepEqual(rewards.map(x => x.points), [30]);
   assert.equal(rewards[0].jobPath, 'market');
   assert.equal(rewards[0].outcome, 'work-market');
+  assert.deepEqual(life.lastResult(), { kind: 'job', county: '남원시', jobPath: 'market', outcome: 'work-market', chain: 1 });
   delete globalThis.localStorage;
 });
 
