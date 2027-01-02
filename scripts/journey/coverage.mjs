@@ -32,6 +32,13 @@ function reader(base) {
   return path => files.has(path) ? run('show', rev + ':' + path) : null;
 }
 
+// The rail bake stores coordinates as integer offsets and decodes them when the
+// module loads. Revisions before that change hold plain degrees.
+function railStations(read, rail) {
+  const packed = read('public/journey/rail-data.js').includes('s[1] = (s[1] + 3600000) / 1e5;');
+  return packed ? rail.stations.map(([name, a, b]) => [name, (a + 3600000) / 1e5, (b + 12800000) / 1e5]) : rail.stations;
+}
+
 export function sources(base) {
   const read = reader(base);
   const literal = (name, key) => {
@@ -67,7 +74,7 @@ export function sources(base) {
     photos: literal('photo', 'PHOTO_DATA').cities,
     extra: [...literal('photo', 'regionalPhotoRows'), ...walks],
     views: literal('view', 'VIEW_DATA').views,
-    stations: literal('rail', 'RAIL_DATA').stations,
+    stations: railStations(read, literal('rail', 'RAIL_DATA')),
     markets: literal('market', 'MARKET_DATA').markets,
     directory: JSON.parse(read('public/data/market-directory.json'))?.rows || [],
     heritage: provinces.flatMap(code => {
