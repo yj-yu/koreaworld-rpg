@@ -4,6 +4,7 @@
 import { boardSites } from './board-sites.js';
 import { addNames, nameSites, namesFor, paintNames } from './name-board.js';
 import { loadStations } from '../small-stations/data.js';
+import { formatTransferMinute } from './late-transfer.js';
 export const PX = [512, 512], BOARD_H = 256, ROWS = 4, SIZE = [2.3, 1.15], BOTTOM = 2.35, REPAINT = 3, LOOK = 1, DARK_UV = [.004, .996], NAME_V = [[.25, .5], [0, .25]];
 
 /** 안내판 줄 [시각, 종류, 행선지, 상태]. rows: departures.js */
@@ -55,7 +56,7 @@ export function createBoards({ THREE, scene, service, canvas = () => Object.assi
     const c = canvas(); ctx = c.getContext('2d'); tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); mesh.name = 'departure-boards'; scene.add(mesh);
   }
-  const hide = () => { if (mesh) mesh.visible = false; key = ''; };
+  const hide = () => { if (mesh) mesh.visible = false; hidePanel(); key = ''; };
   const hidePanel = () => { if (panel) panel.hidden = true; };
   const ensurePanel = () => {
     if (panel || typeof document === 'undefined' || !document.body?.appendChild) return panel;
@@ -77,7 +78,7 @@ export function createBoards({ THREE, scene, service, canvas = () => Object.assi
       const options = service.planTransfer(st.name, dest, { now: service.min, weekday: service.weekday, limit: 4 });
       if (!options.length) { const miss = document.createElement('div'); miss.textContent = '이 시간 이후 연결 가능한 열차가 없습니다. 다른 행선지를 선택하세요.'; miss.style.marginTop = '6px'; p.append(miss); }
       for (const o of options) {
-        const first = o.legs[0], last = o.legs.at(-1), label = first.departure % 1440 + ' 출발 · ' + last.arrival % 1440 + ' 도착 · ' + o.legs.length + '회';
+        const first = o.legs[0], last = o.legs.at(-1), label = formatTransferMinute(first.departure) + ' 출발 · ' + formatTransferMinute(last.arrival) + ' 도착 · ' + o.legs.length + '회';
         p.append(button(label, () => { service.chooseTransfer?.(o, { from: st.name, to: dest }); const saved = document.createElement('div'); saved.textContent = '저장됨 · 다음 재방문 때 이어집니다.'; saved.style.color = '#8fe3a2'; saved.style.marginTop = '6px'; p.append(saved); }));
       }
       p.append(button('행선지 다시 선택', () => showPanel(st, rows), 'back'));
