@@ -394,7 +394,7 @@ export function createBusBoarding(c) {
     }
     view();
   } });
-  const recoveryPicker = createRecoveryPicker({ tr, choose(candidate) {
+  const recoveryPicker = createRecoveryPicker({ tr, cancel() {\n    recovery.cancel('사용자 취소');\n    const S = c.service?.();\n    if (S) S.wish = '';\n    armed = false; gap = 1;\n    c.toast?.(tr('환승 복구를 취소했어요'));\n    view();\n  }, choose(candidate) {
     const rs = recovery.status();
     if (!rs.transfer || !['missed', 'rebooked'].includes(rs.transfer.status)) return;
     const plan = recovery.rebook([candidate], { stop: stop?.sn || stop?.id, target: rs.transfer.target || rs.target, clock: now() });

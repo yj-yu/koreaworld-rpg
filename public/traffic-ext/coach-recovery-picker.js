@@ -4,7 +4,7 @@ const CSS = `#coach-rebook{position:fixed;left:50%;top:50%;transform:translate(-
 #coach-rebook ul{list-style:none;margin:0;padding:0;overflow:auto;display:grid;gap:5px}
 #coach-rebook button{width:100%;min-height:44px;padding:6px 12px;border:0;color:#fff;background:#60411f;border-radius:9px;font:inherit;text-align:left;cursor:pointer}
 #coach-rebook button.on{background:#a96525}#coach-rebook button:active{filter:brightness(1.22)}`;
-function createRecoveryPicker({ tr = s => s, choose } = {}) {
+function createRecoveryPicker({ tr = s => s, choose, cancel } = {}) {
   let box = null, off = null;
   function close() {
     if (!box) return;
@@ -25,7 +25,7 @@ function createRecoveryPicker({ tr = s => s, choose } = {}) {
       ? tr('{to}행 결행 대체편을 고르세요').replace('{to}', target)
       : tr('결행된 편을 제외한 대체편을 고르세요'));
     const ul = make('ul');
-    const rows = list.filter(candidate => candidate?.bus && candidate.available !== false);
+    const seen = new Set();\n    const rows = list.filter(candidate => {\n      const id = String(candidate?.bus ?? '');\n      const matchesTarget = !target || !candidate?.target || candidate.target === target;\n      if (!id || candidate.available === false || !matchesTarget || seen.has(id)) return false;\n      seen.add(id);\n      return true;\n    });
     if (!rows.length) {
       ul.append(make('small', tr('지금 선택할 수 있는 대체편이 없어요')));
     } else {
@@ -39,7 +39,7 @@ function createRecoveryPicker({ tr = s => s, choose } = {}) {
         const li = make('li'); li.append(b); ul.append(li);
       }
     }
-    box.append(head, note, ul); D.body.append(box);
+    const abort = make('button', tr('여행 취소'));\n    abort.type = 'button'; abort.className = 'cancel';\n    abort.setAttribute('aria-label', tr('여행 취소'));\n    abort.onclick = () => { close(); cancel?.(); };\n    box.append(head, note, ul, abort); D.body.append(box);
     const key = e => {
       if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); close(); }
       else if (box?.contains(e.target)) e.stopPropagation();

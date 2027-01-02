@@ -20,10 +20,10 @@ globalThis.addEventListener = (type, fn) => {
 };
 globalThis.removeEventListener = (type, fn) => events.get(type)?.delete(fn);
 
-const picked = [];
+const picked = [];\nconst cancelled = [];
 const picker = createRecoveryPicker({
   tr: text => text,
-  choose: candidate => picked.push(candidate.bus),
+  choose: candidate => picked.push(candidate.bus),\n  cancel: () => cancelled.push(true),
 });
 const list = [
   { bus: 'CJU-2', target: '김해공항', min: 5, available: true },
@@ -41,7 +41,7 @@ button.onclick();
 assert.deepEqual(picked, ['CJU-2']);
 assert.equal(picker.active, false);
 assert.equal(events.get('keydown').size, 0);
-assert.equal(events.get('pointerdown').size, 0);
+assert.equal(events.get('pointerdown').size, 0);\n\npicker.open([{ bus: 'CJU-4', target: '김해공항', min: 4, available: true }, { bus: 'CJU-4', target: '김해공항', min: 5, available: true }], '김해공항');\nconst cancelDialog = document.body.children.at(-1);\nassert.equal(cancelDialog.children.length, 4, 'rebooking dialog exposes an explicit travel cancellation action');\ncancelDialog.children[3].onclick();\nassert.deepEqual(cancelled, [true]);\nassert.equal(picker.active, false);
 
 picker.open([], '김해공항');
 assert.match(document.body.children.at(-1).children[2].children[0].textContent, /선택할 수 있는/);
