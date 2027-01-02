@@ -687,6 +687,11 @@ body.nearby-mode.mb-port #mb-root[data-mode=walk] #mb-btn-car { right: 142px; bo
 #explore-use button:focus-visible { outline: 2px solid #8fdafa; }
 #explore-use button:is(:hover,:active), #explore-use #use-more[aria-expanded=true] { background-color: #1d2227b3; }
 #explore-use button:active { transform: scale(.96); }
+/* The tow action stays tappable while the rider reads the next buoy.
+   Keep a gap above the portrait control and below the landscape one. */
+#pedalo-chip { top: 70%; }
+body.mb-port #pedalo-chip { top: auto; bottom: calc(243px + var(--mb-b)); }
+body.mb-land #pedalo-chip { top: auto; bottom: calc(20px + var(--mb-b)); }
 body.mb-touch #explore-use {
   flex-direction: row-reverse; top: auto; left: auto; right: calc(26px + var(--mb-r)); bottom: calc(183px + var(--mb-b));
   max-width: calc(100vw - 188px - var(--mb-r) - var(--mb-l));
@@ -720,7 +725,7 @@ body.mb-land #use-list { max-height: 42dvh; }
 /* The schedule can take a third line at 130%. Keep the home prompt between
    the stick and View on short phones when these are the only side controls. */
 @media (min-width: 550px) and (max-height: 355px) {
-  body.mb-land:has(#npc-life-btn):not(:has(#mb-btn-greet:not([style*="none"]), #mb-btn-punch:not([style*="none"]))) #explore-use {
+  body.mb-land:has(#npc-life-btn):not(:has(#pedalo-chip, #mb-btn-greet:not([style*="none"]), #mb-btn-punch:not([style*="none"]))) #explore-use {
     right: calc(274px + var(--mb-r)); bottom: calc(13px + var(--mb-b));
     max-width: min(290px, 100vw - 412px - var(--mb-l) - var(--mb-r));
   }

@@ -41,6 +41,35 @@ for (const id of IDS) {
   for (const [x, z] of R.posts) { let d = 1e9; for (let s = -2; s <= F.length + 2; s += .5) { const c = F.at(Math.max(0, Math.min(F.length, s))); d = Math.min(d, Math.hypot(c.x - x, c.z - z)); } assert.ok(d > 1.6, `${id}: a post ${d.toFixed(2)} m from the middle`); }
   for (const d of DOMES[id]) assert.ok(d > 5 && d < F.length - 5);
 }
+// The phone must land in reach of a real food offer, not just within the market.
+{
+  const { THINGS, goThing } = await import('../public/ui/things-to-do.js');
+  const { table } = await import('../public/markets/mangwon-eat.js'), { makeKit } = await import('../public/visit/kit.js');
+  const id = 'market-dongwon', [what, , [pin]] = THINGS.flatMap(g => g[1]).find(([, , pins]) => pins?.[0]?.[3] === id);
+  const st = { mode: 'walk', pos: { x: 0, y: 0, z: 0 } }, paid = [], prev = globalThis.__game;
+  let h = 21;
+  const game = globalThis.__game = {
+    st, clockH: () => h, heightAt: () => 0, surfaceAt: () => 0, visit: { get: key => key === id ? { on: true } : null },
+    ensureSearch: async () => ({ visit(row) { [st.pos.x, st.pos.z] = row.slice(3, 5); } }),
+    ensureQuests: async () => ({ stats: () => ({ won: 20000 }), addWon: n => paid.push(n) }),
+  };
+  const kit = makeKit({ THREE, scene: new THREE.Scene(), place: { id } }), shop = table(kit, list, () => null);
+  kit.kst = () => new Date('2027-07-03');
+  async function visit() {
+    assert.ok(await goThing(game, what, pin));
+    const out = []; shop.near(st.pos.x, st.pos.z, out, q => isOpen(q, h, 6));
+    const offer = st.activityTrip.select(out.map(o => ({ ...o, placeId: id })));
+    assert.ok(offer?.s, 'the counter is out of reach at the activity pin');
+    const { P } = list.find(a => a.q.id === offer.s);
+    assert.ok(Math.cos(st.camYaw - P.yaw) > .98, 'look at the stall from the aisle');
+    return offer;
+  }
+  try {
+    const closed = await visit(); assert.equal(closed.icon, '🌙'); await closed.run(); assert.deepEqual(paid, []);
+    h = 13; const offer = await visit(); assert.equal(offer.s, 'dongwon/n25');
+    await Promise.all([offer.run(), offer.run()]); assert.deepEqual(paid, [-MENU.tteok[1]]); assert.ok(st.seat);
+  } finally { shop.dispose(); globalThis.__game = prev; }
+}
 // ---- the square
 {
   const M = mesher([9626, 0, -2456]), R = build(M, () => 0); assert.ok(M.triangles < 9000, 'square ' + M.triangles); assert.ok(R.solids.every(([P, top]) => P.every(Number.isFinite) && top > 0) && R.floors.length === 1);

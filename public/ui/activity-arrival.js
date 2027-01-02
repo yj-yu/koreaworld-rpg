@@ -64,6 +64,7 @@ export function arrive(g, id, name, at, shop, board = false) {
   // Ground can arrive several frames before a regional activity. An
   // early press explains the wait. It is never queued against a ticket.
   const sight = id === 'pedalo' || id === 'picnic' || id === 'seoulham' || id === 'neungdong-zoo';
+  const temple = id?.startsWith('temple-');
   const entrance = !id || id === 'rides';
   let until = !shop && id !== 'swim' && id !== 'naro' ? performance.now() + 15000 : 0;
   let scanned = false;
@@ -151,6 +152,7 @@ export function arrive(g, id, name, at, shop, board = false) {
       const direct = !shop && out.find(o => o.quick && (!o.placeId || o.placeId === id) && o.d <= o.r);
       if (direct && trip.close()) { until = 0; return direct; }
       const dest = () => shop ? shop.entry() : id === 'swim' ? g.swim?.on ? null : { x: -3920, z: 4124, r: 2, label: tr('물가에서 수영 시작') }
+        : temple ? g.scene?.userData?.temples?.visit?.acts?.destination?.(id)
         : sight ? g.scene?.userData?.sights?.destination?.(id)
         : g.visit?.get(id)?.destination?.() ?? g.places?.live?.get(id)?.part?.destination?.(start);
       const target = dest();
@@ -183,12 +185,12 @@ export function arrive(g, id, name, at, shop, board = false) {
       if (!canJump()) return;
       // A press moves to the actual entrance. Payment and play still
       // require the live action at the new location.
-      const shown = { x: target.x, z: target.z, label: target.label };
+      const shown = { x: target.x, z: target.z, label: target.label, pauseBike: target.pauseBike };
       const park = target.pauseBike && st.bike ? st.parkBike : null;
       const label = packed ? tr('반납하러 가기') : park ? tr('자전거 세우고 정문으로') :
         target.via ? tr(target.via) : tr('{action} 위치로 이동').replace('{action}', shown.label);
-      const matches = point => valid(point) && distance(point, shown) <= .5 &&
-        point.label === shown.label && point.pauseBike === target.pauseBike;
+      const sameAction = point => valid(point) && point.label === shown.label && point.pauseBike === shown.pauseBike;
+      const matches = point => sameAction(point) && distance(point, shown) <= .5;
       return { kind: 'visit', icon: '📍', label, x: target.x, z: target.z, d: 0, r: 1, low: -3,
         async run() {
           if (!canJump()) return;
@@ -205,7 +207,13 @@ export function arrive(g, id, name, at, shop, board = false) {
                 // Ground and landmarks may arrive between two scans. Keep the
                 // original visitor, entrance and rental until the move commits.
                 if (!alive() || st.seat || (packed ? !atMat() : left || distance(st.pos, start) >= 24)) return false;
-                if (!matches(dest())) return false;
+                const next = dest();
+                if (!matches(next)) {
+                  // A sign can shift as the ground settles. Offer its new
+                  // position on the next scan without reusing this press.
+                  retry = sameAction(next) && distance(start, next) <= 650;
+                  return false;
+                }
                 if (!now.pauseBike) return true;
                 if (!park && !st.bike && !st.parkBike) return true;
                 if (!park || !st.bike || st.parkBike !== park || !park() || st.bike) {

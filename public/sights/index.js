@@ -61,7 +61,7 @@ export function createSights(scene) {
   const store = () => globalThis.__god?.s, quests = () => G().ensureQuests();
   const ctx = {
     G, scene, xz, tr, sculpt, get THREE() { return G().THREE; }, get P() { return G().st.pos; }, get st() { return G().st; },
-    say: (s, o) => G().toast?.(tr(s, o)), cue: (name, gain = .5, x, z, o) => globalThis.__koopSfx?.cue?.(name, gain, x, z, o),
+    say: (s, o, answer) => G().toast?.(tr(s, o), answer), cue: (name, gain = .5, x, z, o) => globalThis.__koopSfx?.cue?.(name, gain, x, z, o),
     /** lasting record of one sight, kept with the player's god save */
     save(id) { const s = store(); if (!s) return {}; return (s.sights ||= {})[id] ||= {}; }, keep() { globalThis.__god?.sv?.(); },
     /** takes won out of the shared wallet; false and a word to the player when there is not enough */

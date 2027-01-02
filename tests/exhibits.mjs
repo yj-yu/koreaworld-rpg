@@ -176,4 +176,5 @@ assert.equal(restsToday(SITES.namhae, day(2026, 12, 28, 12)), false);
 // ---- board faces: inside the picture, everything else without one ----
 const uv = uvOf({ n: 12 }, [[2, cell(1, 2)]]);
 assert(uv.slice(0, 12).every(v => v === 65535) && uv.slice(12, 24).every(v => v < 65001));
+await import('./lib/exhibit-landing.mjs');
 console.log('exhibits ok:', Object.keys(SITES).length, 'places,', Object.values(SITES).flatMap(s => s.show).length, 'exhibits');

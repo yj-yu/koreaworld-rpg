@@ -103,10 +103,16 @@ export function solids({ model, length, span }) {
   rect(w + 1.32, w + 1.38, z0, m + .6, -1, f + 1, { ...wall, rise: [z0, 1.1, z0 + n, f + 1] }); rect(w - .1, w + 1.35, m + .56, m + .62, f - .2, f + 1, wall);
   return out;
 }
-/** Bar across the foot of the steps while the museum is shut */
-export function chain({ model, length }) {
-  const C = TYPES[model].cabin;
-  if (!C) return null;
-  const x = 1.22 + .81, z = length / 2 - (C.door[0] + C.door[1]) / 2 - Math.ceil(C.floor / .19) * .25 - .45;
+/** The chain and the path through the door use the same stair centre. */
+export function steps({ model, length }) {
+  const c = TYPES[model].cabin;
+  if (!c) return null;
+  const door = length / 2 - (c.door[0] + c.door[1]) / 2;
+  return { x: 1.22 + .81, z: door - Math.ceil(c.floor / .19) * .25 - .45, door, floor: c.floor };
+}
+export function chain(e) {
+  const step = steps(e);
+  if (!step) return null;
+  const { x, z } = step;
   return [{ low: -1, top: 1.1, pts: [[x - .5, z - .1], [x + .5, z - .1], [x + .5, z + .05], [x - .5, z + .05]], in: true, see: true, guard: .6 }];
 }

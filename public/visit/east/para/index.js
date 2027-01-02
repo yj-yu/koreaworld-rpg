@@ -5,7 +5,7 @@
 import * as R from './plan.js';
 import { board, sock, cross, wing, pilot } from './build.js';
 import { createSite } from '../site.js';
-import { visitor, samePlayer } from '../../../lib/visitor.js';
+import { visitor, samePlayer, playerId } from '../../../lib/visitor.js';
 import { startRide } from '../ride.js';
 import { sound } from '../sound.js';
 
@@ -76,7 +76,12 @@ export async function create(K, id = R.HOME) {
   const month = () => K.kst().getUTCMonth() + 1;
   const ready = () => S.on && !flight && spot.board && K.onFoot();
   const near = (p, r, direct) => ready() && (direct ? direct() : hypot(S.P.x - p.x, S.P.z - p.z) < r);
-  const paid = () => K.kept.paid === S.day.n;
+  const rider = () => playerId(G()) ?? 'me';
+  const paid = () => {
+    const ticket = K.kept.paid;
+    // A legacy paragliding ticket was just a day number.
+    return ticket === S.day.n ? ticket : R.flightTicket(ticket, S.day.n, rider());
+  };
   const ok = () => {
     const m = G().weather?.mode;
     return R.flying(K.hour(), S.wet || m === 'rain' || m === 'snow', S.wind || m === 'storm', D, month());
@@ -104,7 +109,7 @@ export async function create(K, id = R.HOME) {
     const owns = samePlayer(K);
     return S.buy(spot.board, radius, D.price, () => near(spot.board, radius, direct) && ok() && !paid(), () => {
       if (!owns()) return;
-      K.kept.paid = S.day.n;
+      K.kept.paid = R.addFlightTicket(K.kept.paid, { n: S.day.n, rider: rider() });
       // If this trip ended just after payment, leave the ticket usable at the regular departure point.
       if (direct && direct() && ok()) { takeOff(direct); if (flight) return; }
       K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요');
@@ -113,7 +118,8 @@ export async function create(K, id = R.HOME) {
 
   function takeOff(direct) {
     if (!near(spot.go, reach, direct)) return;
-    if (!paid()) return K.say('🎫 먼저 안내판에서 체험 비행을 신청하세요'); if (!ok()) return about(direct);
+    const ticket = paid();
+    if (!ticket) return K.say('🎫 먼저 안내판에서 체험 비행을 신청하세요'); if (!ok()) return about(direct);
     if (direct) refreshLaunch();
     const current = visitor(K), st = G().st, { x, z } = direct ? spot.go : st.pos;
     const y = direct ? high(x, z) : st.pos.y;
@@ -139,7 +145,9 @@ export async function create(K, id = R.HOME) {
       },
       leave() { if (flight === f) { flight = null; S.R?.hide(WING, 2); gauge?.remove(); gauge = null; told(f); } },
     });
-    if (!r) return; flight = f; K.kept.paid = 0; K.save(); sound('slosh', .25);
+    if (!r) return;
+    if (!current() || paid() !== ticket) { r.stop(); return; }
+    flight = f; K.kept.paid = R.useFlightTicket(K.kept.paid, ticket) ?? 0; K.save(); sound('slosh', .25);
     gauge = document.createElement('div'); gauge.style.cssText = 'position:fixed;left:50%;top:max(54px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;padding:4px 12px;border-radius:999px;background:#10131cb8;color:#fff;font:600 13px Pretendard Variable,sans-serif;pointer-events:none;white-space:nowrap'; document.body.append(gauge);
     K.say(S.touch ? '🪂 떴습니다! 스틱을 좌우로 기울여 돌고, 앞으로 밀면 빨라지고, 뒤로 당기면 느려집니다. 내리기 직전에 뒤로 당기세요' : '🪂 떴습니다! A와 D로 돌고, W로 빨라지고, S로 느려집니다. 땅에 닿기 직전에 S를 길게 누르세요');
   }

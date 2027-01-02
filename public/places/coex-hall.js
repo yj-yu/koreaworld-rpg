@@ -92,6 +92,7 @@ export function create(K) {
   let mesh;
   return {
     ...visit,
+    get busy() { return visit.busy; },
     tick() {
       const m = K.g.landmarks?.get?.('coex');
       if (m?.nearLoaded) {

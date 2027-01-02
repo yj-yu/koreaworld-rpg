@@ -3,11 +3,12 @@
 //   Wakes within reach of the field and builds one mesh (board, windsock, cross, aircraft, parachute, instructor). Nothing here runs or
 //   is fetched anywhere else in the country. What is real and what is estimated: plan.js.
 import * as R from './plan.js';
+import { flightTicket, addFlightTicket, useFlightTicket } from '../para/plan.js';
 import { fitFall } from './pose.js';
 import { plane, prop, canopy, mate, fall, WHEELS, FLOOR } from './build.js';
 import { board, sock, cross } from '../para/build.js';
 import { createSite } from '../site.js';
-import { visitor, samePlayer } from '../../../lib/visitor.js';
+import { visitor, samePlayer, playerId } from '../../../lib/visitor.js';
 import { startRide } from '../ride.js';
 import { sound } from '../sound.js';
 
@@ -38,7 +39,8 @@ export async function create(K) {
   });
   const ready = () => S.on && !jump && spot.board && K.onFoot();
   const near = (p, r, direct) => ready() && (direct ? direct() : hypot(S.P.x - p.x, S.P.z - p.z) < r);
-  const paid = () => K.kept.paid?.n === S.day.n;
+  const rider = () => playerId(G()) ?? 'me';
+  const paid = () => flightTicket(K.kept.paid, S.day.n, rider());
   const ok = () => {
     const m = G().weather?.mode;
     return R.jumping(K.hour(), m === 'rain' || m === 'snow', m === 'storm');
@@ -68,7 +70,7 @@ export async function create(K) {
     const owns = samePlayer(K);
     return S.buy(spot.board, radius, j.won, () => near(spot.board, radius, direct) && ok() && !paid(), () => {
       if (!owns()) return;
-      K.kept.paid = { n: S.day.n, alt: j.alt };
+      K.kept.paid = addFlightTicket(K.kept.paid, { n: S.day.n, rider: rider(), alt: j.alt });
       // If this trip ended just after payment, leave the ticket usable at the regular departure point.
       if (direct && direct() && ok()) { boardPlane(direct); if (jump) return; }
       K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 교관이 장비를 채워 줍니다. 옆에 서 있는 비행기에 타세요');
@@ -78,9 +80,9 @@ export async function create(K) {
   const jumped = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 80; };
   function boardPlane(direct) {
     if (!near(spot.plane, reach, direct)) return;
-    const k = K.kept; if (!paid()) return K.say('🎫 먼저 안내판에서 텐덤 강하를 신청하세요'); if (!ok()) return about(direct);
+    const k = K.kept, ticket = paid(); if (!ticket) return K.say('🎫 먼저 안내판에서 텐덤 강하를 신청하세요'); if (!ok()) return about(direct);
     if (!Number.isFinite(high(spot.plane.x, spot.plane.z))) return;
-    const st = G().st, p = spot.plane, j = R.createJump(p.x, p.z, (x, z) => high(x, z) + SEAT, k.paid.alt); let was = 'climb';
+    const current = visitor(K), st = G().st, p = spot.plane, j = R.createJump(p.x, p.z, (x, z) => high(x, z) + SEAT, ticket.alt); let was = 'climb';
     const suit = { id: 'tandem', from: j, dress(p) {
       delete p.trim; p.acc = {};
       return { gear: { outfit: { wear: ['cargo #192436', 'windbreaker #ff5836'], shoes: 'runners #142036' }, over: ['helmet-ski #192945'], gloves: '#182235' } };
@@ -110,7 +112,9 @@ export async function create(K) {
       },
       leave() { if (st.costume === suit) st.costume = null; if (jump === j) { jump = null; S.R?.hide(CHUTE, 2); S.R?.hide(FALL); park(); gauge?.remove(); gauge = null; told(j); } },
     });
-    if (!r) return; r.act.off = true; st.costume ||= suit; jump = j; k.paid = null; K.save();
+    if (!r) return;
+    if (!current() || paid() !== ticket) { r.stop(); return; }
+    r.act.off = true; st.costume ||= suit; jump = j; k.paid = useFlightTicket(k.paid, ticket); K.save();
     gauge = document.createElement('div'); gauge.style.cssText = 'position:fixed;left:50%;top:max(54px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;padding:4px 12px;border-radius:999px;background:#10131cb8;color:#fff;font:600 13px Pretendard Variable,sans-serif;pointer-events:none;white-space:nowrap'; document.body.append(gauge);
     K.say(S.touch ? '🛩️ 이륙합니다. 강하 고도까지 올라갑니다. 스틱을 앞으로 밀고 있으면 시간이 빨리 갑니다' : '🛩️ 이륙합니다. 강하 고도까지 올라갑니다. W를 누르고 있으면 시간이 빨리 갑니다');
   }

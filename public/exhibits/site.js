@@ -5,6 +5,8 @@ import { sculpt } from '../nature/kit.js';
 import { createWalkers, crowdOf } from '../skywalks/walkers.js';
 import { createDay } from '../visit/east/when.js';
 import { pause } from '../visit/pause.js';
+import { hasPass, issuePass } from '../visit/day-sale.js';
+import { follow, guest } from './boarding.js';
 import { picture, stand } from './board.js';
 import { buildRamp, chainSolid, frameOf, gangway, rampSolids, world, yawOf } from './frame.js';
 import { kindsOf } from './kinds.js';
@@ -26,7 +28,9 @@ export function createExhibit(K, site) {
   let kinds = null, job = null, stage = null, wait = 0, day = null, state = 'early', people = null, busy = false, reading = null, dead = false;
   kindsOf(site.show).then(k => { if (!dead) kinds = k; }, e => console.warn('[exhibits]', site.ko, e));
 
-  const paid = () => !site.fee || K.kept.paid === day.n;
+  let guide, reached;
+  const pass = K.place?.id || 'exhibit-' + site.ko;
+  const paid = () => !site.fee || K.kept.paid === day.n || hasPass(K, pass, day.n);
   const passes = () => state === 'open' && paid();
   /** Where everything stands on the ground as it is now */
   function layout() {
@@ -36,7 +40,10 @@ export function createExhibit(K, site) {
       if (ramp) { const [x, z] = world(ramp, 2.1, -.6); b = { x, z, yaw: ramp.yaw + PI }; }
       if (!b && e.gate) b = { x: x0 + site.walk.at[0], z: z0 + site.walk.at[1], yaw: yawOf(site.walk.heading) + PI / 2 }; // no way on board from this shore
       if (!b) { const [a, c, turn] = kind.beside(e), [x, z] = world(f, a, c); b = { x, z, yaw: f.yaw + turn }; }
-      return { e: { ...e, gates }, kind, f, ramp, board: { ...b, y: H(b.x, b.z) } };
+      const s = kind.steps?.(e);
+      const path = ramp ? [world(ramp, 0, -1.8), world(ramp, 0, ramp.long + .1), world(ramp, 0, ramp.long + 1.6)]
+        : s && [world(f, s.x, s.z - .5), world(f, s.x, s.door), world(f, 0, s.door), world(f, 0, s.door + 1.5)];
+      return { e: { ...e, gates }, kind, f, ramp, board: { ...b, y: H(b.x, b.z) }, path, floor: ramp ? ramp.y + ramp.top : s && f.y + s.floor };
     });
   }
   function* build(all) {
@@ -59,6 +66,7 @@ export function createExhibit(K, site) {
   const lift = b => solidsOf()?.remove(b);
   function strike() {
     if (!stage) return;
+    guide?.stop();
     stage.mesh.removeFromParent(); stage.mesh.geometry.dispose();
     [...stage.on, ...stage.chains || []].forEach(lift);
     stage = null;
@@ -74,8 +82,10 @@ export function createExhibit(K, site) {
     const want = !passes(), { st } = G();
     if (want === !!stage.chains) return;
     if (!want) { stage.chains.forEach(lift); stage.chains = null; return; }
-    const on = solidsOf().under(st.pos);
-    if (stage.on.includes(on)) return;
+    // Check our own decks, even if another solid is underfoot or a
+    // visitor is mid-stride above a low part of a gangway at closing.
+    const { x, y, z } = st.pos, ground = solidsOf();
+    if (stage.on.some(b => ground.topOf(b, x, z, y + .3) >= y - 1.5)) return;
     stage.chains = stage.all.flatMap(p => { const bar = p.ramp ? chainSolid() : p.kind.chain?.(p.e); return bar ? [place([bar, p.ramp || p.f])] : []; });
   }
   /** The ground comes in finer while one walks up: then everything is laid out again */
@@ -99,17 +109,58 @@ export function createExhibit(K, site) {
   }
   async function read(lines) {
     const mine = reading = {};
-    for (const [text, slots] of lines) { if (K.signal.aborted || reading !== mine) return; K.say(text, slots); await pause(K.signal, READ); }
+    const here = guest(K);
+    for (const [text, slots] of lines) {
+      if (!here() || dead || reading !== mine) return;
+      K.say(text, slots, 'read');
+      await pause(K.signal, READ);
+    }
   }
-  async function buy() {
-    if (busy) return;
+  async function buy(ramp, date) {
+    if (busy || paid()) return;
+    const here = guest(K), receipt = K.kept, ticket = issuePass(K, pass, date);
+    const ready = () => {
+      const { pos } = G().st;
+      return here() && !dead && receipt === K.kept && K.onFoot() && state === 'open' && date === day.n &&
+        (!paid() || ticket.paid) && stage?.all.some(p => p.ramp === ramp) && hypot(pos.x - ramp.x, pos.z - ramp.z) < 3.2;
+    };
+    if (!ready()) return;
     busy = true;
     try {
-      const n = day.n;
-      if (!await K.pay(site.fee, () => state === 'open' && !paid())) { K.say('🎫 돈이 모자랍니다'); return; }
-      K.kept.paid = n; K.save(); wait = 0;
+      if (!await K.pay(site.fee, ready, null, ticket, ticket)) {
+        if (ready()) K.say('🎫 돈이 모자랍니다');
+        return;
+      }
+      if (!here() || dead || !paid()) return;
+      chain();
       K.say('🎫 {name} 관람권을 샀습니다. 오늘 하루 배에 오를 수 있습니다', { name: K.L(site.ko) });
+      return true;
     } finally { busy = false; }
+  }
+  function aboard(p, pos) {
+    if (abs(pos.y - p.floor) > .6) return false;
+    if (p.ramp) {
+      const [x, z] = p.path.at(-1);
+      return hypot(pos.x - x, pos.z - z) < 2;
+    }
+    const a = pos.x - p.f.x, b = pos.z - p.f.z;
+    return abs(a * cos(p.f.yaw) - b * sin(p.f.yaw)) < 1.22 && hypot(a, b) < p.e.length / 2;
+  }
+  function atEntry(p) {
+    const { pos } = G().st, [x, z] = p.path[0];
+    return hypot(pos.x - x, pos.z - z) < 1.4 && !aboard(p, pos);
+  }
+  async function tour(p, date, out = false) {
+    if (dead || !K.onFoot() || guide || busy || !stage?.all.includes(p)) return;
+    if (out) {
+      if (!aboard(p, G().st.pos)) return;
+    } else {
+      if (!atEntry(p) || state !== 'open' || day.n !== date) return;
+      if (!paid() && (!p.ramp || !await buy(p.ramp, date))) return;
+      if (!stage?.all.includes(p) || !atEntry(p) || !passes() || date !== day.n) return;
+    }
+    reading = null;
+    guide = follow(K, out ? p.path.slice(0, -1).reverse() : p.path, () => { guide = null; });
   }
   function study(e) {
     read([...boardLines(e, K.L), ...(e.gate || !site.hours ? [] : gateLines(site, hoursOn(site, day), K.L))]);
@@ -118,18 +169,61 @@ export function createExhibit(K, site) {
   }
   return {
     get state() { return { stage, day, open: state, people, passes }; }, site,
+    get on() { return !!(stage && day); },
+    get busy() { return busy || !!guide; },
+    // The final shore mesh may move a gangway away from the phone pin.
+    // Only offer the approach while this arrival has not found an action.
+    destination() {
+      const { activityTrip, pos } = G().st;
+      if (!stage || !day || guide || busy || !activityTrip || reached === activityTrip) return;
+      let best, gap = Infinity;
+      for (const p of stage.all) {
+        const enter = p.path && (p.ramp || !p.e.gate);
+        const [x, z] = enter ? p.path[0] : world(p.board, 0, 1.3);
+        const d = hypot(pos.x - x, pos.z - z);
+        if (d >= gap) continue;
+        gap = d;
+        best = { x, z, r: 1, label: K.L(p.e.ko), via: enter ? '탑승 위치로 이동' : '안내판 앞으로 이동', pauseBike: true };
+      }
+      return best;
+    },
     near(px, pz, out) {
-      if (!stage || !day || !K.onFoot()) return;
-      const add = (x, z, r, icon, label, run, slots, k = 0) => { const d = hypot(px - x, pz - z) + k; if (d < r) out.push({ kind: 'visit', x, z, d, r, low: -3, icon, label: K.L(label, slots), run }); };
-      for (const { e, board, ramp } of stage.all) {
-        add(board.x, board.z, 2.6, '🪧', '{name} 안내판 읽기', () => study(e), { name: K.L(e.ko) });
-        if (!ramp || G().st.pos.y > ramp.y + 1.2 && ramp.top > 1.5) continue;
+      if (!stage || !day || !K.onFoot() || guide || busy) return;
+      const { pos, activityTrip } = G().st, date = day.n;
+      const add = (x, z, r, icon, label, run, slots, k = 0, first = false) => {
+        const d = hypot(px - x, pz - z) + k;
+        if (d >= r) return;
+        if (activityTrip?.id === pass) reached = activityTrip;
+        out.push({ kind: 'visit', x, z, d, r, low: -3, icon, label: K.L(label, slots), run,
+          quick: first && activityTrip?.id === pass });
+      };
+      for (const p of stage.all) {
+        const { e, board, ramp, path } = p;
+        if (path && aboard(p, pos)) {
+          add(px, pz, 1, ramp ? '⚓' : '🛬', ramp ? '{name} 하선' : 'C-54에서 내리기', () => tour(p, date, true), { name: K.L(e.ko) }, 0, true);
+          continue;
+        }
         const name = { name: K.L(site.ko) };
-        if (state === 'open' && !paid()) add(ramp.x, ramp.z, 3.2, '🎫', '{name} 관람권 사기 ({won}원)', buy, { ...name, won: site.fee.toLocaleString('ko-KR') });
-        else add(ramp.x, ramp.z, 3.2, '🎫', '{name} 관람 안내 보기', () => read(state === 'open' ? gateLines(site, hoursOn(site, day), K.L) : [shutLine(state, hoursOn(site, day)), ...gateLines(site, hoursOn(site, day), K.L).slice(site.works ? 2 : 0)]), name, .2);
+        const info = () => read(state === 'open' ? gateLines(site, hoursOn(site, day), K.L)
+          : [shutLine(state, hoursOn(site, day)), ...gateLines(site, hoursOn(site, day), K.L).slice(site.works ? 2 : 0)]);
+        if (path && !ramp) {
+          const [x, z] = path[0];
+          if (passes()) add(x, z, 1.4, '🛫', 'C-54 기내로 걸어가기', () => tour(p, date), null, 0, true);
+          else add(x, z, 2, '🪧', '{name} 관람 안내 보기', info, name);
+        }
+        if (ramp && atEntry(p) && state === 'open') {
+          const fare = !paid();
+          add(...path[0], 1.4, fare ? '🎫' : '⚓', fare ? '{name} 승선 ({won}원)' : '{name} 승선', () => tour(p, date),
+            { name: K.L(e.ko), won: fare ? site.fee.toLocaleString('ko-KR') : '' }, 0, true);
+        } else if (ramp && (pos.y <= ramp.y + 1.2 || ramp.top <= 1.5)) {
+          if (state === 'open' && !paid()) add(ramp.x, ramp.z, 3.2, '🎫', '{name} 관람권 사기 ({won}원)', () => buy(ramp, date), { ...name, won: site.fee.toLocaleString('ko-KR') }, 0, true);
+          else add(ramp.x, ramp.z, 3.2, '🎫', '{name} 관람 안내 보기', info, name, .2);
+        }
+        add(board.x, board.z, 2.6, '🪧', '{name} 안내판 읽기', () => study(e), { name: K.L(e.ko) });
       }
     },
     step(dt) {
+      if (guide && !guide.active()) guide.stop();
       if ((wait -= dt) <= 0) { wait = LOOK; look(); }
       if (job) { const r = job.next(); if (r.done) { job = null; raise(r.value); } }
       if (people) people.step(dt, people.low ? Math.ceil(crowdOf(site.walk.half * 2, day, day.h > 7 && day.h < 21) / 2) : crowdOf(site.walk.half * 2, day, day.h > 7 && day.h < 21), STILL);

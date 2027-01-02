@@ -22,6 +22,8 @@
 | 플레이 기록 | 신 | `seoulworld-rpg.playlog.v1` |
 | 폰 설정(배경, 소리, 음성), 찍은 사진, 업적 (깃든 몸이 원래 가진 지인과 집은 업적에 세지 않음) | 신 | `seoulworld-rpg.phone.v1`의 몸 필드 말고 전부 |
 | 욕구, 기분 효과, 생활 능력, 행복 포인트와 특성, 인생 목표, 일기, 방 꾸미기, 마지막으로 받은 기적(`miracle`)과 최근 기억(`afterWish`) | 몸 | `seoulworld-rpg.life.v1` 전체 |
+| 충주 텐덤 강하와 활공장 체험 비행 | 결제한 몸 | 장소별 `visit`의 `paid`에 날짜와 구매자를 기록하고, 강하는 높이도 남긴다. 탑승에 성공하면 그 사람의 표 한 장만 쓴다. 구매자 정보가 없는 예전 표는 당일 한 번 쓸 수 있다. |
+| 한강 오리배와 카약의 세 부표 기록 | 개인 기록은 몸, 공용 기록과 경험치는 신 | 생활 저장의 `pedaloBest`에 선착장과 기종별 최단 시간(초)을 둔다. 예전 공용 기록으로 개인 기록을 채우지 않는다. |
 | 지갑(돈) | 몸 | `seoulworld.quests.v1`의 `won` |
 | 죽도에서 가장 길게 탄 파도 | 보드를 탄 몸 | `visit.surf.surfBest`에 게임 날짜와 시민별 최장 거리(m)를 저장한다. 같은 날짜에 보드를 다시 빌리거나 물가로 돌아오면 해당 시민의 기록을 보여준다. |
 | 죽도 보드 대여권, 화천 입장권과 상품권 | 결제한 몸 | `seoulworld.quests.v1`의 `dayPasses["@<id>"]`에 잔액 변경과 함께 저장한다. 몸을 바꿔도 구매자가 같은 날 다시 이용하면 재결제하지 않는다. 예전 장소 기록에 구매자 없이 남은 표는 저장된 날짜에만 인정한다. 낚시 최고 기록과 하루 첫 경험치는 계속 공유한다. |
@@ -140,6 +142,8 @@ The active ID in `seoulworld-rpg.body.v1` must agree with the citizen resume key
 | Play history | God | `seoulworld-rpg.playlog.v1` |
 | Settings, photos and achievements | God | Other fields of `seoulworld-rpg.phone.v1` |
 | Needs, mood, skills, traits, goals, diary, furnishings, latest miracle (`miracle`) and recent memory (`afterWish`) | Body | `seoulworld-rpg.life.v1` |
+| Tandem skydiving and paragliding | The paying body | Each site's `paid` field under `visit` records the day and buyer, plus the skydiving altitude. Boarding consumes only that rider's ticket. A legacy unowned ticket works once on the original day. |
+| Han River pedal boat and kayak laps | Personal times belong to the rider. The shared best and XP belong to the god. | The life save keeps the fastest time in seconds by jetty and craft in `pedaloBest`. Existing shared times stay unassigned. |
 | Wallet | Body | `won` in `seoulworld.quests.v1` |
 | Longest wave at Jukdo | Rider | `visit.surf.surfBest` stores the in-game day and each rider's longest distance in metres. The same renter sees it again at the water or when returning through the app that day. |
 | Jukdo board rental, Hwacheon admission and vouchers | Paying body | The balance and `dayPasses["@<id>"]` are saved together in `seoulworld.quests.v1`. The buyer can return on the same day without paying again. Legacy receipts without an owner cover only their recorded dates. Personal bests for fishing and the first XP award of the day remain shared. |

@@ -523,7 +523,11 @@ addEventListener('keydown', e => { if (!e.repeat && !/^(Key[WASDQ]|Arrow|Shift|S
 // 20차 비평: 폰에서 같은 알림('하루를 마쳤어요', 안내, '+10 XP')이 10~15초 사이로 두 번 떴다. 다 보인 같은 말은 20초 안에 다시 띄우지 않는다
 const toastSeen = new Map();
 function toast(msg, pri) {
-  if (!msg || globalThis.__skipQuiet || msg === toastCur || toastQ.some(q => q[0] === msg) || performance.now() - (toastSeen.get(msg) ?? -1e9) < 2e4) return;
+  // Reading a sign is an explicit request, even for a line read recently.
+  // Keep suppressing duplicates that are still on screen or in the queue.
+  const read = pri === 'read';
+  if (!msg || globalThis.__skipQuiet || msg === toastCur || toastQ.some(q => q[0] === msg) || !read && performance.now() - (toastSeen.get(msg) ?? -1e9) < 2e4) return;
+  if (read) pri = true;
   const press = performance.now() - toastIn < 800;
   if (globalThis.__koopMsg?.gate(msg, pri, press || /^(📍|⏩)/u.test(msg)) === false) return; // 받는 정도(public/ui/messages.js, 설정의 알림)
   if (msg[0] === '⏩') for (let i = toastQ.length; i--;) if (toastQ[i][0][0] === '⏩') toastQ.splice(i, 1); // 21차: 시계를 또 앞당기면 앞의 요약은 지난 것
@@ -1215,7 +1219,7 @@ function stepWorld(dt, fdt, live, brief) {
     person.position.copy(P);
     person.rotation.set(0,st.yaw,0);
   }
-  else if (st.mode === 'walk' && !traffic.riding && !suitCine.on) piece('walk', updateWalk, dt, palaceGuide?.forward(dt)); else if (st.mode === 'fly') piece('fly', updateFly, dt);
+  else if (st.mode === 'walk' && !traffic.riding && !suitCine.on) piece('walk', updateWalk, dt, st.exhibitWalk?.(dt) || palaceGuide?.forward(dt)); else if (st.mode === 'fly') piece('fly', updateFly, dt);
   part('fleet', fleet, dt, keys, velVec); part('racing', R.racing, dt, env.tod);
   // On the road the other cars move as finely as one's own. So does the car or helicopter that carries the player.
   const carT = cityT.cars(dt, brief && st.mode !== 'drive' && !traffic.riding && !st.seat);

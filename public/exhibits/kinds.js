@@ -1,5 +1,5 @@
 // Which module builds a kind of exhibit, whether it can be stepped on (solids, edge, chain) and where its board stands without a gangway (beside).
-const from = (load, name, more) => () => load().then(m => ({ build: m[name], solids: m.solids && (o => m.solids({ ...o, ...more })), edge: m.edge, chain: m.chain, beside: m.beside }));
+const from = (load, name, more) => () => load().then(m => ({ build: m[name], solids: m.solids && (o => m.solids({ ...o, ...more })), edge: m.edge, chain: m.chain, steps: m.steps, beside: m.beside }));
 const landing = () => import('./ships/landing-ship.js'), destroyer = () => import('./ships/destroyer.js'), wooden = () => import('./ships/turtle.js');
 const planes = () => import('./planes/plane.js'), engines = () => import('./rail/engine.js');
 export const KINDS = {

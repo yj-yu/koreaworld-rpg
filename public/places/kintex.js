@@ -130,6 +130,7 @@ export function center(K, second) {
     refresh = 0;
   return {
     ...visit,
+    get busy() { return visit.busy; },
     tick(dt) {
       const m = K.g.landmarks?.get?.(id);
       if (m?.nearLoaded) {

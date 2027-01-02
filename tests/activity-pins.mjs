@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../src/three-ns.js';
+import { createRoadQueries } from '../src/streamer.js';
 import { THINGS, goThing } from '../public/ui/things-to-do.js';
 import { xz } from '../public/visit/places.js';
 import { DOORS } from '../public/rides/magic-island.js';
@@ -12,6 +13,7 @@ import { createPark } from '../public/rides/everland/park.js';
 import { createSeoulLand } from '../public/rides/regional/seoulland.js';
 import { createGyeongju } from '../public/rides/regional/gyeongju.js';
 import { createGuide } from '../public/skywalks/guide.js';
+import { createBridge } from '../public/skywalks/visit.js';
 import { BOARD_AT } from '../public/skywalks/works.js';
 import { createPlaces as gardens } from '../public/gardens/places.js';
 import { createLive } from '../public/gardens/live/index.js';
@@ -31,6 +33,7 @@ const game = globalThis.__game = { st, scene, manifest: { origin }, heightAt: ()
   ensureSearch: async () => ({ visit: row => {
     // Teleport chooses the landing height before returning. Switching to walk afterwards is too late.
     if (st.mode !== 'walk') failures.push(row[0] + ' (airborne)');
+    st.tpFrom = [st.pos.x, st.pos.z, performance.now(), 'search', row[3], row[4]];
     st.pos.set(row[3], 0, row[4]);
   } }) };
 const kit = { G: () => game, L: k => k, hour: () => 12, onFoot: () => true, kept: {} };
@@ -108,8 +111,61 @@ for (const [label, id] of Object.entries({ '여주 남한강': 'yeoju', '영천 
   const guide = createGuide(kit, b, b, boards);
   await check('출렁다리 건너기', label, (x, z) => {
     const out = []; guide.offers(x, z, out);
-    return out.some(o => o.icon === '🌉' && o.d < o.r);
+    assert.ok(out.some(o => o.icon === '🌉' && o.d < o.r), label);
+    // A first forward press leads down the span, not off the back of the stairs.
+    const [t] = guide.at(st.pos);
+    assert.ok(-Math.sign(t) * Math.cos(st.camYaw + Math.PI - b.yaw) > .99999, label + ' should face the span');
+    return cross(b, x, z);
   });
+}
+
+// Test the actual bridge, not just the loose guide. After the 3x3
+// preload ends some of the far bank is at mid detail on low.
+function cross(b, x, z) {
+  const cells = new Map(), r = b.len / 2 + 60;
+  const { nearR, midR } = data('streamer-shaders').ui.lods.low;
+  for (let i = Math.floor((b.x - r) / 500); i <= Math.floor((b.x + r) / 500); i++) {
+    for (let j = Math.floor((b.z - r) / 500); j <= Math.floor((b.z + r) / 500); j++) {
+      const d = Math.hypot(i * 500 + 250 - x, j * 500 + 250 - z);
+      if (d <= midR) cells.set(i + ',' + j, { lod: d <= nearR ? 'near' : 'mid' });
+    }
+  }
+  const delayed = b.id === 'ulleong';
+  let fast = false, warm = !delayed, ground = !delayed;
+  const collider = { extra: [], warmAt: () => warm };
+  const streamer = { ...createRoadQueries(cells), collider, isFastFlight: () => fast,
+    hasTerrainAt: () => ground, isChunkLoaded: (i, j) => cells.has(i + ',' + j) };
+  globalThis.__game = { ...game, streamer, clockH: () => 12, coverAt: () => 0 };
+  const bridge = createBridge({ THREE, scene }, b), before = scene.children.length;
+  const trip = st.activityTrip;
+  try {
+    if (delayed) {
+      const wait = (why, p = st.pos) => { bridge.step(.05, p); assert.equal(bridge.state.plan, null, why); };
+      wait('cold terrain'); ground = true;
+      wait('cold collision'); warm = true;
+      fast = true; wait('flyover'); fast = false;
+      wait('far away', { x: x + 100, z });
+      const far = cells.get('147,43'), here = cells.get('148,44');
+      cells.delete('147,43'); wait('missing far bank'); cells.set('147,43', far);
+      here.lod = 'mid'; wait('no local roads'); here.lod = 'near';
+      // search.visit can still be waiting for the street after its last ground snap.
+      st.activityTrip = null;
+    }
+    for (let n = 0; n < 500 && !bridge.state.guide; n++) bridge.step(.05, st.pos);
+    const { plan, guide } = bridge.state;
+    assert.ok(guide, 'bridge did not open on low at ' + b.id);
+    if (delayed) assert.equal(st.pos.y, 0, 'wait for the activity to own the arrival');
+    st.activityTrip = trip; bridge.step(.05, st.pos);
+    assert.equal(st.pos.y, plan.stairs[guide.at(st.pos)[0] > 0 ? 1 : 0].y, b.id + ' landing');
+    assert.ok(collider.solids.under(st.pos), b.id + ' must support the player');
+    const out = []; bridge.near(x, z, out);
+    const offer = trip.select(out);
+    return !!offer && offer.kind === 'visit' && !offer.quick && offer.d < offer.r;
+  } finally {
+    bridge.dispose(); globalThis.__game = game; st.activityTrip = trip;
+    assert.equal(collider.solids?.list.length || 0, 0);
+    assert.equal(scene.children.length, before);
+  }
 }
 
 const parks = gardens(data('country/gardens'));
