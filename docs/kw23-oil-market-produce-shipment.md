@@ -28,3 +28,9 @@ The test covers reservation, inventory deduction, partial delivery, reassignment
 ## Settlement panel follow-up
 
 The panel keeps a fully delivered lot visible as **인도 완료·정산 대기 / Delivered·due** until the player presses **대금 정산 / Settle**. The summary card shows reserved remainder, unsettled delivered quantity and amount, cumulative settlement, and cash. This prevents an automatic settlement from hiding the payment step after a return visit; settlement remains idempotent and the ledger is available through `listLedger()`.
+
+## Inventory handoff and re-entry follow-up
+
+`getMarketDayCard(id)` now returns the selected market's report, current stock report, and settlement summary together. The phone panel renders the same stock breakdown (available, reserved, delivered) above the shipment cards, so a reservation or a returned remainder is visible immediately. `createFieldShipment().reload()` rehydrates the persisted book without changing the weekly plan, and a newly created adapter also restores the same ledger from local storage.
+
+The browser flow covers two independent paths: full delivery followed by idempotent settlement, and partial delivery followed by market-day reassignment and cancellation of the remainder. It then creates a fresh adapter and checks the persisted cash, cancelled shipment, inventory conservation, and audit result. The Node parity test runs the same scenario against both `src` and `public` modules to prevent the game entry point from drifting from the domain tests.
