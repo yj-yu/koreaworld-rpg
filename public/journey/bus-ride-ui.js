@@ -128,6 +128,7 @@ export function ridePanel(G, toast) {
       }
       if (restored) {
         traffic.busTrip.stops = restored.stops;
+        traffic.busTrip.arrivals = restored.history || [];
         if (restored.arrival) traffic.busTrip.lastArrival = restored.arrival;
         drop = restored.reservation;
       } else if (saved) {
@@ -138,7 +139,7 @@ export function ridePanel(G, toast) {
     const arrival = busArrivalEvent(rd, traffic?.busTrip);
     if (arrival && traffic.busTrip.lastArrivalKey !== arrival.key) {
       traffic.busTrip.lastArrivalKey = arrival.key;
-      traffic.busTrip.lastArrival = arrival;
+      rideState.rememberArrival(traffic.busTrip, arrival);
       journey?.onBusArrival?.(arrival, traffic.busTrip);
       rideState.write(rideState.capture(traffic.busTrip, rd, drop));
     }

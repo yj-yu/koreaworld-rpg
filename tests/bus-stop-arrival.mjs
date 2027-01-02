@@ -28,6 +28,31 @@ assert.equal(S.matches(saved, { showNo: '순환12', direction: '남쪽' }), fals
 const reboard = S.armReboard(trip, riding, 1000);
 assert.equal(reboard.reboard, true);
 assert.equal(S.restore(S.readReboard(1000), { bus: {} }, riding, [], { restore: () => null })?.resumed, true, 'same direction can resume after a wrong alight');
+assert.equal(S.readReboard(1200).history.length, 0);
+assert.equal(S.readReboard(1000 + 10 * 60 * 1000 + 1), null, 'reboard expires instead of leaking to a later ride');
+const arrivals = [];
+for (let i = 0; i < 10; i++) arrivals.push({ key: `0:${i}:stop:${i}`, name: `stop-${i}`, raw: `stop-${i}`, at: i, index: i, loop: 0 });
+for (const arrival of arrivals) S.rememberArrival(trip, arrival);
+assert.equal(trip.arrivals.length, 8, 'arrival history is bounded for mobile storage');
+assert.equal(trip.arrivals[0].name, 'stop-2');
+assert.equal(trip.lastArrival.name, 'stop-9');
+const captured = S.capture(trip, riding, null);
+assert.equal(captured.history.length, 8);
+assert.equal(captured.arrival.key, '0:9:stop:9');
+const restoredHistory = S.restore(captured, { bus: {} }, riding, [], { restore: () => null });
+assert.equal(restoredHistory.history[0].name, 'stop-2');
+assert.equal(restoredHistory.arrival.loop, 0);
 S.consumeReboard();
 assert.equal(S.readReboard(1000), null);
 console.log('bus stop arrival event and directional resume ok');
+
+// Regression matrix: a physical loop visit is distinct even when the public stop
+// label, route index and distance are the same. Reservation and arrival state
+// must stay bounded and must reject a direction change before it reaches UI.
+const samePhysical = { sn: '환승센터', stopS: 40, dead: false };
+const visit = loop => ({ showNo: '순환12', direction: '북쪽', seq: [samePhysical], i: 0, e: samePhysical, s: 40, loop });
+assert.notEqual(busArrivalEvent(visit(0), trip).key, busArrivalEvent(visit(1), trip).key);
+assert.equal(S.matches(captured, { showNo: '순환12', direction: '북쪽' }), true);
+assert.equal(S.matches(captured, { showNo: '순환12', direction: '남쪽' }), false);
+assert.equal(S.capture(trip, visit(0), null).history.length, 8);
+console.log('bounded repeated-stop history and direction guard ok');

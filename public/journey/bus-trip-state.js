@@ -5,7 +5,7 @@ const REBOARD_SUFFIX = ':reboard';
 const REBOARD_TTL = 10 * 60 * 1000;
 const finite = n => Number.isFinite(n) ? n : null;
 const int = n => Number.isInteger(n) ? n : null;
-const stopKey = s => s && { name: String(s.name || ''), raw: s.raw ?? null, at: finite(s.at), index: int(s.index) };
+const stopKey = s => s && { key: s.key ?? null, name: String(s.name || ''), raw: s.raw ?? null, at: finite(s.at), index: int(s.index), loop: int(s.loop) };
 const directionOf = riding => String(riding?.direction ?? riding?.headsign ?? riding?.showName ?? riding?.lineName ?? '');
 
 export function createBusTripStateStore(storage = globalThis.localStorage, key = BUS_TRIP_STATE_KEY) {
@@ -48,6 +48,14 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     return state;
   };
   const consumeReboard = () => { try { storage?.removeItem?.(reboardKey); } catch {} };
+  const rememberArrival = (trip, arrival) => {
+    if (!trip || !arrival || !arrival.key) return null;
+    const prior = Array.isArray(trip.arrivals) ? trip.arrivals : [];
+    const next = prior.filter(item => item?.key !== arrival.key).concat(stopKey(arrival)).slice(-8);
+    trip.arrivals = next;
+    trip.lastArrival = arrival;
+    return arrival;
+  };
   const capture = (trip, riding, reservation) => {
     if (!trip || !riding) return null;
     const route = {
@@ -62,6 +70,7 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
       v: 1, route, stops: int(trip.stops) ?? 0,
       alight: reservation ? stopKey(reservation) : null,
       arrival: trip.lastArrival ? stopKey(trip.lastArrival) : null,
+      history: Array.isArray(trip.arrivals) ? trip.arrivals.slice(-8).map(stopKey) : [],
       reboardable: true,
     };
   };
@@ -77,12 +86,12 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
   };
   const restore = (state, trip, riding, stops, alight) => {
     if (!matches(state, riding) || !trip || !Array.isArray(stops)) return null;
-    const restored = { stops: state.stops | 0, resumed: true, reservation: null, arrival: state.arrival || null };
+    const restored = { stops: state.stops | 0, resumed: true, reservation: null, arrival: state.arrival || null, history: Array.isArray(state.history) ? state.history.slice(-8) : [] };
     if (state.alight) {
       restored.reservation = alight.restore(trip, stops, state.alight);
       if (!restored.reservation) return null;
     }
     return restored;
   };
-  return { read, write, clear, capture, matches, restore, armReboard, readReboard, consumeReboard };
+  return { read, write, clear, capture, matches, restore, rememberArrival, armReboard, readReboard, consumeReboard };
 }
