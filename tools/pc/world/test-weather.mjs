@@ -96,10 +96,17 @@ try {
   // Compare all rig configurations against the current sender. Adding
   // scenery must leave the weather-only negotiation above unchanged.
   const all=Object.values(capabilities).reduce((n,bit)=>n|bit,0);
-  const rig=capabilities.gait,faces=capabilities.faces|capabilities.near;
-  const support=Buffer.alloc(16);
-  for (let i=0;i<4;i++)
-    support.writeUInt32LE(all & ~(i<2?rig|faces:i===2?faces:0),4*i);
+  const {gait,faces,near,walks,compact}=capabilities;
+  const support=Buffer.alloc(16*4);
+  for (let i=0;i<16;i++) {
+    const hasRig=!!(i&2),hasFaces=hasRig && !!(i&1);
+    let expected=all;
+    if (!hasRig) expected&=~gait;
+    if (!hasFaces) expected&=~(faces|near);
+    if (!hasRig || !(i&4)) expected&=~walks;
+    if (!hasFaces || !(i&8)) expected&=~compact;
+    support.writeUInt32LE(expected,4*i);
+  }
   writeFileSync(join(dir,'Support.bin'),support);
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/weather.cpp',import.meta.url));
   const flags=process.argv.includes('--sanitize') ?
