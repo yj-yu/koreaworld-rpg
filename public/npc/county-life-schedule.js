@@ -164,10 +164,12 @@ export function createCountyLifeSchedule({
     state.rewarded = Array.isArray(state.rewarded) ? state.rewarded : [];
     state.handoffTrail = Array.isArray(state.handoffTrail) ? state.handoffTrail : [];
     state.branchTrail = Array.isArray(state.branchTrail) ? state.branchTrail : [];
-    state.history = Array.isArray(state.history) ? state.history.slice(-MAX_HISTORY) : [];
+    const loadedHistory = Array.isArray(state.history) ? state.history : [];
+    state.history = loadedHistory.slice(-MAX_HISTORY);
     state.outcome = state.outcome || null;
     state.branchPath = state.branchPath || null;
     active = null;
+    if (loadedHistory.length !== state.history.length) save();
     refresh();
     return true;
   };
