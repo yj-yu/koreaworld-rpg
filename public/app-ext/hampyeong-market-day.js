@@ -3,6 +3,7 @@ import { createHampyeongMarketDay } from '../traffic-ext/hampyeong-market-day.js
 const DAY = 1440;
 const MARKET_DAYS = [2, 7, 12, 17, 22, 27];
 const STORAGE_KEY = 'koop.kw02.hampyeong-market.v1';
+const DISMISS_KEY = 'koop.kw02.hampyeong-market.dismissed.v1';
 const CENTER = { lat: 35.065, lon: 126.516 };
 const RANGE_M = 12000;
 
@@ -18,7 +19,8 @@ const localClock = () => {
   const date = forced && /^\d{4}-\d{2}-\d{2}$/.test(forced) ? new Date(forced + 'T12:00:00+09:00') : new Date();
   const korea = new Date(date.getTime() + 9 * 3600000);
   const minute = num('kw02-minute', korea.getUTCHours() * 60 + korea.getUTCMinutes());
-  return { date, day: korea.getUTCDate(), minute: ((minute % DAY) + DAY) % DAY };
+  const dateKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return { date, dateKey, day: korea.getUTCDate(), minute: ((minute % DAY) + DAY) % DAY };
 };
 const fmtTime = minute => {
   const m = ((Math.round(minute) % DAY) + DAY) % DAY;
@@ -71,12 +73,12 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
   const doc = documentRef;
   if (!game || !doc || doc.getElementById('kw02-market-day')) return null;
   const clock = marketClock();
-  const service = createHampyeongMarketDay({ day: clock.day, minute: clock.minute });
+  const service = createHampyeongMarketDay({ day: clock.day, dateKey: clock.dateKey, minute: clock.minute });
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) service.restore(saved);
   } catch {}
-  service.tick({ day: clock.day, minute: clock.minute });
+  service.tick({ day: clock.day, dateKey: clock.dateKey, minute: clock.minute });
 
   const root = doc.createElement('section');
   root.id = 'kw02-market-day';
@@ -93,7 +95,7 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
   const persist = () => { try { localStorage.setItem(STORAGE_KEY, service.save()); } catch {} };
   const render = () => {
     const c = marketClock();
-    service.tick({ day: c.day, minute: c.minute });
+    service.tick({ day: c.day, dateKey: c.dateKey, minute: c.minute });
     const summary = makeMarketSummary(service, c);
     const rows = summary.replacements.map(stop => {
       const selected = stop.id === summary.selected;
@@ -105,9 +107,15 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       (c.active ? '<p style="margin:8px 0">함평시장·터미널 승강장이 닫혔습니다. 아래 임시 정류장을 고르고 걸어가세요.</p><div>' + rows + '</div>' :
         '<p style="margin:8px 0">' + (c.market ? '장날이지만 현재 시간에는 정상 노선입니다.' : '오늘은 장날이 아니므로 평소 노선으로 운행합니다.') + '</p>') +
       (summary.selected ? '<div style="padding:9px;border-radius:10px;background:#172554">선택 완료 · 보행 약 ' + summary.walkMinutes + '분<br><button type="button" data-testid="kw02-walk" data-walk style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#60a5fa;color:#082f49;' + buttonStyle + '">보행 안내 표시</button><button type="button" data-testid="kw02-cancel" data-cancel style="margin:7px 0 0 6px;padding:8px 10px;border:1px solid #64748b;border-radius:8px;background:#0f172a;color:#e2e8f0;' + buttonStyle + '">선택 취소</button>' +
-        (connection ? '<br><small style="display:inline-block;margin-top:7px">' + (connection.connected ? '막차 연결 가능 · ' + fmtTime(connection.lastBusMinute) : '막차를 놓칩니다 · 다음 장날 운행을 이용하세요') + '</small>' : '') + '</div>' : '') +
+        (connection ? '<br><small style="display:inline-block;margin-top:7px">' + (connection.connected ? '막차 연결 가능 · ' + fmtTime(connection.lastBusMinute) : '막차를 놓칩니다 · 다음 장날 운행을 이용하세요') + '</small><br><button type="button" data-testid="kw02-board" data-board style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#34d399;color:#052e16;' + buttonStyle + '">승차 가능 여부 확인</button>' : '') + '</div>' : '') +
       '<small style="display:block;margin-top:10px;color:#94a3b8">장날 종료 후 자동으로 정상 노선으로 복귀합니다. 선택과 보상은 하루 한 번만 저장됩니다.</small>';
     root.querySelector('[data-close]')?.addEventListener('click', close);
+    root.querySelector('[data-board]')?.addEventListener('click', () => {
+      const decision = service.confirmBoarding({ arrivalMinute: c.minute });
+      game.toast?.(decision.canBoard ? '🚌 임시 정류장에서 막차 연결이 확인되었습니다.' : '⚠️ 막차 연결이 어렵습니다. ' + (decision.nextService ? '다음 운행일을 이용하세요.' : '시간을 다시 확인하세요.'), decision.canBoard ? 'tip' : 'warn');
+      persist();
+      render();
+    });
     root.querySelectorAll('[data-stop]').forEach(button => button.addEventListener('click', () => {
       service.selectReplacement(button.dataset.stop);
       persist();
@@ -121,13 +129,23 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     root.querySelector('[data-walk]')?.addEventListener('click', () => {
       const selected = service.state.selectedReplacement;
       const stop = service.replacements().find(row => row.id === selected);
-      if (stop) game.toast?.('🚶 ' + stop.name + '까지 ' + stop.walkMinutes + '분 보행: 시장 가장자리 보행로를 따라 이동하세요.', 'tip');
+      if (stop) {
+        service.beginWalking();
+        game.toast?.('🚶 ' + stop.name + '까지 ' + stop.walkMinutes + '분 보행: 시장 가장자리 보행로를 따라 이동하세요.', 'tip');
+        persist();
+        render();
+      }
     });
   };
-  let dismissed = false, lastMinute = '';
-  const close = () => { dismissed = true; root.style.display = 'none'; };
+  let dismissed = (() => { try { return sessionStorage.getItem(DISMISS_KEY) === clock.dateKey; } catch { return false; } })(), lastMinute = '';
+  const close = () => {
+    dismissed = true;
+    try { sessionStorage.setItem(DISMISS_KEY, marketClock().dateKey); } catch {}
+    root.style.display = 'none';
+  };
   const open = () => {
     dismissed = false;
+    try { sessionStorage.removeItem(DISMISS_KEY); } catch {}
     render();
     root.style.display = 'block';
   };
@@ -139,7 +157,11 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       return;
     }
     const clock = marketClock();
-    const key = clock.day + '/' + clock.minute;
+    if (clock.dateKey !== service.state.dateKey) {
+      dismissed = false;
+      try { sessionStorage.removeItem(DISMISS_KEY); } catch {}
+    }
+    const key = clock.dateKey + '/' + clock.minute;
     if (key === lastMinute) return;
     lastMinute = key;
     service.tick(clock);
