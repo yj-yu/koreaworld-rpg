@@ -41,7 +41,11 @@ const choicesFor = () => {
     { label: text('환승 승객 안내 (' + state.guidanceQueue.length + ')', 'Guide transfers (' + state.guidanceQueue.length + ')'), action: 'guide' },
     { label: text('근무 취소', 'Cancel duty'), action: 'cancel' }
   ];
-  if (state.phase === 'delay-report') return [
+  if (state.phase === 'delay-report') return state.delayReported ? [
+    { label: text('인계 메모 작성', 'Write handover note'), action: 'handover' },
+    { label: text('지연 기록 수정', 'Edit delay record'), action: 'delay' },
+    { label: text('근무 취소', 'Cancel duty'), action: 'cancel' }
+  ] : [
     { label: text('지연 보고', 'Report delay'), action: 'delay' },
     { label: text('근무 취소', 'Cancel duty'), action: 'cancel' }
   ];
