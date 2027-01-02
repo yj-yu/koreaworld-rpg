@@ -192,20 +192,25 @@ async function sliceHall(work,signal){
     else await new Promise(done=>setTimeout(done,0));
   }
 }
-function* buildHall(id,model,s){
-  const c=s?{survey:s,title:s.title,story:s.story,h:s.portal?s.base:s.h,z:s.portal||s.door,w:.86/s.scale,
-    high:s.portal?s.base+2.65/s.scale:s.h+2.22/s.scale,slab:.57/s.scale}:halls[id];if(!c)return;
+// The native survey uses the same reflected light and paper treatment.
+export function finishInterior(model,three=T){
   model.traverse(o=>{
     if(!o.isMesh)return;
     const m=o.material;
     if(/Hanji|Doorpaper/i.test(m.name)){
-      m.transparent=true;m.opacity=.76;m.depthWrite=false;m.side=T.DoubleSide;
+      m.transparent=true;m.opacity=.76;m.depthWrite=false;m.side=three.DoubleSide;
       o.castShadow=false;
     }
     if(/Throne|Ilwol|Ceiling|Baldachin|Door|Wood|Hanji|Floor|Gidan|Wall/i.test(m.name)){
       m.emissiveMap=m.map;m.emissive.setScalar(/Hanji|Doorpaper/i.test(m.name)?.17:.072);
     }
   });
+}
+
+function* buildHall(id,model,s){
+  const c=s?{survey:s,title:s.title,story:s.story,h:s.portal?s.base:s.h,z:s.portal||s.door,w:.86/s.scale,
+    high:s.portal?s.base+2.65/s.scale:s.h+2.22/s.scale,slab:.57/s.scale}:halls[id];if(!c)return;
+  finishInterior(model);
   const leaves=c.z&&!s?.open?(yield* doors(model,c)):[];
   if(s?.outer)leaves.push(...(yield* doors(model,{...c,z:s.outer})));
   if(id==='seokjojeon')vestibule(model);

@@ -446,6 +446,62 @@ try {
     assert.equal(cells.size,2);
     writeFileSync(join(out,'channels.txt'),clips.join('\n'));
   }
+  {
+    // The Western palace is a procedural web landmark, including the
+    // adjoining museum, basin and garden in the same material buckets.
+    const {proceduralModels}=await import('../tools/pc/world/procedural-landmarks.mjs');
+    const {placeHeritage}=await import('../src/landmarks/palace-detail.js');
+    const T=await import('three');
+    const build=await proceduralModels({paint:false});
+    const {glb,entry}=await build('seokjojeon');
+    const id='models/procedural/seokjojeon';
+    const base={tier:'base',sourceHash:entry.sha256,license:entry.license,credit:entry.credit};
+    const model=new T.Group();
+    placeHeritage(T,model,heritageSites.seokjojeon[0]).updateMatrixWorld(true);
+    function record(asset,tier,source,category,input,doc) {
+      assert.deepEqual([asset,tier,category],[id,'detail','prop']);
+      assert.match(source.credit,/13999891579367004088/);
+      const scene=doc.getRoot().listScenes()[0],parts=[];
+      scene.traverse(n=>{
+        for (const p of n.getMesh()?.listPrimitives()??[]) {
+          const m=p.getMaterial();
+          const survey=m.getName().startsWith('MI_SJJ_');
+          if (survey) {
+            assert.ok(m.getBaseColorTexture() && m.getMetallicRoughnessTexture());
+            if (m.getName()==='MI_SJJ_Lamp01a') {
+              assert.equal(m.getAlphaMode(),'MASK');
+              assert.ok(Math.abs(m.getAlphaCutoff()-.46)<1e-5);
+            }
+            if (/Wall|Ceiling|Floor/.test(m.getName())) assert.equal(m.getEmissiveTexture(),m.getBaseColorTexture());
+          }
+          parts.push({name:m.getName(),indices:p.getIndices().getCount()});
+        }
+      });
+      if (parts.some(p=>p.name.startsWith('MI_SJJ_')))
+        assert.ok(scene.listChildren()[0].getWorldMatrix().every((v,i)=>Math.abs(v-model.matrixWorld.elements[i])<1e-6));
+      return {tier,sourceHash:source.sha256,parts};
+    }
+    const variants=[base],always={get(){}};
+    const detail=await addSurvey(id,variants,()=>glb,record,always);
+    const shell=detail.parts.filter(p=>!p.surveyPaint),art=detail.parts.filter(p=>p.surveyPaint);
+    assert.deepEqual(variants,[detail,base]);
+    assert.equal(art.length,41);
+    assert.ok(art.every(p=>p.surveyPaint.hall==='seokjojeon' && p.name===p.surveyPaint.name));
+    assert.equal(art.reduce((q,p)=>q+p.indices/3,0),509244);
+    assert.ok(art.some(p=>p.name==='MI_SJJ_Lamp01a'));
+    let count=0;
+    const original=await readModel(glb,id);
+    original.getRoot().listScenes()[0].traverse(n=>{
+      for (const p of n.getMesh()?.listPrimitives()??[]) count+=p.getAttribute('POSITION').getCount()/3;
+    });
+    assert.ok(shell.length && detail.palaceSurvey.removed>0);
+    assert.equal(shell.reduce((q,p)=>q+p.indices/3,0)+detail.palaceSurvey.removed,count);
+    assert.equal(createHash('sha256').update(glb).digest('hex'),entry.sha256);
+    const custom={tier:'detail',package:'/Game/KOOP/Seokjojeon'};
+    const keep=[custom,base],fail=()=>{throw Error('Unexpected procedural survey');};
+    await addSurvey(id,keep,fail,fail,always,fail);
+    assert.deepEqual(keep,[custom,base]);
+  }
   const shore = { place:'seoul', origin:[318,30,410], direction:[0,0,-1],
     spacing:.25, surface:Array(209).fill(30), period:1.2, limit:6, maximum:12 };
   stageRules(dir, {shore});

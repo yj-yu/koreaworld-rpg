@@ -327,7 +327,8 @@ def check_palace_survey(group, variant):
         return
     survey = variant.get("palaceSurvey")
     base = group["variants"][-1]
-    slots = {"models/heroes/palace-gate-daehanmun": "daehanmun",
+    slots = {"models/procedural/seokjojeon": "seokjojeon",
+             "models/heroes/palace-gate-daehanmun": "daehanmun",
              "models/heroes/palace-gate-donhwamun": "donhwamun",
              "models/heroes/palace-gyeongbokgung": "gyeonghoeru",
              "models/heroes/palace-changdeokgung": "changdeok-bridge",
@@ -368,19 +369,28 @@ def check_palace_survey(group, variant):
         paint, maps = part["surveyPaint"], part.get("maps")
         ensure(isinstance(paint, dict) and isinstance(paint.get("name"), str)
                and isinstance(maps, dict) and "albedo" in maps, "Missing survey paint")
-        if gate:
+        if slot == "seokjojeon":
+            name = paint["name"]
+            ensure(set(paint) == {"name", "tint", "hall"} and paint["hall"] == slot
+                   and re.fullmatch(r"MI_SJJ_[A-Za-z0-9_]{1,89}", name)
+                   and {"albedo", "orm"} <= maps.keys() <= {"albedo", "normal", "orm", "ao", "glow"}
+                   and ("normal" in maps or name == "MI_SJJ_Roof01b")
+                   and maps.get("glow", maps["albedo"]) == maps["albedo"]
+                   and part.get("alpha") == ("Mask460000" if name == "MI_SJJ_Lamp01a" else None)
+                   and part.get("nanite") is (part["indices"] >= 1536), "Invalid Seokjojeon finish")
+        elif gate:
             ensure(set(paint) == {"gate", "name", "tint"} and paint["gate"] == slot
-                   and re.fullmatch(r"MI_(?!KHL_)[A-Za-z0-9_]{1,93}", paint["name"])
+                   and re.fullmatch(r"MI_(?!KHL_|SJJ_)[A-Za-z0-9_]{1,93}", paint["name"])
                    and (set(maps) == {"albedo"} or
                         {"albedo", "normal", "orm"} <= maps.keys() <= {"albedo", "normal", "orm", "ao"})
                    and "alpha" not in part and part.get("nanite") is (part["indices"] >= 1536),
                    "Invalid measured palace gate")
         elif bridge:
-            ensure("gate" not in paint and paint.get("bridge") == slot and re.fullmatch(r"MI_(?!KHL_)[A-Za-z0-9_]{1,93}", paint["name"])
+            ensure(not ({"gate", "hall"} & paint.keys()) and paint.get("bridge") == slot and re.fullmatch(r"MI_(?!KHL_|SJJ_)[A-Za-z0-9_]{1,93}", paint["name"])
                    and {"normal", "orm"} <= maps.keys() <= {"albedo", "normal", "orm", "ao"}
                    and "alpha" not in part, "Invalid palace bridge surface")
         else:
-            ensure(not ({"bridge", "gate"} & paint.keys()) and re.fullmatch(r"MI_KHL_[A-Za-z0-9_]{1,89}", paint["name"])
+            ensure(not ({"bridge", "gate", "hall"} & paint.keys()) and re.fullmatch(r"MI_KHL_[A-Za-z0-9_]{1,89}", paint["name"])
                    and set(maps) <= {"albedo", "normal", "glow"}
                    and maps.get("glow", maps["albedo"]) == maps["albedo"]
                    and part.get("alpha") == ("Blend" if "Doorpaper" in paint["name"] else None),

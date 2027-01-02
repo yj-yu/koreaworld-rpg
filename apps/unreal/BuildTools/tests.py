@@ -736,6 +736,27 @@ class LocalTools(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     prepare.check_palace_survey(group, dict(ready, parts=wrong + detail["parts"]))
 
+    def test_western_surveys(self):
+        base = dict(tier="base", sourceHash="a"*64, parts=[dict(indices=90)])
+        survey = dict(name="seokjojeon", base=base["sourceHash"], model="c"*64, removed=20, count=1)
+        shell = dict(indices=30)
+        maps = dict(albedo={}, normal={}, orm={}, ao={})
+        paint = dict(name="MI_SJJ_Lamp01a", hall="seokjojeon", tint=[1, 1, 1])
+        lamp = dict(material="prop", twoSided=True, hash="b"*64, indices=2136, nanite=True, alpha="Mask460000",
+                    surveyPaint=paint, maps=maps)
+        detail = dict(tier="detail", license="KOGL Type 1", credit="Korea Heritage Service",
+                      palaceSurvey=survey, parts=[shell, lamp])
+        group = dict(id="models/procedural/seokjojeon", category="prop", variants=[detail, base])
+        prepare.check_palace_survey(group, detail)
+        for part in (dict(lamp, alpha="Blend"), dict(lamp, alpha="Mask500000"), dict(lamp, nanite=False),
+                     dict(lamp, maps=dict(albedo={})), dict(lamp, surveyPaint=dict(paint, hall="other")),
+                     dict(lamp, surveyPaint=dict(paint, name="MI_SJJ_Wall07a"))):
+            with self.assertRaises(ValueError):
+                prepare.check_palace_survey(group, dict(detail, parts=[shell, part]))
+        stone = dict(lamp, surveyPaint=dict(paint, name="MI_SJJ_Stair02a"), maps=dict(maps, glow={}))
+        del stone["alpha"]
+        prepare.check_palace_survey(group, dict(detail, parts=[shell, stone]))
+
     def test_palace_bridges(self):
         for palace, name in (("changgyeonggung", "okcheongyo"), ("palace-changdeokgung", "changdeok-bridge"),
                              ("palace-deoksugung", "deoksu-bridge")):

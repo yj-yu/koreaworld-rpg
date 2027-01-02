@@ -5,12 +5,13 @@ import { readFileSync } from './build-inputs.mjs';
 import * as T from 'three';
 import { heritageSites,placeHeritage,finish } from '../../../src/landmarks/palace-detail.js';
 import { swap } from '../../../public/palaces/delivery.js';
-import { bind,installHall,releaseHall } from '../../../public/palaces/hall.js';
+import { bind,finishInterior,installHall,releaseHall } from '../../../public/palaces/hall.js';
 import { bindImages,readModel } from '../gltf.mjs';
 
 // One source slot per host. The web plan supplies the actual placement
 // and cut. The catalogue keys below are the credits in SEOUL-PALACE-WALKS.
 const sources=new Map([
+  ['seokjojeon',['seokjojeon','Seokjojeon, Deoksugung','13999891579367004088']],
   ['palace-gate-daehanmun',['daehanmun','Daehanmun, Deoksugung','13999891580557004973','daehanmun']],
   ['palace-gate-donhwamun',['donhwamun','Donhwamun, Changdeokgung','13999891678090078436','changdeokgung-donhwamun']],
   ['palace-gyeongbokgung',['gyeonghoeru','Gyeonghoeru','13984207324387057553']],
@@ -52,7 +53,16 @@ export function cutPalace(doc,slots,host,whole=false) {
   const nearGroup=new T.Group(),work=[];
   staticScene(doc).traverse(node=>{
     for (const prim of node.getMesh()?.listPrimitives()??[]) {
-      const p=prim.getAttribute('POSITION'),indices=prim.getIndices();
+      const p=prim.getAttribute('POSITION');
+      let indices=prim.getIndices();
+      // The web assembler emits unindexed triangles for Seokjojeon.
+      // Only its disposable copy needs indices for the common cut.
+      if (!indices && p && host==='seokjojeon' && p.getCount()<=4000000) {
+        const order=new Uint32Array(p.getCount());
+        for (let i=0;i<order.length;++i) order[i]=i;
+        indices=doc.createAccessor().setType('SCALAR').setArray(order);
+        prim.setIndices(indices);
+      }
       if (!p || prim.getMode()!==4 || !indices || indices.getCount()%3) throw Error('Unexpected palace topology');
       const geometry=new T.BufferGeometry();
       geometry.setAttribute('position',new T.BufferAttribute(p.getArray(),3,p.getNormalized()));
@@ -96,7 +106,9 @@ function frame(doc,pose) {
 // Preserve the original vertex contact shading. Several daylight tints
 // exceed one in linear light and would clip in an 8-bit vertex colour.
 function dress(mat,survey) {
-  if (!mat?.getBaseColorTexture() || mat.getAlphaMode()!=='OPAQUE' ||
+  const lamp=survey==='seokjojeon' && mat?.getName()==='MI_SJJ_Lamp01a';
+  if (!mat?.getBaseColorTexture() || (lamp ? mat.getAlphaMode()!=='MASK' || Math.abs(mat.getAlphaCutoff()-.46)>1e-6 :
+      mat.getAlphaMode()!=='OPAQUE') ||
       mat.getExtension('KHR_materials_unlit')) throw Error('Missing survey paint');
   const m=new T.MeshStandardMaterial();
   m.name=mat.getName();
@@ -149,10 +161,12 @@ function placeSurvey(doc,{spec,model,obj,gate}) {
       bind(T,null,null);
       installHall(survey,model);
     }
+    if (survey==='seokjojeon') finishInterior(model,T);
     const finishes=new Map();
     for (const [mat,m] of materials) {
       const paint=apply(mat,m);
-      if (gate) paint.gate=survey;
+      if (survey==='seokjojeon') paint.hall=survey;
+      else if (gate) paint.gate=survey;
       else if (survey!=='gyeonghoeru') paint.bridge=survey;
       finishes.set(mat,paint);
     }
@@ -176,8 +190,9 @@ function revision(ground,bytes,spec,approach,hashes) {
 }
 
 export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=readFileSync) {
-  const host=id.slice('models/heroes/'.length),source=sources.get(host);
-  if (!source || id!=='models/heroes/'+host) return;
+  const procedural=id==='models/procedural/seokjojeon';
+  const host=procedural?'seokjojeon':id.slice('models/heroes/'.length),source=sources.get(host);
+  if (!source || (!procedural && (id!=='models/heroes/'+host || host==='seokjojeon'))) return;
   const base=variants.find(v=>v.tier==='base' && !v.package);
   if (!base || variants.some(v=>v.tier==='detail')) return;
   // The browser addresses stand-alone gates by the visit ID. Their
@@ -189,7 +204,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
   const {decode,hashes}=sourceImages(bytes,survey,readSurvey);
   const model=new T.Group(),obj=placeHeritage(T,model,spec);
   let approach;
-  if (survey!=='gyeonghoeru') {
+  if (survey!=='gyeonghoeru' && !procedural) {
     const {fitApproach}=await import('./palace-approach.mjs');
     approach=await fitApproach(id,obj,survey);
   }

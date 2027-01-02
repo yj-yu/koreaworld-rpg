@@ -146,17 +146,31 @@ struct FSurveyPaint
         const auto& Paint=Part.GetObjectField(TEXT("surveyPaint"));
         FString Name;
         const TArray<TSharedPtr<FJsonValue>>* List=nullptr;
-        FString Bridge,Gate;
+        FString Bridge,Gate,Hall;
+        const bool bHall=Paint->TryGetStringField(TEXT("hall"),Hall) && Hall==TEXT("seokjojeon");
         const bool bGate=Paint->TryGetStringField(TEXT("gate"),Gate) &&
             (Gate==TEXT("daehanmun") || Gate==TEXT("donhwamun"));
         const bool bBridge=Paint->TryGetStringField(TEXT("bridge"),Bridge) &&
             (Bridge==TEXT("changdeok-bridge") || Bridge==TEXT("deoksu-bridge") || Bridge==TEXT("okcheongyo"));
         if (!Paint->TryGetStringField(TEXT("name"),Name) || (Paint->HasField(TEXT("bridge")) && !bBridge) ||
             (Paint->HasField(TEXT("gate")) && (!bGate || bBridge)) ||
-            !(bBridge || bGate ? Name.StartsWith(TEXT("MI_")) && !Name.StartsWith(TEXT("MI_KHL_")) :
-                                 Name.StartsWith(TEXT("MI_KHL_"))) ||
-            Name.Len()<=(bBridge || bGate ? 3 : 7) || Name.Len()>96 || !Paint->TryGetArrayField(TEXT("tint"),List) ||
+            (Paint->HasField(TEXT("hall")) && (!bHall || bGate || bBridge)) ||
+            Name.Len()>96 || !Paint->TryGetArrayField(TEXT("tint"),List) ||
             !List || List->Num()!=3) return false;
+        if (bHall)
+        {
+            if (Name.Len()<=7 || !Name.StartsWith(TEXT("MI_SJJ_"))) return false;
+            const bool bLamp=Name==TEXT("MI_SJJ_Lamp01a");
+            FString Mask;
+            if (bLamp ? !Part.TryGetStringField(TEXT("alpha"),Mask) || Mask!=TEXT("Mask460000") :
+                Part.HasField(TEXT("alpha"))) return false;
+        }
+        else if (bBridge || bGate)
+        {
+            if (Name.Len()<=3 || !Name.StartsWith(TEXT("MI_")) || Name.StartsWith(TEXT("MI_KHL_")) ||
+                Name.StartsWith(TEXT("MI_SJJ_"))) return false;
+        }
+        else if (Name.Len()<=7 || !Name.StartsWith(TEXT("MI_KHL_"))) return false;
         for (int32 I=0;I<3;++I)
         {
             double X=0;
@@ -167,6 +181,13 @@ struct FSurveyPaint
         }
         // Keep the packed earth on both sides of the Deoksugung path.
         if (bBridge) Kind=Name.Contains(TEXT("Sand_")) ? EKind::Stone : EKind::Granite;
+        else if (bHall)
+        {
+            // Keep the lamp cutout, roof metal and interior ceiling dry.
+            if (Name.Contains(TEXT("Pillar")) || Name.Contains(TEXT("Wall")) || Name.Contains(TEXT("Stair")) ||
+                Name.Contains(TEXT("Floor")) || Name.Contains(TEXT("Railing")))
+                Kind=Part.GetObjectField(TEXT("maps"))->HasField(TEXT("normal")) ? EKind::Granite : EKind::Stone;
+        }
         else if (bGate)
         {
             if (Name.Contains(TEXT("Gidan")) || Name.Contains(TEXT("Stone")) || Name.Contains(TEXT("Seocksu")))

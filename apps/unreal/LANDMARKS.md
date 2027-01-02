@@ -225,6 +225,18 @@
 
 [국가유산청 디지털 국가유산 경복궁 경회루](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) 자료를 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do)에 따라 게임에 맞게 변환했습니다. 배치와 날씨에 따른 표면 변화는 추정입니다. [출처 목록](../../docs/SEOUL-PALACE-WALKS.md)과 내보낸 모델의 `credit`, `license`를 함께 유지합니다.
 
+### 석조전
+
+브라우저의 `models/procedural/seokjojeon`은 미술관과 정원, 분수도 함께 만듭니다.
+한 동을 바꾸려고 조립 결과 전체를 지우지 마세요. [원래 교체 함수](../../public/palaces/delivery.js)에
+임시 인덱스를 넣어 본관 11,928개 삼각형만 걷어 내고 원본 17,034개는 기본 단계에 보존합니다.
+[국가유산청 석조전](../../docs/SEOUL-PALACE-WALKS.md)의 509,244개 삼각형과 남겨 둔 5,106개가
+같은 좌표에서 만납니다. 전용 `detail`이 있으면 이 자동 교체는 생략합니다.
+
+[실내 마감](../../public/palaces/hall.js)을 함께 사용해 천장과 바닥, 벽과 문에 원래 색으로 간접광을 더합니다.
+램프 가림값 0.46과 원래 표면 지도를 보존합니다. 본체 41부품의 배치와 텍스처, 온전한 기본 모델 회귀는
+`npm run test:unreal`에서 확인합니다. 이 단계는 정적인 실측 모델입니다. 출입문 동작과 실내 전시는 포함하지 않습니다.
+
 ### 대한문과 돈화문
 
 | 브라우저 방문 ID | 같은 자리의 기본 모델 | 기본 삼각형 | 근접 실측 삼각형 | 근접 부품 |
@@ -682,6 +694,19 @@ The [survey converter](../../tools/pc/world/palace-survey.mjs) uses the browser'
 An authored `detail` occupies the slot, and an authored `ultra` still comes first. The generated pavilion requires Cinematic with Nanite in a `Streets` cell. Both asynchronous requests and placement select the original palace (three meshes and four maps) in `Vista` and `District`, reserving the survey tier (36 meshes and 64 maps) for the close ring. The old cell remains visible while the replacement loads. Only the close ring requests the gate timber, stone and tile relief, Jongmyo terraces and pond finishes. Keep distant Namsan and Jamsil lights. Base-only runs and failed conversions retain the whole original palace. The [finish](Source/KOOPWorldEditor/KoopSurveyFinish.h) keeps linear colour gains separate from vertex shading so bright paint survives quantization. Compare the wet roof, snow on stone and shaded brackets from the north and from the tablet to the south. Check light through the door paper at dusk and after returning.
 
 Adapted from the [Korea Heritage Service, Digital Heritage Service, Gyeonghoeru](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) under [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do). Placement and weathering are estimates. Retain the [source list](../../docs/SEOUL-PALACE-WALKS.md) and the exported `credit` and `license`.
+
+### Seokjojeon
+
+The browser assembles the adjoining museum, garden and fountain in the same material buckets as
+`models/procedural/seokjojeon`. Supply temporary indices to the [original cut](../../public/palaces/delivery.js)
+on a disposable copy. This removes 11,928 triangles from the main building and retains 5,106 around it.
+The [Korea Heritage Service survey](../../docs/SEOUL-PALACE-WALKS.md) adds 509,244 in the original frame.
+Keep all 17,034 triangles in base. An authored `detail` takes precedence.
+
+Reuse the [interior finish](../../public/palaces/hall.js) for the painted bounce on ceilings, floors, walls
+and doors. Preserve the 0.46 lamp cutoff and original surface maps. Run `npm run test:unreal` for the
+41 survey parts, placement, paint and intact fallback. This is the static survey. Moving doors and
+the interior exhibition are separate work.
 
 ### Daehanmun and Donhwamun
 
