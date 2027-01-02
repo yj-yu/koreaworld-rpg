@@ -164,7 +164,7 @@ export function createCountyLifeSchedule({
     state.rewarded = Array.isArray(state.rewarded) ? state.rewarded : [];
     state.handoffTrail = Array.isArray(state.handoffTrail) ? state.handoffTrail : [];
     state.branchTrail = Array.isArray(state.branchTrail) ? state.branchTrail : [];
-    state.history = Array.isArray(state.history) ? state.history : [];
+    state.history = Array.isArray(state.history) ? state.history.slice(-MAX_HISTORY) : [];
     state.outcome = state.outcome || null;
     state.branchPath = state.branchPath || null;
     active = null;
@@ -189,6 +189,7 @@ export function createCountyLifeSchedule({
   refresh();
   return { start, step, handoff, cancel, restore, current: () => ({ ...state, window: currentWindow() }), windows: scheduleWindows };
 }
+
 
 
 
