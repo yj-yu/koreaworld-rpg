@@ -26,7 +26,7 @@ export function createCountyLifeSchedule({
 } = {}) {
   let state = read(storage);
   if (!state || state.version !== 1 || !Array.isArray(state.completed)) {
-    state = { version: 1, stage: 'idle', day: dayOf(now()), step: 0, county: null, assignee: null, delegated: false, revisit: false, completed: [], rewarded: [], outcome: null };
+    state = { version: 1, stage: 'idle', day: dayOf(now()), step: 0, county: null, assignee: null, delegated: false, revisit: false, completed: [], rewarded: [], outcome: null, branchPath: null };
   }
   let active = null;
   let lastLifeStage = life?.current?.()?.stage || null;
@@ -63,6 +63,7 @@ export function createCountyLifeSchedule({
     const result = typeof life?.lastResult === 'function' ? life.lastResult() : null;
     state.outcome = result?.outcome || defaultOutcome(roles);
     state.jobPath = result?.jobPath || state.jobPath || null;
+    state.branchPath = result?.branchPath || state.branchPath || (state.delegated ? 'handoff-' + (state.assignee || 'neighbor') : null);
     state.stage = 'complete';
     rewardOnce();
     save();
@@ -105,7 +106,7 @@ export function createCountyLifeSchedule({
     const first = role === 'family' ? 0 : role === 'job' ? 1 : 2;
     const nextCounty = chooseCounty(county)?.name || null;
     const revisit = state.stage === 'complete' && state.day === startDay && state.county === nextCounty;
-    state = { version: 1, stage: 'scheduled', day: startDay, step: first, county: nextCounty, assignee: null, delegated: false, revisit, completed: [], rewarded: state.rewarded || [], outcome: null, jobPath: null };
+    state = { version: 1, stage: 'scheduled', day: startDay, step: first, county: nextCounty, assignee: null, delegated: false, revisit, completed: [], rewarded: state.rewarded || [], outcome: null, jobPath: null, branchPath: null };
     active = null;
     save();
     refresh();
