@@ -40,7 +40,8 @@ export function history(ui, pack, settlement) {
   const money = settlement?.snapshot?.();
   const won = value => Number(value || 0).toLocaleString() + '원';
   const fareStatus = row => row.status === 'completed' ? t('fareCompleted') : row.status === 'canceled' ? t('fareCanceled') : row.status === 'refunded' ? t('fareRefunded') : String(row.status || '');
-  const fareRows = money?.ledger?.length ? money.ledger.map(row =>
+  const fareHistory = settlement?.history?.() ?? money?.ledger ?? [];
+  const fareRows = fareHistory.length ? fareHistory.map(row =>
     arr('<span style="overflow-wrap:anywhere">' + esc(row.route) + '</span>', won(row.charged) +
       (row.refunded ? ' · ' + t('fareReturned') + ' ' + won(row.refunded) : '')) +
     m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row))
