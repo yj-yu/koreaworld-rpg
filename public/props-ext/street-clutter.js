@@ -476,24 +476,45 @@ diffuseColor.rgb*=mix(.72,1.,smoothstep(0.,.12,vScP.y));}`)
 // Ground radius at any yaw, in PART order. A fallen scooter also needs room for its stem.
 const radius = [.41, .75, .71, .63, .87, 1.05, .32, .31, .36], fallen = 1.3;
 
+// Ground-floor shops can be entered while their glass is loading. Some
+// walls never get a leaf. Watch only boards within reach of this paving
+// pass and its next 50 m cell edge, even on a same-size tile swap.
+export function nearbyShopSigns(streamer, extra, px, pz, previous) {
+  const signs = [];
+  function take(list, street) {
+    for (const s of list || []) {
+      if (s[7] !== 1 && !(street && s[7] == null)) continue;
+      if ((s[0] - px) ** 2 + (s[1] - pz) ** 2 > (R + 60) ** 2 || !(s[5] || s[6])) continue;
+      signs.push(s);
+    }
+  }
+  for (const group of streamer.root?.children || []) for (const mesh of group.children || []) {
+    if (mesh.userData?.signInfo) take(mesh.userData.signInfo);
+  }
+  take(extra, true);
+  return previous?.length === signs.length && signs.every((s, i) => s === previous[i]) ? previous : signs;
+}
+
 // The customer stands .74 m out, then steps back to 1.12 m to pull the
 // door (interact/doorway.js). Leave the whole .95 m opening and body free.
-// Re-index only when actual glass moves. The furthest corner plus even a
-// fallen scooter is within 3 m of the door centre.
-export function shopSpace(doors) {
+// The furthest corner plus even a fallen scooter is within 3 m.
+export function shopSpace(doors, signs) {
   const cells = new Map(), cell = x => Math.floor(x / 8);
-  for (const d of doors || []) {
+  function add(d) {
     for (let i = cell(d.x - 3); i <= cell(d.x + 3); i++) for (let j = cell(d.z - 3); j <= cell(d.z + 3); j++) {
       const key = i * 65536 + j, row = cells.get(key);
       if (row) row.push(d); else cells.set(key, [d]);
     }
   }
+  for (const d of doors || []) add(d);
+  for (const s of signs || []) add({ x: s[0], z: s[1], head: s.entryY ?? s[2], nx: s[5], nz: s[6] });
   return (x, z, y, part, tipped) => {
     const row = cells.get(cell(x) * 65536 + cell(z));
     if (!row) return true;
     const r = tipped ? fallen : radius[part];
     for (const d of row) {
-      if (Math.abs(y - d.y) > .8) continue;
+      // A board records its lower edge, not the pavement elevation.
+      if (d.head == null ? Math.abs(y - d.y) > .8 : d.head - y < .5 || d.head - y > 4.2) continue;
       const dx = x - d.x, dz = z - d.z;
       const side = Math.max(0, Math.abs(dx * d.nz - dz * d.nx) - .5);
       const depth = dx * d.nx + dz * d.nz;
@@ -736,7 +757,7 @@ export function createStreetClutter({ THREE }, scene) {
     }
     return false;
   };
-  let metro, local, cell, exitClear, landings, shopClear;
+  let metro, local, cell, exitClear, landings, shopClear, boards, signRev, commits, extra;
   const fitsStreet = (coll, x, z, y, part, tipped, yaw) => exitClear(x, z, y, part, tipped)
     && shopClear(x, z, y, part, tipped) && (part !== PART.bags || bagsFit(coll, x, z, y, yaw));
   function rebuild(px, pz, h) {
@@ -878,9 +899,16 @@ export function createStreetClutter({ THREE }, scene) {
     { const h = hourNow(), glow = g?.streetlights?.glow; uScN.value = Number.isFinite(glow) ? Math.min(1, glow) : h >= 18 || h < 6.5 ? 1 : h >= 17.5 ? (h - 17.5) * 2 : 0; } // light boxes go on with the street lamps
     if (!P || !g.streamer?.shopsAt) return;
     const tile = Math.round(P.x / 50) + ',' + Math.round(P.z / 50);
-    if (!shopClear || landings !== scene.userData.shopLandings) {
+    const prior = boards;
+    if (tile !== cell || signRev !== g.streamer.signRev || commits !== g.streamer.committedCount || extra !== globalThis.__floorSigns?.shops) {
+      signRev = g.streamer.signRev;
+      commits = g.streamer.committedCount;
+      extra = globalThis.__floorSigns?.shops;
+      boards = nearbyShopSigns(g.streamer, extra, Math.round(P.x / 50) * 50, Math.round(P.z / 50) * 50, prior);
+    }
+    if (!shopClear || landings !== scene.userData.shopLandings || boards !== prior) {
       landings = scene.userData.shopLandings;
-      shopClear = shopSpace(landings);
+      shopClear = shopSpace(landings, boards);
       key = tried = '';
     }
     const seoul = scene.userData.mxSeoul?.(), regional = scene.userData.mx;
