@@ -58,3 +58,22 @@ test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
 });
 
 console.log('[PASS] rail observation: visit → clue → revisit → destination → badge/save');
+
+
+test('목적지 선택은 방문한 출발 역에서만 허용되고 완료 배지는 별도 도감 배지다', () => {
+  const o = createRailObservations(data);
+  assert.throws(() => o.chooseDestination('서울', 'a:대전'), /먼저 출발 역/);
+  o.visit('서울');
+  for (const clue of o.stationClues('서울')) o.observe(clue.id, 20);
+  assert.equal(o.progress().badges, 0);
+  assert.equal(o.progress().totalBadges, 10);
+});
+
+test('9개 코스는 각자의 역 방문 배지를 중복 없이 누적한다', () => {
+  const lines = Array.from({ length: 9 }, (_, i) => [`route-${i + 1}`, `철도 코스 ${i + 1}`, [i, i + 1], [0, 1]]);
+  const stations = Array.from({ length: 10 }, (_, i) => ({ name: `역${i}` }));
+  const o = createRailObservations({ stations, lines });
+  for (const station of stations) o.visit(station.name, 1);
+  assert.equal(o.progress().badges, 9);
+  assert.equal(o.progress().totalBadges, 10);
+});

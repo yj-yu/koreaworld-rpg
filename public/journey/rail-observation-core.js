@@ -2,7 +2,7 @@
 // saved는 게임 저장 객체의 railObservation 필드에 그대로 넣을 수 있는 JSON 형태다.
 export const OBSERVATION_VERSION = 1;
 const CLUE_KINDS = ['platform', 'neighborhood', 'landscape'];
-const BADGE_NAMES = ['철길의 시작', '강변의 창', '산마을 기록', '항구의 시간', '옛 역사의 흔적', '생활선 탐방', '환승의 기억', '느린 여행자', '전국 철도 수첩'];
+const BADGE_NAMES = ['철길의 시작', '강변의 창', '산마을 기록', '항구의 시간', '옛 역사의 흔적', '생활선 탐방', '환승의 기억', '느린 여행자', '전국 철도 수첩', '철도 도감 완성'];
 
 const clean = value => String(value ?? '').trim();
 const idOf = (route, station, kind) => `${route.id}:${station.i}:${kind}`;
@@ -111,15 +111,18 @@ export function createRailObservations(data, saved = {}) {
     return { clue, duplicate, newlyCollected: !duplicate, progress: progress(), badges: Object.values(state.badges) };
   };
   const chooseDestination = (from, destinationId) => {
-    const options = destinationOptions(from);
+    const origin = clean(from);
+    if (!state.visits[origin]) throw Error('먼저 출발 역에 방문해야 합니다');
+    const options = destinationOptions(origin);
     const option = options.find(o => o.id === destinationId);
     if (!option) throw Error('선택할 수 없는 다음 목적지입니다');
-    state.choices[clean(from)] = { ...option, at: Date.now() };
-    return { from: clean(from), ...option, pending: pendingFor(option.station), progress: progress() };
+    state.choices[origin] = { ...option, at: Date.now() };
+    return { from: origin, ...option, pending: pendingFor(option.station), progress: progress() };
   };
+  const stationClues = name => allClues.filter(c => c.station.name === clean(name));
   const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  return Object.freeze({ routes, stations, allClues, stationClues, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
 }
 
 export { BADGE_NAMES, CLUE_KINDS };

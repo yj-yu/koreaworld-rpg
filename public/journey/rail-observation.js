@@ -39,16 +39,18 @@ export function openRailObservation(options = {}, cd = {}) {
     for (const station of obs.stations) { const o = element('option', select); o.value = station.name; o.textContent = station.name; o.selected = station.name === selected; }
     select.onchange = () => render(select.value);
     const current = obs.visit(selected);
+    const allStationClues = obs.stationClues(selected);
     save();
     const visit = element('section', root);
     element('div', visit, `${current.revisit ? tr('재방문') : tr('첫 방문')} · ${current.station.name}`, 'ro-head');
     element('small', visit, current.revisit ? tr('놓친 단서는 다시 관찰할 수 있습니다.') : tr('단서를 눌러 현장 관찰을 기록하세요.'));
     const clues = element('div', visit, null, 'ro-grid');
-    for (const clue of current.pending) {
-      const card = element('div', clues, null, 'ro-clue');
-      element('small', card, clue.kind);
+    for (const clue of allStationClues) {
+      const done = !current.pending.some(p => p.id === clue.id);
+      const card = element('div', clues, null, `ro-clue${done ? ' done' : ''}`);
+      element('small', card, `${clue.kind} · ${done ? tr('관찰 완료') : tr('미관찰')}`);
       element('span', card, clue.text);
-      button(card, tr('이 단서 관찰'), () => { obs.observe(clue.id); save(); render(selected); });
+      if (!done) button(card, tr('이 단서 관찰'), () => { obs.observe(clue.id); save(); render(selected); });
     }
     if (!current.pending.length) element('small', visit, tr('이 역의 등록 단서를 모두 관찰했습니다.'));
     const choices = element('section', root);
