@@ -27,6 +27,15 @@ const result = (step, action, data = {}) => ({
 });
 
 const currentRecord = (recovery, tag, now) => recovery.revisit(tag, { now });
+/** Human-facing route metadata for the active handoff; kept pure for save/reload and mobile UI. */
+export function baggageHandoffTarget(record, fallback = null) {
+  const point = record?.handoffAt;
+  if (Array.isArray(point) && point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1])) {
+    return { location: record.location, point: [point[0], point[1]], restored: true };
+  }
+  return fallback ? { location: fallback.location, point: [...fallback.point], restored: false } : null;
+}
+
 
 /**
  * A recovery record can only finish from the same physical handoff object.

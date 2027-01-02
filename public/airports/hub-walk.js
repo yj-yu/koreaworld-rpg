@@ -425,9 +425,23 @@ export function hubs(field, api) {
     // before aiming at a belt on a different floor.
     if (J.arrived || (J.leaving && J.stage >= 3)) {
       if (J.bag === 'sent' && view.S.bag?.at) {
-        const b = view.S.bag, goal = [...b.f.to(3.4, 0), GROUND], close = y < 1 && hypot(goal[0] - d, goal[1] - k) < 12;
+        const b = view.S.bag;
+        const record = J.tag ? baggage.revisit(J.tag, api.time.now()).record : null;
+        const handoff = record?.handoffAt;
+        const restored = Array.isArray(handoff) && handoff.length >= 2 &&
+          Number.isFinite(handoff[0]) && Number.isFinite(handoff[1]);
+        const goal = restored
+          ? [handoff[0], handoff[1], GROUND]
+          : [...b.f.to(3.4, 0), GROUND];
+        const close = y < 1 && hypot(goal[0] - d, goal[1] - k) < 12;
         if (close && !b.near) { b.near = true; b.t = 28; } // the case comes round a few seconds after its owner
-        return { key: 'belt', text: close ? '내 가방이 곧 나옵니다' : '수하물 찾는 곳', goal };
+        return {
+          key: restored ? 'handoff' : 'belt',
+          text: close
+            ? (restored ? '수하물 인수 장소' : '내 가방이 곧 나옵니다')
+            : (restored ? '수하물 인수 장소로 이동' : '수하물 찾는 곳'),
+          goal,
+        };
       }
       return { key: 'exit', text: '나가는 곳', goal: [...P.door.to(0, 2.4), GROUND], end: [...P.door.to(0, -.6), GROUND] };
     }
