@@ -13,7 +13,7 @@ import {
 
 let now = 1_000_000;
 const clock = { now: () => now };
-const recovery = createBaggageRecovery({ clock, defaultReward: 30 });
+const recovery = createBaggageRecovery({ clock: clock.now, defaultReward: 30 });
 const tag = baggageTag({ airport: 'GMP', terminal: 'GMPINTL', slot: 7 });
 assert.equal(tag, 'KO-GMP-GMPINTL-0007');
 
@@ -114,12 +114,12 @@ assert.equal(duplicate.reason, 'already-claimed');
 assert.equal(duplicate.rewardGranted, false);
 assert.equal(recovery.rewardStatus(tag).id, claim.reward.id);
 
-const restored = createBaggageRecovery({ clock, defaultReward: 30 });
+const restored = createBaggageRecovery({ clock: clock.now, defaultReward: 30 });
 assert.equal(restored.restoreState(recovery.exportState()), 1);
 assert.equal(restored.rewardStatus(tag).granted, true);
 assert.equal(restored.status(tag, now).state, BAGGAGE_STATES.claimed);
 
-const delegate = createBaggageRecovery({ clock });
+const delegate = createBaggageRecovery({ clock: clock.now });
 delegate.accepted({
   tag: 'delegate-case',
   ownerId: 'player',
