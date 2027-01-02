@@ -386,7 +386,18 @@ export function createBusBoarding(c) {
       if (S.select) S.select(name, point);
       else S.wish = name;
       rememberDeparture(S);
-      recovery.select({ origin: places[0]?.from || S.origin || '', target: name, point, serviceKey: S.run?.id || '' });
+      const origin = places[0]?.from || S.origin || '';
+      recovery.select({ origin, target: name, point, serviceKey: S.run?.id || '' });
+      // Materialise the onward connection now. If this departure later fails,
+      // failAndRebook can transition the same saved transfer to missed/rebooked
+      // instead of creating a disconnected recovery record.
+      recovery.beginTransfer({
+        connectionId: 'coach:' + origin + ':' + name,
+        fromStop: origin,
+        toStop: stop?.sn || stop?.id || '',
+        departAt: now(),
+        target: name,
+      });
       if (far(name)) armed = false;
       else if (name && !armed) wait(true);
       if (call && !fits(call.bus)) release();

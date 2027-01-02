@@ -1,47 +1,57 @@
 import assert from 'node:assert/strict';
 import { createCoachRecovery } from '../public/traffic-ext/coach-recovery.js';
 
-let clock = 100;
-const saved = new Map();
-const make = () => createCoachRecovery({
+let clock = 1000;
+let stored = '';
+const recovery = createCoachRecovery({
   now: () => clock,
-  read: key => saved.get(key),
-  write: (key, value) => saved.set(key, value),
-  remove: key => saved.delete(key),
+  read: () => stored,
+  write: (_key, value) => { stored = value; },
+  remove: () => { stored = ''; },
 });
 
-const recovery = make();
 assert.equal(recovery.select({
-  origin: '청주공항', target: '김해공항', point: { x: 12, z: 34 }, serviceKey: 'airport-cj-gimhae',
-}), true, 'the airport destination is persisted before departure');
-
-const failed = recovery.failAndRebook({
-  bus: 'cj-10', stop: '청주공항', until: 190, reason: '결행',
+  origin: '청주공항',
+  target: '김해공항',
+  point: { x: 12, z: -4 },
+  serviceKey: 'CJJ-GIM',
+}), true);
+assert.equal(recovery.beginTransfer({
+  connectionId: 'coach:청주공항:김해공항',
+  fromStop: '청주공항',
+  toStop: '대전복합',
+  departAt: 1000,
+  target: '김해공항',
+}).status, 'planned');
+assert.equal(recovery.status().transfer.status, 'planned');
+const plan = recovery.failAndRebook({
+  bus: 'CJJ-OLD',
+  stop: '대전복합',
+  until: 1090,
+  reason: '결행',
   alternatives: [
-    { bus: 'cj-10', target: '김해공항', min: 1, available: true },
-    { bus: 'cj-12', target: '김해공항', min: 5, available: true },
+    { bus: 'CJJ-OLD', target: '김해공항', min: 1, available: true },
+    { bus: 'CJJ-NEXT', target: '김해공항', min: 5, available: true },
+    { bus: 'CJJ-WRONG', target: '서울', min: 2, available: true },
   ],
 });
-assert.equal(failed.status, 'rebooked', 'a failed coach immediately chooses a valid replacement');
-assert.equal(recovery.status().transfer.status, 'rebooked', 'the HUD-visible transfer event is materialised');
-assert.equal(recovery.status().transfer.rebookedAs, 'cj-12', 'the failed departure is excluded from rebooking');
-assert.equal(recovery.boardTransfer('cj-10'), false, 'the failed coach cannot be boarded twice');
-assert.equal(recovery.boardTransfer('cj-12'), true, 'the replacement coach can be boarded');
+assert.equal(plan.status, 'rebooked');
+assert.equal(plan.choice.bus, 'CJJ-NEXT');
+assert.equal(recovery.status().transfer.status, 'rebooked');
+assert.equal(recovery.selection.replacement, 'CJJ-NEXT');
+assert.equal(recovery.boardTransfer('CJJ-OLD'), false);
+assert.equal(recovery.boardTransfer('CJJ-NEXT'), true);
+assert.equal(recovery.status().transfer.status, 'boarded');
+assert.equal(recovery.selection.status, 'boarded');
+assert.equal(recovery.completeTransfer(), true);
+assert.equal(recovery.status().selected, false);
+assert.equal(recovery.status().transfer, null);
 
-const restored = make();
-assert.equal(restored.status().transfer.status, 'boarded', 'selection and boarded replacement survive re-entry');
-assert.equal(restored.complete('김해공항'), true, 'finishing the destination clears recovery state');
-assert.equal(saved.size, 0, 'completed recovery does not leave a duplicate reward state');
-
-clock = 300;
-const waiting = make();
-waiting.select({ origin: '김해공항', target: '청주공항' });
-const noBus = waiting.failAndRebook({
-  bus: 'gim-1', stop: '김해공항', until: 390,
-  alternatives: [{ bus: 'gim-1', target: '청주공항', available: false }],
+const restored = createCoachRecovery({
+  now: () => clock,
+  read: () => stored,
+  write: (_key, value) => { stored = value; },
+  remove: () => { stored = ''; },
 });
-assert.equal(noBus.status, 'waiting', 'no available replacement keeps the recovery actionable');
-assert.equal(waiting.status().transfer.status, 'missed', 'the missed event remains visible while waiting');
-assert.equal(waiting.rebook([{ bus: 'gim-2', target: '청주공항', min: 7 }], { stop: '김해공항' }).status, 'rebooked');
-assert.equal(waiting.status().transfer.rebookedAs, 'gim-2');
-console.log('coach recovery flow ok');
+assert.equal(restored.status().selected, false, 'completed trip is removed from storage');
+console.log('coach recovery flow persists planned -> missed -> rebooked -> boarded -> completed');

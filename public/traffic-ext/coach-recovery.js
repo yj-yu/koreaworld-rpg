@@ -224,8 +224,14 @@ export function createCoachRecovery({
     // player has an active destination. Materialise that event here so the
     // game HUD can open the rebooking picker immediately; callers do not need
     // a second, fragile transfer-specific callback.
-    if (!transfer && selection) {
-      const clock = now();
+    const clock = now();
+    if (transfer && !['boarded', 'completed'].includes(transfer.status)) {
+      transfer.status = 'missed';
+      transfer.reason = String(reason || 'failed').slice(0, 40);
+      transfer.failedAt = clock;
+      revision++;
+      persist();
+    } else if (!transfer && selection) {
       transfer = {
         connectionId: cleanName('coach:' + (stop || '')),
         fromStop: cleanName(selection.origin),
@@ -240,7 +246,11 @@ export function createCoachRecovery({
       revision++;
       persist();
     }
-    return rebook(list, { ...context, stop });
+    const missedBus = transfer?.rebookedAs || selection?.replacement;
+    const onward = missedBus
+      ? list.filter(row => String(row?.bus ?? row?.id ?? row?.key) !== missedBus)
+      : list;
+    return rebook(onward, { ...context, stop });
   }
 
   function beginTransfer({
@@ -252,13 +262,16 @@ export function createCoachRecovery({
       arriveAt: finite(arriveAt) ? arriveAt : 0, target: cleanName(target || selection?.target),
       status: 'planned',
     };
+    if (selection && transfer.target) selection.status = 'planned';
     revision++; persist(); return { ...transfer };
   }
 
   function boardTransfer(bus = '') {
     if (!transfer || (transfer.status !== 'rebooked' && transfer.status !== 'planned')) return false;
     if (transfer.rebookedAs && bus && transfer.rebookedAs !== String(bus)) return false;
-    transfer.status = 'boarded'; revision++; persist(); return true;
+    transfer.status = 'boarded';
+    if (selection) selection.status = 'boarded';
+    revision++; persist(); return true;
   }
 
   function markTransferFailed({ clock = now(), reason = '환승 실패', alternatives: list = [] } = {}) {
@@ -299,7 +312,7 @@ export function createCoachRecovery({
           point: cleanPoint(data.selection.point),
           serviceKey: cleanName(data.selection.serviceKey),
           at: data.selection.at,
-          status: ['waiting', 'missed', 'rebooked'].includes(data.selection.status)
+          status: ['selected', 'planned', 'waiting', 'missed', 'rebooked', 'boarded'].includes(data.selection.status)
             ? data.selection.status
             : 'selected',
           replacement: cleanName(data.selection.replacement),
@@ -311,7 +324,7 @@ export function createCoachRecovery({
           connectionId: cleanName(data.transfer.connectionId), fromStop: cleanName(data.transfer.fromStop),
           toStop: cleanName(data.transfer.toStop), departAt: finite(data.transfer.departAt) ? data.transfer.departAt : 0,
           arriveAt: finite(data.transfer.arriveAt) ? data.transfer.arriveAt : 0, target: cleanName(data.transfer.target),
-          status: ['planned', 'missed', 'rebooked', 'boarded'].includes(data.transfer.status) ? data.transfer.status : 'planned',
+          status: ['planned', 'missed', 'rebooked', 'boarded', 'completed'].includes(data.transfer.status) ? data.transfer.status : 'planned',
           rebookedAs: cleanName(data.transfer.rebookedAs), reason: cleanName(data.transfer.reason),
           failedAt: finite(data.transfer.failedAt) ? data.transfer.failedAt : undefined,
         }

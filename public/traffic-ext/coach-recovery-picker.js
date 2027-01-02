@@ -24,6 +24,7 @@ function createRecoveryPicker({ tr = s => s, choose, cancel, refresh } = {}) {
     const note = make('small', target
       ? tr('{to}행 결행 대체편을 고르세요').replace('{to}', target)
       : tr('결행된 편을 제외한 대체편을 고르세요'));
+    note.setAttribute('aria-live', 'polite');
     const ul = make('ul');
     const seen = new Set();
     const rows = list.filter(candidate => {
@@ -40,8 +41,14 @@ function createRecoveryPicker({ tr = s => s, choose, cancel, refresh } = {}) {
       again.className = 'on';
       again.setAttribute('aria-label', tr('다시 검색'));
       again.onclick = () => {
+        again.disabled = true;
+        again.textContent = tr('시간표 다시 확인 중…');
         const next = refresh?.();
         if (Array.isArray(next)) { close(); open(next, target); }
+        else {
+          again.disabled = false;
+          again.textContent = tr('다시 검색');
+        }
       };
       ul.append(again);
     } else {
