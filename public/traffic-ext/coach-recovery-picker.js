@@ -48,7 +48,8 @@ function createRecoveryPicker({ tr = s => s, choose, cancel, refresh } = {}) {
       for (const candidate of rows) {
         const b = make('button');
         const min = Number.isFinite(candidate.min) ? ` · ${Math.max(0, Math.ceil(candidate.min))}${tr('분 뒤')}` : '';
-        b.textContent = `${candidate.bus}${min}`;
+        const via = candidate.via || (candidate.stops?.length ? tr('경유') : '');
+        b.textContent = `${candidate.bus}${min}${via ? ` · ${via}` : ''}`;
         b.type = 'button'; b.className = 'on';
         b.setAttribute('aria-label', b.textContent);
         b.onclick = () => { const picked = candidate; close(); choose?.(picked); };

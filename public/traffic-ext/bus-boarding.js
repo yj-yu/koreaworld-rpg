@@ -76,6 +76,7 @@ export function createBusBoarding(c) {
     const S = c.service?.();
     const rows = S?.due?.(e, fleet(), 4)?.map(d => ({
       bus: d.bus && retryId(d.bus), target: S.wish, min: d.min,
+      departureAt: now() + Math.max(0, d.min || 0) * 60,
       available: !!d.bus,
     })) || [];
     // The same filtered board feeds both the HUD and the modal. A quarantined
@@ -247,7 +248,11 @@ export function createBusBoarding(c) {
     call.d = d;
     if (abs(d - call.d0) > 3) { call.d0 = d; call.still = 0; } else if (!call.came && (call.still += dt) > 90) { const bad = bus, key = e.sn || e.id, until = now() + 90;
         const alternatives = c.service?.()?.coach && c.service?.()?.wish
-          ? c.service().due?.(e, fleet(), 4).map(d => ({ bus: d.bus && retryId(d.bus), target: c.service().wish, min: d.min, available: !!d.bus })) || []
+          ? c.service().due?.(e, fleet(), 4).map(d => ({
+              bus: d.bus && retryId(d.bus), target: c.service().wish, min: d.min,
+              departureAt: now() + Math.max(0, d.min || 0) * 60,
+              available: !!d.bus,
+            })) || []
           : [];
         const plan = recovery.failAndRebook({ bus: retryId(bad), stop: key, until, reason: '결행', alternatives });
         release(); call = null; gap = plan.status === 'rebooked' ? 0 : 1; bad.way = null; }
@@ -674,6 +679,10 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
           line = rs.transfer.status === 'rebooked'
             ? tr('환승에 실패해 대체편을 선택했어요')
             : tr('환승에 실패했어요. 대체편을 선택하세요');
+          if (rs.transfer.status === 'rebooked' && Number.isFinite(rs.transfer.departAt)) {
+            const left = Math.max(0, Math.ceil((rs.transfer.departAt - now()) / 60));
+            line += tr(' · 출발 {m}분 뒤').replace('{m}', left);
+          }
           act = 'wait'; on = false; to = rs.target ? tr(T.toSet).replace('{to}', brief(rs.target)) : to;
         }
       }

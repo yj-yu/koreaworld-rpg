@@ -195,22 +195,39 @@ export function createCoachRecovery({
   }
 
   function rebook(list, context = {}) {
+    const clock = context.clock ?? now();
     const choice = alternatives(list, context)[0] || null;
     if (choice) {
+      const replacement = String(choice.bus ?? choice.id ?? choice.key ?? '');
+      const departureAt = finite(choice.departureAt)
+        ? choice.departureAt
+        : finite(choice.min) ? clock + Math.max(0, choice.min) * 60 : undefined;
+      const arrivalAt = finite(choice.arrivalAt) ? choice.arrivalAt : undefined;
+      const via = cleanName(choice.via || choice.route || '');
+      const stops = Array.isArray(choice.stops)
+        ? choice.stops.map(cleanName).filter(Boolean).slice(0, 8)
+        : [];
       if (selection) {
         selection.status = 'rebooked';
-        selection.replacement = String(choice.bus ?? choice.id ?? choice.key ?? '');
+        selection.replacement = replacement;
+        selection.replacementDepartureAt = departureAt;
+        selection.replacementArrivalAt = arrivalAt;
+        selection.replacementVia = via;
+        selection.replacementStops = stops;
       }
       if (transfer) {
         transfer.status = 'rebooked';
-        transfer.rebookedAs = String(choice.bus ?? choice.id ?? choice.key ?? '');
+        transfer.rebookedAs = replacement;
+        transfer.departAt = departureAt ?? transfer.departAt;
+        transfer.arriveAt = arrivalAt ?? transfer.arriveAt;
+        transfer.replacementVia = via;
+        transfer.replacementStops = stops;
       }
       revision++;
       persist();
-      return { status: 'rebooked', choice, revision };
+      return { status: 'rebooked', choice, departureAt, arrivalAt, via, stops, revision };
     }
 
-    const clock = context.clock ?? now();
     const waits = [...failed.values()]
       .filter(row => row.until > clock)
       .map(row => row.until);
@@ -279,6 +296,16 @@ export function createCoachRecovery({
     transfer.status = 'missed'; transfer.reason = String(reason).slice(0, 40); transfer.failedAt = clock;
     // Do not offer the departure we just missed again from a stale arrival board.
     const missedBus = transfer.rebookedAs || selection?.replacement;
+    // A second missed departure is also quarantined. Otherwise a stale board
+    // can offer the same replacement again before the next timetable refresh.
+    if (missedBus && transfer.toStop) {
+      quarantine({
+        bus: missedBus,
+        stop: transfer.toStop,
+        until: clock + 90,
+        reason: reason || '연속 결행',
+      });
+    }
     const onward = missedBus ? list.filter(row =>
       String(row?.bus ?? row?.id ?? row?.key) !== missedBus) : list;
     const result = rebook(onward, { stop: transfer.toStop, target: transfer.target, clock });
@@ -316,6 +343,12 @@ export function createCoachRecovery({
             ? data.selection.status
             : 'selected',
           replacement: cleanName(data.selection.replacement),
+          replacementDepartureAt: finite(data.selection.replacementDepartureAt) ? data.selection.replacementDepartureAt : undefined,
+          replacementArrivalAt: finite(data.selection.replacementArrivalAt) ? data.selection.replacementArrivalAt : undefined,
+          replacementVia: cleanName(data.selection.replacementVia),
+          replacementStops: Array.isArray(data.selection.replacementStops)
+            ? data.selection.replacementStops.map(cleanName).filter(Boolean).slice(0, 8)
+            : [],
         }
       : null;
 
@@ -325,7 +358,12 @@ export function createCoachRecovery({
           toStop: cleanName(data.transfer.toStop), departAt: finite(data.transfer.departAt) ? data.transfer.departAt : 0,
           arriveAt: finite(data.transfer.arriveAt) ? data.transfer.arriveAt : 0, target: cleanName(data.transfer.target),
           status: ['planned', 'missed', 'rebooked', 'boarded'].includes(data.transfer.status) ? data.transfer.status : 'planned',
-          rebookedAs: cleanName(data.transfer.rebookedAs), reason: cleanName(data.transfer.reason),
+          rebookedAs: cleanName(data.transfer.rebookedAs),
+          replacementVia: cleanName(data.transfer.replacementVia),
+          replacementStops: Array.isArray(data.transfer.replacementStops)
+            ? data.transfer.replacementStops.map(cleanName).filter(Boolean).slice(0, 8)
+            : [],
+          reason: cleanName(data.transfer.reason),
           failedAt: finite(data.transfer.failedAt) ? data.transfer.failedAt : undefined,
         }
       : null;

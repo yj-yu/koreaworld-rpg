@@ -75,3 +75,45 @@ afterCancelReload.cancel('completed');
 assert.equal(cancelledStore.size, 0);
 
 console.log('coach recovery flow ok');
+
+const timetableStore = new Map();
+let timetableClock = 1000;
+const timetable = () => createCoachRecovery({
+  now: () => timetableClock,
+  read: key => timetableStore.get(key),
+  write: (key, value) => timetableStore.set(key, value),
+  remove: key => timetableStore.delete(key),
+});
+const journey = timetable();
+journey.select({ origin: '청주공항', target: '김해공항', point: { x: 4, z: 6 }, serviceKey: 'cj-gim' });
+const first = journey.failAndRebook({
+  bus: 'cj-direct-1', stop: '청주공항', until: 1200, reason: '결행',
+  alternatives: [
+    { bus: 'cj-direct-2', target: '김해공항', min: 4, available: true },
+    { bus: 'cj-via-1', target: '김해공항', min: 8, via: '대전 환승', stops: ['대전', '김해공항'], available: true },
+  ],
+});
+assert.equal(first.choice.bus, 'cj-direct-2');
+assert.equal(first.departureAt, 1240);
+assert.equal(journey.status().transfer.departAt, 1240);
+assert.equal(journey.boardTransfer('cj-direct-2'), true);
+timetableClock = 1300;
+const second = journey.markTransferFailed({
+  clock: timetableClock, reason: '연쇄 결행',
+  alternatives: [
+    { bus: 'cj-direct-2', target: '김해공항', min: 1, available: true },
+    { bus: 'cj-via-1', target: '김해공항', min: 8, via: '대전 환승', stops: ['대전', '김해공항'], available: true },
+  ],
+});
+assert.equal(second.status, 'rebooked');
+assert.equal(second.choice.bus, 'cj-via-1');
+assert.equal(second.via, '대전 환승');
+assert.equal(journey.status().transfer.departAt, 1780);
+assert.equal(journey.status().transfer.replacementVia, '대전 환승');
+assert.equal(journey.blocked('cj-direct-2', '청주공항'), true);
+const afterTimetableReload = timetable();
+assert.equal(afterTimetableReload.selection.replacement, 'cj-via-1');
+assert.equal(afterTimetableReload.selection.replacementDepartureAt, 1780);
+assert.deepEqual(afterTimetableReload.selection.replacementStops, ['대전', '김해공항']);
+assert.equal(afterTimetableReload.status().transfer.replacementVia, '대전 환승');
+console.log('coach timetable recovery ok');
