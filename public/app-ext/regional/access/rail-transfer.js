@@ -107,7 +107,7 @@ export async function changeGuide(command, value, state, context) {
     dest = stations[pick(value, stations.length)];
     const key = dest[1] + '_' + dest[2];
     try {
-      const inbound = validate(await fetchPage(key, 32768, context), trainStop(dest));
+      inbound = validate(await fetchPage(key, 32768, context), trainStop(dest));
       choices = connectionChoices(rail, inbound, day);
       originalChoices = choices;
       mode = 'normal';
