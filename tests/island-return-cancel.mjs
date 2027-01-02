@@ -14,13 +14,17 @@ const cancelled = {
   services: [{ id: 'cancelled-ferry', departures: [8 * 60] }], cancelled: true,
   alternatives: ['island-wando'],
 };
+const main = {
+  ...cancelled, cancelled: false,
+  services: [{ id: 'main-ferry', departures: [8 * 60] }],
+};
 const fallback = {
   id: 'island-wando', from: 'island', to: 'wando', sailMinutes: 100, boardingMinutes: 5,
   services: [{ id: 'fallback-ferry', departures: [9 * 60] }],
 };
 assert.equal(planReturn({ routes: [cancelled, fallback], ports, buses, now: 7 * 60, day: 2, finalStop: 'home' }).routeId, 'island-wando');
 
-const run = createIslandReturn({ routes: [cancelled, fallback], ports, buses });
+const run = createIslandReturn({ routes: [main, fallback], ports, buses });
 run.select({ routeId: 'island-jeju', now: 7 * 60, day: 2, finalStop: 'home' });
 assert.equal(run.snapshot().status, RETURN_STATUS.BOARDING);
 const switched = run.cancel(7 * 60 + 1, 'ferry-cancelled');
