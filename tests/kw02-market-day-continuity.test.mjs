@@ -59,3 +59,19 @@ test('playthrough API keeps selection, boarding reason and recovery contract tog
   assert.equal(resumed.routePlan().active, false);
   assert.equal(resumed.boardingDecision().requiresSelection, true);
 });
+
+
+test('walking is an explicit resumable play step and cannot award twice', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 360 });
+  service.selectReplacement('hampyeong-market-east');
+  assert.equal(service.startWalking().started, true);
+  assert.equal(service.completeWalking().completed, true);
+  assert.equal(service.state.walkingCompleted, true);
+  assert.equal(service.completeWalking().duplicate, true);
+  const resumed = createHampyeongMarketDay({ day: 12, minute: 360 });
+  assert.equal(resumed.restore(service.save()), true);
+  assert.equal(resumed.state.walkingCompleted, true);
+  assert.equal(resumed.boardingDecision({ arrivalMinute: 360 }).readyToBoard, true);
+  resumed.tick({ day: 12, minute: 901 });
+  assert.equal(resumed.state.walkingCompleted, false);
+});

@@ -73,6 +73,8 @@ export function createHampyeongMarketDay(options = {}) {
     routeId: layout.routeId,
     selectedReplacement: null,
     connectedToLastBus: false,
+    walkingStarted: false,
+    walkingCompleted: false,
     awarded: new Set()
   };
   const key = () => `${state.routeId}:${state.day}:${state.minute}`;
@@ -87,7 +89,14 @@ export function createHampyeongMarketDay(options = {}) {
 
   function tick({ day = state.day, minute = state.minute } = {}) {
     const nextDay = dayNumber(day);
+    const dayChanged = nextDay && nextDay !== state.day;
     state.day = nextDay || state.day;
+    if (dayChanged) {
+      state.selectedReplacement = null;
+      state.connectedToLastBus = false;
+      state.walkingStarted = false;
+      state.walkingCompleted = false;
+    }
     state.minute = mod(Number(minute) || 0, DAY);
     state.phase = phase();
     if (state.phase === 'normal') {
@@ -120,13 +129,34 @@ export function createHampyeongMarketDay(options = {}) {
   function selectReplacement(id) {
     const stop = replacements().find(s => s.id === id);
     if (!stop) return null;
+    if (state.selectedReplacement !== stop.id) {
+      state.walkingStarted = false;
+      state.walkingCompleted = false;
+      state.connectedToLastBus = false;
+    }
     state.selectedReplacement = stop.id;
     return { ...stop, selected: true };
+  }
+
+  function startWalking() {
+    if (!active() || !state.selectedReplacement || state.walkingCompleted) return { started: false, reason: 'no-active-selection' };
+    state.walkingStarted = true;
+    return { started: true, stop: state.selectedReplacement, minutes: walkingTransfer(state.selectedReplacement, layout.routeId).minutes };
+  }
+
+  function completeWalking() {
+    if (!active() || !state.selectedReplacement || !state.walkingStarted) return { completed: false, reason: 'walking-not-started' };
+    if (state.walkingCompleted) return { completed: false, duplicate: true, reason: 'already-completed' };
+    const award = awardOnce(`walk:${state.selectedReplacement}`, { kind: 'market-walk' });
+    state.walkingCompleted = true;
+    return { completed: true, duplicate: !award.awarded, award };
   }
 
   function cancelSelection() {
     state.selectedReplacement = null;
     state.connectedToLastBus = false;
+    state.walkingStarted = false;
+    state.walkingCompleted = false;
     return snapshot();
   }
 
@@ -187,7 +217,8 @@ export function createHampyeongMarketDay(options = {}) {
       ...connection,
       selected: !!source && source === state.selectedReplacement,
       requiresSelection: !source,
-      canBoard: !!source && connection.connected
+      canBoard: !!source && connection.connected,
+      readyToBoard: !!source && state.walkingCompleted && connection.connected
     };
   }
 
@@ -203,6 +234,8 @@ export function createHampyeongMarketDay(options = {}) {
       version: state.version, routeId: state.routeId, day: state.day, minute: state.minute,
       phase: state.phase, selectedReplacement: state.selectedReplacement,
       connectedToLastBus: state.connectedToLastBus,
+      walkingStarted: state.walkingStarted,
+      walkingCompleted: state.walkingCompleted,
       replacements: replacements().map(({ id, name, walkM, walkMinutes, available }) => ({ id, name, walkM, walkMinutes, available }))
     };
   }
@@ -224,13 +257,15 @@ export function createHampyeongMarketDay(options = {}) {
     state.phase = phase();
     state.selectedReplacement = replacements().some(s => s.id === data.selectedReplacement) ? data.selectedReplacement : null;
     state.connectedToLastBus = !!data.connectedToLastBus;
+    state.walkingStarted = !!data.walkingStarted;
+    state.walkingCompleted = !!data.walkingCompleted;
     state.awarded = new Set(Array.isArray(data.awarded) ? data.awarded : []);
     return true;
   }
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
+    walkingTransfer, lastBusConnection, boardingDecision, awardOnce, startWalking, completeWalking, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };
