@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { createRoadClosureController } from '../public/traffic-ext/road-closures.js';
+
+let clock = 10;
+const c = createRoadClosureController({ now: () => clock });
+const a = { roadId: 'hapjeong-crossing' }, b = { roadId: 'market-road' };
+c.set('works-hapjeong', { edgeId: 'hapjeong-crossing', from: 20, until: 60, label: '공사 중' });
+assert.equal(c.isClosed(a), false);
+clock = 20;
+assert.equal(c.isClosed(a), true);
+assert.equal(c.legal(b), true);
+const before = c.routeStamp();
+c.setTurnBan('hapjeong-crossing', 'market-road', { from: 20, until: 60 });
+assert.equal(c.blocksTurn(a, b), true);
+assert.notEqual(c.routeStamp(), before);
+const saved = c.snapshot();
+c.clear();
+assert.equal(c.isClosed(a), false);
+assert.equal(c.restore(saved), true);
+assert.equal(c.isClosed(a), true);
+assert.equal(c.blocksTurn(a, b), true);
+clock = 60;
+assert.equal(c.isClosed(a), false);
+assert.equal(c.blocksTurn(a, b), false);
+console.log('regional road controls: schedule, legal detour, restore and release OK');

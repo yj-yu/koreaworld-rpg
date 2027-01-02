@@ -14,6 +14,7 @@
 import { dayType } from '../lib/shop-hours.js';
 import { wetSpeed, bridgeSpeed } from './regional.js';
 import { humpsOf, humpAhead, HUMP_SPEED, HUMP_SPEED_BIG } from './humps.js';
+import { createRoadClosureController } from './road-closures.js';
 
 // 앞으로 움직이는 차가 끼어들면 차간 시간만으로는 과하게 제동할 수 있다.
 // 앞차가 즉시 8 m/s²로 제동하면 정지까지 v²/16 m 이동한다고 추정한다.
@@ -568,7 +569,13 @@ export function createAutopilot(X) {
   const NO_MW = new Set(['scooter_125']);
   // 지역 도로망을 다시 짜면 간선 번호가 바뀌므로 양 끝 자리로 기억한다(번호로 두면 금지가 풀리고 엉뚱한 길이 막혔다).
   const BAN = new Map(), banKey = e => [e.pts[0], e.pts[1], e.pts.at(-2), e.pts.at(-1)].map(Math.round).join();
-  const banned = e => { if (!BAN.size) return false; const t = BAN.get(banKey(e)); return t !== undefined && performance.now() - t < 3e5; };
+  const CLOSURES = X.roadClosures?.() || createRoadClosureController();
+  const closureNow = () => X.closureNow?.() ?? 0;
+  const banned = e => {
+    if (CLOSURES.isClosed(e, closureNow())) return true;
+    if (!BAN.size) return false;
+    const t = BAN.get(banKey(e)); return t !== undefined && performance.now() - t < 3e5;
+  };
   // Can this vehicle get through a one-lane road at all? Drawn alleys can be half taken by a building (Daejeon: 3.3 m left of 5.2 m).
   // Looked at from the junction before it, once a minute per road, so that the car never turns into one it has to back out of.
   const FIT = new Map(), FITS_AT = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4], FIT_ROOM = 0.1;
@@ -636,7 +643,7 @@ export function createAutopilot(X) {
       const h = hd(id); if (h < bestH) { bestH = h; bestId = id; }
       for (const [c, s] of nbrs(e)) {
         if (e === e0 && committed && c !== committed) continue;
-        if (c.dead || banned(c) || noMw && c.c === 0 && c !== e0 || tb?.has(e.id * 1048576 + c.id)) continue;
+        if (c.dead || banned(c) || CLOSURES.blocksTurn(e, c, closureNow()) || noMw && c.c === 0 && c !== e0 || tb?.has(e.id * 1048576 + c.id)) continue;
         const d = dirAt(c, s), t = turnK(e, d[0], d[1]), dot = e.dx1 * d[0] + e.dz1 * d[1];
         // 도로 등급(큰길 선호), 교차로마다 6(신호 대기 몫), 회전 각도, 좌회전은 더(신호가 길다), 유턴 크게
         // 짧은 간선(교차로 안 연결)을 끼고 두 번 꺾어 되돌아가는 것도 유턴으로 본다(반대 차로로 들어가 마주 오는 차와 맞선다).

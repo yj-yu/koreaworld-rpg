@@ -42,6 +42,7 @@ import {
 import { buildRoadSignAtlas, paintRoadTile } from './road-signs.js';
 import { laneCount, laneMin, laneOffset, laneRight, ownOff } from './lanes.js';
 import { hullFit, oncePerView, shadowHulls } from './shadow-hulls.js';
+import { createRoadClosureController } from './road-closures.js';
 
 export { buildRoadGraph, markCirculating, turnOf, viaductEdges };
 export { SIGNAL_FLAG, SIGNAL_VEH, signalFooting, signalPhaseState };
@@ -4160,6 +4161,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   // chooseNextEdge용 가짜 차(AG)는 목적지 없이 도로를 따라 돌 때 다음 길을 고른다.
   const AG = { motion: new Float64Array(14), slot: 999, len: 4.6, wid: 1.9 };
   let APM = null, apP = null;
+  const roadClosures = createRoadClosureController({ now: () => simTime });
+  let APMStatus = null;
   let apEid = -1e6;
   const apHP = { x: 0, y: 0, z: 0 }, apPO = { kind: 0, pk: 1, x: 0, y: 0, z: 0, ref: null };
   const apX = { scene,
@@ -4168,6 +4171,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     mkEdge: (c, w, pts) => mkEdge(--apEid, -1, -1, c, w, Float32Array.from(pts)), ways: (x, z, r) => streamer?.roadWaysAround ? streamer.roadWaysAround(x, z, r) : [],
     hit: (x, z, y, r) => (apHP.x = x, apHP.z = z, !!coll?.push?.(apHP, r, y)), road: (x, z) => !coll?.kindAt || coll.kindAt(x, z) === 1,
     st, get edges() { return edges; }, get nodes() { return nodes; }, get lights() { return lights; },
+    roadClosures: () => roadClosures, closureNow: () => simTime,
     spec: id => FleetSpecs[id], tb: () => graph.tb, toast: (k, o) => onToast?.(lifeText(k, o)),
     edgesNear: (x, z, f, r) => eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), f, r),
     next: e => (AG.motion[5] = st?.car?.pos?.y || 0, chooseNextEdge(AG, e)), turnOf, laneCount, pickLane, sample: sampleEdgeAt, inBox, stopRem,
@@ -4306,7 +4310,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     return { kind, d: Mround(bd) };
   }
   return {
-    siren, prepareAutopilot: apLoad,
+    siren, prepareAutopilot: apLoad, roadClosures,
     // A local map search may borrow an active tile. Search-only reads
     // never enter the simulation's cache or start a parking renderer.
     parkingTile(x, z) {
