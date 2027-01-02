@@ -45,6 +45,23 @@ function normalizeRoute(route) {
   };
 }
 
+function applyDisruptions(routes, disruptions = []) {
+  const byRoute = new Map(disruptions.map(x => [String(x.routeId), x]));
+  return routes.map(route => {
+    const d = byRoute.get(String(route.id));
+    if (!d) return route;
+    const services = (route.services?.length ? route.services : [route]).map(service => {
+      if (d.serviceId && String(service.id) !== String(d.serviceId)) return service;
+      return {
+        ...service,
+        cancelled: d.cancelled === true ? true : !!service.cancelled,
+        delayMinutes: d.delayMinutes == null ? service.delayMinutes : Math.max(0, Number(d.delayMinutes) || 0),
+      };
+    });
+    return { ...route, services };
+  });
+}
+
 function chooseBus(buses, stop, readyAt, walkMinutes, day, to) {
   const choices = (buses?.[stop] || []).filter(b => !b.cancelled && (!to || !b.to || b.to === to));
   let best = null;
@@ -118,7 +135,7 @@ function labels(status, en) {
 /** Stateful adapter used by the game UI and save/restore hooks. */
 export function createIslandReturn(config = {}) {
   const routes = config.routes || [], ports = config.ports || {}, buses = config.buses || {};
-  let state = { version: 1, status: RETURN_STATUS.IDLE, history: [], completed: [] };
+  let state = { version: 1, status: RETURN_STATUS.IDLE, history: [], completed: [], disruptions: [] };
   const emit = (event, extra = {}) => {
     state.history = [...state.history.slice(-31), { event, at: state.now ?? null }];
     state = { ...state, rewardGranted: false, ...extra };
@@ -127,7 +144,8 @@ export function createIslandReturn(config = {}) {
   };
   const snapshot = () => copy(state);
   const fail = message => { state.rewardGranted = false; config.onToast?.(message, true); return snapshot(); };
-  const routePlan = input => planReturn({ routes, ports, buses, ...input });
+  const activeRoutes = () => applyDisruptions(routes, state.disruptions);
+  const routePlan = input => planReturn({ routes: activeRoutes(), ports, buses, ...input });
 
   function select(input) {
     const plan = routePlan(input);
@@ -171,8 +189,8 @@ export function createIslandReturn(config = {}) {
   function cancel(at = state.now, reason = 'cancelled') {
     if (state.status === RETURN_STATUS.COMPLETE) return fail('이미 완료된 귀환 여정은 취소할 수 없습니다.');
     if (!state.plan) return fail('취소할 여정이 없습니다.');
-    const current = routes.map(normalizeRoute).find(r => r.id === state.plan.routeId);
-    const ordered = current?.alternatives?.length ? current.alternatives : routes.map(r => r.id).filter(id => id !== state.plan.routeId);
+    const current = activeRoutes().map(normalizeRoute).find(r => r.id === state.plan.routeId);
+    const ordered = current?.alternatives?.length ? current.alternatives : activeRoutes().map(r => r.id).filter(id => id !== state.plan.routeId);
     let alternative = null;
     for (const id of ordered) {
       const candidate = routePlan({ routeId: id, now: at, day: state.day || 0, finalStop: state.plan.finalStop });
@@ -200,6 +218,24 @@ export function createIslandReturn(config = {}) {
     const next = state.interruptedStatus || (state.reason === 'next-day-connection' || state.reason === 'missed-last-bus' ? RETURN_STATUS.PORT_WALK : (state.plan.bus ? RETURN_STATUS.BUS_WAIT : RETURN_STATUS.BOARDING));
     return emit('resume', { status: next, interruptedFrom: null });
   }
-  return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
-    restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
+  function setDisruption(input = {}) {
+    if (!input.routeId) return fail('운항정보 변경에 항로가 필요합니다.');
+    const item = {
+      routeId: String(input.routeId),
+      serviceId: input.serviceId == null ? null : String(input.serviceId),
+      cancelled: input.cancelled === true,
+      delayMinutes: input.delayMinutes == null ? null : Math.max(0, Number(input.delayMinutes) || 0),
+      reason: String(input.reason || (input.cancelled ? 'service-cancelled' : 'service-delayed')),
+    };
+    const disruptions = [...state.disruptions.filter(x => !(x.routeId === item.routeId && x.serviceId === item.serviceId)), item];
+    return emit('service-update', { disruptions });
+  }
+  function replanAfterDisruption(at = state.now) {
+    if (![RETURN_STATUS.BOARDING, RETURN_STATUS.SAILING, RETURN_STATUS.PORT_WALK, RETURN_STATUS.INTERRUPTED].includes(state.status) || !state.plan) return fail('재계산할 귀환 여정이 없습니다.');
+    const next = routePlan({ routeId: state.plan.routeId, now: Number(at), day: state.day || 0, finalStop: state.plan.finalStop });
+    if (next.reason === 'next-day-ferry' || next.reason === 'port-arrival-no-connection') return cancel(at, 'service-disruption');
+    return emit('service-replan', { status: RETURN_STATUS.BOARDING, now: at, plan: next, reason: 'service-updated', interruptedFrom: state.plan.routeId });
+  }
+  return { select, depart, arrive, reachStop, boardBus, complete, cancel, interrupt, refreshConnection, resume, setDisruption, replanAfterDisruption, snapshot, label: en => labels(state.status, en), save: snapshot,
+    restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, disruptions: Array.isArray(saved.disruptions) ? saved.disruptions : [], history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
 }

@@ -69,3 +69,21 @@ assert.equal(noService.reason, 'next-day-ferry');
 assert.deepEqual(noService.candidates, []);
 
 console.log('island-return-flow: PASS');
+
+const disruption = createIslandReturn({ routes, ports, buses });
+disruption.select({ routeId: 'island-port-a', now: 80, day: 0, finalStop: 'home' });
+s = disruption.setDisruption({
+  routeId: 'island-port-a', serviceId: 'morning', cancelled: true, reason: 'weather',
+});
+assert.equal(s.disruptions[0].reason, 'weather');
+s = disruption.replanAfterDisruption(80);
+assert.equal(s.status, RETURN_STATUS.BOARDING);
+assert.equal(s.plan.routeId, 'island-port-b');
+assert.equal(disruption.save().disruptions[0].cancelled, true);
+
+const delayUpdate = createIslandReturn({ routes, ports, buses });
+delayUpdate.select({ routeId: 'island-port-a', now: 80, day: 0, finalStop: 'home' });
+delayUpdate.setDisruption({ routeId: 'island-port-a', serviceId: 'morning', delayMinutes: 25 });
+assert.equal(delayUpdate.save().disruptions[0].delayMinutes, 25);
+
+console.log('island-return-disruption: PASS');
