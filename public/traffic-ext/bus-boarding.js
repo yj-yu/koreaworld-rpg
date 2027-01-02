@@ -421,7 +421,7 @@ export function createBusBoarding(c) {
     view();
   } });
   const checkRecoveryTransfer = () => {
-    const result = checkRecoveryTransfer();
+    const result = recovery.checkTransfer(now(), recoveryDue(stop));
     if (result?.transfer?.status === 'missed' && !recoveryPicker.active)
       recoveryPicker.open(recoveryDue(stop), result.transfer.target || recovery.status().target);
     return result;
