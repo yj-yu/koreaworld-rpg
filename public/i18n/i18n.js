@@ -419,6 +419,7 @@
     return placeEn1(t, dflt);
   }
   function placeEn1(t, dflt) { placing++; try { return deEu(placeEn0(t, dflt)).replace(/\b([A-Z][a-z]+) \1\b/g, '$1').replace(/\bWall Fortress Wall\b/, 'Wall'); } finally { placing--; } } // 'Hospital Hospital', 'Tower Tower'
+  const TRANSFER = { '': 'Transfer Center', 버스: 'Bus Transfer Center', 광역: 'Regional Transfer Center', 복합: 'Transfer Complex' };
   const PARKW = { '': 'Park', 어린이: "Children's Park", 근린: 'Neighborhood Park', 소: 'Pocket Park', 쌈지: 'Pocket Park', 체육: 'Sports Park' };
   const WING = /(?:관|아파트|상가|주택|연구|강의|실험|기숙사?|학생|행정|사무|병|별|공장|창고|씨|타워|호텔|오피스)동$|^(?:에이|비|씨|디|서울)동$/; // 건물 한 동 이름의 끝
   function placeEn0(t, dflt) {
@@ -433,7 +434,9 @@
     const out = []; let typed = 0;
     const t1 = t0.replace(/(\d+)\s?번\s?출구/g, ' Exit $1 ').replace(/(\d+)\s?구역(?![가-힣])/g, ' Zone $1 ').replace(/(\d+)\s?구간(?![가-힣])/g, ' section $1 ').replace(/\(주\)|㈜|주식회사/g, ' ').replace(/([가-힣]{1,4})(\d+)동(?=주민센터|[^가-힣]|$)/g, (m, a, n) => STEMS.has(a) ? ' ' + cap(roman(a)) + ' ' + n + '-dong ' : m).replace(/(?<=^|,\s?|[가-힣][구시군]\s)([가-힣]{1,4})([1-9]\d?(?:\.[1-9]\d?)*)동(?=\s?,|\s|$)/g, (m, a, n) => cap(roman(a)) + ' ' + n + '-dong').replace(/제?(\d+)동(?![가-힣])/g, ' Bldg $1').replace(/(\d+(?:,\d+)*)단지/g, ' Complex $1 ').replace(/(\d+)\s?층(?![가-힣])/g, ' floor $1 ').replace(/[_ㅡ;]+|(?<=[가-힣A-Za-z])\.(?=[가-힣A-Za-z])/g, ' ').replace(/(\d+)차/g, ' Phase $1 ').replace(/(?<![A-Za-z])([A-Z])동(?![가-힣])/g, ' Bldg $1 ').replace(/(?:^|\s)(원|투|쓰리)\s(?=아이에프씨)/, (m, x) => ' ' + { 원: 'One', 투: 'Two', 쓰리: 'Three' }[x] + ' ').replace(/(?<=[가-힣])(?:특별)?시립(?=[가-힣]{2})/g, m => m.length > 2 ? ' Metropolitan ' : ' Municipal ') // 29차: 'Teukbyeolsirip'
       // 29차 비평: 번호 붙은 공원('주교7호어린이공원', '미사소공원1', '고촌제1근린공원', '삼송어린이1공원')과 공원 앞 교차로가 'Children Gongwon', 'Sogong Won'
-      .replace(/(?<=[가-힣])제?(\d+)호?(어린이|근린|소|쌈지|체육)?공원(?![가-힣])/g, (m, n, k) => ' ' + n + ' ' + PARKW[k || ''] + ' ').replace(/(?<=[가-힣])(어린이|근린|소|쌈지|체육)?(\d+)?공원(\d+)(?![가-힣\d])/g, (m, k, a, n) => ' ' + PARKW[k || ''] + ' ' + n + ' ').replace(/(?<=[가-힣])(어린이|근린|쌈지|체육)(\d+)공원(?![가-힣])/g, (m, k, n) => ' ' + PARKW[k] + ' ' + n + ' ').replace(/(?<=[가-힣]{2})공원(?=삼거리|사거리|오거리|교차로|입구|정문|후문)/g, ' Park ').replace(/(?<=[가-힣\d]{2}|[A-Za-z])(어린이|근린|쌈지|체육|소)공원(?![가-힣\d])/g, (m, k) => ' ' + PARKW[k] + ' ');
+      .replace(/(?<=[가-힣])제?(\d+)호?(어린이|근린|소|쌈지|체육)?공원(?![가-힣])/g, (m, n, k) => ' ' + n + ' ' + PARKW[k || ''] + ' ').replace(/(?<=[가-힣])(어린이|근린|소|쌈지|체육)?(\d+)?공원(\d+)(?![가-힣\d])/g, (m, k, a, n) => ' ' + PARKW[k || ''] + ' ' + n + ' ').replace(/(?<=[가-힣])(어린이|근린|쌈지|체육)(\d+)공원(?![가-힣])/g, (m, k, n) => ' ' + PARKW[k] + ' ' + n + ' ').replace(/(?<=[가-힣]{2})공원(?=삼거리|사거리|오거리|교차로|입구|정문|후문)/g, ' Park ').replace(/(?<=[가-힣\d]{2}|[A-Za-z])(어린이|근린|쌈지|체육|소)공원(?![가-힣\d])/g, (m, k) => ' ' + PARKW[k] + ' ')
+      // Bus stop names: '서울역버스환승센터(3번승강장)', '영천시장(중)' (centre lane stop). They read 'Beoshwanseungsenteo(3Beonseunggangjang)', '(Jung)'.
+      .replace(/(?<=[가-힣\d])(버스|광역|복합)?환승센터/g, (m, k) => ' ' + TRANSFER[k || ''] + ' ').replace(/\(?\s*(\d+)\s?번\s?승강장\s*\)?/g, ' \u0001Platform\u0002$1 ').replace(/(?<=[가-힣\d)\s])\(중\)(?=\s|$)/g, ' \u0001center\u0002lane ');
     const ws1 = t1.split(/\s+/);
     for (let [wi, w] of ws1.entries()) {
       if (!w || !HAN.test(w)) { if (w) out.push(w); continue; }
@@ -472,6 +475,7 @@
     }
     let r = out.join(' ').replace(/\s+/g, ' ').trim();
     if (typed) r = r.replace(/ (Bldg|Complex) (?=\d)/, ', $1 ');
+    r = r.replace(/ ?\u0001/g, ', ').replace(/\u0002/g, ' ').replace(/^, /, '');
     return flr(r) || t1.split(/\s+/).map(w => HAN.test(w) ? cap(roman(w)) : w).join(' ').trim();
   }
   const personEn = t => { const w = sq(t); return /^[가-힣]{2,4}$/.test(w) && SUR[w[0]] ? SUR[w[0]] + ' ' + cap(roman(w.slice(1))) : placeEn(w); };
@@ -560,10 +564,14 @@
     const ad = ADDR.exec(t0);
     if (ad && !exact.has(t0)) return nameKo(f, ad[3]) + ', ' + placeEn(ad[2]) + ', ' + placeEn(ad[1]);
     const t = t0, r0 = rc; let e = f(t);
-    if (HAN.test(e.replace(/\([^()]*\)/g, ''))) return lastKo(e);
+    if (HAN.test(e.replace(/\([^()]*\)/g, ''))) return made(lastKo(e));
     const k = t.replace(/\s*[()]\s*/g, ' ').trim().replace(/(공인중개사|중개)사무$/, '$1사무소'); // 19차: 간판 자료가 잘린 '...사무'는 원래 낱말로
-    return rc > r0 && e !== t && !e.includes('(' + t + ')') ? e + ' (' + k + ')' : e;
+    return rc > r0 && e !== t && !e.includes('(' + t + ')') ? made(e + ' (' + k + ')') : made(e);
   }
+  // A label made here, 'Singyo-dong (신교동)', reaches the page as text and was read again: the original in the
+  // brackets came out as 'Singyo-dong (Singyo-dong)', a stop as '(seouryeokbeoseuhwanseung Center ...)'. Keep it as made.
+  const labels = new Set();
+  function made(r) { if (HAN.test(r)) { if (labels.size > 4000) labels.clear(); labels.add(r); } return r; }
   // 18차 비평: 서랍 목록의 'X (Y)' (이름 (구), 직업 (학력), 이름 (구, 인근)): 두 쪽을 따로, 쉼표 조각마다 옮긴다 (이름은 이름 규칙)
   const soft1 = x => { const r = find(x) ?? core(x); if (r != null && !HAN.test(r)) return r; if (nameLike(x)) { const q = romanize(x); if (!HAN.test(q)) return q; } const pm = /^([^가-힣]+)([가-힣][\s\S]*)$/.exec(x); if (pm) { const q = soft1(pm[2]); if (q != null) return pm[1] + q; } return null; }; // 28차: 시각, 그림 글자 앞 ('☀️ 10:29 초량2동, 동구, 부산')
   const soft = x => { if (!HAN.test(x)) return x; const r = soft1(x); if (r != null) return r; const ps = x.split(', '); if (ps.length < 2) return null; const o = ps.map(soft); return o.every(v => v != null) ? o.join(', ') : null; };
@@ -573,6 +581,7 @@
     if (typeof s !== 'string' || !HAN.test(s)) return s;
     const c = cache.get(s);
     if (c !== undefined) return c;
+    if (labels.has(s) || labels.has(s.trim())) return s;
     // 22차 비평: 시민 이야기(npc-story.js)는 고른 문장 묶음 사이를 빈칸 둘로 잇는다. 묶음마다 따로 옮겨야 두 문장 키가 맞는다 ('Juro ... Jinaeyo' 없이)
     if (/[가-힣.?!요] {2,}\S/.test(s)) { const ps = s.trim().split(/ {2,}/); if (ps.length > 1) { const r = ps.map(tr).join(' '); cache.set(s, r); return r; } }
     const t0 = sq(s);
