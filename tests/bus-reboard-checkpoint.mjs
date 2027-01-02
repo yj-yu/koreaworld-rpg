@@ -43,7 +43,13 @@ const trip2 = {};
 const resumed = store.restore(checkpoint, trip2, { ...route }, [], alight);
 assert.ok(resumed?.resumed);
 assert.equal(resumed.reservation, null);
+// A loop transition must not discard a same-route reboard checkpoint.
+assert.ok(store.restore(checkpoint, {}, { ...route, loop: 1 }, [], alight)?.resumed);
 assert.equal(store.restore(checkpoint, {}, { ...route, showNo: '순환99' }, [], alight), null);
+// A saved reservation is tied to its physical loop visit, not just its name.
+const looped = { ...route, loop: 1, i: 4, e: { sn: '부산진구청', stopS: 140 } };
+const loopStops = [{ name: '부산진구청', raw: '부산진구청', at: 140, index: 4, loop: 1, edge: looped.e }];
+assert.equal(store.restore({ ...checkpoint, alight: { ...checkpoint.route, name: '부산진구청', raw: '부산진구청', at: 140, index: 4, loop: 0 } }, {}, looped, loopStops, alight), null);
 
 // The arrival event is keyed by loop + route index, so passing the same named
 // stop on a later loop is a distinct physical visit.

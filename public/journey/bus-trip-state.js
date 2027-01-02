@@ -59,7 +59,10 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     if (state.route.no && no && state.route.no !== no) return false;
     if (state.route.name && name && state.route.name !== name) return false;
     if (state.route.direction && direction && state.route.direction !== direction) return false;
-    if (Number.isInteger(state.route.loop) && Number.isInteger(riding.loop) && state.route.loop !== riding.loop) return false;
+    // A loop counter is a physical-visit cursor, not route identity. After a
+    // player gets off by mistake, the next same-direction bus may be on the
+    // following lap; keep the checkpoint resumable while reservation matching
+    // below remains strict about the exact physical visit.
     return true;
   };
   const restore = (state, trip, riding, stops, alight) => {
