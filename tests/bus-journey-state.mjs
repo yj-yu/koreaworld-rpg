@@ -85,3 +85,5 @@ assert.deepEqual(historyState.arrivals().map(item => item.stop.index), [3, 9], '
 const historyResume = createBusJourneyState();
 assert.deepEqual(historyResume.restore(tripA, [repeatVisit], historyState.snapshot()).action, 'restore');
 assert.deepEqual(historyResume.arrivals().map(item => item.stop.index), [3, 9], 'arrival history survives save restore');
+assert.deepEqual(historyResume.events().map(item => item.action), ['board', 'reserve', 'alight', 'reboard', 'reserve', 'alight', 'restore'], 'transition journal survives restore');
+assert.equal(historyResume.events().at(-1).phase, 'alighted');
