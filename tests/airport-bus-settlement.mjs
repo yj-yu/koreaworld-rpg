@@ -69,6 +69,16 @@ test('receipt summary exposes totals and refund eligibility without duplicate mu
   assert.equal(s.snapshot().summary.refunded, 0);
 });
 
+test('full history is a separate immutable view from the wallet preview', () => {
+  const sv = {}; let now = 5000000; const s = createAirportBusSettlement(sv, null, () => now);
+  s.board({ route, from: '김해국제공항', to: '동대구', air: fare(6000), at: now });
+  s.alight({ to: '동대구', at: now });
+  const records = s.history();
+  records[0].to = '변조';
+  assert.equal(s.history()[0].to, '동대구');
+  assert.equal(s.snapshot().ledger[0].to, '동대구');
+});
+
 test('expired transfer is removed from storage and snapshots cannot mutate history', () => {
   const sv = {}, saves = []; let now = 4000000;
   const s = createAirportBusSettlement(sv, () => saves.push(JSON.parse(JSON.stringify(sv.airportBusSettlement))), () => now);
