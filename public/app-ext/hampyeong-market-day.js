@@ -30,6 +30,7 @@ const fmtTime = minute => {
 };
 const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 const buttonStyle = 'min-height:44px;touch-action:manipulation;';
+const UI_STORAGE_KEY = 'koop.kw02.hampyeong-market.ui.v1';
 
 
 function distanceM(a, b) {
@@ -47,6 +48,18 @@ export function marketClock(now = localClock()) {
   const minute = now.minute;
   const active = market && minute >= 300 && minute < 900;
   return { ...now, market, active, label: active ? '장날 우회 운행' : market ? '장날(정상 운행 시간)' : '정상 노선' };
+}
+
+export function marketUiKey(clock) {
+  return clock.date.toISOString().slice(0, 10) + '/' + clock.day + '/' + clock.minute;
+}
+
+export function isMarketUiDismissed(serialized, clock) {
+  try {
+    return JSON.parse(serialized || 'null')?.key === marketUiKey(clock);
+  } catch {
+    return false;
+  }
 }
 
 export function makeMarketSummary(service, clock) {
@@ -106,6 +119,19 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     const ll = playerLL(game);
     return !!ll && distanceM(ll, CENTER) <= RANGE_M;
   };
+  const uiKey = () => marketUiKey(selectedClock());
+  const persistDismissed = value => {
+    try {
+      localStorage.setItem(UI_STORAGE_KEY, value ? JSON.stringify({ key: uiKey() }) : '');
+    } catch {}
+  };
+  const wasDismissed = () => {
+    try {
+      return isMarketUiDismissed(localStorage.getItem(UI_STORAGE_KEY), selectedClock());
+    } catch {
+      return false;
+    }
+  };
   const persist = () => {
     try {
       localStorage.setItem(STORAGE_KEY, service.save());
@@ -139,6 +165,8 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
       selectedDate = value;
       datePinned = true;
+      dismissed = false;
+      persistDismissed(false);
       const parts = value.split('-').map(Number);
       service.tick({ day: parts[2], minute: selectedClock().minute });
       persist();
@@ -167,9 +195,10 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     });
   };
   let dismissed = false, lastMinute = '';
-  const close = () => { dismissed = true; root.style.display = 'none'; };
+  const close = () => { dismissed = true; persistDismissed(true); root.style.display = 'none'; };
   const open = () => {
     dismissed = false;
+    persistDismissed(false);
     render();
     root.style.display = 'block';
   };
@@ -189,7 +218,7 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       root.style.display = 'none';
       dismissed = false;
       persist();
-    } else if (!dismissed) open();
+    } else if (!dismissed && !wasDismissed()) open();
   };
   game.hampyeongMarketDay = {
     service, open, close, snapshot: service.snapshot,

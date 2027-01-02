@@ -60,3 +60,11 @@ test('market status exposes return time and next market day for the HUD', () => 
   assert.equal(service.marketStatus().nextMarketDay, 17);
   assert.equal(service.marketStatus().phase, 'normal');
 });
+
+test('closed HUD persists for the same selected Seoul date and minute, then reopens after time advances', () => {
+  const clock = marketClock({ date: new Date('2027-01-12T12:00:00+09:00'), day: 12, minute: 360 });
+  const saved = JSON.stringify({ key: marketUiKey(clock) });
+  assert.equal(isMarketUiDismissed(saved, clock), true);
+  assert.equal(isMarketUiDismissed(saved, { ...clock, minute: 361 }), false);
+  assert.equal(isMarketUiDismissed(saved, { ...clock, date: new Date('2027-01-17T12:00:00+09:00'), day: 17 }), false);
+});
