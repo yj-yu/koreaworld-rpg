@@ -1,11 +1,12 @@
 // Protected old trees outside Seoul: 8,250 village and shrine trees and natural monuments, each with the height and girth of its register.
 // One module of public/nature/index.js. The bole, main limbs, props and what stands at the foot join the shared mesh there; the leaves are
-// trees of the streamer's own pools (crowns.js), so a site costs no draw call.
+// trees of the streamer's own pools (crowns.js), so a site costs no draw call. A visitor at the plate can read it (../read.js, notes.js).
 // Documented (Korea Forest Service, Korea Heritage Service): species, height, girth, age, number of trees, place, class.
 // Estimated: the exact spot (spot.js), branching (shape.js), what stands round the tree (dress.js), sizes the register leaves empty.
 import { hash } from '../../nature/kit.js';
 import { catalogue, tileReader } from '../tiles.js';
 import { frame, toWay } from '../place.js';
+import { bindReader } from '../read.js';
 import { boleOf, drawBole, drawRoots } from './bole.js';
 import { cavityOf, choose, dress } from './dress.js';
 import { drawLimbs } from './limbs.js';
@@ -31,6 +32,7 @@ export async function load(env) {
 
 export function sites(D, x, z, r, env) {
   D.list.length = 0;
+  bindReader(env);
   return D.reader.near(env, x, z, r, D.list).filter(s => hypot(s.x - x, s.z - z) - s.r < r);
 }
 
@@ -57,7 +59,10 @@ export function* build(s, env, out) {
     const a = front + (i % 2 ? -1 : 1) * (.35 + .35 * i), [u, v] = dir(a), q = reach + .75; yield;
     if (!plot.free(x + u * q, z + v * q, .6)) continue;
     plot.claim(x + u * q, z + v * q, .8);
-    plate(out.near, out, frame(env, x + u * q, z + v * q, a + PI / 2, 0), wording(s, F), seed & 1023); break;
+    plate(out.near, out, frame(env, x + u * q, z + v * q, a + PI / 2, 0), wording(s, F), seed & 1023);
+    // read.js offers the plate to a visitor who stands before it; the sentences load on the first read
+    out.marker = { heritage: s.rank ? s.label : '보호수', prompt: '보호수 안내판 읽기', x: x + u * q, z: z + v * q, y: env.H(x + u * q, z + v * q), read: () => import('./notes.js').then(n => n.reading(s, F)) };
+    break;
   }
   if (others < 1) return;
   const spots = yield* companions(env, plot, x, z, others, max(reach + 2.5, height * .42), r * .8, seed);

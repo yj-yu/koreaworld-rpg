@@ -968,7 +968,7 @@ const owners = [
   [/^(?:public\/grounds\/(?:farms\/|pits\/rows|golf\/surface|barriers\/lay)|public\/data\/grounds\/farms_|scripts\/(?:bake-grounds-farms\.mjs|lib\/grounds\/(?:[\w-]+\.mjs|farms\/|pits\/))|data\/grounds\/farms|public\/countryside\/(?:animals\/(?:farmyards|sheds)|works\/(?:ground|parts)|town\/forms|field\/parts)\.js|tests\/lib\/grounds-farms\.mjs)/, ['grounds-farms', 'grounds-farms-data', 'grounds-farms-bake']],
   [/^(?:public\/korea\/sg_|scripts\/paint-farms-ground\.mjs|scripts\/lib\/grounds\/ground-paint\.mjs)/, ['grounds-farms-bake']],
   [/^(?:public\/grounds\/barriers\/|public\/data\/grounds\/barriers_|scripts\/(?:bake-grounds-barriers\.mjs|lib\/grounds\/(?:[\w-]+\.mjs|barriers\/))|data\/grounds\/barrier)/, ['grounds-barriers', 'grounds-barriers-data', 'grounds-barriers-yards', 'grounds-barriers-drawn']],
-  [/^public\/countryside\/village\//, ['countryside-village']],
+  [/^public\/countryside\/village\//, ['countryside-village', 'village-gate-read']],
   [/^public\/countryside\/yard\//, ['countryside-yard']],
   [/^public\/countryside\/field\//, ['countryside-field']],
   [/^public\/countryside\/hill\//, ['countryside-hill']],
@@ -1026,7 +1026,7 @@ const owners = [
   // Heritage sites and old trees outside Seoul, drawn by the nature system.
   [/^(?:data\/heritage\/(?:protected-trees|tree-coordinate-repairs)\.csv|scripts\/journey\/tree-(?:directory|register)\.mjs|public\/data\/(?:tree-local\/|heritage-kr\/t_))/,
     ['tree-coordinate-repairs', 'tree-directory', 'district-walk-data']],
-  [/^(?:public\/(?:heritage-kr|data\/heritage-kr)\/|scripts\/heritage-kr\/|data\/heritage\/|public\/nature\/(?:index|kit)\.js$)/, ['heritage-kr', 'heritage-kr-read', 'heritage-kr-temple', 'heritage-kr-figures', 'heritage-kr-timber', 'heritage-kr-earth', 'heritage-kr-trees', 'data-contracts']],
+  [/^(?:public\/(?:heritage-kr|data\/heritage-kr)\/|scripts\/heritage-kr\/|data\/heritage\/|public\/nature\/(?:index|kit)\.js$)/, ['heritage-kr', 'heritage-kr-read', 'heritage-kr-tree-read', 'heritage-kr-temple', 'heritage-kr-figures', 'heritage-kr-timber', 'heritage-kr-earth', 'heritage-kr-trees', 'data-contracts']],
   // The same ground modules serve Seongdong Xi Riverview in Yongdap-dong.
   [/^(?:public\/(?:nature\/(?:imun-[a-z]+|yongdap-[a-z]+|kit)|lib\/(?:imun-range|park-range)|props-ext\/park-planting|props\/underground-areas)\.js|public\/data\/nature\/yongdap-ground\.bin|scripts\/(?:imun-estates|yongdap-estate)\/|scripts\/lib\/seoul-new-estates\.json|public\/chunks\/c_12_(?:-1|0)\.bin|public\/data\/site-(?:veh|big)\/p_1_(?:-1|0)\.bin)/, ['yongdap-estate', 'park-range']],
   // Ground, planting and furniture of the new estates of Imun and Hwigyeong.

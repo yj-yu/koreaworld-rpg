@@ -1,5 +1,6 @@
 // Reading the notice at a heritage site. Standing before a board of index.js offers "read the notice": a card with the class of the
-// register and a plain account of what this form of monument is (notes.js, loaded on the first read). Active only within 5 m of a board,
+// register and a plain account of what this form of monument is (notes.js, loaded on the first read). A marker may bring its own prompt
+// and lines (`prompt`, `read`: the plate of a protected tree, trees/index.js). Active only within 5 m of a board,
 // one shared entry for the whole country and no frame loop of its own: the interaction registry asks when the player is near something.
 const RANGE = 5;
 const slots = new WeakMap();
@@ -31,13 +32,13 @@ export function bindReader(env) {
         if (!hit) return;
         const { key, m } = hit;
         out.push({
-          kind: 'visit', x: m.x, z: m.z, d: hit.d, r: RANGE, icon: '🪧', label: '국가유산 안내판 읽기',
+          kind: 'visit', x: m.x, z: m.z, d: hit.d, r: RANGE, icon: '🪧', label: m.prompt || '국가유산 안내판 읽기',
           async run() {
             const still = () => { const q = globalThis.__game?.st?.pos; return q && globalThis.__game.interact === interact && env.markers?.get(key) === m && Math.hypot(q.x - m.x, q.z - m.z) <= RANGE + 1; };
-            try { notes ||= await import(new URL('./notes.js', import.meta.url).href); } catch { notes = null; }
+            let lines = null;
+            try { lines = m.read ? await m.read() : (notes ||= await import(new URL('./notes.js', import.meta.url).href)).reading(m.heritage, m.rank); } catch { lines = null; }
             if (!still()) return;
-            if (!notes) return interact.show(m.heritage, ['안내문을 불러오지 못했습니다.'], []);
-            return interact.show(m.heritage, notes.reading(m.heritage, m.rank), []);
+            return interact.show(m.heritage, lines || ['안내문을 불러오지 못했습니다.'], []);
           },
         });
       },

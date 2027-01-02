@@ -27,6 +27,11 @@ let known;
 // An abandoned generator, replacement or dropped village has no lasting entry.
 const restPlaces = new WeakMap();
 let reader, opening, notice, loadingNotice;
+// The card of an entrance (gate-read.js) is fetched when the first entrance with something to look at is built.
+let gateReader;
+function offerGate(env) {
+  (gateReader ||= import('./gate-read.js')).then(m => m.bindReader(env), () => { gateReader = null; });
+}
 export function load() {
   return { nearby: [], boards: [], boardVisit:0 };
 }
@@ -196,5 +201,10 @@ export function* build(site, env, out) {
     // Keep the same order as people/crews/villages.js, including occupied platforms.
     if (p.kind === 'platform' || p.kind === 'pavilion') time.rest++;
     yield;
+  }
+  if (!site.from && site.customs.gate && pieces.length) {
+    const { x, z } = site.v.gate, { gate } = site.customs;
+    out.marker = { entrance: gate.kind, birds: gate.birds || 0, county: site.town.county, town: site.town.town, x, z, y: env.H(x, z) };
+    offerGate(env);
   }
 }
