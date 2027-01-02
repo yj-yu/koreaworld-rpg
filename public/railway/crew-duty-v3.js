@@ -1,0 +1,24 @@
+// KW24 railway v3 browser integration. Lazy-loaded by index after the world is interactive.
+import {ACTIONS,STATIONS,stationAt,freshState,decode,encode,reduce,canReward,evaluation,shiftFor} from './crew-duty-v3-core.js';
+const KEY='koreaworld.railway-crew-duty.v3', G=()=>window.__game, en=()=>document.documentElement.lang==='en', t=(ko,english)=>en()?english:ko;
+let state;let mounted=false;const read=()=>{try{return decode(localStorage.getItem(KEY));}catch{return null;}};state=read()||freshState();
+const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const card=async(title,body,choices)=>{const visit=await import('../god/visit.js');return new Promise(done=>visit.sideCard(`<div class="k" translate="no">${esc(title)}</div><p class="t" translate="no">${esc(body)}</p>`,choices.map(x=>({t:x.label,aria:x.aria||x.label})),done,t('나가기','Leave')));};
+const save=()=>{try{localStorage.setItem(KEY,encode(state));}catch{}};
+const summary=()=>{const e=evaluation(state);return t(`개찰 ${e.checks} · 안내 ${e.guidance} · 지연 ${e.delay} · 인계 ${e.handover}`,`Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover}`);};
+const menu=()=>state.phase==='off-duty'?[{label:t('근무표 서명','Sign roster'),a:'sign'},{label:t('취소','Cancel'),a:'cancel'}]:state.phase==='signed-on'?[{label:t('열차 인수','Accept train'),a:'accept'},{label:t('취소','Cancel'),a:'cancel'}]:state.phase==='on-board'?[{label:t('구간 개찰','Check section'),a:'check'},{label:t('오승객 안내','Guide passenger'),a:'guide'},{label:t('근무 취소','Cancel duty'),a:'cancel'}]:state.phase==='service-check'?[{label:t('오승객 안내','Guide passenger'),a:'guide'},{label:t('지연 보고','Report delay'),a:'delay'},{label:t('근무 취소','Cancel duty'),a:'cancel'}]:state.phase==='delay-report'?[{label:t('인계 완료','Complete handover'),a:'handover'},{label:t('근무 취소','Cancel duty'),a:'cancel'}]:[{label:t('평가 화면 닫기','Close evaluation'),a:'finish'}];
+async function open(st) {
+ if(state.stationId!==st.id){if(state.phase!=='off-duty'){G()?.toast?.(t('진행 중인 근무지로 돌아가세요. ','Return to the active station: ')+STATIONS.find(x=>x.id===state.stationId)?.name);return;}state={...freshState(st.id),completed:state.completed,rewardedShifts:state.rewardedShifts};}
+ const chosen=await card(t(`${st.name} · 승무 교대`,`${st.en} · Crew change`),state.lastResult||t('근무표에 서명하면 열차를 인수합니다.','Sign the roster to take over the train.'),menu());if(chosen<0)return;
+ const a=menu()[chosen];if(!a)return;
+ if(a.a==='cancel')state=reduce(state,ACTIONS.CANCEL);
+ if(a.a==='sign')state=reduce(state,ACTIONS.SIGN_ON,{shiftId:shiftFor(st).id});
+ if(a.a==='accept')state=reduce(state,ACTIONS.ACCEPT);
+ if(a.a==='check'){const r=await card(t('구간 개찰','Section check'),t('승차권 유형을 선택하세요.','Choose the ticket type.'),['general','transfer','child'].map((x,i)=>({label:t(['일반 승차','환승 승차','어린이 승차'][i],['General','Transfer','Child'][i]),aria:x})).concat({label:t('취소','Cancel')}));if(r>=0&&r<3)state=reduce(state,ACTIONS.CHECK_TICKET,{ticket:['general','transfer','child'][r]});}
+ if(a.a==='guide'){const r=await card(t('오승객 안내','Passenger guidance'),t('환승 승객인지 목적지 승객인지 판단하세요.','Decide whether this is a transfer passenger.'),[{label:t('환승 승강장','Transfer platform'),aria:'transfer'},{label:t('현재 객차','Current car'),aria:'board'},{label:t('취소','Cancel')}]);if(r>=0&&r<2)state=reduce(state,ACTIONS.GUIDE,{destination:r?'board':'transfer'});}
+ if(a.a==='delay'){const r=await card(t('지연 보고','Delay report'),t('운행일지에 지연 시간을 기록하세요.','Record delay minutes.'),['0','5','20'].map(x=>({label:t(x==='0'?'지연 없음':x+'분 지연',x==='0'?'No delay':x+' minute delay')})).concat({label:t('취소','Cancel')}));if(r>=0&&r<3)state=reduce(state,ACTIONS.REPORT_DELAY,{minutes:[0,5,20][r]});}
+ if(a.a==='handover')state=reduce(state,ACTIONS.HANDOVER,{note:t('다음 승무원에게 지연과 승객 상황을 인계함','Delay and passenger context handed over')});
+ if(a.a==='finish'){const eligible=canReward(state);state=reduce(state,ACTIONS.FINISH);if(eligible){const q=await G()?.ensureQuests?.().catch(()=>null);q?.addXp?.(evaluation(state).grade==='우수'?30:15);G()?.toast?.(t('철도 근무 보상을 받았습니다.','Railway duty reward received.'));}await card(t('근무 평가','Duty evaluation'),summary()+` · ${state.lastResult||''}`,[{label:t('확인','Done')}]);}
+ save();if(state.phase!=='off-duty'||a.a==='sign'||a.a==='accept')setTimeout(()=>open(st),0);
+}
+export function start(){const g=G();if(!g?.interact?.register||mounted)return mounted;const o=g.manifest?.origin;if(!o)return false;mounted=true;g.interact.register({near(x,z,out){for(const st of STATIONS){const px=(st.lon-o.lon)*o.kx,pz=(o.lat-st.lat)*o.kz,d=Math.hypot(x-px,z-pz);if(d<52)out.push({kind:'railway-crew-duty-v3',placeId:`railway-v3-${st.id}`,x:px,z:pz,r:52,d,icon:'🚆',label:t('승무 교대실','Crew change room'),run:()=>open(st)});}}});g.railwayCrewDutyV3={get state(){return state;},stationAt,evaluation,reset(){state=freshState();save();}};return true;}

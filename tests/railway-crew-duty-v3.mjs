@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {ACTIONS,STATIONS,freshState,encode,decode,reduce,canReward,evaluation,stationAt,shiftFor} from '../public/railway/crew-duty-v3-core.js';
+const run=(id='daejeon')=>{let s=freshState(id);s=reduce(s,ACTIONS.SIGN_ON,{shiftId:shiftFor(STATIONS.find(x=>x.id===id)).id});return reduce(s,ACTIONS.ACCEPT);};
+const expected=['general','transfer','child','transfer','general','child','child','general','transfer'];
+let s=run();assert.equal(s.phase,'on-board');for(const x of expected)s=reduce(s,ACTIONS.CHECK_TICKET,{ticket:x});assert.equal(s.phase,'service-check');assert.equal(s.checked,9);assert.equal(s.correctChecks,9);
+s=reduce(s,ACTIONS.GUIDE,{destination:'transfer'});assert.equal(s.correctGuidance,1);s=reduce(s,ACTIONS.REPORT_DELAY,{minutes:20});assert.equal(s.phase,'delay-report');s=reduce(s,ACTIONS.HANDOVER,{note:'다음 승무원에게 지연을 인계함'});assert.equal(s.handedOver,true);s=reduce(s,ACTIONS.FINISH);assert.equal(s.phase,'off-duty');assert.equal(s.completed,1);assert.equal(s.rewardedShifts.length,1);assert.equal(canReward(s),false);assert.equal(decode(encode(s)).completed,1);
+let w=run('busan');w=reduce(w,ACTIONS.CHECK_TICKET,{ticket:'transfer'});assert.equal(w.correctChecks,0);assert.equal(reduce(w,ACTIONS.CANCEL).phase,'off-duty');
+let r=run('suncheon');r=reduce(r,ACTIONS.CHECK_TICKET,{ticket:'general'});const rr=decode(encode(r));assert.equal(rr.phase,'on-board');assert.equal(rr.checked,1);assert.equal(rr.segmentIndex,0);
+let n=run();for(const x of expected)n=reduce(n,ACTIONS.CHECK_TICKET,{ticket:x});n=reduce(n,ACTIONS.REPORT_DELAY,{minutes:0});n=reduce(n,ACTIONS.HANDOVER,{note:'충분한 인계 메모'});assert.equal(n.handedOver,true);assert.equal(n.delayMinutes,0);
+const dup={...s,rewardedShifts:[s.shiftId]};assert.equal(canReward(dup),false);assert.equal(stationAt(36.3327,127.4348).id,'daejeon');assert.equal(stationAt(0,0),null);assert.equal(evaluation(s).checks,'9/9');assert.equal(decode('{bad-json'),null);console.log('KW24 v3 railway playable flow, cancel, restore, handover and reward guard OK');
