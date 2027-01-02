@@ -15,10 +15,17 @@ const num = (name, fallback) => {
 };
 const localClock = () => {
   const forced = q().get('kw02-date');
-  const date = forced && /^\d{4}-\d{2}-\d{2}$/.test(forced) ? new Date(forced + 'T12:00:00+09:00') : new Date();
-  const korea = new Date(date.getTime() + 9 * 3600000);
-  const minute = num('kw02-minute', korea.getUTCHours() * 60 + korea.getUTCMinutes());
-  return { date, day: korea.getUTCDate(), minute: ((minute % DAY) + DAY) % DAY };
+  if (forced && /^\\d{4}-\\d{2}-\\d{2}$/.test(forced)) {
+    const date = new Date(forced + 'T12:00:00+09:00');
+    const minute = num('kw02-minute', 720);
+    return { date, day: Number(forced.slice(-2)), minute: ((minute % DAY) + DAY) % DAY };
+  }
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(new Date()).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+  const minute = num('kw02-minute', Number(parts.hour) * 60 + Number(parts.minute));
+  return { date: new Date(), day: Number(parts.day), minute: ((minute % DAY) + DAY) % DAY };
 };
 const fmtTime = minute => {
   const m = ((Math.round(minute) % DAY) + DAY) % DAY;
@@ -82,8 +89,15 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
   root.id = 'kw02-market-day';
   root.dataset.testid = 'kw02-market-day';
   root.setAttribute('aria-label', '함평 장날 임시 정류장');
+  root.setAttribute('aria-live', 'polite');
   root.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:1200;width:min(360px,calc(100vw - 28px));max-height:min(72vh,520px);overflow:auto;padding:14px;border:1px solid #f2b84b;border-radius:16px;background:rgba(20,24,31,.96);color:#f7f7f2;box-shadow:0 12px 40px #0008;font:14px/1.45 system-ui,sans-serif;display:none';
-  doc.body.append(root);
+  const launcher = doc.createElement('button');
+  launcher.id = 'kw02-market-day-launcher';
+  launcher.type = 'button';
+  launcher.textContent = '함평 버스 안내';
+  launcher.setAttribute('aria-label', '함평 장날 버스 안내 다시 열기');
+  launcher.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:1199;min-height:44px;padding:10px 14px;border:1px solid #f2b84b;border-radius:999px;background:#172033;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 8px 24px #0006;touch-action:manipulation;display:none';
+  doc.body.append(root, launcher);
 
   const nearby = () => {
     if (q().get('kw02') === '1') return true;
@@ -91,6 +105,7 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     return !!ll && distanceM(ll, CENTER) <= RANGE_M;
   };
   const persist = () => { try { localStorage.setItem(STORAGE_KEY, service.save()); } catch {} };
+  const announce = () => doc.dispatchEvent(new CustomEvent('kw02-market-day-change', { detail: service.routePlan() }));
   const render = () => {
     const c = marketClock();
     service.tick({ day: c.day, minute: c.minute });
@@ -111,11 +126,13 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     root.querySelectorAll('[data-stop]').forEach(button => button.addEventListener('click', () => {
       service.selectReplacement(button.dataset.stop);
       persist();
+      announce();
       render();
     }));
     root.querySelector('[data-cancel]')?.addEventListener('click', () => {
       service.cancelSelection();
       persist();
+      announce();
       render();
     });
     root.querySelector('[data-walk]')?.addEventListener('click', () => {
@@ -125,20 +142,24 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     });
   };
   let dismissed = false, lastMinute = '';
-  const close = () => { dismissed = true; root.style.display = 'none'; };
+  const close = () => { dismissed = true; root.style.display = 'none'; launcher.style.display = 'block'; };
   const open = () => {
     dismissed = false;
     render();
     root.style.display = 'block';
+    launcher.style.display = 'none';
   };
+  launcher.addEventListener('click', open);
   const update = () => {
     if (!nearby()) {
       root.style.display = 'none';
+      launcher.style.display = 'none';
       lastMinute = '';
       dismissed = false;
       return;
     }
     const clock = marketClock();
+    launcher.textContent = clock.active ? '함평 장날 안내 다시 열기' : '함평 버스 안내';
     const key = clock.day + '/' + clock.minute;
     if (key === lastMinute) return;
     lastMinute = key;
@@ -148,9 +169,14 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       dismissed = false;
       persist();
     } else if (!dismissed) open();
+    else launcher.style.display = 'block';
   };
-  game.hampyeongMarketDay = { service, open, close, snapshot: service.snapshot };
+  game.hampyeongMarketDay = {
+    service, open, close, snapshot: service.snapshot,
+    routePlan: service.routePlan,
+    get state() { return service.state; }
+  };
   update();
   const timer = setInterval(update, 2000);
-  return { service, open, dispose() { clearInterval(timer); root.remove(); delete game.hampyeongMarketDay; } };
+  return { service, open, dispose() { clearInterval(timer); root.remove(); launcher.remove(); delete game.hampyeongMarketDay; } };
 }

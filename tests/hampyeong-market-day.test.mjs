@@ -52,3 +52,18 @@ test('non-market day and next-day rollover do not retain stale detour state', ()
   assert.equal(service.active(), false);
   assert.equal(service.state.selectedReplacement, null);
 });
+
+
+test('route plan exposes the selected walk and normal-route recovery boundary', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 600 });
+  service.selectReplacement('hampyeong-market-east');
+  const during = service.routePlan();
+  assert.equal(during.phase, 'market-detour');
+  assert.equal(during.walking.available, true);
+  assert.equal(during.lastBus.connected, true);
+  service.tick({ day: 12, minute: 900 });
+  const recovered = service.routePlan();
+  assert.equal(recovered.phase, 'normal');
+  assert.equal(recovered.selectedReplacement, null);
+  assert.equal(recovered.recovery.normalizesAfterClosure, true);
+});
