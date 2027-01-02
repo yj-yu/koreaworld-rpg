@@ -55,8 +55,11 @@ export function createBaggageRecovery({
 } = {}) {
   const records = new Map();
   let nextNoticeId = 1;
-
-  const at = value => nowOf(value, clock);
+  // Accept both the runtime callback and the small { now() } clock adapter
+  // used by save/re-entry harnesses. Keeping one normalized function avoids
+  // a restore path crashing before the desk can render its state.
+  const readClock = typeof clock === 'function' ? clock : clock?.now;
+  const at = value => nowOf(value, typeof readClock === 'function' ? readClock : () => Date.now());
   const touch = record => { record.revision = Number.isInteger(record.revision) ? record.revision + 1 : 1; return record.revision; };
 
   function queue(record, kind, payload = {}) {
