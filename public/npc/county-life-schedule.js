@@ -115,8 +115,9 @@ export function createCountyLifeSchedule({
   const start = ({ county, startDay = dayOf(now()), role = 'meal' } = {}) => {
     const first = role === 'family' ? 0 : role === 'job' ? 1 : 2;
     const nextCounty = chooseCounty(county)?.name || null;
-    const revisit = state.stage === 'complete' && state.day === startDay && state.county === nextCounty;
     const history = Array.isArray(state.history) ? state.history : [];
+    const revisitedCounty = history.some(entry => entry.county === nextCounty);
+    const revisit = state.stage === 'complete' && state.county === nextCounty && state.day === startDay || revisitedCounty;
     if (state.county && (state.completed?.length || state.branchTrail?.length || state.handoffTrail?.length)) {
       history.push({
         day: state.day,
