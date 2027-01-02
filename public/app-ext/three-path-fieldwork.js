@@ -132,6 +132,8 @@ export function installThreePathFieldwork(W = window) {
 #three-path-fieldwork button{width:100%;min-height:42px;margin-top:8px;padding:9px 12px;border:1px solid #475569;border-radius:11px;background:#1e293b;color:#f8fafc;text-align:left;touch-action:manipulation}
 #three-path-fieldwork button:active{background:#334155}#three-path-fieldwork .tp-close{width:auto;float:right;margin:0;background:#334155;text-align:center}
 #three-path-fieldwork .tp-choice{border-color:#2563eb;background:#172554}#three-path-fieldwork .tp-muted{color:#94a3b8;font-size:12px}
+#three-path-fieldwork .tp-error{margin-top:12px;padding:10px;border:1px solid #f59e0b;border-radius:10px;background:#451a03;color:#fde68a}
+#three-path-fieldwork .tp-danger{border-color:#b91c1c;background:#450a0a}
 #three-path-fieldwork .tp-good{border-color:#16a34a;background:#14532d}#three-path-fieldwork .tp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
 #three-path-fieldwork .tp-grid button{font-size:12px;text-align:center;margin:0}#three-path-fieldwork .tp-row{display:flex;gap:8px;align-items:center}
 @media(max-width:480px){#three-path-fieldwork .tp-grid{grid-template-columns:1fr}}
@@ -144,14 +146,40 @@ export function installThreePathFieldwork(W = window) {
   const body = root.querySelector('.tp-body');
   let controller = null, english = Boolean(W.__i18n?.english || W.__i18n?.en);
   const t = (ko, en) => label(ko, en, english);
-  const close = () => { root.hidden = true; controller?.cancel(); };
+  const close = () => {
+    if (controller?.savePending) {
+      if (controller.state) renderPlay();
+      return;
+    }
+    root.hidden = true; controller?.cancel();
+  };
   root.querySelector('.tp-close').onclick = close;
 
   function button(text, fn, className = '') {
     const b = W.document.createElement('button'); b.type = 'button'; b.textContent = text; if (className) b.className = className; b.onclick = fn; return b;
   }
+  function saveFailure(onRecovered) {
+    const box = W.document.createElement('div'); box.className = 'tp-error';
+    box.textContent = t('저장에 실패했습니다. 현재 답사 기록은 화면에 보존되어 있습니다. 저장을 다시 시도하세요.', 'The save failed. Your field notes are still held on this screen. Retry before closing.');
+    body.append(box);
+    body.append(button(t('저장 재시도', 'Retry save'), () => {
+      const result = controller.retrySave();
+      if (result.ok) onRecovered();
+      else saveFailure(onRecovered);
+    }, 'tp-good'));
+    body.append(button(t('저장하지 않고 진행 폐기', 'Discard unsaved progress'), () => {
+      controller.discardUnsaved();
+      renderHome();
+    }, 'tp-danger'));
+  }
   function renderHome() {
     controller ||= createFieldworkController(storage, {english});
+    if (controller.savePending) {
+      body.replaceChildren();
+      const h = W.document.createElement('h2'); h.textContent = t('답사 저장 복구', 'Fieldwork save recovery'); body.append(h);
+      saveFailure(() => controller.state ? renderPlay() : renderHome());
+      return;
+    }
     const snap = fieldworkSnapshot(storage);
     body.replaceChildren();
     const title = W.document.createElement('h2'); title.textContent = t('세 길 답사기', 'Three-path fieldwork'); body.append(title);
@@ -177,6 +205,7 @@ export function installThreePathFieldwork(W = window) {
     const h = W.document.createElement('h2'); h.textContent = t('세 길 답사기', 'Three-path fieldwork'); body.append(h);
     const meta = W.document.createElement('div'); meta.className = 'tp-meta'; meta.textContent = t('제', 'Section ') + (route.state.section + 1) + '/' + SECTION_COUNT + ' · ' + trailTitle(route.state.trailId, english) + ' · ' + (english ? REGIONS.find(r => r[0] === route.state.region)[2] : REGIONS.find(r => r[0] === route.state.region)[1]); body.append(meta);
     const prompt = W.document.createElement('p'); prompt.textContent = trailAccessNotes(route.state.trailId, english) + ' ' + t('현장에서 무엇을 먼저 관찰할까요?', 'What will you observe first on site?'); body.append(prompt);
+    if (controller.savePending) saveFailure(() => renderPlay());
     for (const option of choices.filter(row => row.available)) {
       const b = button(option.label, () => { const result = controller.observe(option.id, option.siteKey); if (result.ok && result.state) renderPlay(); else if (result.finished) renderResult(result.finished); }, 'tp-choice');
       const d = W.document.createElement('div'); d.className = 'tp-muted'; d.textContent = (option.siteName ? option.siteName + ' · ' : '') +
@@ -190,6 +219,7 @@ export function installThreePathFieldwork(W = window) {
     body.replaceChildren();
     const h = W.document.createElement('h2'); h.textContent = trailTitle(finished.entry.trailId, english) + ' · ' + t(endings[finished.entry.ending][0], endings[finished.entry.ending][1]); body.append(h);
     const p = W.document.createElement('p'); p.textContent = t(endings[finished.entry.ending][2], endings[finished.entry.ending][2]); body.append(p);
+    if (finished.saveFailed || controller.savePending) saveFailure(() => renderResult({...finished, saveFailed: false}));
     body.append(button(t('결말 도감 보기', 'View ending collection'), renderCollection));
     body.append(button(t('다른 선택으로 재답사', 'Replay with different choices'), () => { controller.restart(); renderPlay(); }, 'tp-choice'));
     body.append(button(t('답사 메뉴로 돌아가기', 'Back to fieldwork menu'), renderHome));

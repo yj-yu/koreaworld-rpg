@@ -272,9 +272,16 @@ function write(storage, value) {
 
 export function threePathJournal(storage) {
   let data = readThreePath(storage);
-  const persist = () => write(storage, data);
+  let savePending = false;
+  const persist = () => {
+    const ok = write(storage, data);
+    savePending = !ok;
+    return ok;
+  };
   return {
     get active() { return clone(data.active); },
+    get savePending() { return savePending; },
+    retrySave() { return persist(); },
     get completed() { return clone(data.completed); },
     get rewards() { return data.rewards.slice(); },
     begin(meta) {
@@ -306,10 +313,11 @@ export function threePathJournal(storage) {
       const reward = 'three-path/ending/' + checked.ending;
       const rewards = data.rewards.includes(reward) ? [] : (data.rewards.push(reward), [reward]);
       data.active = null;
-      persist();
-      return {ok: true, rewards, duplicate, entry: clone(entry)};
+      const persisted = persist();
+      return {ok: true, rewards, duplicate, entry: clone(entry), saveFailed: !persisted};
     },
     discard() { data.active = null; persist(); },
+    discardUnsaved() { data = readThreePath(storage); savePending = false; },
   };
 }
 
