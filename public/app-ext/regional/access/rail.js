@@ -2,6 +2,7 @@ import { checkAbort } from '../abort.js';
 import { clock, departures, destinations, timetable, trainStop, types } from './rail-data.js';
 import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
+import { planRecovery, formatRecovery, saveRecovery, readRecovery, clearRecovery } from './rail-recovery.js';
 
 const SIZE = 8;
 const days = ['일', '월', '화', '수', '목', '금', '토'];
@@ -70,9 +71,19 @@ export async function railGuide(command, value, state, context) {
     if (options.length) html += button('railx', '한 번 갈아타기');
     html += '<b>환승 없이 가는 역과 열차 편수</b>';
   } else if (options.length) {
+    const saved = readRecovery(rail);
+    if (saved?.destination === to) html += button('railnight', '저장한 막차 대안 복원');
+    html += button('railnight', '막차 대안·경유지 선택');
     const [, x, z] = rail.places[to];
     if (stops.length < MAX_STOPS && !stops.some(row => (row[3] === x && row[4] === z) || sameStation(rail.places[to], row))) html += button('railadd', '도착역을 일정에 추가');
     html += '<b>출발 → 도착, (+1)은 다음 날</b>';
+  }
+  if (!list && (command === 'railnight' || command === 'railnightpick' || command === 'railnightcancel')) {
+    const recovery = state.recovery || planRecovery(rail, { day, now: 21 * 60, destination: to });
+    html += '<b>' + (recovery.missed ? '막차를 놓쳐 다음 서비스일 대안을 계산했습니다.' : '환승 여유시간을 반영한 다음 열차 대안입니다.') + '</b>';
+    html += recovery.options.map((option, i) => button('railnightpick:' + i, formatRecovery(option), recovery.selected?.key === option.key)).join('');
+    if (recovery.selected) html += '<b>선택: ' + formatRecovery(recovery.selected) + '</b>';
+    html += button('railnightcancel', '저장한 대안 취소');
   }
   html += pageNav(page, options.length);
   for (const item of options.slice(page * SIZE, (page + 1) * SIZE)) {
@@ -83,5 +94,5 @@ export async function railGuide(command, value, state, context) {
     }
   }
   return { head: '<nav class=kr>' + html + '</nav>', rows: [],
-    access: { base, stops, rail, day, page, to, listPage } };
+    access: { base, stops, rail, day, page, to, listPage, now: state.now, recovery: state.recovery } };
 }
