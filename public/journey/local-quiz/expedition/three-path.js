@@ -155,7 +155,7 @@ function normalize(value) {
     if (!Number.isInteger(row.section) || row.section !== observations.length ||
         (row.sectionId !== undefined && (!Number.isInteger(row.sectionId) || row.sectionId < 0 || row.sectionId >= SECTION_COUNT)) ||
         !safeText(row.choice, 30) || (row.siteKey !== '' && !validKey(row.siteKey)) ||
-        (row.siteName !== undefined && !safeText(row.siteName, 120)) || !Array.isArray(row.tags) || row.tags.length < 1 || row.tags.length > 3 ||
+        (row.siteName !== undefined && row.siteName !== '' && !safeText(row.siteName, 120)) || !Array.isArray(row.tags) || row.tags.length < 1 || row.tags.length > 3 ||
         !row.tags.every(tag => safeText(tag, 20))) return null;
     observations.push({section: row.section, sectionId: row.sectionId ?? path[row.section], choice: row.choice,
       siteKey: row.siteKey, ...(row.siteName ? {siteName: row.siteName} : {}), tags: row.tags.slice()});
@@ -208,7 +208,7 @@ function validCompleted(row) {
         (item.sectionId === undefined || (Number.isInteger(item.sectionId) && item.sectionId >= 0 && item.sectionId < SECTION_COUNT)) &&
         safeText(item.choice, 30) &&
         (item.siteKey === '' || validKey(item.siteKey)) &&
-         (item.siteName === undefined || safeText(item.siteName, 120)) && Array.isArray(item.tags) && item.tags.length >= 1 &&
+         (item.siteName === undefined || item.siteName === '' || safeText(item.siteName, 120)) && Array.isArray(item.tags) && item.tags.length >= 1 &&
         item.tags.length <= 3 && item.tags.every(tag => safeText(tag, 20)))));
 }
 
