@@ -295,7 +295,12 @@
 부분의 추정 표현입니다. 석조전 본관의 국가유산청 모델과 구분합니다. 한 번에 여섯 기둥을
 한 메시로 가공합니다. 옆에서 역광으로 본 뒤 단면에 틈이 없는지 점검합니다.
 
-석조전 상세 모델은 현재 삼각형 1,833,808개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
+서관의 창 39개와 문 3개는 [기존 제작기](../../public/landmarks/seokjojeon.js)에서 읽습니다.
+기울어진 벽면과 창틀 치수에 맞춰 석재와 청동을 각각 한 묶음으로 덧댑니다. 이음과 청동 마감은
+추정입니다. 유리, 문 손잡이, 조명은 원본을 유지합니다. 네 쪽 유리를 가리는 돌이 없는지,
+창틀에 빗물이 닿을 때 청동 결이 멀리서 반짝이지 않는지 확인합니다.
+
+석조전 상세 모델은 현재 삼각형 1,992,148개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
 
 [청동 재질](Source/KOOPWorldEditor/KoopGardenBronze.h)의 UV0은 물개 기준 가로 위치와
 수면 위 높이(m), UV1은 깊이(m)와 마찰로 드러난 금속 비율입니다. 수면은 원본 수반의 유리 면에서 읽습니다.
@@ -892,7 +897,12 @@ Use the web shaft courses for the axes, heights and radii. Keep the original squ
 The entasis, stone joints, leaves and scrolls are interpretive. They are separate from the KHS survey of
 the main building. Batch the columns together and inspect their silhouettes against a low sun.
 
-The current detail scene has 1,833,808
+Read all 39 windows and three doorways from the [original builder](../../public/landmarks/seokjojeon.js).
+Follow the wall slope and the frame dimensions. Use one stone batch and one bronze batch. Joints
+and finishes are estimates. Keep the original glazing, handles and lights. Check all four lights of
+each frame from the court. Check the grain on wet bronze from a distance.
+
+The current detail scene has 1,992,148
 triangles. Retain the 17,034 triangle base and the existing priority of custom packages.
 
 The [bronze material](Source/KOOPWorldEditor/KoopGardenBronze.h) reads local width and height above water

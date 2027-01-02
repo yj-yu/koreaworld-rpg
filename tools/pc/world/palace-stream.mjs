@@ -76,7 +76,7 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
   const items=[];
   function put(kind,geometry,roughness,image,pose=group.matrixWorld) {
     const material=new T.MeshStandardMaterial({roughness,vertexColors:!image});
-    if (kind==='seals') material.metalness=.68;
+    if (kind==='seals' || kind==='casements') material.metalness=.68;
     const mesh=new T.Mesh(geometry,material);
     mesh.name='palace-'+kind+'-'+name;
     mesh.applyMatrix4(pose);
@@ -130,6 +130,10 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
     put('court',courtGeometry(layout),.89,null,pose);
     const {porticoGeometry}=await import('./palace-gallery.mjs');
     put('portico',porticoGeometry(layout.portico),.77,null,pose);
+    const {museumFront}=await import('./palace-museum.mjs');
+    const {masonry,frames}=museumFront(doc);
+    put('ashlar',masonry,.84,null,pose);
+    put('casements',frames,.35,null,pose);
   }
   if (plan) {
     const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));

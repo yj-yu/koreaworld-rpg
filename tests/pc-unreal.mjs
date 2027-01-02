@@ -455,6 +455,8 @@ try {
     const build=await proceduralModels({paint:false});
     const {glb,entry}=await build('seokjojeon');
     const id='models/procedural/seokjojeon';
+    const {readMuseum}=await import('../tools/pc/world/palace-museum.mjs');
+    let gallery;
     const base={tier:'base',sourceHash:entry.sha256,license:entry.license,credit:entry.credit};
     const model=new T.Group();
     placeHeritage(T,model,heritageSites.seokjojeon[0]).updateMatrixWorld(true);
@@ -485,6 +487,7 @@ try {
                       mesh:survey||n.getName().startsWith('palace-')?p:null});
         }
       });
+      if (parts.some(p=>p.name==='glass')) gallery=readMuseum(doc).flatMap(w=>w.bays);
       if (parts.some(p=>p.name.startsWith('MI_SJJ_')))
         assert.ok(scene.listChildren()[0].getWorldMatrix().every((v,i)=>Math.abs(v-model.matrixWorld.elements[i])<1e-6));
       return {tier,sourceHash:source.sha256,parts};
@@ -500,7 +503,7 @@ try {
     });
     assert.deepEqual(grounds.names,['palace-seals-seokjojeon','palace-boxwood-seokjojeon',
       'palace-spray-seokjojeon','palace-basin-seokjojeon','palace-coping-seokjojeon','palace-court-seokjojeon',
-      'palace-portico-seokjojeon']);
+      'palace-portico-seokjojeon','palace-ashlar-seokjojeon','palace-casements-seokjojeon']);
     const {pine,zelk}=grounds.trees;
     assert.equal(pine.length,8);
     assert.equal(zelk.length,8);
@@ -804,6 +807,35 @@ try {
         const face=vec(axes,x).add(vec(axes,y)).add(vec(axes,z)).applyAxisAngle(turn,palaceGarden.ry);
         assert.ok(normal.dot(face)>0);
       }
+    }
+    {
+      assert.equal(gallery.length,42);
+      assert.equal(gallery.filter(p=>!p.sill).length,3);
+      assert.equal(extra[8].metal,.68);
+      const panels=extra.slice(7,9).map(({mesh,pose},i)=>{
+        assert.deepEqual(pose,extra[5].pose);
+        const geo=new T.BufferGeometry();
+        const xy=mesh.getAttribute('POSITION'),tri=mesh.getIndices();
+        assert.equal(xy.getCount(),i?42*288:1761*77);
+        assert.equal(tri.getCount(),i?42*248*3:1761*84*3);
+        if (i) assert.equal(mesh.getAttribute('TEXCOORD_1').getCount(),xy.getCount());
+        geo.setAttribute('position',new T.BufferAttribute(xy.getArray(),3));
+        geo.setIndex(new T.BufferAttribute(tri.getArray(),1));
+        return new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide}));
+      });
+      // Check the outer frame and all four lights, including the doors.
+      // A shifted joint or a slab over the glass must fail the cook test.
+      const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(-1,0,0),0,1);
+      for (const {pane,post,bar} of gallery) {
+        ray.ray.origin.set(pane.face+.5,(pane.y0+bar.y0)/2,pane.z0-.08);
+        assert.equal(ray.intersectObjects(panels)[0]?.object,panels[1]);
+        for (const z of [(pane.z0+post.z0)/2,(post.z1+pane.z1)/2])
+          for (const y of [(pane.y0+bar.y0)/2,(bar.y1+pane.y1)/2]) {
+            ray.ray.origin.set(pane.face+.5,y,z);
+            assert.equal(ray.intersectObjects(panels).length,0);
+          }
+      }
+      for (const m of panels) {m.material.dispose();m.geometry.dispose();}
     }
     const court=extra[5].mesh;
     const deck=court.getAttribute('POSITION'),surface=court.getAttribute('NORMAL'),run=court.getIndices().getArray();

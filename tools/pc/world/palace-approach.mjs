@@ -84,7 +84,7 @@ export async function fitApproach(id,obj,name) {
       const yaw=row.ry+obj.rotation.y,ca=Math.cos(yaw),sa=Math.sin(yaw);
       layout.grade=(u,v)=>heightAt(x+u*ca+v*sa,z-u*sa+v*ca)-origin.hostY;
       key.update(grade.digest()).update(JSON.stringify([x,z,yaw,origin.hostY]));
-      for (const path of ['./palace-gallery.mjs','./palace-court.mjs','./palace-jets.mjs','./palace-bronze.mjs','./palace-bowl.mjs','./palace-basin.mjs',
+      for (const path of ['./palace-museum.mjs','./palace-gallery.mjs','./palace-court.mjs','./palace-jets.mjs','./palace-bronze.mjs','./palace-bowl.mjs','./palace-basin.mjs',
                           './palace-boxwood.mjs','./palace-coping.mjs','../../../public/app-ext/fountains.js',
                           '../../../public/landmarks/shapes.js'])
         key.update(readFileSync(new URL(path,import.meta.url)));

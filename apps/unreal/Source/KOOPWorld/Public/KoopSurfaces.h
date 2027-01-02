@@ -351,7 +351,8 @@ inline bool GardenCasting(const FJsonObject& Part,const TCHAR* Label)
 
 inline bool GardenBronze(const FJsonObject& Part)
 {
-    return GardenCasting(Part,TEXT("palace-seals-seokjojeon"));
+    return GardenCasting(Part,TEXT("palace-seals-seokjojeon")) ||
+        GardenCasting(Part,TEXT("palace-casements-seokjojeon"));
 }
 
 inline bool GardenCoping(const FJsonObject& Part)
@@ -383,7 +384,7 @@ inline bool PalacePaving(const FJsonObject& Part)
         !(Name==TEXT("palace-terrace-donhwamun") || Name==TEXT("palace-path-daehanmun") ||
           Name==TEXT("palace-path-deoksu-bridge") || Name==TEXT("palace-path-changdeok-bridge") ||
           Name==TEXT("palace-path-okcheongyo") || Name==TEXT("palace-court-seokjojeon") ||
-          Name==TEXT("palace-portico-seokjojeon"))) return false;
+          Name==TEXT("palace-portico-seokjojeon") || Name==TEXT("palace-ashlar-seokjojeon"))) return false;
     return Part.GetStringField(TEXT("material"))==TEXT("prop") && Part.GetBoolField(TEXT("twoSided")) &&
         !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("alpha")) &&
         !Part.HasField(TEXT("bridgeSurface")) && !Part.HasField(TEXT("surveyPaint"));

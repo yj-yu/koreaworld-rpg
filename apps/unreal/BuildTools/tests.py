@@ -795,6 +795,14 @@ class LocalTools(unittest.TestCase):
         colonnade = dict(rim, sourceNode="palace-portico-seokjojeon", vertices=144588, indices=288384*3)
         museum = dict(dressed, flight=flight, names=dressed["names"] + [colonnade["sourceNode"]])
         verify(museum, finished + [colonnade])
+        courses = dict(rim, sourceNode="palace-ashlar-seokjojeon", vertices=135597, indices=443772, metal=0)
+        frames = dict(rim, sourceNode="palace-casements-seokjojeon", vertices=12096, indices=31248, metal=.68)
+        dressed_wall = dict(museum, names=museum["names"] + [courses["sourceNode"], frames["sourceNode"]])
+        verify(dressed_wall, finished + [colonnade, courses, frames])
+        for bad in ([courses], [frames, courses], [courses, dict(frames, metal=0)],
+                    [dict(courses, vertices=135596), frames], [courses, dict(frames, indices=31245)]):
+            with self.assertRaises(ValueError):
+                verify(dressed_wall, finished + [colonnade] + bad)
         for wrong in (dict(colonnade, nanite=False), dict(colonnade, alpha="Blend"),
                       dict(colonnade, vertices=144587), dict(colonnade, indices=288383*3)):
             with self.assertRaises(ValueError):

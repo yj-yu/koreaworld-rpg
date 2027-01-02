@@ -336,6 +336,24 @@ def check_garden_grounds(slot, grounds, shell):
     rim = "palace-coping-" + slot
     court = "palace-court-" + slot
     portico = "palace-portico-" + slot
+    ashlar = "palace-ashlar-" + slot
+    casements = "palace-casements-" + slot
+    if fixtures == names + [spray, basin, rim, court, portico, ashlar, casements]:
+        ensure(len(shell) > len(fixtures), "Missing museum behind the stonework")
+        # One batch per finish. A stone has the open back of the
+        # terrace variant. Each frame includes four mitred beads.
+        for part, label, stride, triangles, limit in ((shell[-2], ashlar, 77, 84, 4800),
+                                                       (shell[-1], casements, 288, 248, 128)):
+            verts, count = part.get("vertices"), part.get("indices")
+            ensure(type(verts) is int and type(count) is int, "Missing gallery section")
+            units, rem = divmod(verts, stride)
+            ensure(not rem and 0 < units <= limit and count == units * 3 * triangles
+                   and part.get("sourceNode") == label and part.get("material") == "prop"
+                   and part.get("nanite") is True and part.get("twoSided") is True
+                   and part.get("metal") == (.68 if label == casements else 0)
+                   and not ({"maps", "alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
+                             "vertexLight"} & part.keys()), "Incomplete gallery section")
+        shell, fixtures = shell[:-2], fixtures[:-2]
     if fixtures == names + [spray, basin, rim, court, portico]:
         ensure(len(shell) > len(fixtures) and "flight" in grounds, "Missing museum front")
         shaft = shell[-1]
