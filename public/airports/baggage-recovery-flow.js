@@ -169,7 +169,14 @@ export function createBaggageRecoveryFlow({
     const before = view(tag, now, sessions.has(tag));
     if (!before.record) return before;
     const session = sessions.get(tag);
-    if (session?.revision != null && before.record.revision !== session.revision) {
+    // A delayed record legitimately revises itself when its availability time
+    // passes. Let the same open desk consume that time transition once; only
+    // an external move/delay/cancel remains a stale-request conflict.
+    const timedReady = session?.lastStep === BAGGAGE_FLOW_STEPS.waiting &&
+      before.step === BAGGAGE_FLOW_STEPS.choice &&
+      session.revision != null && before.record.revision === session.revision + 1;
+    if (timedReady) sessions.set(tag, { ...session, lastStep: before.step, lastAt: now, revision: before.record.revision });
+    if (session?.revision != null && before.record.revision !== session.revision && !timedReady) {
       return result(BAGGAGE_FLOW_STEPS.blocked, action, {
         tag,
         reason: 'stale-request',
