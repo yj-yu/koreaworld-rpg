@@ -19,6 +19,7 @@ const route = {
   direction: '남쪽',
   loop: 0,
   i: 4,
+  s: 140,
   e: { sn: '부산진구청', stopS: 140 },
 };
 const trip1 = { stops: 5 };
