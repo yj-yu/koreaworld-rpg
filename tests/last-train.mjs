@@ -9,7 +9,7 @@ const page = {
     [127, 0, 1001, 1330, 0, 1380, 1, 1410],
     [127, 0, 1002, 1400, 0, 1450, 2, 1500],
     [127, 0, 1003, 30, 0, 70, 2, 120],
-    [4, 0, 1004, 1250, 0, 1300, 2, 1350],
+    [2, 0, 1004, 1250, 0, 1300, 2, 1350],
   ],
 };
 const destination = page.places[2];
@@ -22,5 +22,5 @@ assert.equal(chosen.selected.number, 1003);
 assert.equal(chosen.selected.departure, 1470);
 const restored = restoreLastTrainPlan(serializeLastTrainPlan(chosen));
 assert.equal(restored.selected.number, 1003);
-assert.equal(lastTrainOptions(page, 1, { destination, now: 0, via: ['없는 역'] }).alternatives.length, 0);
+assert.throws(() => lastTrainOptions(page, 1, { destination, now: 0, via: ['없는 역'] }));
 console.log('OK: last train, midnight rollover, missed alternative, and save/restore');
