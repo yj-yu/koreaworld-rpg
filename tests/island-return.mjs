@@ -87,4 +87,17 @@ const ordered = createIslandReturn({ routes: [{ ...routes[0], alternatives: ['mi
 ordered.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
 assert.equal(ordered.cancel(7 * 60 + 30).plan.routeId, 'mokpo-jeju');
 
-console.log('island-return: 8 scenarios passed');
+
+// Route-level cancellation is skipped and the next-day ferry remains a selectable fallback.
+const cancelledRoute = createIslandReturn({
+  routes: [
+    { id: 'cancelled', from: 'wando', to: 'jeju', cancelled: true, sailMinutes: 90, services: [{ id: 'x', departures: [8 * 60] }], alternatives: ['backup'] },
+    { id: 'backup', from: 'wando', to: 'jeju', sailMinutes: 120, services: [{ id: 'late', departures: [18 * 60] }] },
+  ],
+  ports, buses: { 'jeju-port-gate': [{ id: 'night', to: 'home', departures: [23 * 60], rideMinutes: 35 }] },
+});
+const fallback = cancelledRoute.select({ routeId: 'cancelled', now: 7 * 60, day: 3, finalStop: 'home' });
+assert.equal(fallback.plan.routeId, 'next-day-ferry');
+assert.equal(fallback.status, RETURN_STATUS.BOARDING);
+
+console.log('island-return: cross-day timing, cancellation, resume and idempotent reward scenarios passed');
