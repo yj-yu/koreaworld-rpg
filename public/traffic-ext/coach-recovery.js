@@ -1,6 +1,8 @@
 // 지방 공항·시외버스 결행 복구 상태.
 // 목적지 선택은 운행편 객체와 분리한다. 그래프/타일이 다시 만들어져도
 // 같은 여행을 이어갈 수 있고, 운임은 기존 서비스 모듈이 계속 계산한다.
+import { rankAirportAlternatives } from './airport-recovery.js';
+
 const VERSION = 2;
 const DEFAULT_TTL = 30 * 60;
 const KEY = 'kw.coach.recovery.v1';
@@ -167,18 +169,20 @@ export function createCoachRecovery({
     prune(clock);
     const wanted = cleanName(target || selection?.target);
 
-    return list
+    const blockedIds = new Set(list
       .filter(candidate => {
         const id = candidate?.bus ?? candidate?.id ?? candidate?.key;
-        const to = cleanName(candidate?.target || candidate?.to || wanted);
-        return id != null
-          && (!wanted || !to || to === wanted)
-          && !blocked(id, stop ?? candidate?.stop, clock)
-          && candidate?.available !== false;
+        return id != null && blocked(id, stop ?? candidate?.stop, clock);
       })
-      .sort((a, b) =>
-        (a.departure ?? a.min ?? Infinity) - (b.departure ?? b.min ?? Infinity)
-        || (a.distance ?? 0) - (b.distance ?? 0));
+      .flatMap(candidate => [
+        String(candidate.bus ?? candidate.id ?? candidate.key),
+        String(candidate.recoveryKey || ''),
+      ]));
+    return rankAirportAlternatives(list, {
+      target: wanted,
+      blocked: blockedIds,
+      now: clock,
+    });
   }
 
   function rebook(list, context = {}) {
