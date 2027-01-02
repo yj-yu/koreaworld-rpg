@@ -128,7 +128,7 @@ export function ridePanel(G, toast) {
       observedTrip = traffic.busTrip;
       const saved = rideState.read();
       const routeStops = rd?.seq ? nextStops(rd, 99, true) : [];
-      const restored = saved && rideState.restore(saved, traffic.busTrip, rd, routeStops, alight);
+      const restored = saved && flow.reboardMatches(saved, rd) && rideState.restore(saved, traffic.busTrip, rd, routeStops, alight);
       if (restored) {
         traffic.busTrip.stops = restored.stops;
         if (restored.arrival) traffic.busTrip.lastArrival = restored.arrival;
