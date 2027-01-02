@@ -46,7 +46,9 @@ export function history(ui, pack, settlement) {
   const fareRows = money?.ledger?.length ? money.ledger.map(row =>
     arr('<span style="overflow-wrap:anywhere">' + esc(row.route) + '</span>',
       won(row.charged) + (row.refunded ? ' · ' + t('fareReturned') + ' ' + won(row.refunded) : '')) +
-    m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row))
+    m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row) +
+      (row.alightAt ? ' · ' + t('fareAlighted') + ' ' + new Date(row.alightAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') +
+      (row.transferExpiresAt ? ' · ' + t('fareExpires') + ' ' + new Date(row.transferExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''))
   ).join('<hr>') : note(t('fareHistoryEmpty'));
   const fareWallet = money ? card(t('fareLedger'),
     arr(t('balance'), won(money.balance)) +

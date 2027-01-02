@@ -88,7 +88,8 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     const active = state.active;
     if (!active) return { ok: true, airport: false, charged: 0 };
     active.to = String(to || active.to);
-    state.ledger.unshift({ ...active, status: 'completed' });
+    state.ledger.unshift({ ...active, status: 'completed', alightAt: at,
+      transferTo: active.to, transferExpiresAt: at + TRANSFER_WINDOW_MIN * 60000 });
     state.ledger = state.ledger.slice(0, MAX_LEDGER);
     state.transfer = { at, to: active.to };
     state.active = null;
@@ -100,7 +101,8 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     if (!state.active) return { ok: true, refunded: 0, balance: state.balance };
     const active = state.active;
     state.balance += active.charged;
-    state.ledger.unshift({ ...active, status: 'canceled', refunded: active.charged, at });
+    state.ledger.unshift({ ...active, status: 'canceled', refunded: active.charged, at,
+      canceledAt: at, transferTo: '', transferExpiresAt: null });
     state.ledger = state.ledger.slice(0, MAX_LEDGER);
     state.active = null;
     persist();
@@ -132,7 +134,8 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     if (active.charged && wallet.refund && (await wallet.refund(active.charged)) === false)
       return { ok: false, reason: 'refund-failed', balance: await walletBalance() };
     state.balance = await walletBalance();
-    state.ledger.unshift({ ...active, status: 'canceled', refunded: active.charged, at });
+    state.ledger.unshift({ ...active, status: 'canceled', refunded: active.charged, at,
+      canceledAt: at, transferTo: '', transferExpiresAt: null });
     state.ledger = state.ledger.slice(0, MAX_LEDGER); state.active = null;
     persist();
     return { ok: true, refunded: active.charged, balance: state.balance };

@@ -120,3 +120,31 @@ test('wallet adapter refuses an airport fare without mutating the wallet', async
   assert.equal(charges, 0);
   assert.equal(won, 1000);
 });
+
+
+test('completed receipt keeps alighting and transfer-expiry metadata after reload', () => {
+  const sv = {};
+  const boardAt = Date.parse('2027-01-02T12:00:00+09:00');
+  const alightAt = boardAt + 18 * 60000;
+  const first = createAirportBusSettlement(sv, null, () => alightAt);
+  first.board({ route, from: route.from, to: route.to, air: { fare: () => 11600 }, at: boardAt });
+  first.alight({ to: '동대구역', at: alightAt });
+  const row = first.snapshot().ledger[0];
+  assert.equal(row.alightAt, alightAt);
+  assert.equal(row.transferTo, '동대구역');
+  assert.equal(row.transferExpiresAt, alightAt + TRANSFER_WINDOW_MIN * 60000);
+  const restored = createAirportBusSettlement(sv, null, () => alightAt);
+  assert.deepEqual(restored.snapshot().ledger[0], row);
+});
+
+test('cancel receipt records a terminal event without leaving a transfer window', () => {
+  const sv = {}, at = 7000000;
+  const s = createAirportBusSettlement(sv, null, () => at);
+  s.board({ route, from: route.from, to: route.to, air: { fare: () => 8000 }, at });
+  s.cancel({ at: at + 1000 });
+  const row = s.snapshot().ledger[0];
+  assert.equal(row.status, 'canceled');
+  assert.equal(row.canceledAt, at + 1000);
+  assert.equal(row.transferExpiresAt, null);
+  assert.equal(s.snapshot().transfer, false);
+});
