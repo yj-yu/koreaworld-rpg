@@ -64,6 +64,9 @@ export async function catalog(base = join(root, 'public'), packs = join(root, 'o
         if (![rule?.license, rule?.credit].every(s => typeof s === 'string' && s.trim()) ||
             rule.baseSha256 !== asset.base.sha256) throw Error('unregistered or stale variant');
         const bytes = readFileSync(path);
+        // A former web upgrade can now ship verbatim in the base game.
+        // Leave installed art on disk without cooking a duplicate tier.
+        if (rule.webSha256 === asset.base.sha256 && hash(bytes) === rule.webSha256) continue;
         const detail = await inspect(bytes, id);
         const source = await inspect(readFileSync(join(base, id + '.glb')),id);
         if (source.bounds.some((v, i) => Math.abs(v - detail.bounds[i]) > .002)) throw Error('bounds or pivot differ by more than 2 mm');

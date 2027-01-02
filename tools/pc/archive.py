@@ -27,8 +27,9 @@ class Archive:
         self.z = z
         self.folder = folder
         self.digests = {}
+        self.assets = {}  # World.json hashes logical inputs. SHA256SUMS covers the actual ZIP entries.
 
-    def put(self, path, data, executable=False):
+    def put(self, path, data, executable=False, packed=False):
         path = str(path)
         name = PurePosixPath(path)
         check(path and not name.is_absolute() and ".." not in name.parts and "\\" not in path and ":" not in path
@@ -37,17 +38,23 @@ class Archive:
         info = zipfile.ZipInfo(self.folder + "/" + path, (2020, 1, 1, 0, 0, 0))
         info.create_system = 3
         info.external_attr = (stat.S_IFREG | (0o755 if executable else 0o644)) << 16
-        self.z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+        if packed:
+            self.z.writestr(info, data, compress_type=zipfile.ZIP_STORED)
+        else:
+            self.z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
         self.digests[path] = hashlib.sha256(data).hexdigest()
 
-    def add(self, folder, path, dest=None, executable=False, expected=None):
+    def add(self, folder, path, dest=None, executable=False, expected=None, decode=None):
         file = folder / path
         check(file.is_file() and not file.is_symlink() and file.resolve().is_relative_to(folder.resolve()),
               "Missing or invalid input " + path)
         data = file.read_bytes()
+        payload = decode(data) if decode else data
         if expected is not None:
-            check(hashlib.sha256(data).hexdigest() == expected, "Changed input " + path)
-        self.put(dest or path, data, executable)
+            check(hashlib.sha256(payload).hexdigest() == expected, "Changed input " + path)
+            if decode:
+                self.assets[dest or path] = expected
+        self.put(dest or path, data, executable, packed=payload is not data)
 
     def checksums(self):
         self.put("SHA256SUMS", "".join(f"{digest}  {name}\n" for name, digest in sorted(self.digests.items())).encode())
@@ -127,15 +134,26 @@ def inspection_inputs(pack, arc):
             check(arc.digests["Inputs/" + name] == expected, "Changed inspection input")
 
 
-def surface_inputs(pack, arc, part):
-    for item in part.get("maps", {}).values():
+def surface_inputs(pack, arc, part, decode):
+    # These two masks are shared by parts and live outside the PBR slots.
+    textures = list(part.get("maps", {}).values())
+    textures.extend(part[key] for key in ("towerLight", "palaceInk") if key in part)
+    for item in textures:
+        digest = item["hash"]
         tex = item["name"]
-        check(re.fullmatch("T_1_[a-f0-9]{24}", tex), "Invalid texture name")
+        check(re.fullmatch("[a-f0-9]{64}", digest) and tex == "T_1_" + digest[:24], "Invalid texture name")
         file = "Unreal/Textures/" + tex + ".kwt"
         dest = "Inputs/" + file
         if dest not in arc.digests:
-            arc.add(pack, file, dest, expected=item["hash"])
-        check(arc.digests[dest] == item["hash"], "Texture content mismatch")
+            arc.add(pack, file, dest, expected=digest, decode=decode)
+        check(arc.assets[dest] == digest, "Texture content mismatch")
+
+    if "seatPlan" in part:
+        seats = part["seatPlan"]
+        check(isinstance(seats, str) and re.fullmatch("[a-f0-9]{64}", seats), "Invalid seat plan")
+        file = "Unreal/Meshes/" + seats + ".kst"
+        if "Inputs/" + file not in arc.digests:
+            arc.add(pack, file, "Inputs/" + file, expected=seats)
 
 
 # A Markdown link to a file: [text](path) or [text](path#section). Web addresses and sections of the same page are left alone.
@@ -143,25 +161,63 @@ LINK = re.compile(r"\]\((?![a-z][a-z0-9+.-]*:|#)([^)#\s]+)(?:#[^)\s]*)?\)")
 
 
 def guide(arc, source):
-    """Ship every file the README sends its reader to.
+    """Keep links in the two project guides inside the standalone folder.
 
-    The archive holds the Unreal folder alone, so the guides two folders up become docs/.
-    A link to a file that is not shipped stops the archive here instead of reaching a reader.
+    Reference sources are readable offline. They are separate from the staged
+    game rules and cannot supply C++ includes or scripts to the editor.
     """
-    text = (source / "README.md").read_text(encoding="utf-8").replace("](../../docs/", "](docs/")
-    for target in sorted({found.group(1) for found in LINK.finditer(text)}):
-        arc.add(ROOT if target.startswith("docs/") else source, target)
-    arc.put("README.md", text.encode("utf-8"))
+    guides = ("README.md", "LANDMARKS.md")
+
+    def local(match):
+        link = match[1]
+        if link.startswith("../../"):
+            item = link[6:]
+            check(re.fullmatch(r"(?:(?:public|src|tools/pc|scripts|data/shaders|contributions/assets|docs)/"
+                               r"[a-zA-Z0-9_./-]+\.(?:glsl|js|json|md|mjs|py|webp)|LICENSE-DATA\.md)", item)
+                  and not any(p.startswith(".") for p in PurePosixPath(item).parts), "Invalid guide source " + link)
+            if item.startswith("docs/"):
+                target = item
+            elif item == "LICENSE-DATA.md":
+                target = "licenses/" + item
+            else:
+                target = "References/" + item
+            if target not in arc.digests:
+                arc.add(ROOT, item, target)
+        else:
+            target = link
+            if target not in guides and target not in arc.digests:
+                arc.add(source, target)
+        return match[0].replace(link, target, 1)
+
+    for name in guides:
+        text = (source / name).read_text(encoding="utf-8")
+        arc.put(name, LINK.sub(local, text).encode("utf-8"))
 
 
 def unreal(arc):
     source = ROOT / "apps/unreal"
+    sys.path.insert(0, str(source / "BuildTools"))
+    try:
+        from editor_input import unpack_input
+    finally:
+        sys.path.pop(0)
     arc.add(source, "KOOPWorld.uproject")
-    guide(arc, source)
+    # Source-only editor dependencies from the game's shader and bridge builders.
+    # No paths are taken from the model pack.
+    for i in range(3):
+        name = f"lettering.{i}.glsl"
+        arc.add(ROOT, "data/shaders/streamer-shaders/" + name, "BuildTools/StreetShaders/" + name)
+    han = [f"hanWater.concrete.{i}.glsl" for i in range(4)] + ["hanWater.f.glsl"] + [
+        f"hanWater.beam.{i}.glsl" for i in range(2)]
+    for name in han:
+        arc.add(ROOT, "data/shaders/streamer-shaders/" + name, "BuildTools/StreetShaders/" + name)
+    for name in ("han-river.js", "mapo-bridge.js"):
+        arc.add(ROOT, "public/app-ext/" + name, "BuildTools/StreetShaders/" + name)
     for sub in ("BuildTools", "Source", "Config"):
         for file in sorted((source / sub).rglob("*")):
-            if file.suffix in {".h", ".cpp", ".cs", ".py", ".ini"} or file.name in ("skips.mjs", "graphics.json"):
+            if file.suffix in {".h", ".inl", ".cpp", ".cs", ".py", ".ini"} or file.name in ("skips.mjs", "graphics.json", "cinematic.json"):
                 arc.add(source, file.relative_to(source).as_posix())
+    guide(arc, source)
     pack = OUT / "pc-ue"
     arc.add(pack, "Unreal/World.json", "Inputs/Unreal/World.json")
     world = json.loads((pack / "Unreal/World.json").read_bytes())
@@ -169,18 +225,18 @@ def unreal(arc):
         inspection_inputs(pack,arc)
     arc.add(pack, "Unreal/Skips.kws", "Inputs/Unreal/Skips.kws", expected=world["skipTable"])
     for service in world.get("liveries", []) + world.get("districtPaint", []):
-        surface_inputs(pack, arc, service)
+        surface_inputs(pack, arc, service, unpack_input)
     for group in world["groups"]:
         for variant in group["variants"]:
             for part in variant["parts"]:
-                surface_inputs(pack, arc, part)
+                surface_inputs(pack, arc, part, unpack_input)
                 name = part["name"]
                 check(re.fullmatch(r"SM_[A-Za-z0-9_]+", name), "Invalid mesh name")
                 file = "Unreal/Meshes/" + name + ".kwm"
                 dest = "Inputs/" + file
                 if dest not in arc.digests:
-                    arc.add(pack, file, dest, expected=part["hash"])
-                check(arc.digests[dest] == part["hash"], "Overlapping mesh name")
+                    arc.add(pack, file, dest, expected=part["hash"], decode=unpack_input)
+                check(arc.assets[dest] == part["hash"], "Overlapping mesh name")
     # Local authored art requires its own clearance. Only converted models ship here.
     rules(pack, arc, "Inputs/")
 
@@ -205,8 +261,10 @@ def main():
             else:
                 preview(args.target, arc)
             for name in ("LICENSE", "LICENSE-DATA.md", "NOTICE", "docs/ASSETS.md"):
-                arc.add(ROOT, name, "licenses/" + name)
-            arc.add(ROOT, "docs/CLIENTS.md")
+                if "licenses/" + name not in arc.digests:
+                    arc.add(ROOT, name, "licenses/" + name)
+            if "docs/CLIENTS.md" not in arc.digests:
+                arc.add(ROOT, "docs/CLIENTS.md")
             arc.checksums()
         with zipfile.ZipFile(output) as z:
             check(z.testzip() is None, "Invalid ZIP")

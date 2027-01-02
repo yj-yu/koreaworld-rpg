@@ -175,6 +175,7 @@ void AKoopController::CreatePanel()
 
 void AKoopController::EndPlay(const EEndPlayReason::Type Reason)
 {
+    Realtime.Reset();
     DisconnectLocalGame();
     if (Panel && GEngine && GEngine->GameViewport)
         GEngine->GameViewport->RemoveViewportWidgetContent(Panel.ToSharedRef());

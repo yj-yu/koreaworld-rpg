@@ -1878,6 +1878,8 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
         }
       }
       mesh.count = k; mesh.instanceMatrix.needsUpdate = true;
+      // Track a serving change, independent of lifting a cup every frame.
+      mesh.userData.serving = mesh.instanceMatrix.version;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     // A cup in somebody's hand (realistic people): the saucer stays, the cup and the coffee go along. at: room space, tilt in radians.

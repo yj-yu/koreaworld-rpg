@@ -53,7 +53,7 @@ function solid(position,normal,color,index) {
   return new Mesh(g);
 }
 // Locks of hair are cut one by one. Equal points of neighbours become one.
-function weld({mesh:{geometry:{attributes:{position:p,normal:n}}},colours,index}) {
+export function weld({mesh:{geometry:{attributes:{position:p,normal:n}}},colours,index}) {
   const seen=new Map(),out=[[],[],[]],to=new Uint32Array(p.count);
   for (let i=0;i<p.count;i++) {
     const row=[p.array,n.array,colours].map(a=>a.subarray(3*i,3*i+3)),key=row.map(a=>Array.from(a,x=>x.toFixed(5)).join()).join();

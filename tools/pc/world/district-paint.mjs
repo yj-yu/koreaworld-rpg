@@ -1,15 +1,14 @@
 // Offline surfaces for the same large and small districts as the game.
 // Each record lists stable author keys. Reordering district loads, moving
 // a landmark or rebuilding a geometry packet cannot select another paint.
-import { join,posix } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { moduleRequests } from '../runtime-index.mjs';
 import { lstatSync,readFileSync,realpathSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { districtName,districtPaint } from '../../../public/app-ext/north-world.js';
 import { highlightedFinish } from '../../../public/app-ext/pyongyang.js';
 import { districtCode } from './district-tags.mjs';
-import { canPaint,paintDocument,registerSheets } from './transport-paint.mjs';
+import { canPaint,paintDocument,paintModules,registerSheets } from './transport-paint.mjs';
 
 const root=new URL('../../../public/',import.meta.url);
 const atlas=new URL('north/atlas.bin',root),panel=new URL('north/station-art.webp',root);
@@ -81,25 +80,13 @@ async function render({source,stationArt}) {
 // Resolve imports and re-exports before Chromium starts. Never give the
 // cook access to an entire public folder, local documents or the network.
 export function paintSources(folder,list) {
-  const dir=realpathSync(folder),found=new Set(['app-ext/pyongyang.js']);
+  const found=new Set(['app-ext/pyongyang.js']);
   for (const {source:{finish}} of list) {
     if (!finish) continue;
     if (!/^(north-[a-zA-Z0-9-]+|heritage)\.js$/.test(finish)) throw Error('Bad paint module');
     found.add('app-ext/'+finish);
   }
-  for(const name of found) {
-    if (!/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.m?js$/.test(name) || found.size>256)
-      throw Error('Unexpected district source '+name);
-    const file=join(dir,name);
-    if (realpathSync(file)!==file) throw Error('Linked district source');
-    const {requests,dynamic}=moduleRequests(name,readFileSync(file,'utf8'));
-    if (dynamic) throw Error('Unresolved district source '+name);
-    for(const spec of requests) {
-      if (!/^\.{1,2}\//.test(spec)) throw Error('Non-local district source');
-      found.add(posix.join(posix.dirname(name),spec));
-    }
-  }
-  return Array.from(found).sort();
+  return paintModules(folder,found,'district');
 }
 
 export function districtInputs(folder) {

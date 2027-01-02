@@ -1,17 +1,20 @@
 // Small offline contract cases. The larger real game and province sweeps
 // live in check.mjs and survey.mjs.
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { worldFrame } from './frame.mjs';
+import { streetCrowd } from './city.mjs';
 import { control } from './control.mjs';
-import { encodeFrame, frameSize, actorSize, inputState, keys, publish } from './protocol.mjs';
+import { encodeFrame, frameSize, actorSize, inputState, keys, publish, publishFrame, passageReady, passageButton } from './protocol.mjs';
 import { locate, manifest, targets, validTile } from './terrain.mjs';
-import { regionQueue } from './link.mjs';
-import { liveCommands,unrealClient } from './unreal-client.mjs';
+import { regionQueue,linkBudgets,pressHall } from './link.mjs';
+import { companion,readyForView } from './companion.mjs';
+import { regionPlan,travelDirection } from './scenery.mjs';
+import { launchOptions,liveCommands,macSessionRoot,sessionRoot,unrealClient,viewBudget } from './unreal-client.mjs';
 import { bundle } from './region.mjs';
 import { Document } from '@gltf-transform/core';
 import { encodeMesh } from '../unreal.mjs';
@@ -58,6 +61,38 @@ for (const scale of [0,1.46,NaN,Infinity])
   assert.throws(()=>encodeFrame({...live,player:{...live.player,scale}},1,4),/height/);
 assert.equal(frame.actors.length,2);
 assert.equal(frame.actors[1][2],'kr-office-f_12');
+{
+  const visible=[],renderer=(await streetCrowd(visible)()).createWalkers();
+  const passer=renderer.person(0,125,'kr-youth-m');
+  const sample=()=>worldFrame({...game,streetCrowd:visible});
+  const step=renderer.phase(passer,.2,.3,0,false);
+  assert.ok(step>.2 && step<1);
+  renderer.begin();
+  renderer.add(passer,-7,2,3,0,step,1,0,1,{seen:false});
+  assert.equal(sample().actors.length,2);
+  renderer.add(passer,-7,2,3,0,.25,2,0,1,{seen:true});
+  const far=sample();
+  assert.equal(far.actors.length,3);
+  assert.equal(far.actors[2][2],'kr-youth-m_36');
+  assert.deepEqual(far.faces,frame.faces);
+  assert.equal(encodeFrame(far,1,3).length,frameSize+actorSize*3);
+  renderer.hide();
+  assert.equal(sample().actors.length,2);
+  const dressed=(await streetCrowd(visible)()).createWalkers({look:(arch,seed)=>{
+    assert.deepEqual([arch,seed],['kr-youth-m',125]);
+    return {hs:1.03,wf:.98,c:0xa2b2c2,lk:[-0xba6023,0x172124,-0x374b31],avatar:{name:'unshared'}};
+  }});
+  const walker=dressed.person(0,125,'kr-youth-m');
+  dressed.add(walker,-7,2,3,0,.267,2,0,1,{seen:true,turn:.45});
+  const painted=sample();
+  assert.deepEqual(painted.faces.at(-1).slice(5),[.98,-0xba6023,0x172124,0xa2b2c2,-0x374b31,0]);
+  assert.equal(painted.faces.at(-1)[1],.45);
+  assert.ok(Math.abs(painted.gait.at(-1)[1]-.272)<1e-6);
+  assert.equal(painted.actors.at(-1)[2],far.actors.at(-1)[2]);
+  assert.ok(!JSON.stringify(walker).includes('unshared'));
+  assert.equal(encodeFrame(painted,1,3).length,frameSize+actorSize*3);
+  dressed.dispose();
+}
 const crossing = worldFrame({...game,npc:{active:[person],crowd:[person,{...person}]}});
 assert.equal(crossing.actors.length,3);
 assert.equal(crossing.actors[1][0],frame.actors[1][0]);
@@ -162,12 +197,81 @@ assert.equal(await receive(msg(6,1),700),1);
 assert.equal(await receive(msg(6,1),701,false),0);
 assert.equal(await receive(msg(7,1,100,0),702,false),0);
 assert.equal(await receive(msg(8,0,100,0),703),0);
+assert.equal(await receive(msg(9,1024,100,0),704),1024);
+assert.equal(await receive(msg(10,1024,100,0),705),1024);
+assert.equal(await receive(msg(11,0,100,0),706),0);
+assert.deepEqual(emitted.slice(-2),[['KeyC',true],['KeyC',false]]);
 assert.deepEqual(turns,[[-5,10],[10,10]]);
+
+// A linked session mirrors the live guide. An old viewer, repeated
+// heartbeat, shop or unrelated hall must never operate the button.
+{
+  let presses=0,enabled=false;
+  const button={click(){++presses;}};
+  const panel={hallVisit:{id:'seokjojeon',prompt:true,button:true,private:'private',along:1,across:0,intensity:16},
+    querySelector:key=>key==='button' ? button : null};
+  const oldDocument=globalThis.document,oldGame=globalThis.__game;
+  globalThis.document={getElementById:key=>key==='royal-hall' ? panel : null,body:{classList:{contains:()=>false}}};
+  globalThis.__game=game;
+  try {
+    assert.ok(worldFrame(game).passage.button);
+    assert.ok(!JSON.stringify(worldFrame(game).passage).includes('private'));
+    const door=inputState(77,()=>assert.fail('Unexpected key'),undefined,undefined,{
+      enabled:()=>enabled,async apply(ready,press){if (ready && press) {await Promise.resolve();pressHall();}}
+    });
+    const down=passageReady|passageButton;
+    await door(msg(1,down|1),1);
+    assert.equal(presses,0);
+    enabled=true;
+    await door(msg(2,down),2);
+    await door(msg(3,down),3);
+    await door(msg(4,passageReady),4);
+    await door(msg(5,down),5,false);
+    await door(msg(6,down),6);
+    assert.equal(presses,1);
+    await door(msg(7,passageReady),7);
+    globalThis.__game={...game,modalOpen:true};
+    await door(msg(8,down),8);
+    globalThis.__game=game;
+    panel.hidden=true;
+    pressHall();
+    panel.hidden=false;
+    panel.hallVisit.id='other';
+    assert.equal(worldFrame(game).passage,undefined);
+    pressHall();
+    assert.equal(presses,1);
+  } finally {
+    if (oldDocument===undefined) delete globalThis.document; else globalThis.document=oldDocument;
+    if (oldGame===undefined) delete globalThis.__game; else globalThis.__game=oldGame;
+  }
+}
 
 // A focused UE reader cannot send input after 500 ms without a new serial.
 // Keep the paused player's frame fresh without advancing time or trips.
 const idleDir = mkdtempSync(join(tmpdir(),'KOOP Idle '));
 try {
+  const target=join(idleDir,'Latest.kwf'), incoming=encodeFrame(frame,1,3);
+  publish(target,bytes);
+  const locks=['EBUSY','EPERM','EACCES'];
+  let attempts=0;
+  await publishFrame(target,incoming,(tmp,file)=>{
+    assert.equal(file,target);
+    assert.ok(readFileSync(file).equals(bytes) && readFileSync(tmp).equals(incoming));
+    const code=locks[attempts++];
+    if (code) throw Object.assign(Error('held by reader'),{code});
+    renameSync(tmp,file);
+  });
+  assert.equal(attempts,4);
+  assert.ok(readFileSync(target).equals(incoming));
+  for (const [code,count] of [['ENOSPC',1],['EPERM',7]]) {
+    attempts=0;
+    await assert.rejects(publishFrame(target,bytes,()=>{
+      ++attempts;
+      throw Object.assign(Error('swap failed'),{code});
+    }),{code});
+    assert.equal(attempts,count);
+    assert.ok(readFileSync(target).equals(incoming),'keep the last complete frame');
+  }
   let steps=0, seen=0, serial=0;
   const held=new Set();
   const local=control({keys:held,frame:()=>frame,step:n=>{ steps+=n; return frame; }},idleDir,'sedan_c',77);
@@ -223,15 +327,139 @@ try {
   await queue.update(frame);
   assert.equal(built.length,19);
   assert.throws(() => regionQueue(folder,null,-1));
+  // A large GPU setting alone must never start several map workers.
+  const GiB=2**30,plan=(level,cpu,ram,free)=>regionPlan({level},cpu,ram*GiB,free*GiB);
+  assert.equal(plan(0,32,64,48).workers,1);
+  assert.equal(plan(3,4,64,48).workers,1);
+  assert.equal(plan(3,32,64,3).workers,1);
+  assert.equal(plan(2,8,24,12).workers,2);
+  assert.equal(plan(3,32,64,48).workers,4);
+  const drive=(tile,x,mode='drive')=>({tile:[tile,0],player:{position:[x,0,500],mode}});
+  const heading=travelDirection();
+  assert.equal(heading(drive(-1,990)),undefined);
+  assert.equal(heading(drive(0,15)),0);
+  assert.equal(heading(drive(0,5)),Math.PI);
+  assert.equal(heading(drive(230,15)),undefined);
+  assert.equal(heading(drive(230,45,'walk')),undefined);
+  const started=[],gates=[];
+  const streamed=regionQueue(folder,async (x,z)=>{
+    started.push([x,z]);
+    if (started.length<=2) await new Promise(res=>gates.push(res));
+  },1,plan(2,8,24,12));
+  const batch=streamed.update(drive(0,450));
+  assert.equal(started.length,2);
+  assert.equal(streamed.update(drive(0,475)),batch);
+  gates.forEach(open=>open());
+  await batch;
+  assert.deepEqual(started[0],[0,0]);
+  assert.deepEqual(started[2],[1,0],'actual eastbound travel outranks the nearest unstarted side');
+  assert.equal(new Set(started.map(pair=>pair.join())).size,9);
+  assert.equal(started.length,9);
+  await streamed.stop();
+  const jumped=[];
+  const second=regionQueue(folder,async (x,z)=>{jumped.push([x,z]);},1,plan(3,32,64,48));
+  const first=second.update(drive(0,500));
+  assert.equal(jumped.length,4);
+  assert.equal(second.update(drive(183,500)),first);
+  await first;
+  assert.deepEqual(jumped[4],[183,0]);
+  assert.equal(jumped.length,13);
+  await second.stop();
+  // Never cover the original game with an empty viewport during startup.
+  const here=new Set(['-1_0']);
+  assert.ok(!readyForView(null,here) && !readyForView(frame,new Set()));
+  assert.ok(!readyForView({...frame,controlsBlocked:true},here));
+  assert.ok(readyForView(frame,here));
+  assert.ok(readyForView({...frame,player:{inside:true}},new Set()));
+  let focus=0,enabled=0,clock=0;
+  const pair=companion({evaluate(){enabled++;},bringToFront(){focus++;}},folder,7,()=>clock+=150);
+  const command=(id,n)=>{
+    const data=Buffer.alloc(12);
+    data.write('KWV1');
+    data.writeUInt32LE(id,4);
+    data.writeUInt32LE(n,8);
+    return data;
+  };
+  for (const invalid of [command(6,1),command(7,1).subarray(0,9),Buffer.alloc(12)]) {
+    publish(join(folder,'Game.kwv'),invalid);
+    await pair({viewRequest:1});
+    assert.equal(enabled+focus,0);
+  }
+  publish(join(folder,'Game.kwv'),command(7,0));
+  await pair(null);
+  assert.equal(enabled,1);
+  assert.equal(focus,0);
+  publish(join(folder,'Game.kwv'),command(7,1));
+  await pair({viewRequest:1,controlsBlocked:true});
+  assert.equal(focus,1);
+  assert.throws(()=>readFileSync(join(folder,'Unreal.kwv')),{code:'ENOENT'});
+  await pair({viewRequest:1});
+  await pair({viewRequest:2**32});
+  assert.equal(focus,1);
+  assert.deepEqual(readFileSync(join(folder,'Unreal.kwv')),command(7,1));
   // Keep the editor project argument away from a cooked Development game.
   const editor=join(folder,'UnrealEditor'), client=join(folder,'KOOPWorld.exe');
   writeFileSync(editor,'');
   writeFileSync(client,'');
   const fromEditor=unrealClient({editor});
+  assert.equal(sessionRoot(fromEditor),tmpdir());
+  assert.equal(sessionRoot(null),tmpdir());
+  const identifier='io.github.yjyu.koop.local.KOOPWorld';
+  const container=join(folder,'Library','Containers',identifier,'Data','tmp');
+  const unexpected=()=>assert.fail('unexpected sandbox setup');
+  assert.throws(()=>macSessionRoot(folder,'../KOOPWorld',unexpected),/development bundle/);
+  assert.throws(()=>macSessionRoot(folder,identifier,()=>{}),/container/);
+  assert.equal(macSessionRoot(folder,identifier,()=>mkdirSync(container,{recursive:true})),container);
+  assert.equal(macSessionRoot(folder,identifier,unexpected),container);
   assert.ok(fromEditor.args[0].endsWith('KOOPWorld.uproject'));
   assert.deepEqual(fromEditor.args.slice(1),['-game','-KoopLink','-windowed']);
   const gameArgs=['-KoopLink','-windowed'];
   assert.deepEqual(unrealClient({client}),{exe:client,args:gameArgs});
+  assert.deepEqual(unrealClient({client,english:true}).args,[...gameArgs,'-KoopEnglish']);
+  assert.deepEqual(unrealClient({client,base:true}).args,[...gameArgs,'-KoopBase']);
+  assert.throws(()=>unrealClient({web:true,base:true}),/base/);
+  const cinematic=unrealClient({editor,graphics:'cinematic'});
+  const original=linkBudgets(fromEditor,undefined,8,24*2**30), movie=linkBudgets(cinematic,undefined,8,24*2**30);
+  assert.deepEqual(movie.simulation,original.simulation);
+  assert.equal(movie.simulation.name,'full');
+  assert.deepEqual([movie.simulation.people,movie.simulation.cars,movie.simulation.level],[2,2,2]);
+  assert.equal(linkBudgets(cinematic,undefined,16,48*2**30).simulation.name,'ultra');
+  assert.equal(linkBudgets(cinematic,undefined,16,12*2**30).simulation.name,'mini');
+  assert.equal(movie.art.name,'ultra');
+  assert.equal(movie.view.level,3);
+  assert.equal(linkBudgets(cinematic,'shared').art.level,0);
+  assert.equal(linkBudgets(cinematic,'mini').simulation.people,1.25);
+  assert.equal(linkBudgets(cinematic,'mini').view.level,3);
+  assert.equal(linkBudgets(null,'shared').view,null);
+  assert.ok(linkBudgets(cinematic).simulation.level>0);
+  const small=Object.freeze({level:1,people:1.25});
+  assert.equal(viewBudget(fromEditor,small),small);
+  const play=unrealClient({editor,graphics:'realtime'});
+  assert.deepEqual(linkBudgets(play,undefined,8,24*2**30),original);
+  assert.equal(viewBudget(play,small),small);
+  const playArgs=launchOptions(play,small);
+  assert.deepEqual(playArgs.slice(-4,-1),['-KoopRealtime','-ResX=1920','-ResY=1080']);
+  assert.match(playArgs.at(-1),/r\.AntiAliasingMethod 4,.*r\.KOOP\.CrowdRigCount 12,/);
+  assert.doesNotMatch(playArgs.at(-1),/r\.(ScreenPercentage|DynamicRes)\b/);
+  assert.deepEqual(launchOptions(unrealClient({client,graphics:'realtime'}),small).slice(-4),playArgs.slice(-4));
+  assert.equal(viewBudget(cinematic,{level:0}).level,0);
+  const high=launchOptions(cinematic,viewBudget(cinematic,small));
+  const balanced=unrealClient({editor,graphics:'balanced'});
+  assert.equal(viewBudget(balanced,small),small);
+  assert.deepEqual(linkBudgets(balanced,undefined,8,24*2**30).simulation,original.simulation);
+  const balancedOptions=launchOptions(balanced,small);
+  assert.equal(balancedOptions.filter(arg=>arg.startsWith('-ExecCmds=')).length,1);
+  assert.ok(balancedOptions.includes('-KoopCinematic') && balancedOptions.includes('-ResX=1600') && balancedOptions.includes('-ResY=900'));
+  assert.match(balancedOptions.at(-1),/sg.GlobalIlluminationQuality 3,.*sg.TextureQuality 4,.*r.ScreenPercentage 75,.*t.MaxFPS 60,/);
+  assert.throws(()=>unrealClient({web:true,graphics:'balanced'}),/graphics/);
+  assert.deepEqual(launchOptions(fromEditor,{level:0}),[...fromEditor.args,'-ExecCmds='+liveCommands(null).join(',')]);
+  assert.equal(high.filter(arg=>arg.startsWith('-ExecCmds=')).length,1);
+  assert.ok(high.includes('-KoopCinematic') && high.includes('-ResX=3840') && high.includes('-NoVSync'));
+  assert.match(high.at(-1),/sg.ReflectionQuality 4,.*t.MaxFPS 0,r.KOOP.StreetLightDistance 320,.*r.KOOP.Precipitation 49152$/);
+  assert.equal(launchOptions(unrealClient({client,graphics:'cinematic'}),{level:3}).at(-1),high.at(-1));
+  assert.doesNotMatch(launchOptions(cinematic,{level:0}).at(-1),/r\.KOOP/);
+  assert.throws(()=>unrealClient({web:true,graphics:'cinematic'}),/graphics/);
+  assert.throws(()=>unrealClient({editor,graphics:'custom'}),/graphics/);
   const win=join(folder,'KOOPWorld','Binaries','Win64');
   mkdirSync(win,{recursive:true});
   writeFileSync(join(win,'KOOPWorld.exe'),'');
@@ -251,6 +479,18 @@ try {
   assert.equal(light[0],'t.MaxFPS 60');
   assert.ok(light.includes('r.AntiAliasingMethod 2') && light.includes('r.ScreenPercentage 100'));
   assert.deepEqual(liveCommands(null,'mini','win32'),light);
+  for (const name of ['mini','full','realtime','cinematic']) {
+    const preset=unrealClient({editor,graphics:name});
+    const options=launchOptions(preset,small);
+    assert.equal(options.filter(x=>x.startsWith('-ExecCmds=')).length,1);
+    const commands=options.at(-1).slice(10).split(',');
+    assert.deepEqual(commands,liveCommands(small,name));
+    assert.equal(new Set(commands.map(c=>c.split(' ')[0])).size,commands.length);
+    assert.ok(commands.includes('t.MaxFPS '+(name==='cinematic'?0:60)));
+    assert.equal(options.includes('-KoopCinematic'),name==='cinematic');
+    assert.equal(options.includes('-KoopRealtime'),name==='realtime');
+    assert.throws(()=>unrealClient({web:true,graphics:name}),/graphics/);
+  }
   assert.ok(liveCommands(null,'full','darwin').includes('sg.ShadowQuality 3'));
   assert.deepEqual(liveCommands({level:2},undefined,'linux').slice(1),
     ['r.KOOP.StreetLightDistance 200','r.KOOP.VehicleLightDistance 92','r.KOOP.CrowdRigCount 32','r.KOOP.Precipitation 16384']);

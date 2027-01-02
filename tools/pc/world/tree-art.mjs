@@ -1,27 +1,21 @@
 // The browser's detailed street trees (public/props-ext/tree-grow.js) as an
 // optional tier over the three card trees. Same ids, same unit height, same
 // placement. Every tree of a kind is one shape, turned and scaled.
-// Leaves follow the date in Seoul on which the pack is made: Unreal has no
-// season of its own yet, so `pc:sync` rebuilds them when the season turns.
+// The native atlas also carries the other seasons for dated travel.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { Document,NodeIO } from '@gltf-transform/core';
 import sharp from 'sharp';
-import { treeSeason } from '../../../src/season.js';
+import { packSeason } from './canopy.mjs';
+export { packSeason };
 import { readTrees,growTree,LEVELS,BARE } from '../../../public/props-ext/tree-grow.js';
 import { paintLeaves,fillClear } from '../../../public/props-ext/street-tree-work.js';
 import { sprayUv,leafColor,woodColor,times,BARE_TWIG,BARE_WOOD } from '../../../public/props-ext/street-trees.js';
+import { treeCards } from './tree-cards.mjs';
 
 export const treeKinds={'models/tree-pine':'pine','models/tree-zelkova':'zelk','models/tree-ginkgo':'gink'};
 const CUTOFF=.3; // the thin twigs melt away in small mips above this, by eye
 const file=name=>readFileSync(new URL('../../../public/'+name,import.meta.url));
-
-// Autumn deepens over three weeks. Three steps are enough and keep the pack
-// from being made again every day.
-export function packSeason(now=Date.now()) {
-  const {k,a}=treeSeason(now);
-  return {k,a:k==='autumn'?Math.max(1,Math.ceil(a*3))/3:0};
-}
 
 const flipped=uv=>uv.map((v,i)=>i%2?1-v:v); // glTF counts from the top row
 const unit=(normal)=>{
@@ -40,15 +34,24 @@ async function sheet(season) {
   fillClear(data,info.width);
   return sharp(data,{raw:info}).png().toBuffer();
 }
-
-export async function treeModel(id,season=packSeason()) {
-  const kind=treeKinds[id];
-  if (!kind) throw Error('Unknown tree '+id);
+// Korean pines embedded in museum and temple models share the original
+// twig sheet with the street trees, down to the painted alpha boundary.
+export async function treeTwigs(season) {
   const key=season.k+season.a;
   if (pictures?.key!==key) pictures={key,twigs:await sheet(season),trees:readTrees(file('models/street-trees.bin'))};
+  return pictures.twigs;
+}
+
+// Every level uses the same seasonal paint and the skeleton's original unit
+// height. The ordinary detail variant is still byte-for-byte the avenue tree.
+export async function treeModel(id,season=packSeason(),level='avenue') {
+  const kind=treeKinds[id];
+  if (!kind) throw Error('Unknown tree '+id);
+  if (!['avenue','block','far'].includes(level)) throw Error('Unknown tree level '+level);
+  await treeTwigs(season);
   const {trees,twigs}=pictures,head=trees.heads.find(h=>h.name===kind);
   const bare=season.k==='bare' && kind!=='pine';
-  const {wood,sprays}=growTree(trees,head,(bare?BARE:LEVELS).avenue);
+  const {wood,sprays}=growTree(trees,head,(bare?BARE:LEVELS)[level==='far'?'avenue':level]);
   const doc=new Document(),buffer=doc.createBuffer(),mesh=doc.createMesh(kind);
   const picture=async(name,image)=>doc.createTexture(name).setMimeType('image/png').setImage(image??await sharp(file('textures/'+name+'.webp')).png().toBuffer());
   const bark=doc.createMaterial('bark').setRoughnessFactor(.9).setMetallicFactor(0)
@@ -73,7 +76,7 @@ export async function treeModel(id,season=packSeason()) {
   for (let i=0;i<sprays.index.length;i+=3) faces.push(sprays.index[i],sprays.index[i+2],sprays.index[i+1]);
   add(sprays,sprayUv(sprays,season,kind),leafColor(sprays,kind,bare?times(plain,BARE_TWIG):plain),leaves,faces);
   doc.createScene().addChild(doc.createNode(kind).setMesh(mesh));
-  const glb=await new NodeIO().writeBinary(doc);
+  const glb=await new NodeIO().writeBinary(level==='far'?await treeCards(mesh):doc);
   return {glb,entry:{sha256:createHash('sha256').update(glb).digest('hex'),license:'CC-BY-SA-4.0',
     credit:'KO-OP street trees (scripts/pack-street-trees.mjs, scripts/textures/build-street-trees.mjs)'}};
 }

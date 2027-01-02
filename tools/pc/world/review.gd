@@ -6,9 +6,10 @@ const SURFACES = ["soil", "water", "road", "facade", "facade", "facade", "", ""]
 var base_path: String
 var samples: Dictionary
 var assets := {}
+var displays := {}
 var paints := {}
 var tex := {}
-var lamps: Array[StandardMaterial3D] = []
+var lamps: Array[WeakRef] = []
 var street_heads: Array = []
 var count := 0
 
@@ -19,7 +20,8 @@ func _initialize() -> void:
 func point(v, i: int) -> Vector3:
 	return Vector3(v[i+1],v[i+2],-v[i])
 
-func load_mesh(data: PackedByteArray, start: int, size_bytes: int) -> ArrayMesh:
+# A worker may decode the packed arrays. Upload the actual meshes on the scene thread.
+static func mesh_arrays(data: PackedByteArray, start: int, size_bytes: int) -> Array:
 	var nv := data.decode_u32(start+4)
 	var ni := data.decode_u32(start+8)
 	assert(data.slice(start,start+4).get_string_from_ascii() == "KWM1")
@@ -58,18 +60,66 @@ func load_mesh(data: PackedByteArray, start: int, size_bytes: int) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV2] = u1
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
+
+func upload(arrays: Array) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	count += ni / 3
+	count += arrays[Mesh.ARRAY_INDEX].size() / 3
 	return mesh
+
+func load_mesh(data: PackedByteArray, start: int, size_bytes: int) -> ArrayMesh:
+	var arrays := mesh_arrays(data,start,size_bytes)
+	# KWM stores the linear glTF vertex tint. Compatibility shades colours
+	# in sRGB. Leave the UV and mask channels in packed terrain untouched.
+	if RenderingServer.get_current_rendering_method()=="gl_compatibility":
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in colors.size(): colors[i]=colors[i].linear_to_srgb()
+		arrays[Mesh.ARRAY_COLOR]=colors
+	return upload(arrays)
+
+# Match editor-input.mjs. The packed wrapper is only for staged files.
+# Region surfaces are still unwrapped KWM1 records inside a KWR packet.
+static func editor_input(data: PackedByteArray, kind: String) -> PackedByteArray:
+	if kind != "KWM1" and kind != "KWT1": return PackedByteArray()
+	if data.size() <= 16: return PackedByteArray()
+	var tag := data.slice(0,4).get_string_from_ascii()
+	if tag == kind: return data
+	if tag != "KZP1" or data.slice(4,8).get_string_from_ascii() != kind: return PackedByteArray()
+	var length := data.decode_u32(8)
+	if length < 65536 or length > 256*1024*1024+24 or data.size()*10 > length*9 or data.decode_u32(12) != data.size()-16:
+		return PackedByteArray()
+	var raw := data.slice(16).decompress(length, FileAccess.COMPRESSION_DEFLATE)
+	if raw.size() != length or raw.slice(0,4).get_string_from_ascii() != kind: return PackedByteArray()
+	return raw
+
+func read_editor(path: String, kind: String) -> PackedByteArray:
+	var data := editor_input(FileAccess.get_file_as_bytes(path),kind)
+	if data.is_empty():
+		printerr("Invalid ",kind," editor input ",path)
+		quit(1)
+	return data
 
 func texture(row: Dictionary) -> Texture2D:
 	if tex.has(row.name): return tex[row.name]
-	var raw := FileAccess.get_file_as_bytes(base_path+"/Textures/"+row.name+".kwt")
+	var raw := read_editor(base_path+"/Textures/"+row.name+".kwt","KWT1")
+	if raw.is_empty(): return null
 	var width := raw.decode_u32(4)
 	var height := raw.decode_u32(8)
 	var normal := raw.decode_u32(12) == 2
-	assert(raw.slice(0,4).get_string_from_ascii() == "KWT1" and raw.size() == 24+width*height*4)
+	var coverage := raw.decode_u32(12) == 3
+	assert(raw.slice(0,4).get_string_from_ascii() == "KWT1" and raw.size() == 24+width*height*(1 if coverage else 4))
+	if coverage:
+		# White + alpha for a studio view of an individual street mesh.
+		var mask := PackedByteArray()
+		mask.resize(width*height*2)
+		mask.fill(255)
+		for p in range(width*height):
+			mask[2*p+1] = raw[24+p]
+		var ink := Image.create_from_data(width,height,false,Image.FORMAT_LA8,mask)
+		ink.generate_mipmaps()
+		tex[row.name] = ImageTexture.create_from_image(ink)
+		return tex[row.name]
 	var bytes := raw.slice(24)
 	for i in range(0,bytes.size(),4):
 		var r := bytes[i]
@@ -112,7 +162,7 @@ func colour(part: Dictionary = {}) -> StandardMaterial3D:
 			if textures.has("glow"):
 				mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 				mat.emission_texture = texture(textures.glow)
-			if not part.get("powered",false): lamps.append(mat)
+			if not part.get("powered",false): lamps.append(weakref(mat))
 	var alpha: String = part.get("alpha","")
 	if alpha == "Blend":
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -121,19 +171,48 @@ func colour(part: Dictionary = {}) -> StandardMaterial3D:
 		mat.alpha_scissor_threshold = float(alpha.substr(4)) / 1000000.0
 	return mat
 
-func add_region(stage: Node3D, bytes: PackedByteArray) -> void:
+static func region_arrays(bytes: PackedByteArray) -> Array:
+	var rows := []
 	assert(bytes.slice(0,4).get_string_from_ascii() == "KWR1")
 	var offset := 16
 	for i in bytes.decode_u32(12):
 		var surface: String = SURFACES[bytes.decode_u32(offset)]
 		var length := bytes.decode_u32(offset+4)
 		offset += 8
-		var value := MeshInstance3D.new()
-		value.mesh = load_mesh(bytes, offset, length)
-		value.material_override = paints[surface]
-		stage.add_child(value)
+		rows.append([surface,mesh_arrays(bytes, offset, length)])
 		offset += length
 	assert(offset == bytes.size())
+	return rows
+
+func put_surface(stage: Node3D, row: Array) -> MeshInstance3D:
+	var value := MeshInstance3D.new()
+	value.mesh = upload(row[1])
+	value.material_override = paints[row[0]]
+	stage.add_child(value)
+	return value
+
+func add_region(stage: Node3D, bytes: PackedByteArray) -> void:
+	for row in region_arrays(bytes):
+		put_surface(stage,row)
+
+func instance_group(stage: Node3D, _id: String, _index: int, part: Dictionary) -> MultiMeshInstance3D:
+	var bytes := read_editor(base_path+"/Meshes/"+part.name+".kwm","KWM1")
+	if bytes.is_empty(): return null
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = load_mesh(bytes, 0, bytes.size())
+	if part.get("maps",{}).has("normal"):
+		var tool := SurfaceTool.new()
+		tool.create_from(multi.mesh,0)
+		tool.generate_tangents()
+		multi.mesh = tool.commit()
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multi
+	node.material_override = colour(part)
+	if part.get("han",false) and part.sourceNode == "han-water":
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stage.add_child(node)
+	return node
 
 func batch(stage: Node3D, placements: Dictionary, wheels: Dictionary = {}, thrust := 0.0, elapsed := 0.0) -> void:
 	for id in placements:
@@ -142,18 +221,13 @@ func batch(stage: Node3D, placements: Dictionary, wheels: Dictionary = {}, thrus
 			quit(1)
 			return
 		var variant: Dictionary = assets[id]
-		for part in variant.parts:
-			var bytes := FileAccess.get_file_as_bytes(base_path+"/Meshes/"+part.name+".kwm")
-			var multi := MultiMesh.new()
-			multi.transform_format = MultiMesh.TRANSFORM_3D
-			multi.mesh = load_mesh(bytes, 0, bytes.size())
-			if part.get("maps",{}).has("normal"):
-				var tool := SurfaceTool.new()
-				tool.create_from(multi.mesh,0)
-				tool.generate_tangents()
-				multi.mesh = tool.commit()
+		for index in variant.parts.size():
+			var part: Dictionary = variant.parts[index]
+			var node := instance_group(stage,id,index,part)
+			if not node: return
+			var multi := node.multimesh
 			var transforms: Array = placements[id]
-			multi.instance_count = transforms.size()
+			if multi.instance_count != transforms.size(): multi.instance_count = transforms.size()
 			for i in transforms.size():
 				var pose: Transform3D = transforms[i]
 				if part.has("wheel") and wheels.has(id):
@@ -173,26 +247,32 @@ func batch(stage: Node3D, placements: Dictionary, wheels: Dictionary = {}, thrus
 						motion = Basis.from_scale(Vector3(size,length/.64,size))
 					pose = pose * Transform3D(motion,pivot-motion*pivot)
 				multi.set_instance_transform(i,pose)
-			var node := MultiMeshInstance3D.new()
-			node.multimesh = multi
-			node.material_override = colour(part)
-			stage.add_child(node)
 
-func dress(stage: Node3D, layout: Dictionary) -> void:
+func dress(stage: Node3D, layout: Dictionary, cell: Vector2i) -> void:
 	street_heads = layout.get("lights",[])
+	batch(stage,arrange(layout,cell))
+
+func arrange(layout: Dictionary, cell: Vector2i) -> Dictionary:
 	var placements := {}
 	for item in layout.instances:
 		if not placements.has(item.asset): placements[item.asset] = []
 		var rotation := Basis(Vector3.UP,deg_to_rad(-item.yaw))
 		var s := abs_scale(item.scale)
 		placements[item.asset].append(Transform3D(rotation.scaled_local(s),point(item.location,0)*0.01))
-	batch(stage,placements)
+	# Displays belong to the world manifest. Only join this cell, even
+	# when the same review loads a neighbour or returns to a previous tile.
+	for id in displays.get(cell,{}):
+		placements[id] = [displays[cell][id]]
+	return placements
 
 func abs_scale(v: Array) -> Vector3:
 	return Vector3(v[1],v[2],v[0])
 
 func vector(bytes: PackedByteArray, offset: int) -> Vector3:
 	return Vector3(bytes.decode_float(offset+4),bytes.decode_float(offset+8),-bytes.decode_float(offset))
+
+func sees_actor(_position: Vector3) -> bool:
+	return true
 
 func bodies(stage: Node3D, bytes: PackedByteArray) -> void:
 	var placements := {}
@@ -209,6 +289,8 @@ func bodies(stage: Node3D, bytes: PackedByteArray) -> void:
 			wheels[id] = [Vector2(bytes.decode_float(192),bytes.decode_float(196))]
 	for i in bytes.decode_u32(24):
 		var at := 224+i*84
+		var position:=vector(bytes,at+8)*.01
+		if not sees_actor(position): continue
 		var prefix := "crowd/" if bytes.decode_u32(at+4) == 1 else "traffic/"
 		var key := prefix + bytes.slice(at+32,at+64).get_string_from_ascii()
 		if not placements.has(key): placements[key] = []
@@ -217,8 +299,14 @@ func bodies(stage: Node3D, bytes: PackedByteArray) -> void:
 		if prefix == "traffic/":
 			if not wheels.has(key): wheels[key] = []
 			wheels[key].append(Vector2(bytes.decode_float(at+76),bytes.decode_float(at+72)))
-		placements[key].append(Transform3D(facing.scaled(Vector3.ONE*bytes.decode_float(at+28)),vector(bytes,at+8)*.01))
+		placements[key].append(Transform3D(facing.scaled(Vector3.ONE*bytes.decode_float(at+28)),position))
 	batch(stage,placements,wheels,bytes.decode_float(208),float(bytes.decode_u32(28))/60.0)
+
+func dim_lamps(strength: float) -> void:
+	for i in range(lamps.size()-1,-1,-1):
+		var lamp: StandardMaterial3D = lamps[i].get_ref()
+		if lamp: lamp.emission_energy_multiplier = strength
+		else: lamps.remove_at(i)
 
 func light_scene(stage: Node3D, frame: PackedByteArray) -> void:
 	var sky := ProceduralSkyMaterial.new()
@@ -260,7 +348,7 @@ func light_scene(stage: Node3D, frame: PackedByteArray) -> void:
 	env.fog_sky_affect = 0.3
 	for shader in ["facade","road","water"]:
 		paints[shader].set_shader_parameter("night",1.0-light)
-	for lamp in lamps: lamp.emission_energy_multiplier = lerpf(1.0,.12,light)
+	dim_lamps(lerpf(1.0,.12,light))
 	if frame.decode_u32(124) == 0 and light < 1.0:
 		var eye := vector(frame,48)*.01
 		var nearby := street_heads.duplicate()
@@ -353,7 +441,8 @@ func studio(document: Dictionary, dest: String, ids: Array, close_up: bool, reve
 			continue
 		var fallback: Dictionary = entry.variants[-1]
 		var ref: Dictionary = fallback.parts[0]
-		var bytes := FileAccess.get_file_as_bytes(base_path+"/Meshes/"+ref.name+".kwm")
+		var bytes := read_editor(base_path+"/Meshes/"+ref.name+".kwm","KWM1")
+		if bytes.is_empty(): return
 		var bounds := load_mesh(bytes,0,bytes.size()).get_aabb()
 		var focus := bounds.get_center()
 		var range_m := maxf(bounds.size.length()*1.41,bounds.size.y*2.55)
@@ -382,7 +471,7 @@ func studio(document: Dictionary, dest: String, ids: Array, close_up: bool, reve
 			var pose := {}
 			pose[entry.id] = [Transform3D.IDENTITY]
 			batch(stage,pose)
-			for light in lamps: light.emission_energy_multiplier = .31
+			dim_lamps(.31)
 			for i in 4: await RenderingServer.frame_post_draw
 			var angle := "-rear" if reverse else ("-wheel" if close_up else "")
 			var file: String = entry.id.replace("/","-")+angle+"-"+variant.tier+".png"
@@ -395,6 +484,38 @@ func studio(document: Dictionary, dest: String, ids: Array, close_up: bool, reve
 			lamps.clear()
 			await process_frame
 	quit(0 if shots>0 else 1)
+
+func complete(variant: Dictionary) -> bool:
+	if variant.parts.is_empty(): return false
+	for part in variant.parts:
+		if not FileAccess.file_exists(base_path+"/Meshes/"+part.name+".kwm"): return false
+		for ref in part.get("maps",{}).values():
+			if not FileAccess.file_exists(base_path+"/Textures/"+ref.name+".kwt"): return false
+	return true
+
+func prepare_world(document: Dictionary, base_only := false) -> void:
+	displays.clear()
+	for entry in document.groups:
+		for variant in entry.variants:
+			if (not base_only or variant.tier == "base") and complete(variant):
+				assets[entry.id] = variant
+				if entry.has("display"):
+					var p: Array = entry.display
+					var key := Vector2i(int(p[0]),int(p[1]))
+					if not displays.has(key): displays[key] = {}
+					displays[key][entry.id] = Transform3D(Basis.IDENTITY,point(p,2)*0.01)
+				break
+	paints[""] = colour()
+	for shader in ["soil","water","road","facade"]:
+		paints[shader] = ShaderMaterial.new()
+		paints[shader].shader = load("res://"+shader+".gdshader")
+
+func point_camera(camera: Camera3D, bytes: PackedByteArray) -> void:
+	camera.fov = bytes.decode_float(84)
+	camera.near = .08
+	camera.far = 4000
+	camera.position = vector(bytes,48)*.01
+	camera.look_at(camera.position+vector(bytes,60),vector(bytes,72))
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -410,18 +531,10 @@ func run() -> void:
 	if period in ["studio","rear","wheel"]:
 		await studio(document,dest,Array(args.slice(3)),period == "wheel",period == "rear")
 		return
-	for entry in document.groups:
-		for variant in entry.variants:
-			if not variant.parts.is_empty():
-				assets[entry.id] = variant
-				break
+	prepare_world(document)
 	var visits := base_path+"/Visits/"
 	if period != "record":
 		samples = JSON.parse_string(FileAccess.get_file_as_string(visits+"Index.json"))
-	paints[""] = colour()
-	for shader in ["soil","water","road","facade"]:
-		paints[shader] = ShaderMaterial.new()
-		paints[shader].shader = load("res://"+shader+".gdshader")
 	var places: Array = Array(args.slice(3))
 	if places == ["all"] and period != "record":
 		places = samples.places.map(func(row): return row.key)
@@ -459,18 +572,15 @@ func run() -> void:
 					quit(1)
 					return
 				add_region(stage,FileAccess.get_file_as_bytes(name+".kwr"))
-				dress(stage,JSON.parse_string(FileAccess.get_file_as_string(name+".json")).layout)
+				var cell := Vector2i(bytes.decode_s32(12),bytes.decode_s32(16))
+				dress(stage,JSON.parse_string(FileAccess.get_file_as_string(name+".json")).layout,cell)
 			var shot := Node3D.new()
 			stage.add_child(shot)
 			bodies(shot,bytes)
 			light_scene(shot,bytes)
 			var camera := Camera3D.new()
 			shot.add_child(camera)
-			camera.fov = bytes.decode_float(84)
-			camera.near = .08
-			camera.far = 4000
-			camera.position = vector(bytes,48)*.01
-			camera.look_at(camera.position+vector(bytes,60),vector(bytes,72))
+			point_camera(camera,bytes)
 			camera.make_current()
 			for i in 3: await RenderingServer.frame_post_draw
 			var image := root.get_texture().get_image()

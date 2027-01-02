@@ -16,6 +16,7 @@ import { buildRegion,surfaces } from './region.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { districtCode } from './district-tags.mjs';
 import { compile } from '../../../scripts/lib/cxx.mjs';
+import { firstSite } from './site-surfaces.mjs';
 
 const data=name=>inflateRawSync(readFileSync(new URL('../../../public/north/'+name+'.bin',import.meta.url)));
 const atlas=JSON.parse(data('atlas'));
@@ -86,14 +87,41 @@ try {
   const entries=meta.districts.filter(p=>p.pack==='hamhung-quarter');
   assert.equal(entries.length,3);
   assert.equal(meta.districts.length,packet.districts);
-  let at=16,model=0,maxCm=0;
+  const localSites=meta.localSites??[],remaining=new Set(reference.keys());
+  let at=16,model=0,local=0,maxCm=0;
   for(let i=0;i<bytes.readUInt32LE(12);i++) {
     const kind=surfaces[bytes.readUInt32LE(at)],size=bytes.readUInt32LE(at+4);
     const base=at+8;
     at=base+size;
     if (kind!=='prop') continue;
-    const site=meta.districts[model++], part=reference.get(site.key);
-    const count=bytes.readUInt32LE(base+4);
+    const count=bytes.readUInt32LE(base+4),indices=bytes.readUInt32LE(base+8);
+    assert.equal(bytes.toString('ascii',base,base+4),'KWM1');
+    assert.equal(bytes.readUInt32LE(base+12),14);
+    assert.ok(count>=3 && indices>0 && indices%3===0);
+    assert.equal(size,16+count*56+indices*4);
+    // Both northern buildings and local street fittings are prop sections.
+    // District paint uses a negative UV1.x. Check each local section against
+    // its own manifest, including indexed meshes such as Hamhung's drains.
+    if (bytes.readFloatLE(base+16+32)>=firstSite) {
+      const site=localSites[local++];
+      assert.ok(site,'Unlisted local site');
+      assert.equal(indices,site.triangles*3,site.key);
+      for(let j=0;j<count;j++) {
+        const k=base+16+j*56;
+        const a=bytes.readFloatLE(k+32),b=bytes.readFloatLE(k+36);
+        if (!(Number.isInteger(a) && a>=firstSite && a<firstSite+32 && b>=0 && b<=100))
+          throw Error('Unexpected local site tag at '+site.key+' '+j);
+      }
+      for(let j=0;j<indices;j++) {
+        if (bytes.readUInt32LE(base+16+count*56+j*4)>=count)
+          throw Error('Unexpected local site index at '+site.key+' '+j);
+      }
+      continue;
+    }
+    const site=meta.districts[model++];
+    assert.ok(site && remaining.delete(site.key),'Missing or repeated district');
+    const part=reference.get(site.key);
+    assert.equal(indices,count,site.key);
     assert.equal(count,site.triangles*3);
     assert.equal(count,part.idx.length);
     const code=districtCode(site.key),split=site.shine??count;
@@ -111,6 +139,8 @@ try {
     }
   }
   assert.equal(at,bytes.length);
+  assert.equal(local,localSites.length);
+  assert.equal(remaining.size,0);
   assert.equal(model,reference.size);
   const position=[near.x-tile[0]*1000,near.y,near.z-tile[1]*1000];
   const frame=encodeFrame({world:'seoulworld-rpg',schema:1,tile,axes:['east','up','south'],units:'m',
@@ -123,7 +153,7 @@ try {
     ? ['-O1','-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-sanitize-recover=all']:['-O3'];
   compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',bin],{stdio:'inherit'});
   execFileSync(bin,[name+'.kwf',name+'.kwr'],{stdio:'inherit'});
-  console.log('[PASS] Hamhung district and Unreal coordinates',{model,maxMm:maxCm*10});
+  console.log('[PASS] Hamhung district and Unreal coordinates',{model,local,maxMm:maxCm*10});
   if (process.argv.includes('--visit')) {
     const visit=await buildRegion(...tile,folder,true);
     const ring=JSON.parse(readFileSync(name+'.json')).districts;

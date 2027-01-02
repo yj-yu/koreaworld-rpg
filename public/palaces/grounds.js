@@ -33,10 +33,31 @@ export function avoidPalaceProps(p){
 const ranks=['正一品','從一品','正二品','從二品','正三品','從三品','正四品','正五品','正六品','正七品','正八品','正九品'];
 const both=[-1,1];
 const front={donhwamun:-Math.PI/2,heungnyemun:Math.PI,injeongmun:-Math.PI/2,'deoksu-bridge':Math.PI/2,'changdeok-bridge':-.24};
-export function surround(T,obj,name,source,surface,garden){
+// The surveyed axes are not always aligned to the footpath.
+export function approachYaw(w,name){
+  return Math.atan2(w[8],w[10])+(front[name]||0);
+}
+export function fittingGeometry(T,key){
+  return key==='block'||key==='brook'?new T.BoxGeometry():key==='round'?new T.CylinderGeometry(.5,.5,1,32):
+    key==='shrub'?new T.SphereGeometry(.5,8,6):new T.SphereGeometry(.5,12,8);
+}
+
+export function paintLabel(board,text,vertical){
+  board.width=vertical?160:512;board.height=vertical?768:230;
+  const ctx=board.getContext('2d');ctx.fillStyle='#343733';ctx.fillRect(0,0,board.width,board.height);
+  ctx.fillStyle='#f2ecda';ctx.textAlign='center';ctx.font='bold 64px serif';
+  if(vertical)Array.from(text).forEach((ch,i)=>ctx.fillText(ch,80,225+i*107));
+  else {ctx.fillText(text,256,105,460);ctx.font='32px sans-serif';ctx.fillText('Royal Palace',256,169);}
+}
+
+// A direct session and the Unreal cooker can consume the same palace
+// layout before instancing. Keep coordinates, random calls and solid
+// footprints identical without creating textures or canvas elements.
+export function surround(T,obj,name,source,surface,garden,collect){
+  const labels=collect?[]:null;
   obj.updateWorldMatrix(true,false);
   const w=obj.matrixWorld.elements,ox=w[12],oz=w[14],oy=w[13];
-  const yaw=Math.atan2(w[8],w[10])+(front[name]||0),c=Math.cos(yaw),s=Math.sin(yaw);
+  const yaw=approachYaw(w,name),c=Math.cos(yaw),s=Math.sin(yaw);
   const group=new T.Group();group.name='grounds-'+name;
   group.matrixAutoUpdate=false;
   group.matrix.copy(obj.matrixWorld).invert().multiply(new T.Matrix4().makeRotationY(yaw).setPosition(ox,oy,oz));
@@ -79,15 +100,16 @@ export function surround(T,obj,name,source,surface,garden){
       if(!samples.has(k))samples.set(k,H(a,b));
       return samples.get(k);
     }
+    const top=(a,b)=>level(a,b)+(typeof lift==='function'?lift(b):lift);
     const h=new Float32Array((nx+1)*(nz+1));
-    for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++)h[i*(nz+1)+j]=level(x-w/2+dx*i,z-d/2+dz*j)+oy+lift;
+    for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++)h[i*(nz+1)+j]=top(x-w/2+dx*i,z-d/2+dz*j)+oy;
     paving.push({x0:x-w/2,z0:z-d/2,du:dx,dv:dz,nx,nz,h});
     for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
       const u=x-w/2+dx*i,v=z-d/2+dz*j,n=pos.length/3;
       col.setHex(color).multiplyScalar(joint ? .83+rand()*.26:.97+rand()*.055);
       for(const [l,t] of [[0,0],[0,1],[1,1],[1,0]]){
         const a=u+l*dx,b=v+t*dz;
-        pos.push(a+(l?-.5:.5)*joint,level(a,b)+lift,b+(t?-.5:.5)*joint);
+        pos.push(a+(l?-.5:.5)*joint,top(a,b),b+(t?-.5:.5)*joint);
         colors.push(col.r,col.g,col.b);uv.push(a*.52,b*.52);
       }
       indices.push(n,n+1,n+2,n,n+2,n+3);
@@ -111,14 +133,16 @@ export function surround(T,obj,name,source,surface,garden){
   function label(x,z,text,vertical=false){
     const y=H(x,z),h=vertical?2.48:1.22,d=vertical ? .54:1.32;
     box(x,y+h/2,z,d,h,.24,0x3b3830);
-    const board=document.createElement('canvas');board.width=vertical?160:512;board.height=vertical?768:230;
-    const ctx=board.getContext('2d');ctx.fillStyle='#343733';ctx.fillRect(0,0,board.width,board.height);
-    ctx.fillStyle='#f2ecda';ctx.textAlign='center';ctx.font='bold 64px serif';
-    if(vertical)Array.from(text).forEach((ch,i)=>ctx.fillText(ch,80,225+i*107));
-    else {ctx.fillText(text,256,105,460);ctx.font='32px sans-serif';ctx.fillText('Royal Palace',256,169);}
+    const glyph=[x,y+(vertical?h/2:.86),z+.124,d,vertical?h:.66];
+    if(labels){
+      labels.push({glyph,text,vertical});
+      solid(x,z,d*.46);
+      return;
+    }
+    const board=document.createElement('canvas');paintLabel(board,text,vertical);
     const map=new T.CanvasTexture(board);map.colorSpace=T.SRGBColorSpace;
-    const mesh=new T.Mesh(new T.PlaneGeometry(d,vertical?h:.66),new T.MeshStandardMaterial({map}));
-    mesh.position.set(x,y+(vertical?h/2:.86),z+.124);group.add(mesh);solid(x,z,d*.46);
+    const mesh=new T.Mesh(new T.PlaneGeometry(glyph[3],glyph[4]),new T.MeshStandardMaterial({map}));
+    mesh.position.fromArray(glyph);group.add(mesh);solid(x,z,d*.46);
   }
   function court(start,end){
     const len=end-start,mid=(start+end)/2;
@@ -184,9 +208,14 @@ export function surround(T,obj,name,source,surface,garden){
       round(cx+3.35*dx,y+.26,z+3.35*dz,.97,.42,.97,bronze);
       put(3.35,.81,.52,.87,.54);put(3.21,1.19,.37,.38,.41);put(3.03,1.27,.29,.18,.25);
     }
-    let field=null,gone=false;
-    cleanup.push(()=>{gone=true;field?.dispose();});
-    import(new URL('../app-ext/fountains.js',import.meta.url).href).then(F=>{if(!gone)field=F.jetField(T,group,F.gardenJets(cx,y,z),200);}).catch(e=>console.warn('Garden fountain',e));
+    // The offline collector consumes the same nozzles without starting
+    // a browser effect or retaining a live reference to this group.
+    fountainSource={centre:[cx,y,z],reach:200};
+    if(!collect){
+      let field=null,gone=false;
+      cleanup.push(()=>{gone=true;field?.dispose();});
+      import(new URL('../app-ext/fountains.js',import.meta.url).href).then(F=>{if(!gone)field=F.jetField(T,group,F.gardenJets(cx,y,z),fountainSource.reach);}).catch(e=>console.warn('Garden fountain',e));
+    }
     for(const [x0,x1,z0,z1] of garden.beds){
       const mx=(x0+x1)/2,mz=(z0+z1)/2;
       // Low, clipped perimeter and a second diamond around a clear centre.
@@ -204,7 +233,7 @@ export function surround(T,obj,name,source,surface,garden){
       for(let i=0;i<4;i++)tree(a*(38+rand()*3),-19+i*8,12+rand()*4,'pine');
     }
   }
-  let channel;
+  let channel,fountainSource;
   function waterway(half,span){
     const cd=name==='changdeok-bridge',ok=name==='okcheongyo';
     channel=[half,span,cd?2.45:ok?2.02:1.12];
@@ -338,8 +367,15 @@ export function surround(T,obj,name,source,surface,garden){
   if(name==='okcheongyo'||name.endsWith('-bridge')){
     const deok=name==='deoksu-bridge',cd=name==='changdeok-bridge';
     waterway(cd?7.2:deok?3.7:4.55,cd?5.4:deok?3.5:5.9);
-    if(!cd)for(const a of both)pave(0,a*16,5.9,7.2,6,8,stone,.115);
-    if(cd)for(const a of both)pave(0,a*15,6,15,6,18,stone,.118);
+    // The joint stones already lift the deck above the ground. Ease the
+    // next two courses into the path instead of adding a second step.
+    const mid=cd?15:16,run=cd?15:7.2,lift=cd ? .118 : .115;
+    const ramp=b=>{
+      const end=run*.5-Math.abs(Math.abs(b)-mid);
+      const lip=deok&&Math.abs(b)<mid ? .002 : .012;
+      return lip+(lift-lip)*Math.max(0,Math.min(1,end/1.7));
+    };
+    for(const a of both)pave(0,a*mid,cd?6:5.9,run,6,cd?18:8,stone,ramp);
     if(name==='okcheongyo'){
       for(const a of both)wall(a*18,-28,19);
       label(-6,-24,'명정문');
@@ -348,6 +384,13 @@ export function surround(T,obj,name,source,surface,garden){
       grove([[-6,17,13],[7,19,14,'pine'],[-7,24,12],[6,27,14],[-6,33,13],[8,34,11]]);
       lamp(5.6,15);label(4.5,16,'금천교');rail(-5,13,9,2.6,true);
     }
+  }
+  const patch={x:ox,z:oz,r:104,items,paving,c,s};
+  if(collect){
+    if(!channel&&(name==='okcheongyo'||name.endsWith('-bridge')))throw Error('Expected a bridge channel');
+    collect({group,buckets,trees,labels,channel,fountainSource,pos,colors,uv,indices,patch});
+    obstacles.set(obj,patch);
+    return ()=>{obstacles.delete(obj);};
   }
   if(pos.length){
     const geo=new T.BufferGeometry();
@@ -367,8 +410,7 @@ export function surround(T,obj,name,source,surface,garden){
     floor.receiveShadow=true;group.add(floor);
   }
   for(const [key,rows] of Object.entries(buckets)){
-    const geo=key==='block'||key==='brook'?new T.BoxGeometry():key==='round'?new T.CylinderGeometry(.5,.5,1,32):
-      key==='shrub'?new T.SphereGeometry(.5,8,6):new T.SphereGeometry(.5,12,8);
+    const geo=fittingGeometry(T,key);
     const water=key==='brook';
     const material=new T.MeshStandardMaterial({roughness:water ? .26:.82});
     // Ray/plane intersection below the terrain cap. The near arch, masonry
@@ -430,13 +472,13 @@ export function surround(T,obj,name,source,surface,garden){
   for(const [kind,mats] of Object.entries(trees)){
     if(source?.addTrees)cleanup.push(source.addTrees(kind,new Float32Array(mats),[ox,oy+6,oz,118]));
   }
-  obstacles.set(obj,{x:ox,z:oz,r:104,items,paving,c,s});
+  obstacles.set(obj,patch);
   return ()=>{obstacles.delete(obj);for(const free of cleanup)free();};
 }
 
 // Infill where a shared low-detail corridor was cut at triangle centroids.
 // Only the short returns beyond the outermost columns are covered.
-export function connect(T,obj,name,ground){
+export function connect(T,obj,name,ground,draw=true){
   const wing=name==='heungnyemun'||name==='injeongmun';
   if(!wing&&name!=='deoksu-bridge')return;
   const parts=[],o=new T.Object3D();
@@ -444,6 +486,7 @@ export function connect(T,obj,name,ground){
     o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(angle,0,0);
     o.updateMatrix();parts.push([o.matrix.clone(),color]);
   }
+  let matrices;
   if(wing){
     const isH=name==='heungnyemun',root=new T.Group();
     if(!isH)root.rotation.y=-Math.PI/2;
@@ -464,30 +507,65 @@ export function connect(T,obj,name,ground){
     // Follow the sampled ground at each paving joint, including the walk surface.
     // The lawn rises on the western bank. Ease the deck onto the paving.
     const deck=obj.children[0];
-    deck.position.y+=.19;
-    deck.rotation.z=-.043;
     obj.updateWorldMatrix(true,false);
     const point=new T.Vector3();
-    const level=(x,z)=>{
+    const bank=(x,z)=>{
       point.set(x,0,z).applyMatrix4(obj.matrixWorld);
-      const sampled=ground(point.x,point.z)-obj.matrixWorld.elements[13];
-      // Feather into the deck at both ends even on coarser terrain tiles.
-      const t=Math.min(1,Math.max(0,(Math.abs(x)-3.5)/4));
-      const bank=sampled+.13,edge=.22-.043*x;
-      return Math.max(bank,edge*(1-t)+bank*t);
+      return ground(point.x,point.z)-obj.matrixWorld.elements[13]+.13;
     };
-    // Use the same interpolation for the visual deck and the walking surface.
-    obj.userData.walkHeight=(x,z)=>Math.abs(x)<=3.5 ? .22-.043*x:level(x,z);
+    // Keep the tilt of the survey. The fitted palace datum can put the
+    // crown below the terrain. Raise just this deck and its walking plane
+    // together until the paving meets the higher bank across the full width.
+    // The surveyed stone strip is about 3.5 m wide. The sandy walks
+    // either side are 9 cm lower. Span the narrow joints in the strip.
+    const top=(x,z)=>.27-.043*x-(Math.abs(z)>1.75 ? .09 : 0);
+    let lift=0;
+    for(const x of [-3.5,0,3.5])for(const z of [-3.025,0,3.025])
+      lift=Math.max(lift,bank(x,z)-top(x,z));
+    deck.position.y+=.19+lift;
+    deck.rotation.z=-.043;
+    const half=3.5,length=1.28,width=1.21,rows=7;
+    // End the transition at a joint. Feather the last two courses
+    // into the bank to avoid a step when the visitor leaves the paving.
+    const level=(x,z,lane=z)=>{
+      const edge=top(Math.sign(x)*half,lane)+lift;
+      const t=Math.min(1,Math.max(0,(Math.abs(x)-half)/(5*length)));
+      const run=(Math.abs(x)-half)/length;
+      const paving=bank(x,z)-.113*Math.max(0,run-(rows-2))/2;
+      return Math.max(paving,edge*(1-t)+paving*t);
+    };
     const palette=[0xb2a38c,0xbcae97,0xc1b59f,0xb8ac98,0xafa28f];
-    for(const s of [-1,1])for(let i=0;i<7;i++)for(let j=-2;j<=2;j++){
-      const x=s*(3.5+(i+.5)*1.28),z=j*1.21;
-      const a=level(x-.64,z),b=level(x+.64,z);
-      block(x,(a+b)/2-.13,z,1.274,.26,1.204,palette[(i*3+j+2)%5]);
-      const m=parts.at(-1)[0];m.elements[1]=b-a;
-      m.elements[9]=level(x,z+.605)-level(x,z-.605);
+    for(const s of [-1,1])for(let i=0;i<rows;i++)for(let j=-2;j<=2;j++){
+      // The mesh ends in an uneven stone lip. Extend the first slab
+      // under it along its own slope without moving any outer joint.
+      const inset=i===0 ? .18 : 0,w=length+inset;
+      const start=half+i*length,x=s*(start+(length-inset)/2),z=j*width;
+      const a=level(s*start,z),b=level(s*(start+length),z),slope=(b-a)/length;
+      block(x,(a+b)/2-.13-inset*.5*slope,z,w-.006,.26,width-.006,palette[(i*3+j+2)%5]);
+      const m=parts.at(-1)[0].elements;
+      m[1]=s*slope*m[0];
+      m[9]=(level(x,z+width/2,z)-level(x,z-width/2,z))*m[10]/width;
+    }
+    // Read the plane of the same block under each foot. The matrices
+    // also cover the 6 mm joints, without another terrain query per step.
+    obj.userData.walkHeight=(x,z)=>{
+      if(Math.abs(x)<=half)return top(x,z)+lift;
+      const row=Math.min(rows-1,Math.floor((Math.abs(x)-half)/length));
+      const col=Math.max(0,Math.min(4,Math.round(z/width)+2));
+      const i=((x<0?0:rows)+row)*5+col;
+      const m=matrices,k=16*i;
+      return m[k+13]+m[k+5]/2+(x-m[k+12])*m[k+1]/m[k]+(z-m[k+14])*m[k+9]/m[k+10];
+    };
+    // A direct session needs exactly the same float planes, without the
+    // rendered joints, GPU buffers or material.
+    if(!draw){
+      matrices=new Float32Array(16*parts.length);
+      parts.forEach(([matrix],i)=>matrix.toArray(matrices,16*i));
+      return;
     }
   }
   const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.91}),parts.length);
+  matrices=mesh.instanceMatrix.array;
   parts.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(c));});
   mesh.name='palace-join-'+name;mesh.receiveShadow=true;mesh.castShadow=wing;obj.add(mesh);
 }

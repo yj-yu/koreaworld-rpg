@@ -1,8 +1,9 @@
 // Fixed, little-endian rendering records for a local, opt-in second view.
 // No script, file path, saved data, user identifier or message can be sent.
 import { Quaternion, Vector3 } from 'three';
-import { toUE } from '../unreal.mjs';
-import { renameSync, writeFileSync } from 'node:fs';
+import { toUE } from '../ue-mesh.mjs';
+import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const modes = ['walk', 'drive', 'fly'];
 const skies = ['clear', 'haze', 'rain', 'snow', 'wind'];
@@ -11,12 +12,50 @@ const vehicle = name => typeof name === 'string' && /^[a-z0-9_-]{1,31}$/i.test(n
 const unit = a => Math.min(1, Math.max(0, a ?? 0));
 const dir = ({ x,y,z }) => [-z,x,y];
 const toDegrees = -180/Math.PI;
-export const keys = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','Space','ControlLeft','KeyF','KeyG','KeyE'];
+export const keys = ['KeyW','KeyA','KeyS','KeyD','ShiftLeft','Space','ControlLeft','KeyF','KeyG','KeyE','KeyC'];
+const busy = error => ['EBUSY','EACCES','EPERM'].includes(error.code);
 
-export function publish(path, bytes) {
+// Sample at most one command per tick. While the editor replaces Keys.kwi
+// the normal heartbeat still releases stale input in both live views.
+export function readInput(path) {
+  try {
+    if (statSync(path,{throwIfNoEntry:false})?.size===24) return readFileSync(path);
+  } catch (error) {
+    if (error.code!=='ENOENT' && !busy(error)) throw error;
+  }
+}
+
+function stage(path, bytes) {
   const tmp = path + '.partial';
   writeFileSync(tmp, bytes, { mode: 0o600 });
-  renameSync(tmp, path);
+  return tmp;
+}
+
+export function publish(path, bytes) {
+  renameSync(stage(path,bytes), path);
+}
+
+// A Windows reader can hold Latest.kwf open across the swap. Both live
+// producers await each publication, so the same staged file is safe to
+// retry. Never remove the last complete picture or step the game twice.
+export async function publishFrame(path, bytes, replace=renameSync) {
+  const tmp=stage(path,bytes);
+  for (let ms=1;;ms*=2) {
+    try { replace(tmp,path); return; }
+    catch (error) {
+      // At most 63 ms of requested delays. Leave room for the 500 ms
+      // input watchdog. Surface real I/O errors and persistent locks.
+      if (ms>32 || !busy(error)) throw error;
+      await delay(ms);
+    }
+  }
+}
+
+// A public works shift replaces the body on the same drivable truck.
+// The appearance key belongs only to the renderer, never to a save, the
+// garage, the fleet selector or physics. Keep the fixed size model field.
+export function driverModel({vehicle,sanitation}) {
+  return vehicle==='truck_1t' && sanitation===true ? 'truck_1t_sanitation' : vehicle;
 }
 
 export function encodeFrame(frame, session, serial) {
@@ -67,7 +106,7 @@ export function encodeFrame(frame, session, serial) {
   u(116,+hasSun);
   u(120,Math.max(0,skies.indexOf(sky.weather)));
   u(124,+(player.inside === true));
-  out.write(vehicle(player.mode === 'drive' ? player.vehicle : player.model),128,'ascii');
+  out.write(vehicle(player.mode === 'drive' ? driverModel(player) : player.model),128,'ascii');
   const [x,y,z] = sky.wind ?? [0,0,0];
   f(160,(player.pitch ?? 0)*-toDegrees,(player.roll ?? 0)*toDegrees,
     sky.moonAltitude ?? -90,sky.moonAzimuth ?? 0,unit(sky.moonFraction),-z,x,y);
@@ -124,7 +163,11 @@ export function encodeFrame(frame, session, serial) {
 
 // Input is a mask of movement keys for the isolated game window. Only a
 // currently active session can drive it. A frozen or closed view releases keys.
-export function inputState(session, emit, look = () => {}, heartbeat = () => {}) {
+export const passageButton=1<<11,passageReady=1<<12;
+export function inputState(session, emit, look = () => {}, heartbeat = () => {}, passage) {
+  // Only an opted-in view reports residency. Both bits stay out of
+  // the ordinary keyboard mask and never turn into a free-form key.
+  let latched=false;
   let last = 0, held = 0, time = -Infinity;
   let prevX = 0, prevY = 0;
   async function set(mask) {
@@ -136,11 +179,20 @@ export function inputState(session, emit, look = () => {}, heartbeat = () => {})
   return async function receive(bytes, now, allowed = true) {
     if (bytes?.length === 24 && bytes.toString('latin1', 0, 4) === 'KWI2' &&
         bytes.readUInt32LE(4) === session && bytes.readUInt32LE(8) > last &&
-        bytes.readUInt32LE(12) < (1 << keys.length)) {
+        bytes.readUInt32LE(12) < (passage?.enabled()?2*passageReady:1<<keys.length)) {
       last = bytes.readUInt32LE(8);
       time = now;
       heartbeat(now);
-      await set(allowed ? bytes.readUInt32LE(12) : 0);
+      const mask=allowed ? bytes.readUInt32LE(12) : 0;
+      await set(mask);
+      if (passage?.enabled()) {
+        const raw=bytes.readUInt32LE(12);
+        const ready=!!(raw&passageReady),button=ready && !!(raw&passageButton);
+        if (allowed) await passage.apply(ready,button && !latched);
+        // A modal dialog may swallow the keydown. Never replay it
+        // when the user returns to the game with O still held.
+        latched=button;
+      }
       // Cumulative pixel counts tolerate overwritten files. Signed subtraction
       // also handles rollover when looking around continuously.
       const x = bytes.readUInt32LE(16), y = bytes.readUInt32LE(20);

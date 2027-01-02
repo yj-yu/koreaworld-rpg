@@ -12,6 +12,27 @@ inline bool Level(double V)
     return std::isfinite(V) && V>=0 && V<=(std::numeric_limits<float>::max)();
 }
 
+// The civic sheet has two strips in each row, six bays in each strip.
+// Pack three roller heights and lamp bits into each FP32 component.
+struct Offices
+{
+    std::uint32_t Words[4][4]{};
+    bool Set(const double (&Codes)[48])
+    {
+        Offices Next;
+        for (int I=0;I<48;++I)
+        {
+            const auto V=Codes[I];
+            if (!(V>=0. && V<128.) || V!=int(V)) return false;
+            const auto Code=std::uint32_t(V),Stop=Code&63u;
+            if (Stop!=9u && (Stop<20u || Stop>51u)) return false;
+            Next.Words[I/12][I/3%4]|=Code<<(7*(I%3));
+        }
+        *this=Next;
+        return true;
+    }
+};
+
 struct Schedule
 {
     double Ramp[3]{};

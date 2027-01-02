@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import * as T from 'three';
 import { installScenes } from './scene-source.mjs';
+import { matchBlock } from './match-source.mjs';
 import { sceneBlock, sceneFiles, unpackScenes } from './scenes.mjs';
 import { worldFrame } from './frame.mjs';
 import { capabilities, frameWriter } from './layers.mjs';
@@ -20,6 +21,56 @@ const read=id=>readFileSync(join(root,'Scene_'+id+'.ksb'));
 const linked=async (fn,values)=>fn(values);
 const slot=(doc,i)=>Array.from({length:16},(_,j)=>doc[j<4?'readUInt32LE':'readFloatLE'](16+64*i+4*j));
 const original=()=>true;
+
+// The fare hall shares one detached sheet across its signs, lockers and
+// vending machines. A similar name or an attached player canvas cannot opt in.
+async function hallPrints(game) {
+  const scene=new T.Scene(),sender=globalThis.__koopScenes;
+  game.st.metro={view:{scene}};
+  const width=1024,height=560,pixels=new Uint8ClampedArray(4*width*height);
+  pixels.set([49,75,133,255]);
+  pixels.set([22,18,12,255],pixels.length-4);
+  let reads=0;
+  const canvas={width,height,tagName:'CANVAS',isConnected:false,
+    getContext:()=>({getImageData:(x,y,w,h)=>{
+      assert.deepEqual([x,y,w,h],[0,0,width,height]);
+      reads++;
+      return {data:pixels};
+    }})};
+  function face(image,name='metro-hall-prints') {
+    const material=new T.MeshBasicMaterial({map:new T.CanvasTexture(image),toneMapped:false});
+    const mesh=new T.Mesh(new T.PlaneGeometry(2,1),material);
+    mesh.name=name;
+    scene.add(mesh);
+    return mesh;
+  }
+  const denied={...canvas,getContext:()=>assert.fail('Sampled an unrelated canvas')};
+  face(denied,'metro-hall-prints-extra');
+  face({...denied,isConnected:true});
+  face({...denied,width:height,height:width});
+  face(denied).geometry.deleteAttribute('uv');
+  face(denied).material.toneMapped=true;
+  const valid=face(canvas);
+  const {rows}=sender.sample(0,0);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0][3],3);
+  const files=new Map();
+  for (let i=0;i<2 && files.size<2;i++) {
+    for (const {id,bytes} of await unpackScenes(await sender.drain([]))) files.set(id,bytes);
+  }
+  const sheet=files.get(rows[0][2]);
+  assert.equal(sheet.toString('ascii',0,4),'KSG1');
+  assert.deepEqual(sheet.subarray(16),Buffer.from(pixels));
+  assert.equal(sender.sample(0,0).pending,false);
+  assert.equal(reads,1);
+  valid.material.map.needsUpdate=true;
+  assert.equal(sender.sample(0,0).pending,true);
+  // Same byte count, different canvas. Reject after queuing as well.
+  canvas.width=height;canvas.height=width;
+  assert.equal(await sender.drain([]),undefined);
+  assert.equal(sender.sample(0,0).rows.length,0);
+  assert.equal(reads,1);
+}
 
 // metro-tunnel.sweep uses consecutive quads for both tracks between two
 // stations. Long runs (e.g. Seongnam to Guseong) exceed one KWM1 draw.
@@ -210,9 +261,10 @@ async function fixture(exe) {
     const writer=frameWriter(root,126,()=>1000);
     const ack=Buffer.alloc(12);
     ack.write('KXA1');ack.writeUInt32LE(126,4);
-    ack.writeUInt32LE(capabilities.scene|capabilities.activities|capabilities.transport,8);
+    ack.writeUInt32LE(capabilities.scene|capabilities.hall|capabilities.activities|capabilities.transport|capabilities.viewer,8);
     current.scene=block;
     assert.deepEqual(writer.write(current,1),encodeFrame(current,126,1));
+    assert.deepEqual(writer.write({...current,scene:null,viewerFlags:14},1),encodeFrame(current,126,1));
     await writer.prepare();
     writeFileSync(join(root,'Features.kxl'),ack);
     // A secondary scene owns the frame. Do not append stale outdoor data.
@@ -220,6 +272,39 @@ async function fixture(exe) {
     const first=writer.write(current,2);
     assert.ok(writer.scene && first.includes('SCN1') && !first.includes('ACT1') && !first.includes('MOV1'));
     writeFileSync(join(root,'Shut.kwf'),first);
+    const hall={seats:16601,flags:0,sky:2.6,centre:current.player.position};
+    const tour=writer.write({...current,hall},2);
+    assert.ok(writer.hall && tour.includes('HLL1') && !tour.includes('SCN1') &&
+      !tour.includes('ACT1') && !tour.includes('MOV1'));
+    assert.deepEqual(writer.write({...current,hall:{...hall,sky:13}},2),first);
+    assert.deepEqual(writer.write({...current,viewerFlags:12},2),first);
+    assert.deepEqual(writer.write({...current,hall,viewerFlags:14},2),tour);
+    const outside={...current,secondary:null,scene:null};
+    const street=writer.write(outside,2);
+    const seats=writer.write({...outside,viewerFlags:12},2);
+    assert.equal(seats.length,street.length+12);
+    assert.ok(seats.includes('VWR1') && seats.includes('ACT1') && seats.includes('MOV1'));
+    for (const bad of [0,1,2,6,9,15,16,256,12.1,NaN])
+      assert.deepEqual(writer.write({...outside,viewerFlags:bad},2),street);
+
+    // An old build never receives a new tag. Only the joint extension
+    // on a walking, outdoor camera may include an entrance transform.
+    const entry={eye:true,inside:true,reading:true,opening:true,along:.6,across:.776,intensity:38};
+    assert.deepEqual(writer.write({...outside,passage:entry},2),street);
+    const portal=frameWriter(root,126,()=>1100);
+    portal.allowPassage();
+    const extra=Buffer.from(ack);
+    extra.write('KXB1');extra.writeUInt32LE(16384,8);
+    writeFileSync(join(root,'Features2.kxl'),extra);
+    const features=Buffer.from(ack);
+    features.writeUInt32LE(capabilities.landmarks,8);
+    writeFileSync(join(root,'Features.kxl'),features);
+    const through=portal.write({...outside,passage:entry},2);
+    assert.ok(portal.passage && through.subarray(-24,-20).toString('latin1')==='PLS1');
+    writeFileSync(join(root,'Through.kxl'),through);
+    for (const bad of [{eye:false},{prompt:true},{reading:true,inside:false},{button:true},
+      {intensity:81},{along:NaN},{across:-.2},{along:0,across:.1}])
+      assert.throws(()=>portal.write({...outside,passage:{...entry,...bad}},2),/palace passage/);
 
     st.metro.ride={seated:true};st.metro.hideSelf=true;
     const guest={arch:'kr-office-m',phase:.37,gaitMode:1,x:st.pos.x,z:st.pos.z,y:3.7,_gy:8,yaw:.2};
@@ -354,6 +439,7 @@ async function fixture(exe) {
     await printedBoards(game);
     await longTrack(game,30724);
     await longTrack(game,240004);
+    await hallPrints(game);
   } finally {
     await files.close();
     assert.equal(files.bytes,0);
@@ -371,6 +457,21 @@ try {
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/scenes.cpp',import.meta.url));
   compile(['-std=c++17','-Wall','-Wextra','-Werror',...flags,cpp,'-o',exe],{stdio:'inherit'});
   await fixture(exe);
+  // A malformed optional pose must not interrupt the rest of the game.
+  const identity=Buffer.from(new Float32Array([1,0,0,8, 0,1,0,-5, 0,0,1,3]).buffer);
+  const pose={resident:7,kind:1,light:.55,rough:.75,centre:[-100,200,15],palette:identity.toString('base64')};
+  assert.deepEqual(matchBlock(pose).subarray(32),identity);
+  identity.writeFloatLE(.2,4);
+  assert.equal(matchBlock({...pose,palette:identity.toString('base64')}),undefined);
+  assert.equal(matchBlock({...pose,resident:0}),undefined);
+  if (process.argv.includes('--roster')) {
+    const { checkRoster }=await import('./test-roster.mjs');
+    await checkRoster(root,flags);
+  }
+  if (process.argv.includes('--match')) {
+    const { checkMatches }=await import('./test-match.mjs');
+    await checkMatches(root,flags);
+  }
   if (process.argv.includes('--ride')) {
     const { ride }=await import('./check-scene-trip.mjs');
     await ride(exe,root);

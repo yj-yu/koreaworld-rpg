@@ -1,5 +1,5 @@
 // A cache hit must match the original source, every recorded dependency
-// (including absent files), the converter version and both output hashes.
+// (including absent files), the converter version and every output hash.
 // This is only an acceleration of the offline inspection bake. Live travel
 // never waits on these samples and reads current tiles as the camera moves.
 import { createHash } from 'node:crypto';
@@ -11,7 +11,7 @@ import { publish } from './protocol.mjs';
 
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const hash=data=>createHash('sha256').update(data).digest('hex');
-const format=2;
+const format=3;
 // src/worker-tables.js imports these in every region. Hash each complete
 // source when observed, including frontage modules outside scripts/lib.
 const tables=new Set([
@@ -25,13 +25,17 @@ const tables=new Set([
   'scripts/snu-station/sharosu-fronts.mjs','scripts/snu-station/upper-fronts.mjs','scripts/snu-station/west-fronts.mjs'
 ]);
 const valid=file=>typeof file==='string' && !file.split('/').some(x=>!x || x==='.' || x==='..') &&
-  (tables.has(file) || /^(?:(?:tools\/pc|src|scripts\/lib|public)\/[A-Za-z0-9_./-]+|package(?:-lock)?\.json|world\.json)$/.test(file));
+  (tables.has(file) || /^out\/pc-sync\/terrain\/10_\d{3}_\d{3}\.png$/.test(file) ||
+    /^out\/pc-sync\/maps\/[a-z][a-z0-9_-]{0,30}\/(?:Index\.json|14_\d{1,5}_\d{1,5}\.(?:png|pbf))$/.test(file) ||
+    /^(?:(?:tools\/pc|src|scripts\/lib|public)\/[A-Za-z0-9_./-]+|package(?:-lock)?\.json|world\.json)$/.test(file));
+export { valid as validInput };
 const required=['package-lock.json','tools/pc/world/compile-region.mjs','tools/pc/world/region.mjs',
   'tools/pc/world/build-inputs.mjs','tools/pc/world/region-cache.mjs','tools/pc/layout.mjs',
   'tools/pc/tile.mjs','world.json','public/chunks/manifest.json','tools/pc/world/region-reach.mjs',
   'tools/pc/world/landmark-rows.mjs','src/districts.js','src/chunk-format.js'];
 
-export function regionCache(out,folder=root) {
+export function regionCache(out,folder=root,reach=2,signBook=null) {
+  if (!Number.isInteger(reach) || reach<2) throw Error('Invalid inspection reach');
   const cache=join(out,'..','pc-sync','regions.json');
   const base=realpathSync(folder);
   let previous={};
@@ -56,7 +60,9 @@ export function regionCache(out,folder=root) {
   function fingerprint(stem,inputs) {
     if (!Array.isArray(inputs) || !inputs.length || !inputs.every(valid)) return null;
     const paths=Array.from(new Set([...required,...inputs])).sort();
-    const key=[format,process.versions.node,process.arch,process.platform];
+    const key=[format,process.versions.node,process.arch,process.platform,signBook,process.env.KOOP_MAP_PACK||null];
+    // Do not reuse a previous nine-tile bake as an extended panorama.
+    if (reach!==2) key.push(reach);
     for (const name of paths) {
       if (!seen.has(name)) {
         const bytes=readInput(name);
@@ -71,7 +77,7 @@ export function regionCache(out,folder=root) {
         project=projectMaps(...snapshot.map(bytes=>JSON.parse(bytes))) ?? null;
         snapshot.length=0;
       }
-      local=project?.(stem);
+      local=project?.(stem,reach);
     }
     key.push(stem);
     for(const name of paths) {
@@ -80,21 +86,22 @@ export function regionCache(out,folder=root) {
     }
     return hash(JSON.stringify(key));
   }
-  const check=(file,digest)=>{
+  const check=(file,digest,optional=false)=>{
     try {return hash(readFileSync(file))===digest;}
-    catch(e) { if (e.code==='ENOENT') return false; throw e; }
+    catch(e) { if (e.code==='ENOENT') return optional && digest===null; throw e; }
   };
   return {
     current(stem,region) {
       const prev=previous[stem];
       if (!prev?.key || fingerprint(stem,prev.inputs)!==prev.key ||
-          !check(region+'.kwr',prev.geometry)||!check(region+'.json',prev.layout)) return false;
+          !check(region+'.kwr',prev.geometry)||!check(region+'.json',prev.layout)||
+          !check(region+'.ksg',prev.signs,true)) return false;
       rows[stem]=prev;
       return true;
     },
-    store(stem,inputs,{layout,geometry}) {
+    store(stem,inputs,{layout,geometry,signs=null}) {
       const key=fingerprint(stem,inputs);
-      if (key) rows[stem]={key,inputs,layout,geometry};
+      if (key) rows[stem]={key,inputs,layout,geometry,signs};
     },
     finish() {
       for (const name of shared) {

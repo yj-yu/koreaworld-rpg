@@ -8,9 +8,14 @@ export const treads=[[-GATE,GATE,BACK,Z0,0],[-HALF,HALF,Z0,Z1,TOP]];
 for(let i=1;i<=STEPS;i++)treads.push([-FLIGHT,FLIGHT,Z1+TREAD*(i-1),Z1+TREAD*i,TOP-RISE*i]);
 for(let i=1;i<=3;i++)treads.push([-FLIGHT,FLIGHT,BACK-TREAD*i,BACK-TREAD*(i-1),-.17*i]);
 
-export function createTerrace(T,scene,x0,z0){
-  const P=[],N=[],U=[],C=[],I=[],col=new T.Color();let seed=11;
-  const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+function stoneRandom(){
+  let seed=11;
+  return ()=>(seed=seed*16807%2147483647)/2147483647;
+}
+
+// The same dressed blocks can be cooked without a DOM or a second stair plan.
+export function terraceGeometry(T,rnd=stoneRandom()){
+  const P=[],N=[],U=[],C=[],I=[],col=new T.Color();
   // One stone: a box without its underside, joints left open at the sides. The picture runs over it in metres, from another spot each time.
   function stone(ax,bx,ay,by,az,bz,hex,vary=.3,joint=.008){
     ax+=joint;bx-=joint;az+=joint;bz-=joint;
@@ -51,6 +56,11 @@ export function createTerrace(T,scene,x0,z0){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.setIndex(I);
+  return g;
+}
+
+export function createTerrace(T,scene,x0,z0){
+  const rnd=stoneRandom(),g=terraceGeometry(T,rnd);
   // Speckled granite, close enough to sand for the ground between as well
   const c=document.createElement('canvas'),pen=c.getContext('2d');c.width=c.height=512;
   pen.fillStyle='#e4e1da';pen.fillRect(0,0,512,512);

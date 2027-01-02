@@ -126,8 +126,7 @@ int main(int Argc,char** Argv)
         for (U32 I=0;I<5;++I)
         {
             auto Bad=Rich;
-            const U32 Invalid=0xffffffff;
-            std::memcpy(Bad.data()+First+4*I,&Invalid,4);
+            Put(Bad,First+4*I,0xffffffffu);
             assert(!State.Open(Bad.data(),Bad.size()) && !State.Transport.Paints);
             ++Rejected;
         }

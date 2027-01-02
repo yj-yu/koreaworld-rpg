@@ -1,7 +1,7 @@
 // Installed only in the local PC process, after SCN1 negotiation. A scene
 // supplies drawables and light values, never executable code, HTML or saves.
 // The source keeps its route, doors, simulation, camera and all input logic.
-export function installScenes() {
+export function installScenes(dome=false) {
   const g=globalThis.__game,T=g?.THREE;
   if (!T || !g.st || !g.camera) return false;
   const world=new T.Matrix4(),instance=new T.Matrix4(),rotation=new T.Quaternion();
@@ -9,7 +9,8 @@ export function installScenes() {
   let slots=new WeakMap(),shapes=new WeakMap(),plates=new WeakMap();
   let serial=0,next=0,active=false,observed,commuters,draw,installed;
   const queued=new Map();
-  let prepared,signs;
+  let field;
+  let prepared,signs,room;
   const warm=new Set();
   const published=new Map();
   const id=()=>{
@@ -99,11 +100,12 @@ export function installScenes() {
     record.last=serial;
     return record.id;
   }
-  function plate(mesh,map,dist) {
-    // Only detached signs and the two printed sheets from metro-fittings
-    // and metro-exterior. Ignore unrelated canvases before waking a texture.
+  function plate(mesh,map,dist,kit=false) {
+    // The sports sheet can only come from rig(), never a scene scan.
+    // Ignore unrelated canvases before waking a texture.
+    const badge=kit && mesh.name==='kbo-diamond';
     const hall=mesh.name==='metro-hall-prints',fascia=mesh.name==='metro-station-fascia';
-    if (!hall && !fascia && !mesh.name.startsWith('metro-sign-')) return 0;
+    if (!badge && !hall && !fascia && !mesh.name.startsWith('metro-sign-')) return 0;
     if (!map?.isCanvasTexture) return 0;
     const mat=mesh.material;
     if (hall && (!mat.isMeshBasicMaterial || mat.toneMapped)) return 0;
@@ -112,14 +114,21 @@ export function installScenes() {
     if (!canvas || canvas.isConnected!==false || canvas.tagName!=='CANVAS' ||
         !canvas.width || !canvas.height || canvas.width>4096 || canvas.height>2048 ||
         canvas.width*canvas.height>2097152) return 0;
-    if (hall && (canvas.width!==1024 || canvas.height!==560)) return 0;
+    if (badge && (canvas.width!==256 || canvas.height!==192)) return 0;
+    if (hall) {
+      const {position,uv}=mesh.geometry.attributes;
+      if (canvas.width!==1024 || canvas.height!==560 || mesh.isInstancedMesh ||
+          position.count%4 || uv?.itemSize!==2 || uv.count!==position.count ||
+          mesh.geometry.index?.count!==position.count*1.5) return 0;
+    }
     if (fascia && (canvas.width!==896 || canvas.height!==128)) return 0;
     let data=plates.get(map);
     // A station sign repaints one canvas. Reassigning Texture.image does
     // not bump its version, so also pin the source throughout the upload.
     if (data && data.canvas!==canvas) return 0;
     if (!data || data.version!==map.version) {
-      data={id:id(),map,canvas,version:map.version,bytes:16+canvas.width*canvas.height*4};
+      data={id:id(),map,canvas,version:map.version,width:canvas.width,height:canvas.height,
+        bytes:16+canvas.width*canvas.height*4};
       plates.set(map,data);
     }
     return request(data,dist+25);
@@ -280,8 +289,36 @@ export function installScenes() {
     });
     return {labels:true,flags:1,sky:0,key:0,rows,pending:queued.size>0};
   }
+  function tour(control,ox,oz) {
+    const interior=control?.indoor?.();
+    if (interior?.kind!=='hall' || !interior.scene?.isScene) return;
+    const scene=interior.scene;
+    if (room?.scene!==scene) {
+      const bowl=scene.getObjectByName('gocheok-vault')?.parent;
+      const sky=scene.children.find(m=>m.isHemisphereLight);
+      if (!bowl || !sky || !bowl.getObjectByName('gocheok-turf')) return;
+      bowl.updateWorldMatrix(true,false);
+      const a=bowl.matrixWorld.elements;
+      if (a.some((x,i)=>i<12 && x!==(i%5===0?1:0))) return;
+      const seats=bowl.children.reduce((n,m)=>n+
+        (m.isInstancedMesh && m.name.startsWith('gocheok-seats-') ? m.count : 0),0);
+      if (!seats) return;
+      room={scene,sky,seats,x:a[12],y:a[13],z:a[14]};
+    }
+    const seated=!!control.netPose?.()?.sit;
+    const hidden=g.cj?.fp || g.st.camDist<=.45;
+    return {flags:(hidden?2:0)|(seated?4:0),sky:room.sky.intensity,
+      centre:[room.x-ox,room.y,room.z-oz],seats:room.seats};
+  }
   function sample(ox,oz) {
     const t=g.st.metro,view=t?.cross?.view || t?.view;
+    if (dome && !t && g.st.mode==='walk' && g.st.home?.active &&
+        g.st.home.K?.site?.id==='gocheok') {
+      if (active) {clear();release();}
+      const hall=tour(g.st.seat,ox,oz);
+      if (hall) return {flags:hall.flags,hall};
+    }
+    room=undefined;
     if (!view?.scene?.isScene || g.st.mode!=='walk') {
       if (!t && globalThis.__koopStopLetters) {
         if (active && !signs) { clear();release(); }
@@ -303,7 +340,7 @@ export function installScenes() {
     if (item.map) {
       const canvas=item.map.image;
       if (item.canvas!==canvas || item.version!==item.map.version || canvas.isConnected!==false ||
-          item.bytes!==16+4*canvas.width*canvas.height) return;
+          item.width!==canvas.width || item.height!==canvas.height) return;
       const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
       u.set([0x3147534b,canvas.width,canvas.height,4]); // KSG1, RGBA8
       new Uint8Array(out,16).set(pixels.data);
@@ -322,7 +359,15 @@ export function installScenes() {
       v[at++]=n?-n.getZ(i)*sign:0;
       v[at++]=n?n.getX(i)*sign:0;
       v[at++]=n?n.getY(i)*sign:1;
-      if (item.section) {
+      if (item.joints) {
+        v[at++]=item.joints.getX(i);
+        v[at++]=Math.max(0,-item.wave.getX(i));
+        // UV0 is the joint and stadium light. UV1 is spare. The source
+        // uses negative U for all of the unprinted sports equipment.
+        const x=uv?.getX(i)??-1;
+        v[at++]=x;
+        v[at++]=x<0 ? -1 : item.flip ? 1-uv.getY(i) : uv.getY(i);
+      } else if (item.section) {
         // Sweep distance, lateral offset, height and daylight are authored
         // by the track builder, including on curved and elevated sections.
         v[at++]=item.section.getX(i); v[at++]=item.section.getY(i);
@@ -411,6 +456,26 @@ export function installScenes() {
     return {data,aliases,items:group.map(([k,b])=>[k,b.byteLength])};
   }
   globalThis.__koopScenes={drain,clear,release,passDoors,
+    endMatch() {
+      if (field) queued.delete(field.id);
+      field=undefined;
+    },
+    rig(mesh,badges=false) {
+      // Reuse the bounded KWM1 uploader. Each vertex belongs to one
+      // source joint. UE handles the reverse faces in the material.
+      const raw=shape(mesh,mesh.material);
+      if (!raw || raw.parts) return;
+      if (field?.raw!==raw) {
+        if (field) queued.delete(field.id);
+        const {skinIndex:joints,aWave:wave}=mesh.geometry.attributes;
+        field={...raw,id:id(),raw,sent:false,joints,wave,origin:new T.Vector3(),side:T.FrontSide,
+          bytes:16+56*raw.position.count+4*raw.count};
+      }
+      const map=mesh.material.map;
+      const print=badges && map ? plate(mesh,map,0,true) : 0;
+      return {asset:request(field,0),pending:!field.sent || !!print && !plates.get(map).sent,
+        ...(print && {print})};
+    },
     sample(ox,oz) {
       try { return sample(ox,oz); }
       catch { release(); clear(); delete globalThis.__koopScenes; console.warn('Unsupported secondary scene'); }

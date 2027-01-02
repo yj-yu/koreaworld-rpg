@@ -2,10 +2,14 @@
 // decoder and the crowd's 20-bone weights, never another traffic simulation.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { crc32 } from 'node:zlib';
 import { Color, Euler, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { loadFleetPack, loadTrafficPack, parkedGeometry } from '../../../src/fleet/models.js';
 import { buildCar, finishOptions, measureWheels, spinReference, trafficOptions } from './garage.mjs';
+import { passerSurface } from './passer-surface.mjs';
+import { encodeRig } from './crowd-motion.mjs';
+import { encodeMesh } from '../ue-mesh.mjs';
 
 const read = path => readFileSync(new URL('../../../public/' + path, import.meta.url));
 const json = path => JSON.parse(read(path));
@@ -132,14 +136,29 @@ async function passer({manifest,body,bones,poses,index},social) {
   return {manifest:{...manifest,sourceAttribution:credit},body:{...body,sha256},bones:{...bones,sha256:digest(p.poses)},poses:rows,index,node,prim,person:p};
 }
 
-export async function citizens(add) {
-  for await (const {manifest,body,bones,poses,index,node,prim} of citizenRigs()) {
+export async function citizens(add,grips) {
+  for await (const {manifest,body,bones,poses,index,node,prim,person} of citizenRigs()) {
+    if (grips) {
+      const grip=person.phoneGrips();
+      if (grip) grips[body.id]=grip;
+    }
     const xyz = prim.getAttribute('POSITION').getArray(), normals = prim.getAttribute('NORMAL').getArray();
     const rest = xyz.slice(), normal = normals.slice(), uv = prim.getAttribute('TEXCOORD_0').getArray();
-    // UV0 is a pair of joint numbers and a weight. Do not let a prop
-    // material interpret them as a surface texture after skinning.
-    prim.setAttribute('TEXCOORD_0',null);
+    // Replace the old joint pair with optional, half-safe rig references
+    // after skinning. The plain prop material ignores both channels.
+    const uvSource=prim.getAttribute('TEXCOORD_0'),surface=passerSurface(person,index);
+    let surfaceHash='';
     const info = { credit: manifest.sourceAttribution, license: body.license };
+    if (surface) {
+      // The animated instance shader indexes KGC1 by vertex order. A
+      // same-sized remesh, a new joint table or a different archetype
+      // order must not sample an unrelated rest vertex.
+      info.crowdRig=index;
+      info.crowdBind=crc32(person.poses,crc32(encodeRig(encodeMesh,node,prim,person)))||1;
+      prim.setAttribute('TEXCOORD_0',uvSource.clone().setArray(surface.where));
+      prim.setAttribute('TEXCOORD_1',uvSource.clone().setArray(surface.finish));
+      surfaceHash=digest(Buffer.concat([Buffer.from(surface.where.buffer),Buffer.from(surface.finish.buffer)]))+':'+info.crowdBind;
+    } else prim.setAttribute('TEXCOORD_0',null);
     for (let frame = 0; frame < bones.framesPerArchetype; frame++) {
       const row = (index*bones.framesPerArchetype+frame)*bones.bones*12;
       for (let i = 0, j = 0; i < rest.length; i += 3, j += 2) {
@@ -155,9 +174,33 @@ export async function citizens(add) {
           normals[i+axis] = x*normal[i] + y*normal[i+1] + z*normal[i+2];
         }
       }
-      add('crowd/' + body.id + '_' + frame, digest(Buffer.from(body.sha256+bones.sha256+':'+frame)), info, node,prim);
+      add('crowd/' + body.id + '_' + frame, digest(Buffer.from(body.sha256+bones.sha256+surfaceHash+':'+frame)), info, node,prim);
     }
   }
+}
+
+// This FMB is requested separately on duty. Its near body is not in
+// fleet-pack and must not become a new selectable vehicle or driver.
+export async function sanitationTruck(add,detail) {
+  const {readPack}=await import('../../../src/fleet/models.js');
+  const {driverModel}=await import('./protocol.mjs');
+  const path='models/sanitation.fmb',bytes=read(path);
+  const previous=globalThis.fetch;
+  let pack;
+  try {
+    globalThis.fetch=async url=>url===path?new Response(bytes):new Response(null,{status:404});
+    pack=await readPack(path);
+  } finally { globalThis.fetch=previous; }
+  const model=pack.models.near,body=model.c.find(p=>p.n==='body');
+  const name=driverModel({vehicle:model.n,sanitation:model.u?.sanitation});
+  if (!body || name===model.n) throw Error('Review sanitation truck body');
+  const options=detail && finishOptions(model,pack.getGeo(body.g));
+  const [node,prim]=vehicle(model,pack.getGeo,options);
+  const id='fleet/'+name;
+  add(id,digest(bytes),{credit:'KO-OP, scripts/bake-fleet-models.mjs, '+path,
+    license:'Review LICENSE-DATA.md and NOTICE'},node,prim);
+  if (options) detail.set(id,await buildCar(model.n,prim,options));
+  return pack;
 }
 
 export async function stageActors(encode, save, detail) {
@@ -171,6 +214,7 @@ export async function stageActors(encode, save, detail) {
     groups.push({ id, category:'actor', variants:[{ tier:'base', ...info, sourceHash, parts:[part] }] });
   }
   await cars(add,detail);
+  await sanitationTruck(add,detail);
   if (detail) {
     // Traffic uses the exact local offsets already consumed by the game's
     // headlamps.js. Some equipment has no registered lens. Leave it dark.
@@ -194,7 +238,14 @@ export async function stageActors(encode, save, detail) {
       group.lenses=lenses;
     }
   }
-  await citizens(add);
+  const grips={};
+  await citizens(add,grips);
+  if (Object.keys(grips).length) {
+    const {handsetId,handsetMesh}=await import('./handsets.mjs');
+    add(handsetId,digest(read('people/props.js')),
+      {credit:'KO-OP, public/people/props.js',license:'CC-BY-SA-4.0'},...handsetMesh(new Document()));
+    groups.at(-1).grips=grips;
+  }
   const { skySuit } = await import('./suit.mjs');
   await skySuit(add,detail);
   const {stageTransport}=await import('./transport-art.mjs');

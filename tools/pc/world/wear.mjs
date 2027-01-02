@@ -4,6 +4,8 @@
 import { Matrix3,Matrix4,Vector3 } from 'three';
 import { encodeExpression,hasMotion } from './expressive-outfit.mjs';
 import { palette } from './palette.mjs';
+import { compactBody } from './compact-outfit.mjs';
+import { handsetTrack } from './handsets.mjs';
 
 const byte=v=>Math.max(0,Math.min(255,Math.round(v*255)));
 const count=layers=>layers.reduce(([nv,ni],l)=>[nv+l.colours.length/3,ni+l.index.length],[0,0]);
@@ -22,21 +24,31 @@ function colourAndIndices(out,at,layers,base) {
   return base;
 }
 // The realistic people bring their own mesh, already cut for this format.
-export function encodePerson(person,session,serial,level='full') {
+export function encodePerson(person,session,serial,level='full',animate=false,compact=false) {
   const {body,rigid}=person;
   rigid.sort((a,b)=>Number(hasMotion(b))-Number(hasMotion(a)));
-  return write(body,rigid,{session,serial,inverse:new Matrix4(),live:['full','ultra'].includes(level),
-    pose:person.pose,sample:(k,p,n)=>person.place(body[k],p,n)});
+  const options={session,serial,inverse:new Matrix4(),live:animate||['full','ultra'].includes(level),
+    phone:person.phone,pose:person.pose,sample:(k,p,n)=>person.place(body[k],p,n)};
+  if (compact) {
+    try {
+      const skin=compactBody(body,person.joints);
+      if (skin) return write(body,rigid,options,skin);
+    } catch {
+      // A future source rig can still use the existing posed vertices.
+    }
+  }
+  return write(body,rigid,options);
 }
 // pose() moves the body and returns where the head is. sample() then fills
 // in the points and directions of one part.
-function write(body,rigid,{session,serial,inverse,live,pose,sample}) {
+function write(body,rigid,{session,serial,inverse,live,phone,pose,sample},skin) {
   const [b,bi]=count(body),[h,hi]=count(rigid);
-  const bytes=32+4*(b+bi+h+hi)+h*24+48*(48+b*24);
-  if (!session || !serial || !b || !bi || b>48000 || h>950000 || bytes>96*1024*1024)
+  const full=32+4*(b+bi+h+hi)+h*24+48*(48+b*24);
+  const bytes=skin?full-48*b*24+skin.bytes:full;
+  if (!session || !serial || !b || !bi || b>48000 || h>950000 || full>96*1024*1024)
     throw Error('Unsupported fitted outfit');
   const out=Buffer.alloc(bytes);
-  out.write('KWO1');
+  out.write(skin?'KWC1':'KWO1');
   let at=4;
   for (const v of [session,serial,b,bi,h,hi,48]) {out.writeUInt32LE(v,at);at+=4;}
   const f=v=>{
@@ -56,15 +68,19 @@ function write(body,rigid,{session,serial,inverse,live,pose,sample}) {
       vector(n.fromBufferAttribute(attrs.normal,i).applyNormalMatrix(normal));
     }
   }
-  const points=body.map(l=>[new Float32Array(l.colours.length),new Float32Array(l.colours.length)]);
+  if (skin) at=skin.rest(out,at);
+  const points=skin?null:body.map(l=>[new Float32Array(l.colours.length),new Float32Array(l.colours.length)]);
+  const grips=[];
   for (const kind of ['walk','idle','run']) for (let j=0;j<16;j++) {
     const m=pose(kind,j/16);
+    if (phone && kind==='walk') grips.push(phone.sample());
     if (m) {
       vector(pt.setFromMatrixColumn(m,2).negate());
       vector(pt.setFromMatrixColumn(m,0));
       vector(pt.setFromMatrixColumn(m,1));
       vector(pt.setFromMatrixPosition(m),100);
     } else for (const x of [1,0,0,0,1,0,0,0,1,0,0,0]) f(x);
+    if (skin) {at=skin.row(out,at);continue;}
     for (let k=0;k<body.length;k++) {
       const [p,q]=points[k];
       sample(k,p,q);
@@ -77,7 +93,14 @@ function write(body,rigid,{session,serial,inverse,live,pose,sample}) {
   if(at!==bytes) throw Error('Mismatched outfit size');
   const expression=live ? encodeExpression(rigid,inverse,session,serial,h,hi) : undefined;
   const finish=palette(body,rigid,out);
-  return {out,expression,finish,summary:{vertices:b+h,rigid:h,triangles:(bi+hi)/3,bytes,
+  // The C++ decoder releases its temporary joints before loading these
+  // two companions. Do not raise the previous per-person memory budget.
+  if (skin) {
+    const scratch=skin.bytes+48*48;
+    if (!expression || scratch>expression.length+finish.length || full+scratch>96*1024*1024)
+      throw Error('Compact outfit exceeds the existing memory budget');
+  }
+  return {out,expression,finish,handset:handsetTrack(out,phone,grips),summary:{vertices:b+h,rigid:h,triangles:(bi+hi)/3,bytes,
     paletteBytes:finish.length,
     movementBytes:expression?.length??0,deforming:expression?.readUInt32LE(20)??0}};
 }

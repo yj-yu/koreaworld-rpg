@@ -8,12 +8,66 @@
   },
   "models/villa-stair-entry": {
     "detail": {
-      "baseSha256": "845deac1b2c5fd9171376ce8ea2e07e850984fa8f942453ffe6cddbac4248939",
+      "baseSha256": "41e5700b2baf8875d99dd3403a4c850f304785bd17873cd7025e8ee52e1e9648",
       "license": "CC-BY-SA-4.0",
       "credit": "KO-OP (yj-yu/koreaworld-rpg)"
     },
     "ultra": {
-      "baseSha256": "845deac1b2c5fd9171376ce8ea2e07e850984fa8f942453ffe6cddbac4248939",
+      "baseSha256": "41e5700b2baf8875d99dd3403a4c850f304785bd17873cd7025e8ee52e1e9648",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/daejeon-hanbit-tower": {
+    "detail": {
+      "baseSha256": "e950006e1b0d9368140537aedaa4b12d11f016b7c4476bb04fca95d19186cb2b",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "e950006e1b0d9368140537aedaa4b12d11f016b7c4476bb04fca95d19186cb2b",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/daegu-83-tower": {
+    "detail": {
+      "baseSha256": "9e9b496644ac650363cebcc49f03397198e5dd0e49234b30338f7faeb817ce7c",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "9e9b496644ac650363cebcc49f03397198e5dd0e49234b30338f7faeb817ce7c",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/gyeongju-tower": {
+    "detail": {
+      "baseSha256": "c5bcc6bf1d240dbe8162e04ad2829e9d491a4aa0b1c21c39183174d316bdb286",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "c5bcc6bf1d240dbe8162e04ad2829e9d491a4aa0b1c21c39183174d316bdb286",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/ulsan-bridge-observatory": {
+    "detail": {
+      "baseSha256": "465040e769867aa5b8c08931697954c4c43c16c0cacc80e84e68bb915d1b87c7",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "465040e769867aa5b8c08931697954c4c43c16c0cacc80e84e68bb915d1b87c7",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/busan-asiad-stadium": {
+    "detail": {
+      "baseSha256": "92936c444b9fc168bd2eb9268995175c6efeee89237df868e6b22cb757e9bd9a",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "92936c444b9fc168bd2eb9268995175c6efeee89237df868e6b22cb757e9bd9a",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/ulsan-munsu-stadium": {
+    "detail": {
+      "baseSha256": "fedf12eaef7450c6375dfc1214b233e8d19b77ef7ee6d9f6eaf6c01f421584bd",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "fedf12eaef7450c6375dfc1214b233e8d19b77ef7ee6d9f6eaf6c01f421584bd",
       "license": "CC-BY-SA-4.0",
       "credit": "KO-OP (yj-yu/koreaworld-rpg)"
     }

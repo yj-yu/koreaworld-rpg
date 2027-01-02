@@ -6,21 +6,35 @@ import { ChunkCollider, createDeckSampler, decodeSurfaceTile, initTerrainOvervie
 import { deckHeightAt as hanDeck } from '../../../src/han-geo.js';
 import { cgcFloorAt } from '../../../src/cheonggyecheon.js';
 import { manifest, openMap, validTile } from './terrain.mjs';
+import { palaces } from './landmarks.mjs';
 import { localWorker } from './local-worker.mjs';
+import { landmarkContacts } from './landmark-contacts.mjs';
+import { northSeatContacts } from './north-seats.mjs';
+
+// The palace survey includes terraces and islands across tile
+// boundaries. Index the browser's actual extents once per process.
+const precinct=new Set();
+for (const {row:{x,z,radius:r}} of palaces) {
+  for (let a=Math.floor((x-r)/S);a<=Math.floor((x+r)/S);++a)
+    for (let b=Math.floor((z-r)/S);b<=Math.floor((z+r)/S);++b) precinct.add(a+','+b);
+}
 
 // Run once per isolated game process. The web streamer has module-level
 // tile caches. A headless session holds a separate cache of decoded cells.
-export async function openGround() {
+export async function openGround({yardLayout=false}={}) {
   const previous = { self:globalThis.self, postMessage:globalThis.postMessage };
   const map = await openMap(), chunks = new Map(), tiles = new Map();
   let closed = false, locked = false, revision = 0;
   const deckHeightAt=createDeckSampler(chunks,()=>revision);
-  let contacts;
+  let contacts,foot,sites,seats;
   function close() {
     if (closed) return;
     closed = true;
     contacts?.();
-    contacts=undefined;
+    foot?.close();
+    contacts=foot=undefined;
+    sites?.clear();
+    seats?.close();
     map.restore();
     for (const [key,value] of Object.entries(previous)) {
       if (value === undefined) delete globalThis[key];
@@ -37,9 +51,15 @@ export async function openGround() {
       const cx=Math.floor(x/CHUNK_SIZE), cz=Math.floor(z/CHUNK_SIZE);
       const origin=cx+','+cz;
       if (!validTile(Math.floor(x/S),Math.floor(z/S))) throw Error('Outside the atlas');
-      if (origin===centre) return;
       locked = true;
       try {
+        // A seat can enter the original interaction range before the next
+        // terrain cell does. Do not rebuild colliders from the render mesh.
+        if (origin===centre) {
+          const loading=seats.move(x,z);
+          if (loading) { await loading; checkOpen(); }
+          return;
+        }
         const wanted = new Set(), needed = new Set();
         for (let i=cx-1;i<=cx+1;i++) for (let j=cz-1;j<=cz+1;j++) {
           const key=i+','+j, a=Math.floor(i*CHUNK_SIZE/S), b=Math.floor(j*CHUNK_SIZE/S);
@@ -72,6 +92,8 @@ export async function openGround() {
           chunks.delete(key);
         }
         for (const key of tiles.keys()) if (!needed.has(key)) tiles.delete(key);
+        await sites?.load(needed,checkOpen);
+        checkOpen();
         const north=map.korea.north;
         if (!contacts && north?.sites?.length) {
           const {openLandmarks}=await import('./north.mjs');
@@ -79,6 +101,19 @@ export async function openGround() {
           contacts=openLandmarks(north.sites).contacts(collider,north);
         }
         contacts?.(needed);
+        if (![...needed].some(key=>precinct.has(key))) {
+          foot?.close();
+          foot=undefined;
+        } else {
+          if (!foot) {
+            const {palaceFloors}=await import('./palace-contact.mjs');
+            checkOpen();
+            foot=palaceFloors(palaces,observerHeight);
+          }
+          foot.update(needed);
+        }
+        const loading=seats.move(x,z);
+        if (loading) { await loading; checkOpen(); }
         revision++;
         centre=origin;
       } finally {
@@ -97,7 +132,18 @@ export async function openGround() {
     // walking avatar. Off-screen terrain queries may use the regional DEM.
     // Player motion above always requires the detailed cell.
     const observerHeight=(x,z)=>tileAt(x,z)?heightAt(x,z):map.korea.macroHeightAt(x,z);
-    const collider=new ChunkCollider(observerHeight);
+    // Citizens use collider.surfaceAt. Keep the DEM available separately
+    // for ground cover, camera clearance and the fitting pass itself.
+    class SessionCollider extends ChunkCollider {
+      surfaceAt(x,z,y=Infinity,step=1.6) {
+        const base=super.surfaceAt(x,z,y,step);
+        return foot ? Math.max(base,foot.at(x,z,y,step)) : base;
+      }
+    }
+    const collider=new SessionCollider(observerHeight);
+    seats=northSeatContacts(collider);
+    // The outdoor-place baker already installs its own bounded yardWalls.
+    if (!yardLayout) sites=landmarkContacts(collider,heightAt,(x,z)=>!!tileAt(x,z),palaces);
     function coverAt(x,z) {
       if (map.korea.north?.deck?.(x,z)!=null) return 0;
       const t=tileAt(x,z);
@@ -107,11 +153,14 @@ export async function openGround() {
       }
       return map.korea.macroCoverAt(x,z);
     }
-    function surfaceAt(x,z,y=Infinity,step=2.8) {
+    function surfaceAt(x,z,y=Infinity,step=2.8,contact) {
       const ground=heightAt(x,z);
       const hit=pickY(ground,collider.roadAt(x,z,y+step,y),y);
       const road=pickY(hit,deckHeightAt(x,z,y,step),y);
-      return Math.max(ground,pickY(road,hanDeck(x,z,y,step),y));
+      const base=Math.max(ground,sites?.platformAt(x,z,y,step)??-Infinity,pickY(road,hanDeck(x,z,y,step),y));
+      if (foot) return Math.max(base,foot.at(x,z,y,step,false,contact));
+      if (contact) contact.bankY=-Infinity;
+      return base;
     }
     const streamer={
       korea:map.korea,deckHeightAt,
@@ -121,7 +170,9 @@ export async function openGround() {
       ...createRoadQueries(chunks)
     };
     return { load,close,heightAt,surfaceAt,collider,ready:streamer.hasTerrainAt,chunks,tiles,
-      streamer,coverAt,observerHeight };
+      streamer,coverAt,observerHeight,
+      presentHall(ready){foot?.present(ready);},pressHall(){foot?.press();},
+      get passage(){return foot?.passage;} };
   } catch(e) {
     close();
     throw e;

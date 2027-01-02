@@ -27,6 +27,32 @@ const sites={
     ['junghwajeon',-36.54,-5.16,.04,-.21354,19,21],
     ['deoksu-bridge',67.4,70.68,-3.94,-.191,4,4,[0,1.19,0]]]
 };
+// All renderers use the same survey frame as the walking route.
+export {sites as heritageSites};
+export function placeHeritage(T,model,spec){
+  const [name,x,z,y,yaw,,,pivot=[0,0,0],scale=[1,1,1]]=spec;
+  const obj=new T.Group();obj.position.set(x,y,z);obj.rotation.y=yaw;obj.scale.set(...scale);
+  // Match the existing sloping walkway in its survey frame.
+  if(name==='changdeok-bridge'){
+    obj.rotation.y=1.674;obj.rotateX(-Math.atan(.268));obj.rotateY(.24);
+  }
+  if(name==='okcheongyo')obj.rotateX(.15);
+  model.position.set(...pivot).multiplyScalar(-1);
+  obj.add(model);
+  return obj;
+}
+// The browser and direct play query the same footprint and headroom.
+// Reuse one local vector per session for the inner walking loop.
+export function bridgeFloor(bridge,local,x,z,ceiling){
+  if(!bridge)return -Infinity;
+  const m=bridge.matrixWorld.elements;
+  if(Math.abs(x-m[12])>16||Math.abs(z-m[14])>16)return -Infinity;
+  bridge.worldToLocal(local.set(x,m[13],z));
+  const u=local.x,v=local.z;
+  if(Math.abs(u)>12.46||Math.abs(v)>3.025)return -Infinity;
+  const y=m[13]+bridge.userData.walkHeight(u,v);
+  return y<=ceiling?y:-Infinity;
+}
 // Light copies of surveyed gates inside a palace (scripts/bake-palace-gate.mjs), with their turn. They stand instead of the plain gate of the
 // palace model from COPY_NEAR metres on, until the survey itself has arrived.
 export const copies={injeongmun:.112,junghwamun:-.2486};
@@ -138,15 +164,7 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
   let bridge=null;
   const local=new T.Vector3();
   function platformAt(x,z,ceiling){
-    const paving=pavingHeight(x,z,ceiling);
-    if(!bridge)return paving;
-    const m=bridge.matrixWorld.elements;
-    if(Math.abs(x-m[12])>16||Math.abs(z-m[14])>16)return paving;
-    bridge.worldToLocal(local.set(x,m[13],z));
-    const u=local.x,v=local.z;
-    if(Math.abs(u)>12.46||Math.abs(v)>3.025)return paving;
-    const y=m[13]+bridge.userData.walkHeight(u,v);
-    return y<=ceiling?Math.max(y,paving):paving;
+    return Math.max(pavingHeight(x,z,ceiling),bridgeFloor(bridge,local,x,z,ceiling));
   }
   function release(obj){
     obj.userData.releaseGrounds?.();
@@ -206,7 +224,7 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
     const lay=e.id==='palace-deoksugung'&&Math.hypot(dx,dz)<(e.stoneWall?265:235);
     if(lay!==!!e.stoneWall&&ready()){e.stoneWall=lay;swap(T,e)}
     for(const s of slots){
-      const [name,x,z,y,yaw,,,pivot=[0,0,0],scale=[1,1,1]]=s.spec;
+      const [name,x,z]=s.spec;
       const r=Math.hypot(dx+x*cs+z*sn,dz-x*sn+z*cs);
       // Load the new meshes before reaching the previous gate on each tour.
       const radius=name==='geunjeongjeon'?202:name==='geunjeongmun'?211:name==='injeongjeon'?151:138;
@@ -225,14 +243,7 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
         const [model]=await Promise.all([loadHeritage(loader,name,signal,()=>e),prepareHall()]);
         if(!signal.aborted)await lib.warm(renderer,model,signal);
         if(closed||signal.aborted||e.khs!==slots){free(model);return;}
-        const obj=new T.Group();obj.position.set(x,y,z);obj.rotation.y=yaw;obj.scale.set(...scale);
-        // Match the existing sloping walkway in its survey frame.
-        if(name==='changdeok-bridge'){
-          obj.rotation.y=1.674;obj.rotateX(-Math.atan(.268));obj.rotateY(.24);
-        }
-        if(name==='okcheongyo')obj.rotateX(.15);
-        model.position.set(...pivot).multiplyScalar(-1);
-        obj.add(model);
+        const obj=placeHeritage(T,model,s.spec);
         try{
           await installHall(name,model,null,signal);
           // The hall changes the doors and emissive maps. Link the final

@@ -14,7 +14,7 @@ import { createPack, NEAR, REACH } from './river-pack.js';
 import { createFleetMesh } from './fleet-mesh.js';
 import { buildPlatforms, placed, platforms } from './bus-platforms.js';
 import { viewRuns } from '../lib/view-runs.js';
-import { joints, poolFull } from './pool-season.js';
+import { jointHalfWidth, joints, poolFull } from './pool-season.js';
 import { berth, boatAt, createFleet, KIND, links, routes, STEEP } from './boat-routes.js';
 const { hypot, sin, atan2, min, max } = Math;
 
@@ -157,6 +157,72 @@ export function createBankVisit(options, load = () => import('./banks.js')) {
   };
 }
 
+// 정점색 지오메트리 모음
+const mk = () => ({ p: [], n: [], c: [], i: [] });
+const quad = (G, a, b, c, d, col) => {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+  const o = G.p.length / 3;
+  for (const v of [a, b, c, d]) { G.p.push(v[0], v[1], v[2]); G.n.push(nx, ny, nz); G.c.push(col[0], col[1], col[2]); }
+  G.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
+};
+const linear = (THREE, h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
+
+// Keep the actual rim, painted floor and water footprint together. The caller owns the meshes.
+export const poolWater = { color: 0x2fa6d8, roughness: 0.08, metalness: 0.1, emissive: 0x0a3550, emissiveIntensity: 0.35 };
+export function poolGeometry(THREE, pools, pack, full = poolFull) {
+  const lin = h => linear(THREE, h);
+  // 단순 귀 자르기 삼각분할 (볼록,오목 단순 다각형, 꼭짓점 수십 개)
+  const earcut = P => {
+    const n = P.length, idx = [...Array(n).keys()], out = [];
+    let a2 = 0; for (let i = 0, j = n - 1; i < n; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
+    const s = a2 > 0 ? 1 : -1, cr = (a, b, c) => ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * s;
+    const inT = (p, a, b, c) => cr(a, b, p) >= 0 && cr(b, c, p) >= 0 && cr(c, a, p) >= 0;
+    let guard = 0;
+    while (idx.length > 3 && guard++ < 5000) {
+      let cut = false;
+      for (let k = 0; k < idx.length; k++) {
+        const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length], A = P[i0], B = P[i1], C = P[i2];
+        if (cr(A, B, C) <= 1e-9) continue;
+        if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && inT(P[j], A, B, C))) continue;
+        out.push(i0, i1, i2); idx.splice(k, 1); cut = true; break;
+      }
+      if (!cut) break;
+    }
+    if (idx.length === 3) out.push(...idx);
+    return out;
+  };
+  const W = { p: [], i: [] }, rim = lin(0xd9dcd6), rimSide = lin(0xa9aca6), tile = lin(0x5fb7d4), dry = lin(0x8fb0b8), joint = lin(0x73929b);
+  const waters = [], filled = [];
+  for (const { p, y, id } of pools) {
+    // 물면: 데크보다 0.06 m 위(지형 위에 얹음), 테두리: 바깥으로 0.8 m, 0.2 m 높이
+    const R = mk(), P = p.map(([x, z]) => [x, z]), wet = full(id), F = wet ? W : R, o = F.p.length / 3;
+    for (const [x, z] of P) { F.p.push(x, y + 0.06, z); if (!wet) { R.n.push(0, 1, 0); R.c.push(...dry); } }
+    const T = earcut(P); for (let k = 0; k < T.length; k += 3) { // the empty floor is seen from above only, turn it up
+      const [A, B, C] = [P[T[k]], P[T[k + 1]], P[T[k + 2]]], up = (B[1] - A[1]) * (C[0] - A[0]) > (B[0] - A[0]) * (C[1] - A[1]);
+      F.i.push(o + T[k], o + T[k + (up ? 1 : 2)], o + T[k + (up ? 2 : 1)]);
+    }
+    let a2 = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
+    const sg = a2 > 0 ? -1 : 1;
+    // the rim turns the corners in one piece: its outer edge runs through the mitres O
+    const out = (a, b) => { const l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * sg, (b[0] - a[0]) / l * sg]; };
+    const O = P.map((p, i) => { const u = out(P.at(i - 1), p), v = out(p, P[(i + 1) % P.length]), k = 0.8 / max(0.4, 1 + u[0] * v[0] + u[1] * v[1]); return [p[0] + (u[0] + v[0]) * k, p[1] + (u[1] + v[1]) * k]; });
+    for (let i = 0; i < P.length; i++) {
+      const j = (i + 1) % P.length, A = P[i], B = P[j], C = O[i], D = O[j];
+      if (hypot(B[0] - A[0], B[1] - A[1]) < 0.05) continue;
+      const y0 = y + 0.02, y1 = y + 0.2;
+      quad(R, [A[0], y1, A[1]], [C[0], y1, C[1]], [D[0], y1, D[1]], [B[0], y1, B[1]], rim);
+      quad(R, [A[0], y0 - 0.6, A[1]], [A[0], y1, A[1]], [B[0], y1, B[1]], [B[0], y0 - 0.6, B[1]], tile);
+      quad(R, [C[0], y1, C[1]], [C[0], y0 - 0.3, C[1]], [D[0], y0 - 0.3, D[1]], [D[0], y1, D[1]], rimSide);
+    }
+    pack.add({ x: P[0][0], z: P[0][1], reach: 1500, G: { ...R, s: R.p.flatMap((_, k) => k % 3 ? [] : [.85, 0]) } }); // the rims go with the piers, no draw of their own
+    if (wet) { filled.push(id); waters.push([W.p.length, W.i.length]); continue; }
+    const J = mk(); for (const [a, b] of joints(P)) { const l = hypot(b[0] - a[0], b[1] - a[1]), u = (b[1] - a[1]) / l * jointHalfWidth, v = (b[0] - a[0]) / l * jointHalfWidth, at = (q, k) => [q[0] + u * k, y + .07, q[1] - v * k]; quad(J, at(a, 1), at(a, -1), at(b, -1), at(b, 1), joint); }
+    if (J.p.length) pack.add({ x: P[0][0], z: P[0][1], reach: 140, G: { ...J, s: J.p.flatMap((_, k) => k % 3 ? [] : [.9, 0]) } });
+  }
+  return { W, waters, filled };
+}
+
 export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
   const plaza = createYeouidoVisit({ THREE, scene, getMeter });
   const api = {
@@ -243,78 +309,22 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
     scene.add(mesh);
   }
 
-  // 단순 귀 자르기 삼각분할 (볼록,오목 단순 다각형, 꼭짓점 수십 개)
-  const earcut = P => {
-    const n = P.length, idx = [...Array(n).keys()], out = [];
-    let a2 = 0; for (let i = 0, j = n - 1; i < n; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
-    const s = a2 > 0 ? 1 : -1, cr = (a, b, c) => ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * s;
-    const inT = (p, a, b, c) => cr(a, b, p) >= 0 && cr(b, c, p) >= 0 && cr(c, a, p) >= 0;
-    let guard = 0;
-    while (idx.length > 3 && guard++ < 5000) {
-      let cut = false;
-      for (let k = 0; k < idx.length; k++) {
-        const i0 = idx[(k + idx.length - 1) % idx.length], i1 = idx[k], i2 = idx[(k + 1) % idx.length], A = P[i0], B = P[i1], C = P[i2];
-        if (cr(A, B, C) <= 1e-9) continue;
-        if (idx.some(j => j !== i0 && j !== i1 && j !== i2 && inT(P[j], A, B, C))) continue;
-        out.push(i0, i1, i2); idx.splice(k, 1); cut = true; break;
-      }
-      if (!cut) break;
-    }
-    if (idx.length === 3) out.push(...idx);
-    return out;
-  };
   function buildPools(pools) {
     if (!pools?.length) return;
-    const W = { p: [], i: [] }, rim = lin(0xd9dcd6), rimSide = lin(0xa9aca6), tile = lin(0x5fb7d4), dry = lin(0x8fb0b8), joint = lin(0x73929b);
-    const waters = [];
-    for (const { p, y, id } of pools) {
-      // 물면: 데크보다 0.06 m 위(지형 위에 얹음), 테두리: 바깥으로 0.8 m, 0.2 m 높이
-      const R = mk(), P = p.map(([x, z]) => [x, z]), wet = poolFull(id), F = wet ? W : R, o = F.p.length / 3;
-      for (const [x, z] of P) { F.p.push(x, y + 0.06, z); if (!wet) { R.n.push(0, 1, 0); R.c.push(...dry); } }
-      const T = earcut(P); for (let k = 0; k < T.length; k += 3) { // the empty floor is seen from above only, turn it up
-        const [A, B, C] = [P[T[k]], P[T[k + 1]], P[T[k + 2]]], up = (B[1] - A[1]) * (C[0] - A[0]) > (B[0] - A[0]) * (C[1] - A[1]);
-        F.i.push(o + T[k], o + T[k + (up ? 1 : 2)], o + T[k + (up ? 2 : 1)]);
-      }
-      let a2 = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
-      const sg = a2 > 0 ? -1 : 1;
-      // the rim turns the corners in one piece: its outer edge runs through the mitres O
-      const out = (a, b) => { const l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * sg, (b[0] - a[0]) / l * sg]; };
-      const O = P.map((p, i) => { const u = out(P.at(i - 1), p), v = out(p, P[(i + 1) % P.length]), k = 0.8 / max(0.4, 1 + u[0] * v[0] + u[1] * v[1]); return [p[0] + (u[0] + v[0]) * k, p[1] + (u[1] + v[1]) * k]; });
-      for (let i = 0; i < P.length; i++) {
-        const j = (i + 1) % P.length, A = P[i], B = P[j], C = O[i], D = O[j];
-        if (hypot(B[0] - A[0], B[1] - A[1]) < 0.05) continue;
-        const y0 = y + 0.02, y1 = y + 0.2;
-        quad(R, [A[0], y1, A[1]], [C[0], y1, C[1]], [D[0], y1, D[1]], [B[0], y1, B[1]], rim);
-        quad(R, [A[0], y0 - 0.6, A[1]], [A[0], y1, A[1]], [B[0], y1, B[1]], [B[0], y0 - 0.6, B[1]], tile);
-        quad(R, [C[0], y1, C[1]], [C[0], y0 - 0.3, C[1]], [D[0], y0 - 0.3, D[1]], [D[0], y1, D[1]], rimSide);
-      }
-      pack.add({ x: P[0][0], z: P[0][1], reach: 1500, G: { ...R, s: R.p.flatMap((_, k) => k % 3 ? [] : [.85, 0]) } }); // the rims go with the piers, no draw of their own
-      if (wet) { waters.push([W.p.length, W.i.length]); continue; }
-      const J = mk(); for (const [a, b] of joints(P)) { const l = hypot(b[0] - a[0], b[1] - a[1]), u = (b[1] - a[1]) / l * .03, v = (b[0] - a[0]) / l * .03, at = (q, k) => [q[0] + u * k, y + .07, q[1] - v * k]; quad(J, at(a, 1), at(a, -1), at(b, -1), at(b, 1), joint); }
-      if (J.p.length) pack.add({ x: P[0][0], z: P[0][1], reach: 140, G: { ...J, s: J.p.flatMap((_, k) => k % 3 ? [] : [.9, 0]) } });
-    }
-    api.pools = { count: pools.length, full: waters.length, water: null };
+    const { W, waters, filled } = poolGeometry(THREE, pools, pack);
+    api.pools = { count: pools.length, full: waters.length, filled, water: null };
     if (!waters.length) return; // out of season: no water to draw
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(W.p, 3));
     wg.setAttribute('normal', new THREE.Float32BufferAttribute(W.p.map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
     wg.setIndex(W.i); wg.computeBoundingSphere();
-    const wMat = new THREE.MeshStandardMaterial({ color: 0x2fa6d8, roughness: 0.08, metalness: 0.1, emissive: 0x0a3550, emissiveIntensity: 0.35, side: THREE.DoubleSide });
+    const wMat = new THREE.MeshStandardMaterial({ ...poolWater, side: THREE.DoubleSide });
     const wm = new THREE.Mesh(wg, wMat);
     wm.name = 'hangang-pools-water';
     place(wm, waters);
     api.pools.water = wm;
   }
 
-  // 정점색 지오메트리 모음
-  const mk = () => ({ p: [], n: [], c: [], i: [] });
-  const quad = (G, a, b, c, d, col) => {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-    const o = G.p.length / 3;
-    for (const v of [a, b, c, d]) { G.p.push(v[0], v[1], v[2]); G.n.push(nx, ny, nz); G.c.push(col[0], col[1], col[2]); }
-    G.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
-  };
   // 회전 상자: 중심 (x, z), 축 (ux, uz), 반길이 a, 반폭 b, y0..y1. 위,옆 면 (바닥 없음)
   const obox = (G, x, z, ux, uz, a, b, y0, y1, col, side = col) => {
     const P = (s, t, y) => [x + ux * s - uz * t, y, z + uz * s + ux * t];
@@ -336,7 +346,7 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
     quad(G, v(A, 1, 1), v(A, 1, -1), v(B, 1, -1), v(B, 1, 1), col);
     quad(G, v(A, -1, -1), v(A, -1, 1), v(B, -1, 1), v(B, -1, -1), col);
   };
-  const lin = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
+  const lin = h => linear(THREE, h);
 
   function build(d, nav) {
     const WY = d.waterY || 3.55, top = WY + 0.75;

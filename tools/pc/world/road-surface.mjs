@@ -1,5 +1,6 @@
 import {kerbOf,withKerb} from '../../../public/traffic-ext/road-marks/kerb-code.js';
 import {wordShapes} from '../../../public/structs/bus-words.js';
+import {CODE as trackStart} from '../../../public/structs/footways/worker.js';
 
 // The web renderer's road colours also carry style, alignment and lane
 // suppression flags. Decode these before making ordinary vertex colours.
@@ -40,6 +41,14 @@ export function streetChannels(part,regional=true,local) {
         green=.125+(code+(b<0 ? .25 : 0))/codeScale;
         alpha=bits/dashScale;
       }
+    } else if (d===1 && g>4 && uv[2*i]>=-8) {
+      // The green channel is a kerb offset, blue is a width in metres.
+      // Keep both, even when a taper reaches zero. Interpolate the width
+      // linearly in full-precision UV1.x inside the existing walk band.
+      // Ordinary colour channels must never receive these survey values.
+      tag=1+Math.min(31.99,Math.max(0,b))/64;
+      aux=8+(g-trackStart);
+      red=.4009; green=.3619; blue=.325;
     } else if ((d===2 || d===3) && b<-.39) {
       // Raised crossing. Keep length and the longitudinal clipping plane
       // separate from ordinary stop bars and diagonal crossing stripes.

@@ -4,7 +4,7 @@ import { chunkSpecies } from '../../../src/tree-species.js';
 import { surfaceAt } from '../surface.mjs';
 
 export const treeAssets=['models/tree-pine','models/tree-zelkova','models/tree-ginkgo'];
-export function forest(tx,tz,terrain,lake,chunks) {
+export function forest(tx,tz,terrain,lake,chunks,hidden) {
   const groups=[[],[],[]];
   let count=0;
   for (const {x,z,trees0Mats,trees1Mats} of chunks) {
@@ -31,6 +31,7 @@ export function forest(tx,tz,terrain,lake,chunks) {
   const counts=groups.map(group=>{
     const first=n;
     for (const m of group) for (let k=0;k<m.length;k+=16) {
+      if (hidden?.(m,k)) continue;
       const x=m[k+12],z=m[k+14],scale=m[k+5];
       const east=x-tx*1000,south=z-tz*1000,yaw=-Math.atan2(m[k+8],m[k])*180/Math.PI;
       if (!(east>=0 && east<=1000 && south>=0 && south<=1000 && scale>0 && scale<=100 &&

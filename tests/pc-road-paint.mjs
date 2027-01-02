@@ -19,6 +19,58 @@ const quad=(d,x0,x1,y0,y1,b=0)=>({
   detail:Float32Array.from([d,d,d,d]),idx:Uint32Array.from([0,1,2,0,2,3]),
   uv:Float32Array.from([x0,y0,x1,y0,x1,y1,x0,y1])
 });
+// Follow the game split, including its negative phase and one-way flag.
+// Native road vertices carry linear tint rounded to bytes in KoopLive.
+{
+  const {cyclePieces,walkPieces,RED,BANDS,WALKS}=await import('../public/structs/river-path-colours.js');
+  const first=([x,z,a,b])=>[[x,z],[a,b]];
+  const ribbon=(kind,width=3.1,grade=null)=>cyclePieces(first(kind[0]),width,grade)[0].p;
+  const check=([rgb,detail],band,oneWay)=>{
+    const source=quad(detail,-.31,.31,-.37,3.3);
+    source.col.set(Array(4).fill(rgb).flat());
+    for (const regional of [false,true]) {
+      const {color,tags,uv}=streetChannels(cutPaint(source),regional);
+      assert.deepEqual(uv,source.uv);
+      for (let i=0;i<4;++i) {
+        const k=(regional?4:3)*i;
+        assert.deepEqual(color.slice(k,k+3),Float32Array.from(rgb));
+        assert.equal(tags[2*i],Math.fround(detail));
+        if (oneWay===null) assert.ok(tags[2*i]<.25);
+        else {
+          assert.ok(tags[2*i]>.25 && tags[2*i]<.5);
+          assert.equal(tags[2*i]>.4,oneWay);
+        }
+        const byte=n=>Math.round(n*255)/255;
+        assert.equal(byte(color[k+2])>=byte(color[k])+.008,band);
+      }
+    }
+  };
+  check(ribbon(BANDS),true,false);
+  check(ribbon(BANDS,3.1,[0,.2]),false,false);
+  check(ribbon(RED),false,false);
+  check(ribbon(RED,2.1),false,true);
+  check(walkPieces(first(WALKS[0]),2.6)[0].p,false,null);
+  for (const phrase of ['rdDet>.25&&rdDet<.5','step(rdDet,.4)','rdDet>.4?.86:1.36',
+                        'step(vColor.r+.008,vColor.b)','abs(fract(along/3.)-.5)*3.-.75'])
+    assert.ok(code.includes(phrase),'recheck the Han cycle ribbon material against '+phrase);
+  console.log('[PASS] Han path splits, band tint and one-way tags survive the road conversion');
+}
+
+// A surveyed strip may extend past a plain row with no track. Metres must
+// survive colour quantisation and smoothly reach zero at that row.
+for (const regional of [false,true]) {
+  const walk=quad(1,0,3.5,0,14);
+  const data=[[.4,8,0],[.4,8,0],[.4,8.7,2.25],[.4,8.7,2.25]];
+  walk.col.set(data.flat());
+  const original=walk.col.slice(), {tags,color,uv}=streetChannels(walk,regional);
+  assert.deepEqual(walk.col,original);
+  assert.deepEqual(uv,walk.uv);
+  for (let i=0;i<4;i++) {
+    assert.ok(Math.abs(tags[2*i+1]-data[i][1])<1e-5);
+    assert.ok(Math.abs((tags[2*i]-1)*64-data[i][2])<1e-5);
+    assert.ok(Math.abs(color[(regional?4:3)*i+1]-.3619)<1e-5);
+  }
+}
 function area(part) {
   const {pos,idx}=part;
   let sum=0;

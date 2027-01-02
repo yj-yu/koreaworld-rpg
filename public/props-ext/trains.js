@@ -339,7 +339,8 @@ export function buildRuns(segs, minLen = 600) {
 // 시각표 역 자리 [[run, 설 자리들], ...]: 역 점 목록으로 findStops를 다시 돌린다(run의 stops는 그대로 둔다)
 export const sitesOf = plats => (runs, stations) => { const R = findStops(runs.map(r => ({ pts: r.pts, D: r.D, L: r.L })), plats, stations); return runs.map((r, i) => [r, R[i].stops]); };
 
-export function createTrains({ THREE, scene, service = null }) {
+// 차량 제작과 운행을 분리한다. 형상과 조명만 읽을 때는 시각표나 승강장을 열지 않는다.
+export function createTrainModel(THREE) {
   const G = { p: [], c: [], k: [], e: [] }, ends = [0];
   for (const f of CARS) { f(G); ends.push(G.k.length); }
   const geo = new THREE.BufferGeometry();
@@ -377,6 +378,11 @@ export function createTrains({ THREE, scene, service = null }) {
   mesh.onAfterRender = () => {
     if (clipped) { geo.setDrawRange(0, Infinity); clipped = false; }
   };
+  return { mesh, geo, mat, CAP, kindA, uNight };
+}
+
+export function createTrains({ THREE, scene, service = null }) {
+  const { mesh, geo, mat, CAP, kindA, uNight } = createTrainModel(THREE);
   scene.add(mesh);
   // 정밀 모델: 이름마다 인스턴스 메시 하나(mesh의 자식). fine(name)은 다 만들어졌으면 메시, 아니면 null
   const nearMat = carMaterial(THREE, uNight), near = new Map(); let maker = null;

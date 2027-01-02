@@ -2,11 +2,14 @@
 import hashlib
 import importlib.util
 import json
+import struct
+import zlib
 import tempfile
 import threading
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from archive import pack, verify
@@ -23,7 +26,9 @@ class PackTests(unittest.TestCase):
         self.manifest = self.folder / "Contents.json"
         self.items = {"index.html": b"<title>KO-OP</title>", "assets/game.js": b"function game(){}",
                       "chunks/manifest.json": b"{}", "music/song.ogg": bytes(range(256)),
-                      "models/bus.glb": bytes(range(50)), "assets/empty": b""}
+                      "models/bus.glb": bytes(range(50)), "assets/empty": b"",
+                      "data/parked-tiles.json": b'{"parking":"-1_0,0_1"}',
+                      "data/parking/p_-1_0.bin": b"ALPK" + bytes(4)}
         for name, data in self.items.items():
             f = self.source / name
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -105,6 +110,12 @@ class PackTests(unittest.TestCase):
                 self.assertEqual(fetch("/assets/game.js", method="HEAD")[0], b"")
                 self.assertIn("javascript", fetch("/assets/game.js")[1]["Content-Type"])
                 self.assertEqual(fetch("/assets/empty")[0], b"")
+                self.assertEqual(fetch("/data/parking/p_-1_0.bin")[0], b"ALPK" + bytes(4))
+                self.assertEqual(fetch("/data/parking/p_91_134.bin", 204)[0], b"")
+                self.assertEqual(fetch("/data/parking/p_-91_134.bin", 204, method="HEAD")[0], b"")
+                for path in ["/data/parking/p_0_1.bin", "/data/parking-kr/p_91_134.bin",
+                             "/data/parking/p_01_2.bin", "/data/parking/p_1_2.bin.bad"]:
+                    fetch(path, 404)
                 for name in ["music/song.ogg","models/bus.glb"]:
                     data = self.items[name]
                     body, headers = fetch("/"+name,206,Range="bytes=2-5")
@@ -125,14 +136,79 @@ class PackTests(unittest.TestCase):
 
 
 class MaterialTests(unittest.TestCase):
-    def test_shared_vehicle_paint(self):
-        # A livery has no static mesh and may reuse both its textures.
+    @staticmethod
+    def exporter(folder):
         path = Path(__file__).resolve().parents[1] / "archive.py"
         spec = importlib.util.spec_from_file_location("pc_export", path)
         exporter = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(exporter)
+        exporter.OUT = Path(folder)
+        exporter.rules = lambda *args: None
+        return exporter
+
+    def test_standalone_unreal(self):
         with tempfile.TemporaryDirectory() as folder:
-            exporter.OUT = Path(folder)
+            exporter = self.exporter(folder)
+            pack = exporter.OUT / "pc-ue/Unreal"
+            (pack / "Textures").mkdir(parents=True)
+            (pack / "Meshes").mkdir()
+            sha = lambda raw: hashlib.sha256(raw).hexdigest()
+            seats = sha(b"seats")
+            table = pack / "Meshes" / (seats + ".kst")
+            table.write_bytes(b"seats")
+            (pack / "Meshes" / (sha(b"unused") + ".kst")).write_bytes(b"unused")
+            (pack / "Skips.kws").write_bytes(b"skips")
+            frame = b"KWM1" + bytes(65536)
+            stream = zlib.compress(frame)
+            stored = struct.pack("<4s4sII", b"KZP1", b"KWM1", len(frame), len(stream)) + stream
+            part = {"hash": sha(frame), "name": "SM_frame"}
+            (pack / "Meshes/SM_frame.kwm").write_bytes(stored)
+            masks = {}
+            for key in ("towerLight", "palaceInk"):
+                digest = sha(key.encode())
+                name = "T_1_" + digest[:24]
+                (pack / "Textures" / (name + ".kwt")).write_bytes(key.encode())
+                masks[key] = {"name": name, "hash": digest}
+            group = {"variants": [{"parts": [{**part, "seatPlan": seats}, {**part, **masks},
+                                              {**part, "palaceInk": masks["palaceInk"]}]}]}
+            scene = {"groups": [group], "skipTable": sha(b"skips")}
+            world = pack / "World.json"
+            world.write_text(json.dumps(scene))
+
+            with patch.object(exporter.sys, "argv", ["archive.py", "Unreal"]):
+                exporter.main()
+                target = exporter.OUT / "pc-export/KO-OP-Unreal.zip"
+                with ZipFile(target) as z:
+                    names = z.namelist()
+                    self.assertEqual(len(set(names)), len(names))
+                    entry = "Inputs/Unreal/Meshes/SM_frame.kwm"
+                    self.assertEqual(z.read("KO-OP-Unreal/" + entry), stored)
+                    self.assertIn((sha(stored) + "  " + entry + "\n").encode(), z.read("KO-OP-Unreal/SHA256SUMS"))
+                    self.assertIn("KO-OP-Unreal/BuildTools/editor_input.py", names)
+                    self.assertEqual([p for p in names if p.endswith(".kst")],
+                                     ["KO-OP-Unreal/Inputs/Unreal/Meshes/" + table.name])
+                    self.assertEqual(len([p for p in names if p.endswith(".kwt")]), 2)
+                    root = exporter.ROOT / "apps/unreal"
+                    for file in (root / "Source").rglob("*.inl"):
+                        self.assertEqual(z.read("KO-OP-Unreal/" + file.relative_to(root).as_posix()), file.read_bytes())
+                    for guide in ("README.md", "LANDMARKS.md"):
+                        text = z.read("KO-OP-Unreal/" + guide).decode()
+                        for path in exporter.LINK.findall(text):
+                            self.assertIn("KO-OP-Unreal/" + path, names)
+                good = sha(target.read_bytes())
+                table.write_bytes(b"wrong stand")
+                with self.assertRaisesRegex(ValueError, "Changed input"):
+                    exporter.main()
+                self.assertEqual(good, sha(target.read_bytes()))
+                group["variants"][0]["parts"][0]["seatPlan"] = "../other"
+                world.write_text(json.dumps(scene))
+                with self.assertRaisesRegex(ValueError, "Invalid seat plan"):
+                    exporter.main()
+
+    def test_shared_vehicle_paint(self):
+        # A livery has no static mesh and may reuse both its textures.
+        with tempfile.TemporaryDirectory() as folder:
+            exporter = self.exporter(folder)
             pack = exporter.OUT / "pc-ue/Unreal"
             (pack / "Textures").mkdir(parents=True)
             maps = {}
@@ -146,7 +222,6 @@ class MaterialTests(unittest.TestCase):
             world = {"groups": [], "skipTable": hashlib.sha256(b"").hexdigest(),
                      "liveries": [{"maps": maps}, {"maps": maps}]}
             (pack / "World.json").write_text(json.dumps(world))
-            exporter.rules = lambda *args: None
             def export():
                 with ZipFile(exporter.OUT / "out.zip", "w") as z:
                     arc = exporter.Archive(z, "KOOP")
@@ -154,6 +229,23 @@ class MaterialTests(unittest.TestCase):
                     return {k:v for k,v in arc.digests.items() if k.endswith(".kwt")}
             self.assertEqual(export(), {"Inputs/Unreal/Textures/"+t["name"]+".kwt": t["hash"]
                                          for t in maps.values()})
+            with ZipFile(exporter.OUT / "out.zip") as z:
+                for i in range(3):
+                    name = f"lettering.{i}.glsl"
+                    self.assertEqual(z.read("KOOP/BuildTools/StreetShaders/" + name),
+                                     (exporter.ROOT / "data/shaders/streamer-shaders" / name).read_bytes())
+                for name in ("han-river.js", "mapo-bridge.js"):
+                    self.assertEqual(z.read("KOOP/BuildTools/StreetShaders/" + name),
+                                     (exporter.ROOT / "public/app-ext" / name).read_bytes())
+                han = [f"hanWater.concrete.{i}.glsl" for i in range(4)] + ["hanWater.f.glsl"] + [
+                    f"hanWater.beam.{i}.glsl" for i in range(2)]
+                for name in han:
+                    self.assertEqual(z.read("KOOP/BuildTools/StreetShaders/" + name),
+                                     (exporter.ROOT / "data/shaders/streamer-shaders" / name).read_bytes())
+                for preset in ("graphics.json", "cinematic.json"):
+                    name = "KOOP/BuildTools/" + preset
+                    self.assertEqual(z.namelist().count(name), 1)
+                    self.assertEqual(z.read(name), (exporter.ROOT / "apps/unreal/BuildTools" / preset).read_bytes())
             (pack / "Textures" / (maps["glow"]["name"]+".kwt")).write_bytes(b"changed")
             with self.assertRaisesRegex(ValueError, "Changed input"):
                 export()

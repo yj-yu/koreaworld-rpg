@@ -8,10 +8,16 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { packSeason } from './world/tree-art.mjs';
+import { hallInputs } from './world/hall-inputs.mjs';
+import { yardFiles,yards,yardRows,yardTiles } from './world/yard-sites.mjs';
+import { selectedMap } from './world/map-tiles.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 import { runtimeFiles } from './runtime-index.mjs';
 import { districtInputs } from './world/district-paint.mjs';
-import { transportInputs,canPaint } from './world/transport-paint.mjs';
+import { displayInputs } from './world/display-sites.mjs';
+import { boardInputs,boardKey } from './world/board-inputs.mjs';
+import { paintModules,transportInputs,canPaint } from './world/transport-paint.mjs';
+import { landmarkFitInputs } from './world/landmark-fit-inputs.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const shared=['src','public','data','world.json','package.json','package-lock.json','scripts/lib'];
@@ -34,16 +40,18 @@ const sessionOnly=new Set(['public/god/body.js','public/npc/life-pay.js',
 // portrait. They never enter a cooked region, the rule package or web ZIP.
 // Unclassified tools remain inputs. Do not add a baked asset producer here.
 const liveTools=new Set(['tools/pc/studio','tools/pc/source-trace.mjs','tools/pc/impact.mjs','tools/pc/coverage.mjs','tools/pc/storage-index.mjs','tools/pc/asset-index.mjs',...[
-  'check','check-art','visit-art','check-services','check-tour','metro-trip','work-trip','purchase','test-weather','test-closure',
+  'check','check-art','visit-art','visit-yard','check-services','check-tour','metro-trip','work-trip','purchase','test-weather','test-closure',
   'faces','test-faces','nearby','test-nearby',
   'transport','test-transport','test-cyclists','rider','riders','rider-worker',
   'street','street-source','stop-letters','test-stops','check-street',
+  'link','player','unreal-client','detail','physics','test','test-player','test-detail',
+  'scene-source','scenes','test-scenes','match-source','test-match',
   'activities','activity-source','activity-kit','test-activities','test-district-paint',
   'skate-bindings','skate-face','skate-kit','skate-wardrobe','skate-worker','test-skate-kit',
   'scenery','trees','test-trees','landscape-worker','landscape','test-scenery','palette',
   'appearance','dress-worker','dresser','expression','fitting','portrait',
   'portrait-file','portrait-slot','wardrobe','wear','layers','test-expression','test-outfit','test-wardrobe','test-layers','test-windows'
-].map(name=>'tools/pc/world/'+name+'.mjs')]);
+].map(name=>'tools/pc/world/'+name+'.mjs'),'tools/pc/world/play.gd','tools/pc/world/review.gd']);
 function digest(file) {
   const fd=openSync(file,'r'), hash=createHash('sha256');
   try {
@@ -79,7 +87,11 @@ function sources(folder,name,cache) {
   const inputs=record(folder,[...shared,...targets[name].extra],cache,
     separate?new Set([...liveTools,...separate]):null);
   // The leaves of the trees turn with the date in Seoul.
-  if (name==='unreal') { inputs.vehiclePaint=String(canPaint());inputs.season=JSON.stringify(packSeason()); }
+  if (name==='unreal') {
+    inputs.vehiclePaint=String(canPaint());
+    inputs.season=JSON.stringify(packSeason());
+    inputs.mapSource=selectedMap(process.env.KOOP_MAP_PACK,join(folder,'out/pc-sync/maps'))??'bundled';
+  }
   // A new import can point at an unchanged source file which was absent
   // in the previous pack. Refresh the roster on additions and removals.
   if (modules) inputs.modules=createHash('sha256').update(JSON.stringify(modules)).digest('hex');
@@ -96,20 +108,78 @@ function products(folder,name) {
   return record(folder,targets[name].output);
 }
 
+// A few late-built outdoor places embed their treads in the live slope.
+// Track only cells actually consulted by the local ground sampler.
+function yardInputs(folder) {
+  const path='public/chunks/manifest.json';
+  if (!fingerprint(folder,path)) return [];
+  const map=JSON.parse(readFileSync(join(folder,path)));
+  return yardRows(map.origin).flatMap(({row})=>yardTiles(row,map));
+}
+
+// Planters and cafe terraces use the original shop category within 12 m.
+// Track the sparse lists separately so unrelated traffic and terrain
+// updates do not invalidate the static models.
+function frontageInputs(folder) {
+  const inputs=['public/props-ext/street-planters.js','public/props-ext/cafe-terraces.js',
+    'public/props/shop-alley-kit.js','public/props/shop-alley-shapes.js','public/props/prop-dress.js',
+    'public/props/parked-scooter.js','public/app-ext/prop-wear.js','public/lib/tree-season.js',
+    'src/worker-init-data.js','src/korea-stream.js','public/app-ext/korea-stream.js',
+    'public/data/community.json','public/data/korea-atlas.json','public/chunks/manifest.json'];
+  // furniture-art only opens local signs referenced by the manifest.
+  // Surveyed boards outside this pass have their own boardKey receipt.
+  if (!inputs.slice(0,2).every(path=>existsSync(join(folder,path)))) return inputs;
+  const file=join(folder,'public/chunks/manifest.json');
+  const chunks=existsSync(file) && !lstatSync(file).isSymbolicLink()
+    ? JSON.parse(readFileSync(file)).chunks : undefined;
+  const signs=chunks && new Set(Object.values(chunks).map(c=>c.sFile));
+  for(const [area,pattern] of [['chunks',/^s_-?\d+_-?\d+\.json$/],['korea',/^m_-?\d+_-?\d+\.bin$/]]) {
+    const path=join(folder,'public',area);
+    const dir=lstatSync(path,{throwIfNoEntry:false});
+    if(!dir) continue;
+    if(!dir.isDirectory()) throw Error('Unexpected frontage directory '+area);
+    for(const file of readdirSync(path).sort())
+      if(pattern.test(file) && (area!=='chunks' || !signs || signs.has(file))) inputs.push('public/'+area+'/'+file);
+  }
+  return inputs;
+}
+
 // Only these assets are baked for the live UE viewport. World rules,
 // roads and tile layout are loaded from source when the session runs.
 // Explicit release sync still checks every source and archive in full.
-export function liveArt(folder=root) {
+export function liveArt(folder=root,boards=boardInputs(folder)) {
+  // Post, glass and cable are cooked. Moving survey points and changing
+  // light levels come straight from the running client.
+  const dir=join(folder,'public');
+  const lamps=['post','paint','cable'].map(k=>'app-ext/north-onsong-'+k+'.js');
+  const optics=lamps.every(k=>existsSync(join(dir,k))) ? paintModules(dir,lamps,'street lamp') : lamps;
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
-    'public/npc/gait.js',
+    'public/npc/gait.js','public/hanriver/banks.js','public/structs/footways/worker.js','public/structs/footways/match.js',
     // the crowd is made of the realistic people (world/passer.mjs)
     'public/people','public/people-packs','public/avatar/look.js','public/avatar/motion-clips.js','public/avatar-assets/motion.bin',
+    'public/lib/meshopt_simplifier.js',
     // the trees are grown from the browser's (world/tree-art.mjs)
     'src/season.js','public/props-ext/tree-grow.js','public/props-ext/street-trees.js','public/props-ext/street-tree-work.js','public/textures',
-    ...districtInputs(folder),...transportInputs,'tools/pc','out/pc/detail','out/pc/ultra','out/pc/actors'];
+    // The live UE bake also runs the browser's procedural building modules.
+    'src/landmarks','public/landmarks','src/surface-highlights.js',...hallInputs,
+    // Survey cuts, hall lights and the garden painter share their web source.
+    'public/palaces/delivery.js','public/palaces/hall.js',
+    'public/palaces/pond-plan.js','public/palaces/ponds.js','public/lib/build-turn.js',
+    'public/sites/namsan-tower-build.js','public/sites/namsan-tower-rules.js',
+    'public/places/sites.js','src/streamer.js',...new Set([...yards.flatMap(s=>yardFiles(s.id)),...yardInputs(folder)]),
+    ...new Set([...optics.map(n=>'public/'+n),...districtInputs(folder),...transportInputs(folder),...displayInputs(folder)]),
+    'public/props/hill-cover.js','public/app-ext/meadow.js','public/nature/wind-farms.js',
+    'public/props/wall-units.js',
+    'public/app-ext/north-seats.js','public/app-ext/north-world.js','public/north/park-seats.bin',
+    'public/nature/kit.js','public/data/nature/wind-farms.json',...frontageInputs(folder),...landmarkFitInputs(folder),
+    ...art];
+  // Explicit inputs such as glow.js are already fingerprinted on their own.
+  // Don't read them again while walking a parent model directory.
+  const separate=new Set([...liveTools,...inputs]);
   return createHash('sha256').update(JSON.stringify([process.versions.node,process.platform,process.arch,canPaint(),packSeason(),
-    record(folder,inputs,new Map(),liveTools)])).digest('hex');
+    selectedMap(process.env.KOOP_MAP_PACK,join(folder,'out/pc-sync/maps')),
+    boards.length ? boardKey(boards,folder) : null,record(folder,[...new Set(inputs)],new Map(),separate)])).digest('hex');
 }
 function receipt(folder,name) {
   return join(folder,'out','pc-sync',name+'.json');

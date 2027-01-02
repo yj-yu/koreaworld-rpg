@@ -9,6 +9,11 @@ export function hasFixedGround(id) {
   return /^(samseong-parnas|magic-(island|castle)|changdeokgung-donhwamun|palace-(gyeongbokgung|changdeokgung|huwon|changgyeonggung|deoksugung|jongmyo))$/.test(id) || id.startsWith('hanyang-wall-');
 }
 
+// Floating models and bridges measured from sea level also keep the source datum.
+export function usesSourceHeight(site) {
+  return !!site.water || !!site.seaLevel || hasFixedGround(site.id);
+}
+
 // Stairs and bridges can put the walkable approach above the model origin.
 // Sample world dx,dz at the entrance. Preserve the source datum until ready.
 export function approachHeight(site, heightAt, ready) {

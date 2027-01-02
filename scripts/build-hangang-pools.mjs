@@ -128,6 +128,14 @@ for (const c of cands) {
   inc('ok');
 }
 pools.sort((a, b) => a.id < b.id ? -1 : 1);
+const surveyed = tiles.some(t => t.d.detailBytes);
+// Detailed terrain overrides the 10 m DEM. Re-running the earlier
+// coarse pass here used to discard HBM1, YDM1 and their shared rims.
+if (surveyed) {
+  const { fitPoolDecks } = await import('./lib/pool-decks.mjs');
+  fitPoolDecks(tiles, pools, dist, name => fs.readFileSync(path.join(DIR, name)));
+  edit.clear(); ring10.clear();
+}
 // 둘레 꼭짓점이 메우지 않는 물(실개천)과 맞닿으면 그대로 둔다: 그 둑은 smooth-stream-banks 몫(서로 덮어쓰지 않게)
 for (const g of ring10) for (const o of [1, -1, nx, -nx, nx + 1, nx - 1, -nx + 1, -nx - 1]) if (C[g + o] === 3 && !edit.has(g + o)) { edit.delete(g); break; }
 for (const [g, y] of edit) { H[g] = y; C[g] = 6; }
@@ -140,9 +148,9 @@ for (const t of tiles) {
   }
 }
 const changed = tiles.filter(t => t.ch);
-const json = JSON.stringify({ source: 'Overture Maps Foundation base/water swimming_pool, OpenStreetMap contributors (ODbL); deck height from surrounding terrain, rim and water look are estimates', pools });
+const json = JSON.stringify({ source: 'Overture Maps Foundation base/water swimming_pool, OpenStreetMap contributors (ODbL); estimated deck height, edge profile and water appearance', pools });
 const same = fs.existsSync(OUT) && fs.readFileSync(OUT, 'utf8') === json;
-console.log(`[hangang-pools] ${JSON.stringify(st)}, deck vertices ${edit.size}, tiles changed ${changed.length}, json ${same ? 'same' : 'changed'}`);
+console.log(`[hangang-pools] ${JSON.stringify(st)}, surface ${surveyed ? "survey" : "DEM"}, tiles changed ${changed.length}, json ${same ? 'same' : 'changed'}`);
 for (const p of pools) console.log(`[hangang-pools]   ${p.n || '(이름 없음)'} y ${p.y} 꼭짓점 ${p.p.length} at ${p.p[0].map(Math.round)}`);
 // 유령 상자 숨기기: 꼭짓점을 중심 한 점으로 모은다(건물 순번,개수,청크 바이트 수 그대로, 워커는 넓이 0이라 그리지 않음; build-station-exits 와 같은 방식).
 //   청크가 바뀌면 arch-inst 머리와 arch-map 색인의 청크 SHA를 맞춘다.
@@ -181,8 +189,5 @@ for (const { k, f, cb, tx, tz } of dirtyChunks) {
   if (archMap?.chunks[`c_${k}.bin`]) archMap.chunks[`c_${k}.bin`].chunkSha256 = dg.toString('hex');
 }
 if (archMap && (dirtyChunks.length || pinFix)) fs.writeFileSync(ARCH, JSON.stringify(archMap, null, archTxt.startsWith('{\n') ? 2 : 0) + (archTxt.endsWith('\n') ? '\n' : ''));
-for (const t of changed) {
-  const m = /^height_(-?\d+)_(-?\d+)\.bin$/.exec(t.f), d = t.d;
-  fs.writeFileSync(path.join(DIR, t.f), Buffer.from(encodeTerrainTile({ tx: +m[1], tz: +m[2], cell: d.cell, n: d.n, halo: d.halo, heights: d.heights, cover: d.cover })));
-}
+for (const t of changed) fs.writeFileSync(path.join(DIR, t.f), t.fitted ?? Buffer.from(encodeTerrainTile(t.d)));
 if (!same) fs.writeFileSync(OUT, json);

@@ -3,6 +3,7 @@ import { mkdtempSync,mkdirSync,readdirSync,rmSync,symlinkSync,writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assets,assetPath,assetChanges,siteChanges } from '../tools/pc/asset-index.mjs';
+import { parkFiles,parks } from '../tools/pc/world/park-sites.mjs';
 import { addPhase,gamePath,recordLoader } from '../tools/pc/source-trace.mjs';
 import { heroImages } from '../tools/pc/hero-images.mjs';
 import { impact } from '../tools/pc/impact.mjs';
@@ -204,6 +205,62 @@ try {
   terrain.tiles.shift();
   write('chunks/manifest.json',{origin:{lat:36,lon:127,kx:90000,kz:110000},terrain});
   assert.deepEqual(siteChanges(shifted,scan()).rows.map(r=>[r.id,r.change]),[['north','ground']]);
+  // Builders have no public GLB. Track source edits per site and keep
+  // bridges at their fixed datum when the terrain below them changes.
+  mkdirSync(fixture('public/landmarks'));
+  const built=['arch','bridge'].map(id=>({id,inline:true,lat:36,lon:127.012,seaLevel:id==='bridge'}));
+  write('data/landmarks-meta.json',{meta:built});
+  write('data/world-static.json',{heroLandmarks:[],landmarkDemY:{arch:8,bridge:18}});
+  for (const {id} of built) write('landmarks/'+id+'.js',1);
+  const originalBuild=scan();
+  assert.deepEqual(originalBuild.sites.map(s=>s.asset),['models/procedural/arch','models/procedural/bridge']);
+  write('landmarks/arch.js',2);
+  const changedBuild=scan();
+  assert.deepEqual(siteChanges(originalBuild,changedBuild).rows.map(r=>[r.id,r.change]),[['arch','model']]);
+  write('chunks/height_1_0.bin',2);
+  assert.deepEqual(siteChanges(changedBuild,scan()).rows.map(r=>[r.id,r.change]),[['arch','ground']]);
+  const beforeShapes=scan();
+  write('landmarks/shapes.js',1);
+  assert.deepEqual(siteChanges(beforeShapes,scan()).rows.map(r=>r.id),['arch','bridge']);
+  // The field is centred just across a tile seam. The neighbouring
+  // height file and its own painter matter, another city's layout does not.
+  const park=parks.find(p=>p.id==='jamsil-baseball');
+  const remote=parks.find(p=>p.id!==park.id);
+  const parkOrigin={lat:park.lat,lon:park.lon-.0111,kx:90000,kz:110000};
+  write('chunks/manifest.json',{origin:parkOrigin,terrain});
+  write('data/world-static.json',{heroLandmarks:[],landmarkDemY:{[park.id]:8,[remote.id]:26}});
+  write('data/landmarks-meta.json',{meta:[]});
+  mkdirSync(fixture('src/landmarks/parks'),{recursive:true});
+  const file=fixture(parkFiles.get(park.id));
+  writeFileSync(file,'version A');
+  const bowl=scan();
+  writeFileSync(file,'version B');
+  const moved=scan();
+  assert.deepEqual(siteChanges(bowl,moved).rows.map(r=>[r.id,r.change]),[[park.id,'model']]);
+  write('chunks/height_1_0.bin',3);
+  assert.deepEqual(siteChanges(moved,scan()).rows.map(r=>[r.id,r.change]),[[park.id,'ground']]);
+  const signs=scan();
+  writeFileSync(fixture('src/landmarks/ballpark-paint.js'),'shared paint');
+  assert.deepEqual(siteChanges(signs,scan()).rows.map(r=>r.id),[park.id,remote.id].sort());
+  // The outdoor builder embeds sampled ground even though its baked
+  // placement uses an absolute Y. Both sides of the 500 m seam count.
+  const {SITES}=await import('../public/places/sites.js');
+  const yard=SITES.find(s=>s.id==='hyochang-park');
+  const yardOrigin={lat:yard.lat+.001,lon:yard.lon+.0001,kx:90000,kz:110000};
+  mkdirSync(fixture('public/places'),{recursive:true});
+  write('places/hyochang-park.js',1);
+  write('chunks/manifest.json',{origin:yardOrigin,terrain,chunks:{'0,0':{file:'c_0_0.bin'}}});
+  const court=scan();
+  write('chunks/height_99_99.bin',2);
+  assert.deepEqual(siteChanges(court,scan()).rows,[]);
+  for (const file of ['height_-1_0.bin','height_0_0.bin','c_0_0.bin']) {
+    const start=scan();
+    write('chunks/'+file,19);
+    assert.deepEqual(siteChanges(start,scan()).rows.map(r=>[r.id,r.change]),[[yard.id,'ground']]);
+  }
+  const bricks=scan();
+  write('places/yard-tools.js',3);
+  assert.deepEqual(siteChanges(bricks,scan()).rows.map(r=>[r.id,r.change]),[[yard.id,'model']]);
   // Audit the names without expanding the handoff. The DB, tab bookmarks
   // and actor-specific prefixes are source names, never stored values.
   const stays={
@@ -215,7 +272,8 @@ try {
       'koreaworld.field-detectives.tab.v1','koreaworld.night-shifts.tab.v1','seoulworld-rpg.rural-preview.v1'],
     localplay:[
       'seoulworld-rpg.kiln.v1.practice.','seoulworld-rpg.kiln.v1.prints.','seoulworld-rpg.kiln.v1.survey.',
-      'seoulworld-rpg.reuse.v1','seoulworld-rpg.district-fair.v1','koop.thirty-seconds.v1','kw.railExpedition.v1.current',
+      'seoulworld-rpg.district-fair.v1','seoulworld-rpg.reuse.v1',
+      'koop.thirty-seconds.v1','kw.railExpedition.v1.current',
       'seoulworld-rpg.rural-tickets.v1',
       'koop.sites','koreaworld.intermodal.visits.v1','seoulworld-rpg.ci.bowl',
       'koop.neighbor-stories.v1','koreaworld.county-life.v1',
@@ -248,10 +306,40 @@ try {
   assert.equal(audit.total.review,2);
   assert.equal(audit.total.device,8);
   for (const group of ['localplay','localactor','session']) assert.equal(audit.total[group],stays[group].length);
+  // A region suffix selects a museum, never a player slot. Exercise the
+  // expression used by the game as well as the plain notebook name.
+  const notebook='seoulworld.journey.expeditions.v1',museum='seoulworld-rpg.exhibitions.v1.';
+  writeFileSync(fixture('src/main.js'),`store.getItem('${notebook}');store.getItem('${museum}'+region);`);
+  const field=storageIndex(testFolder,['src/main.js']);
+  for (const name of [notebook,museum]) {
+    assert.equal(field.rows.find(row=>row.key===name)?.owner,'localplay');
+    assert.ok(reviewed.includes(name) && !slotKeys.includes(name));
+  }
   if (process.platform!=='win32') {
     symlinkSync(fixture('index.html'),fixture(hero));
     assert.throws(scan,/linked/);
   }
+  // Classifying a key for a disposable trace must never enable save transfer.
+  const deviceOnly={
+    device:['koop.run.last','koop.sw.off','koop.sw.try'],
+    interface:['koopMessages'],
+    localplay:['koop.sites','seoulworld-rpg.ci.bowl',
+      'seoulworld-rpg.haebangchon.v1','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1']
+  };
+  write('data/streamer-shaders.json',{ui:{npc:{id:['seoulsim.nim.key']}}});
+  for (const name of ['npc/templates','avatar-meta','quests-catalog']) write('data/'+name+'.json',{});
+  const names=Object.values(deviceOnly).flat();
+  writeFileSync(fixture('src/main.js'),[...names,'koop.future'].map(k=>'localStorage.getItem('+JSON.stringify(k)+');').join('\n'));
+  const inventory=storageIndex(testFolder,['src/main.js']);
+  for (const [owner,keys] of Object.entries(deviceOnly)) for (const key of keys) {
+    assert.ok(reviewed.includes(key) && !slotKeys.includes(key),key);
+    assert.equal(inventory.rows.find(r=>r.key===key)?.owner,owner,key);
+  }
+  assert.equal(inventory.total.device,deviceOnly.device.length+deviceOnly.interface.length);
+  assert.equal(inventory.total.localplay,deviceOnly.localplay.length);
+  assert.equal(inventory.rows.find(r=>r.key==='seoulworld-rpg.er-debt.v1')?.owner,'citizen');
+  assert.ok(slotKeys.includes('seoulworld-rpg.er-debt.v1'));
+  assert.deepEqual(inventory.rows.filter(r=>r.owner==='review').map(r=>r.key),['koop.future']);
 } finally {rmSync(testFolder,{force:true,recursive:true});}
 console.log('[PASS] Model removal, same-size routine changes, late requests and older source inventories');
 const usage={rows:[],computed:[{file:'public/menu.js',unresolved:1}]};

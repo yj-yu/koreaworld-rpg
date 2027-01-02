@@ -5,11 +5,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readInput } from '../editor-input.mjs';
 import { inspect } from '../catalog.mjs';
 
 const root = fileURLToPath(new URL('../../../out',import.meta.url));
 const sha = data => createHash('sha256').update(data).digest('hex');
-const idPattern = /^(?:fleet|traffic|crowd|transport|fixtures)\/[a-zA-Z0-9_-]+$/;
+const idPattern = /^(?:(?:fleet|traffic|crowd|transport|fixtures)\/[a-zA-Z0-9_-]+|handheld\/phone)$/;
 
 export function decodeActor(bytes) {
   const n = bytes.readUInt32LE(4), m = bytes.readUInt32LE(8);
@@ -78,7 +79,7 @@ async function motionSource(id,mesh) {
   const { suitId,skySuit } = await import('./suit.mjs');
   if (id!==suitId && !/^(?:fleet|traffic)\//.test(id)) throw Error('Select the sky suit or a vehicle for --detail');
   const stage = id===suitId ? skySuit : (await import('./models.mjs')).cars;
-  const { encodeMesh } = await import('../unreal.mjs');
+  const { encodeMesh } = await import('../ue-mesh.mjs');
   const drafts = new Map();
   let source;
   await stage((key,hash,license,node,prim) => {
@@ -122,7 +123,7 @@ async function main() {
   if (id.startsWith('fixtures/')) return fixtureKit(group,base,option==='--detail');
   const [part] = base.parts;
   if (base.parts.length !== 1 || !/^SM_[A-Za-z0-9_]+$/.test(part.name)) throw Error('Bad actor model');
-  const mesh = readFileSync(join(pack,'Meshes',part.name+'.kwm'));
+  const mesh = readInput(join(pack,'Meshes',part.name+'.kwm'));
   if (part.hash !== sha(mesh)) throw Error('Rebuild damaged pack');
   const detailed = option === '--detail';
   const glb = detailed ? await motionSource(id,mesh) : await actorReference(id,mesh);

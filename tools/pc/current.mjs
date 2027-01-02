@@ -3,7 +3,7 @@
 // or steps of the simulation. UV1 carries local drift in east/south metres/s.
 const HEIGHT = 8, DEPTH = 24, FLOW = 32, STRIDE = 56;
 
-function survey(parts) {
+function survey(parts,streamed) {
   const points = new Map();
   for (const data of parts) {
     const nv = data.readUInt32LE(4), ni = data.readUInt32LE(8);
@@ -21,7 +21,12 @@ function survey(parts) {
       const key = Math.round(x*100) + ',' + Math.round(z*100);
       if (!points.has(key)) points.set(key, { x, y, z, depth, near:new Map(), refs:[] });
       const point = points.get(key);
-      if (Math.abs(point.y-y) > .01 || Math.abs(point.depth-depth) > .01) throw Error('inconsistent river seam');
+      if (Math.abs(point.y-y) > .01 || (!streamed && Math.abs(point.depth-depth) > .01))
+        throw Error(`inconsistent river seam at ${x},${z}: ${point.x},${point.z} height ${point.y}/${y}, depth ${point.depth}/${depth}`);
+      // Independently clipped vector shorelines can have different depth
+      // estimates on one water plane. Slow the shared ripple at the bank
+      // without changing either depth or the stricter prebuilt river test.
+      if (streamed) point.depth=Math.min(point.depth,depth);
       point.refs.push({ data, at });
       vertices[i] = point;
     }
@@ -73,8 +78,8 @@ function endLevel(end) {
   return heights[Math.floor(heights.length/2)];
 }
 
-export function writeCurrents(parts) {
-  const todo = new Set(survey(parts)), channels = [];
+export function writeCurrents(parts,{streamed=false}={}) {
+  const todo = new Set(survey(parts,streamed)), channels = [];
   while (todo.size) {
     let head = reach(reach(todo.values().next().value).far);
     for (const p of head.metres.keys()) todo.delete(p);

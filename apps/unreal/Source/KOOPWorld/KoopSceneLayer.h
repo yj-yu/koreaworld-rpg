@@ -1,5 +1,6 @@
 #pragma once
 #include "KoopScene.h"
+#include "KoopMatch.h"
 #include "KoopSurfaces.h"
 #include "Async/Async.h"
 #include "Engine/Texture2D.h"
@@ -23,7 +24,7 @@ struct FPrepared
 };
 using FReady=TSharedPtr<FPrepared,ESPMode::ThreadSafe>;
 using FFill=void (*)(FProcMeshSection&,int32,const KoopGeometry::Vertex&);
-inline FReady Read(const FString& Path,bool bPanel,FFill Fill)
+inline FReady Read(const FString& Path,bool bPanel,FFill Fill,uint32 RigJoints=0)
 {
     const auto Size=IFileManager::Get().FileSize(*Path);
     if (Size<16 || Size>MaxFile) return nullptr;
@@ -42,12 +43,18 @@ inline FReady Read(const FString& Path,bool bPanel,FFill Fill)
     {
         KoopGeometry::View View;
         if (!Shape(View,Raw.GetData(),Raw.Num())) return nullptr;
+        if (RigJoints && (RigJoints>KoopMatch::MaxJoints || View.Vertices>96000)) return nullptr;
         auto& Section=Output->Section;
         Section.bEnableCollision=false;
         Section.bSectionVisible=true;
         Section.ProcVertexBuffer.SetNum(View.Vertices);
         Section.ProcIndexBuffer.SetNumUninitialized(View.Indices);
-        for (U32 I=0;I<View.Vertices;++I) Fill(Section,int32(I),View.At(I));
+        for (U32 I=0;I<View.Vertices;++I)
+        {
+            const auto V=View.At(I);
+            if (RigJoints && !KoopMatch::Vertex(V,RigJoints)) return nullptr;
+            Fill(Section,int32(I),V);
+        }
         for (U32 I=0;I<View.Indices;++I) Section.ProcIndexBuffer[I]=View.Index(I);
     }
     return Output;

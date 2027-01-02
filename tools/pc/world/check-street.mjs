@@ -27,8 +27,8 @@ export async function checkFixtures() {
   const g=buildShelterGeometry(meta);
   // The route map is a separate printed panel on both shelter models.
   const routeMap=9;
-  const original=Array.from({length:routeMap+1},()=>[]);
   const {aKind,position,normal}=g.attributes;
+  const original=Array.from({length:1+Math.max(...aKind.array)},()=>[]);
   for(let i=0;i<position.count;i++) {
     const kind=aKind.getX(i);
     const rim=kind===6 && Math.abs(normal.getZ(i))<.1;

@@ -17,12 +17,50 @@ assert.equal(pavingHeight(2,-8,1),-Infinity);
 const [guide,detail]=await Promise.all([prepareGrounds(),prepareGrounds()]);
 assert.equal(guide,detail);
 assert.equal(ready(),true);
+// The Deoksugung palace datum stays fixed while its two banks rise.
+// A flat survey below the terrain must not leave a step at either end.
+for(const height of [-.65,1.58]){
+ const host=new T.Group(),bridge=new T.Group(),deck=new T.Group();
+ host.position.set(-243,41.9,82);host.rotation.y=.18;host.add(bridge);
+ bridge.position.set(67,-3.94,70);bridge.rotation.y=-.191;
+ deck.position.y=-1.19;bridge.add(deck);host.updateMatrixWorld(true);
+ const centre=bridge.getWorldPosition(new T.Vector3());
+ const ground=(x,z)=>centre.y+height+.018*(x-centre.x)+.009*(z-centre.z);
+ const at=(x,z)=>new T.Vector3(x,0,z).applyMatrix4(bridge.matrixWorld);
+ guide.connect(T,bridge,'deoksu-bridge',ground);
+ host.updateMatrixWorld(true);
+ const ramp=bridge.getObjectByName('palace-join-deoksu-bridge');
+ assert.equal(ramp.count,70);
+ const floor=bridge.userData.walkHeight;
+ for(const z of [-2.42,0,2.42]){
+  let previous;
+  for(let i=-124;i<=124;i++){
+   const x=i*.1,q=at(x,z),h=centre.y+floor(x,z);
+   assert.ok(h>=ground(q.x,q.z),'deck above the bank');
+   if(Math.abs(i)===124)assert.ok(h-ground(q.x,q.z)<.023,'low step onto the lawn');
+   if(previous!=null)assert.ok(Math.abs(previous-h)<.025,'continuous walk');
+   previous=h;
+   if(Math.abs(x)<3.4)continue;
+   const ray=new T.Raycaster(q.setY(h+1),new T.Vector3(0,-1,0));
+   const hit=ray.intersectObject(ramp)[0];
+   if(hit)assert.ok(Math.abs(hit.point.y-h)<.03,'paving matches the walk');
+   else{
+    const u=(Math.abs(x)-3.5)/1.28;
+    assert.ok(u>0&&Math.abs(u-Math.round(u))<.003,'only the paving joints may be open');
+   }
+  }
+ }
+ assert.ok(Math.abs(floor(0,0)-(deck.position.y+1.27))<1e-6);
+ assert.ok(Math.abs(floor(0,0)-floor(0,2.42)-.09)<1e-6,'lower sand beside the stone strip');
+ if(height<0)assert.ok(Math.abs(deck.position.y+1)<1e-6,'retain an exposed survey');
+}
 const names='gyeonghoeru myeongjeongjeon junghwamun junghwajeon okcheongyo honghwamun changdeok-bridge donhwamun injeongmun gwanghwamun heungnyemun deoksu-bridge daehanmun seokjojeon'.split(' ');
 for(const name of names){
  const group=new T.Group();
  group.position.set(12,1,-30);group.rotation.y=.37;
  let count=0,active=0;
- const source={addTrees(k,m){assert(m.every(Number.isFinite));count+=m.length/16;active++;return ()=>active--}};
+ const trees={};
+ const source={addTrees(k,m){trees[k]=m;assert(m.every(Number.isFinite));count+=m.length/16;active++;return ()=>active--}};
  letters.length=0;
  const release=surround(T,group,name,source,()=>1,garden);
  if(name==='injeongmun')assert.equal(count,0);
@@ -43,6 +81,33 @@ for(const name of names){
    }
  }
  if(name==='okcheongyo'||name.endsWith('-bridge')){
+   // Direct play and export tap the same instancing pass before the
+   // textures and draw buffers are created. A tree cannot move or turn.
+   const probe=new T.Group();
+   probe.position.copy(group.position);probe.rotation.copy(group.rotation);
+   const before=letters.slice();
+   let layout;
+   const drop=surround(T,probe,name,null,()=>1,null,v=>layout=v);
+   try{
+     assert.deepEqual(letters,before,'no canvas for the host player');
+     assert.equal(layout.group.children.length,0);
+     const detail=group.getObjectByName('grounds-'+name);
+     assert.deepEqual(layout.group.matrix.elements,detail.matrix.elements);
+     const mats=Object.entries(layout.trees);
+     assert.equal(mats.length,Object.keys(trees).length);
+     for(const [k,m] of mats)assert.deepEqual(new Float32Array(m),trees[k]);
+     const paving=detail.children.find(m=>m.material?.map?.isDataTexture);
+     assert.deepEqual(paving.geometry.attributes.position.array,new Float32Array(layout.pos));
+     assert.deepEqual(Array.from(paving.geometry.index.array),layout.indices);
+     const batches=detail.children.filter(m=>m.isInstancedMesh);
+     const groups=Object.values(layout.buckets);
+     assert.equal(batches.length,groups.length);
+     groups.forEach((items,i)=>{
+       assert.equal(batches[i].count,items.length);
+       assert.deepEqual(batches[i].instanceMatrix.array,new Float32Array(items.flatMap(([m])=>m.elements)));
+     });
+     assert.deepEqual(layout.labels.map(l=>l.text),letters.filter(t=>t!=='Royal Palace'));
+   }finally{drop();}
    const end=name==='okcheongyo'?5.9:name==='deoksu-bridge'?3.5:5.4;
    group.updateMatrixWorld(true);const bank=group.getObjectByName("grounds-"+name).localToWorld(new T.Vector3(10,0,end+.12)),q=bank.clone();
    avoidPalaceProps(q);assert(q.distanceTo(bank)>.05);

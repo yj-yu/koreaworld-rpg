@@ -64,13 +64,24 @@ export function fabric() {
   return {grid,oval,cord,finish};
 }
 
-export function model(meshes,{double=false,bones=0}={}) {
+export function model(meshes,options={}) {
+  return encodeModel(meshes,options,false);
+}
+
+// Only the original people stage, at close range on a sports field.
+// Other activities keep their own size limits and two-weight API.
+export function fieldModel(meshes) {
+  return encodeModel(meshes,{bones:66},true);
+}
+
+function encodeModel(meshes,{double=false,bones=0},field) {
   const keys=channels.filter(k=>meshes.some(m=>m.morphTargetDictionary?.[k]!=null));
   const vertices=meshes.reduce((n,m)=>n+m.geometry.attributes.position.count,0);
   const indices=meshes.reduce((n,m)=>n+m.geometry.index.count,0);
-  if (!Number.isInteger(bones) || bones<0 || bones>64) throw Error('Invalid fitting rig');
+  if (!Number.isInteger(bones) || bones<0 || (field ? bones!==66 || keys.length : bones>64)) throw Error('Invalid fitting rig');
   const stride=9+(bones?5:0)+6*keys.length,size=32+4*(stride*vertices+indices);
-  if (size>4*1048576 || vertices>65536 || indices>300000 || !indices || indices%3)
+  if ((field ? size>7*1048576 || vertices>100000 || indices>420000 :
+      size>4*1048576 || vertices>65536 || indices>300000) || !indices || indices%3)
     throw Error('Activity fitting exceeds one model');
   const bytes=Buffer.alloc(size),words=new Uint32Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/4);
   const values=new Float32Array(bytes.buffer,bytes.byteOffset,words.length);
@@ -90,7 +101,19 @@ export function model(meshes,{double=false,bones=0}={}) {
       for (let d=0;d<3;d++) values[next++]=p.getComponent(i,d)+offset[d];
       values.set(n.array.subarray(3*i,3*i+3),next);next+=3;
       values.set(c.array.subarray(3*i,3*i+3),next);next+=3;
-      if (bones) {
+      if (field) {
+        const {joints,weights,owners}=mesh;
+        const start=owners ? 4*owners[i] : 0;
+        const sum=weights[start]+weights[start+1]+weights[start+2]+weights[start+3];
+        if (!(sum>0)) throw Error('Empty field influence');
+        const packed=next++*4;
+        for (let k=0;k<4;k++) {
+          const w=weights[start+k],j=w ? joints[start+k] : 0;
+          if (!Number.isInteger(j) || j<0 || j>=bones || w<0) throw Error('Invalid field influence');
+          bytes[packed+k]=j;
+          values[next++]=w/sum;
+        }
+      } else if (bones) {
         const [a,b,weight]=mesh.skin(i);
         if (![a,b].every(k=>Number.isInteger(k) && k>=0 && k<bones) ||
             !(weight>=0 && weight<=1)) throw Error('Invalid fitting influence');

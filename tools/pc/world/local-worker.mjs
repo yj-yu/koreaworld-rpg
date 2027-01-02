@@ -12,7 +12,7 @@ const root = new URL('../../../public/', import.meta.url);
 const read = file => Uint8Array.from(readFileSync(new URL(file,root))).buffer;
 let dispatch;
 
-export async function localWorker(manifest) {
+export async function localWorker(manifest,receive) {
   let reply;
   const worker = new URL('../../../src/chunk-worker.js', import.meta.url);
   globalThis.self = { postMessage: m => { reply = m; }, location: { href: worker.href } };
@@ -49,5 +49,9 @@ export async function localWorker(manifest) {
   if (!props.treeClear.length || !props.structs) throw Error('Incomplete city reference data');
   await send(chunkInit(manifest,root,decodeTerrainOverview(read(manifest.terrain.overview)),
     getWorkerBridges(),{...props,tables:props.tables??WORKER_TABLES,bldgEra}), 'ready');
-  return send;
+  // A nearby shop-sign pass needs the same community, faces and wall
+  // tables. Share them only after the worker has finished its initialisation.
+  receive?.(props);
+  // The browser keeps the sign indexes beside the worker, outside chunk messages.
+  return Object.assign(send,{commSigns:props.commSigns,signFaces:props.signFaces});
 }

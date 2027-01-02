@@ -123,17 +123,95 @@ export function installActivities(settings) {
     for (let j=0;j<12;j++) out[at+j]=e[j+Math.floor(j/3)];
     out[at+9]=e[12]-x;out[at+11]=e[14]-z;
   }
+  // Two original road builders share ACT1 with the outdoor actors.
+  // The cart-road pivots are absolute. The flowers use a translated root.
+  const margins=new Map([['north-cart-grasses',336],['north-cart-gravel',96],
+    ['KP field markers',12],['KP roadside cosmos',48]]);
+  let lastMargin,revision=0;
+  function roadside(mesh) {
+    const cap=margins.get(mesh.name),a=mesh.instanceMatrix,c=mesh.instanceColor;
+    if (!cap || !mesh.visible || !mesh.isInstancedMesh || !mesh.material?.isMeshLambertMaterial ||
+        !mesh.material.vertexColors || !mesh.geometry?.attributes?.color || mesh.geometry.type!=='BufferGeometry' ||
+        mesh.geometry.morphAttributes?.position?.length || mesh.skeleton || mesh.morphTargetInfluences?.length ||
+        !Number.isInteger(mesh.count) || mesh.count<1 || mesh.count>cap ||
+        a?.array?.length!==cap*16 || c?.array?.length!==cap*3 ||
+        a?.count!==cap || a.itemSize!==16 || c?.count!==cap || c.itemSize!==3) return;
+    mesh.updateWorldMatrix(true,false);
+    const m=mesh.matrixWorld.elements;
+    if (!m.every((v,i)=>i>=12&&i<=14?Number.isFinite(v):v===(i%5?0:1))) return;
+    return {mesh,a,c,stamp:[mesh.id,mesh.count,m[12],m[13],m[14],a.version,c.version].join('/')};
+  }
+  function withinRange({mesh,a,c},x,y,z) {
+    const e=mesh.matrixWorld.elements;
+    for(let i=0;i<mesh.count;i++) {
+      const u=a.array,k=i*16;
+      const distance=(e[12]+u[k+12]-x)**2+(e[14]+u[k+14]-z)**2;
+      if (!(distance<=88**2 && Math.abs(e[13]+u[k+13]-y)<142 &&
+          u[k+5]>0 && u[k+5]<=8 && u[k+4]===0 && u[k+6]===0 && u[k+15]===1 &&
+          u[k+3]===0 && u[k+7]===0 && u[k+11]===0 &&
+          (u[k]*u[k+10]-u[k+2]*u[k+8])*u[k+5]>1e-15)) return false;
+      for (let j=0;j<11;j++) if (!(Math.abs(u[k+j])<=8)) return false;
+      for (let j=0;j<3;j++) if (!(c.array[3*i+j]>=0 && c.array[3*i+j]<=4)) return false;
+    }
+    return true;
+  }
+  // A paint insert moves only in its wheel plane. Two relative targets
+  // reproduce every position from the current source pose, including a
+  // late join midway through a lap. No clock and no Three buffer writes.
+  const karts=new WeakMap();
+  function practice(mesh) {
+    const spec=settings?.practice,geo=mesh.geometry,p=geo?.attributes?.position;
+    const mat=mesh.material;
+    if (!spec || !mesh.isMesh || mesh.isInstancedMesh || mesh.isSkinnedMesh || !mat?.isMeshStandardMaterial ||
+        !mat.vertexColors || mat.map || mat.transparent || !mat.visible || mat.side!==T.FrontSide ||
+        !p || p.count!==spec.points || p.itemSize!==3 || geo.index?.count!==spec.indices ||
+        !geo.attributes.color || !geo.attributes.normal || geo.morphAttributes.position ||
+        geo.drawRange.start!==0 || geo.drawRange.count<geo.index.count) return;
+    const {ranges,wheel}=spec;
+    let rig=karts.get(geo);
+    if (!rig || rig.live!==p || rig.shape.index!==geo.index ||
+        rig.shape.attributes.color!==geo.attributes.color || rig.shape.attributes.normal!==geo.attributes.normal) {
+      const rest=p.clone(),radial=new T.BufferAttribute(new Float32Array(p.count*3),3);
+      const tangent=new T.BufferAttribute(new Float32Array(p.count*3),3);
+      for (const [x,a,b] of ranges) for (let i=a;i<b;i++) {
+        const u=p.getX(i)-x,v=p.getY(i)-wheel;
+        if (!(u*u+v*v>1e-6 && u*u+v*v<wheel*wheel)) return;
+        radial.setXY(i,u,v);tangent.setXY(i,-v,u);
+      }
+      const shape={id:geo.id,drawRange:geo.drawRange,index:geo.index,
+        attributes:{...geo.attributes,position:rest},morphTargetsRelative:true,
+        morphAttributes:{position:[radial,tangent]}};
+      rig={shape,live:p,weights:new Float32Array(2)};
+      karts.set(geo,rig);
+    }
+    if (rig.version!==p.version) {
+      const [x,i]=ranges[0],ref=rig.shape.attributes.position;
+      const u=ref.getX(i)-x,v=ref.getY(i)-wheel,a=p.getX(i)-x,b=p.getY(i)-wheel,r=u*u+v*v;
+      const c=(u*a+v*b)/r,s=(u*b-v*a)/r;
+      if (!(Math.abs(c*c+s*s-1)<.00001)) return;
+      // Do not trust stale vertex offsets or renderer update ranges,
+      // which may already have been cleared by a WebGL upload.
+      for (const [axle,start,end] of ranges) for (let j=start;j<end;j++) {
+        const dx=ref.getX(j)-axle,dy=ref.getY(j)-wheel;
+        if (!(Math.abs(p.getX(j)-axle-c*dx+s*dy)<.000002 &&
+              Math.abs(p.getY(j)-wheel-s*dx-c*dy)<.000002 && p.getZ(j)===ref.getZ(j))) return;
+      }
+      rig.weights[0]=c-1;rig.weights[1]=s;
+      rig.version=p.version;
+    }
+    return rig;
+  }
   function frame(x,y,z,ox,oz) {
     let at=0,records=0,total=0,vertices=0,indices=0,bytes=0;
-    const live=new Set(),models=[],venues=[];
-    function read(mesh,group) {
+    const live=new Set(),models=[],venues=[],edge=[];
+    function read(mesh,group,byRoad=false,rig) {
       const m=mesh.material;
       if (!mesh.visible || !mesh.isMesh || !m?.visible || m.transparent || m.map ||
           m.side===T.BackSide || !m.color || group!==!!mesh.isInstancedMesh) return;
       if (!mesh.geometry?.attributes?.position || m.isShaderMaterial || m.alphaMap || m.displacementMap) return;
-      const geo=group?rounded(mesh.geometry):mesh.geometry;
+      const geo=rig?.shape??(group?rounded(mesh.geometry):mesh.geometry);
       const elements=mesh.matrixWorld.elements;
-      if ((elements[12]-x)**2+(elements[13]-y)**2+(elements[14]-z)**2>250**2) return;
+      if (!byRoad && (elements[12]-x)**2+(elements[13]-y)**2+(elements[14]-z)**2>250**2) return;
       const bones=mesh.skeleton?.bones.length??0,targets=geo.morphAttributes.position?.length??0;
       const count=group?mesh.count:1;
       if (!Number.isInteger(count) || count<=0 || count+total>2048 || records>=64 || bones>64 || targets>16 ||
@@ -149,9 +227,9 @@ export function installActivities(settings) {
         if (!info || bytes+info.data.length>8*1048576) return;
       }
       if (vertices+count*info.vertices>240000 || indices+count*info.indices>1440000) return;
-      return {mesh,group,info,key,count,bones,targets,words:4+15*count+12*bones+targets};
+      return {mesh,group,info,key,count,bones,targets,weights:rig?.weights??mesh.morphTargetInfluences,words:4+15*count+12*bones+targets};
     }
-    function emit({mesh,group,info,key,count,bones,targets},shift=0) {
+    function emit({mesh,group,info,key,count,bones,targets,weights},shift=0) {
       if (info.data) {
         bytes+=info.data.length;
         models.push([info.id,encode(info.data)]);
@@ -182,12 +260,17 @@ export function installActivities(settings) {
         }
       }
       if (targets) {
-        out.set(mesh.morphTargetInfluences,at);
+        out.set(weights,at);
         at+=targets;
       }
     }
     for (const root of g.scene.children) {
       if (!root.visible) continue;
+      if (level!=='mini' && margins.has(root.name)) {
+        const item=roadside(root);
+        if (item && !edge.some(other=>other.mesh.name===root.name)) edge.push(item);
+        continue;
+      }
       if (groups.has(root.name) && root.isGroup) {
         // The venue draws bodies, limbs and equipment in three batches.
         // Reserve all three before publishing anything. A far group or
@@ -220,6 +303,13 @@ export function installActivities(settings) {
           const shift=level!=='mini' && Number.isFinite(dy) && dy>=-.05 && dy<=0?dy:0;
           for (const part of parts) emit(part,shift);
         }
+      } else if (root.name==='KP practice kart' && g.scene.visible && settings?.practice &&
+                 g.scene.children.some(m=>m.name==='KP practice streets' && m.isMesh && m.visible && m.material?.visible)) {
+        const rig=practice(root);
+        if (!rig) continue;
+        root.updateWorldMatrix(true,false);
+        const kart=read(root,false,false,rig);
+        if (kart) emit(kart);
       } else if (people.has(root.name)) {
         root.updateWorldMatrix(true,false);
         const person=read(root,false);
@@ -249,9 +339,32 @@ export function installActivities(settings) {
       requests.set(++request,look);
       asked.push({key:request,look,joints:carried(bones).map(i=>bones[i].name)});
     }
+    // Never let flowers displace a passenger, rider, or part of a rink.
+    // Keep each original batch whole, including the sheared bank basis.
+    const still=!at && !asked.length && edge.length>0;
+    const previous=lastMargin;
+    lastMargin=undefined;
+    if (still && previous && previous.ox===ox && previous.oz===oz &&
+        (x-previous.x)**2+(y-previous.y)**2+(z-previous.z)**2<64 &&
+        previous.edge.length===edge.length && edge.every((r,i)=>{
+          const p=previous.edge[i];
+          return p.a===r.a && p.c===r.c && p.stamp===r.stamp && p.key===read(r.mesh,true,true)?.key;
+        })) {
+      lastMargin=previous;
+      return {sameVerge:previous.revision};
+    }
+    for (const item of edge) {
+      const part=withinRange(item,x,y,z) && read(item.mesh,true,true);
+      if (part) {
+        item.key=part.key;
+        emit(part);
+      }
+    }
+    if (still && records===edge.length) lastMargin={edge,x,y,z,ox,oz,revision:++revision};
     for (const k of shapes.keys()) if (!live.has(k)) shapes.delete(k);
     if (!at) return asked.length?{asked}:undefined;
     const result={models,poses:encode(new Uint8Array(packet,0,4*at)),...(asked.length && {asked})};
+    if (lastMargin) result.verge=lastMargin.revision;
     if (venues.length) Object.assign(result,{venues,focus:[x-ox,y,z-oz]});
     return result;
   }
@@ -263,8 +376,8 @@ export function installActivities(settings) {
   };
   globalThis.__koopActivities=(...args)=>{
     try { return frame(...args); }
-    catch { shapes.clear(); return undefined; }
+    catch { shapes.clear();lastMargin=undefined;return undefined; }
   };
-  globalThis.__koopActivities.clear=()=>shapes.clear();
+  globalThis.__koopActivities.clear=()=>{shapes.clear();lastMargin=undefined;};
   return true;
 }

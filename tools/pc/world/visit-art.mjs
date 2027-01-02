@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { openSource } from './source.mjs';
 import { localOnly } from './session.mjs';
+import { visitYard } from './visit-yard.mjs';
 
 async function inspectSite({id,x,z,lat,lon}) {
   const g=window.__game,{st,streamer,camera,scene,renderer,THREE}=g;
@@ -52,19 +53,25 @@ async function inspectSite({id,x,z,lat,lon}) {
       lm.update(st.pos,camera);
       count=0;
       renderer.render(scene,camera);
-      draws.push({id,count,lights:[...entry.glbMats].filter(m=>m._em).map(m=>[m._em,m.emissiveIntensity])});
+      const objects=entry.parkVisit?.group.children??group.children;
+      const buckets=entry.glb?[]:objects.filter(o=>o.isMesh && !o.isInstancedMesh &&
+          !(entry.parkVisit && o.material.map?.isDataTexture))
+        .map(o=>[o.geometry.attributes.position.count,o.material.emissiveIntensity??o.material.color.r]);
+      draws.push({id,count,buckets,lights:[...(entry.glbMats??[])].filter(m=>m._em).map(m=>[m._em,m.emissiveIntensity])});
     }
   } finally {
     for (const [object,callback] of original) object.onBeforeRender=callback;
   }
   const [dx=0,dz=0,up=0]=entry.groundOffset??[];
-  const ground=streamer.hasTerrainAt(entry.x+dx,entry.z+dz)
+  const ground=entry.parkVisit
+    ?entry.parkVisit.elevation(entry.x,entry.z,(u,v)=>streamer.terrainHeightAt(u,v))
+    :streamer.hasTerrainAt(entry.x+dx,entry.z+dz)
     ?streamer.terrainHeightAt(entry.x+dx,entry.z+dz)-up:null;
   return {id,path:entry.glb,draws,ground,water:!!entry.water,
     position:group.position.toArray(),yaw:group.rotation.y,scale:group.scale.toArray()};
 }
 
-export async function visitSites(targets) {
+export async function visitSites(targets,buckets=new Map()) {
   // Read the same live tiles that feed the desktop scene before starting
   // the browser. The offline map temporarily installs a local fetch provider.
   const {openMap}=await import('./terrain.mjs');
@@ -103,6 +110,11 @@ export async function visitSites(targets) {
     await page.evaluate(()=>{window.__loopHook=()=>{};});
     for (const {row,site} of targets) {
       const {id,x,z,light}=row;
+      if (site.yard) {
+        assert.equal(heights.get(id),0,'Outdoor place must preserve its absolute heights');
+        await visitYard(page,{site,row},buckets.get(id));
+        continue;
+      }
       let timer,r;
       try {
         r=await Promise.race([
@@ -114,7 +126,8 @@ export async function visitSites(targets) {
       console.log({id,draws:r.draws.map(d=>d.count),lamps:r.draws[0].lights.length,
         height:r.position[1],ground:r.ground,desktop:heights.get(id)});
       assert.equal(r.id,id);
-      assert.equal(new URL(r.path,url).pathname,'/'+row.asset+'.glb');
+      if (site.glb) assert.equal(new URL(r.path,url).pathname,'/'+row.asset+'.glb');
+      else assert.equal(r.path,undefined);
       near(r.position[0],x);
       near(r.position[2],z);
       near(r.yaw,row.ry);
@@ -128,6 +141,14 @@ export async function visitSites(targets) {
       for (const [i,draw] of r.draws.entries()) {
         assert.ok(draw.count>0,id+' was not drawn at '+draw.id);
         for (const [strength,actual] of draw.lights) near(actual,(light.power??strength)*light.ramp[i]);
+        if (!site.glb) {
+          const parts=buckets.get(id);
+          assert.ok(parts?.length,'Missing cooked material buckets '+id);
+          for (const [j,part] of parts.entries()) {
+            assert.equal(draw.buckets[j]?.[0],part.vertices,id+' '+part.sourceNode);
+            if (part.lampRamp) near(draw.buckets[j][1],part.lampRamp[i]);
+          }
+        }
       }
     }
     assert.deepEqual(errors,[]);

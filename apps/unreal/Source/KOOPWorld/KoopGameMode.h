@@ -11,16 +11,23 @@ class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UPostProcessComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
+class UStaticMeshComponent;
+class UVolumetricCloudComponent;
 class SKoopPanel;
+struct FKoopGiwa;
+struct FKoopEaveLayer;
 struct FKoopLiveView;
+struct FKoopRealtimeView;
 namespace KoopOverlay { enum class Action : unsigned char; }
 
 // Non-owning references. City owns all registered mesh components.
 struct FKoopModelLevels
 {
     TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Batches[3];
+    TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Paper;
     TArray<KoopDetail::Entry> Entries;
     TArray<int32> Owner[3];
     int Count[3] = {};
@@ -48,9 +55,17 @@ private:
     UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Drops;
     UPROPERTY(Transient) TObjectPtr<UDirectionalLightComponent> Sun;
     UPROPERTY(Transient) TObjectPtr<UDirectionalLightComponent> Moon;
+    UPROPERTY(Transient) TObjectPtr<UDirectionalLightComponent> SkyFill;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> NightDome;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> NightMaterial;
     UPROPERTY(Transient) TObjectPtr<USkyLightComponent> Sky;
     UPROPERTY(Transient) TObjectPtr<USkyAtmosphereComponent> Atmosphere;
+    UPROPERTY(Transient) TObjectPtr<UVolumetricCloudComponent> Clouds;
+    UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CloudLayer;
+    float LastCloudCover = -1.f;
+    float LastCloudDensity = -1.f;
     UPROPERTY(Transient) TObjectPtr<UExponentialHeightFogComponent> Haze;
+    UPROPERTY(Transient) TObjectPtr<UPostProcessComponent> Exterior;
     UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> City;
     UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Studio;
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Dynamic;
@@ -58,9 +73,15 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> RiverMaterials;
 
     TSharedPtr<FJsonObject> Document;
+    TSharedPtr<FKoopGiwa> Giwa;
+    TArray<TSharedPtr<FKoopEaveLayer>> Eaves;
     TSharedPtr<FKoopLiveView> Live;
+    TSharedPtr<FKoopRealtimeView> Realtime;
+    bool bCinematic = false;
+    uint8 PresentationFrames = 0;
     bool LinkLocalGame();
     void TickLocalGame();
+    bool TickRealtime(bool bFresh,int32& Primary,float& GpuMs);
     void DisconnectLocalGame();
     TSharedPtr<FJsonObject> CustomDay;
     friend class SKoopPanel;
@@ -128,6 +149,10 @@ private:
     void Toss(bool bReplay);
     void FollowThrow(float DeltaSeconds);
     void SetupLighting();
+    void UpdateExterior(float Altitude, float Cloud, float Dust, bool bOutside, float Phase, float CityGlow);
+    FLinearColor AimSun(const FRotator& Rotation, float Intensity, bool bTurn=true);
+    float DirectLight(float Altitude) const;
+    float SkyLightLevel(float Daylight,float Cloud) const;
     void UpdateView();
     void TimeChange();
     void ResetView();

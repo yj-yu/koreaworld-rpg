@@ -2,20 +2,22 @@ import { withParks, loadPark, clearPark, olympicSeating } from './ballpark-entry
 import { retireSkyline, skylineBatch } from './skyline.js';
 import { runAll, work } from '../frame-work.js';
 import { meshoptModule, modelModule, modelTask } from '../model-module.js';
-import {addBridgePlatforms, authoredFootprints, localPolyFootprint, schedulePalaceTextures} from './palace-grounds.js';
+import { platformQuery, pointInLocalPoly } from './platforms.js';
+import {authoredFootprints, localPolyFootprint, schedulePalaceTextures} from './palace-grounds.js';
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
 import { wetFrontage, streetIrradiance, eveningWall, prepareLandmarkMaterial, measurePanes, roofLights, skylineMaterial, landmarkMaterials } from '../surface-highlights.js';
-import { WATER_UV, createGlassFacadeTextures, clearGlassCaps, markSkylineGlass } from './glass-paint.js';
 import { warmObj, registerCutaway } from '../zero-hitch.js';
-import { approachHeight, hasFixedGround } from './ground-reference.js';
+import { approachHeight, usesSourceHeight } from './ground-reference.js';
 import { glowName, prepareGlow, skylineGain } from './glow.js';
 import { ballparks, SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
 
-const LM = await fetch('data/landmarks-meta.json').then(r => {
-  if (!r.ok) throw new Error('landmarks-meta.json HTTP ' + r.status);
+const glassPaint = import('./glass-paint.js'); // starts beside the data below
+function readTable(r) {
+  if (!r.ok) throw new Error(r.url + ' HTTP ' + r.status);
   return r.json();
-});
+}
+const LM = await fetch('data/landmarks-meta.json').then(readTable);
 
 const BUCKETS = ['stone', 'glass', 'metal', 'heritage', 'accent', 'glow', 'dark'];
 
@@ -35,11 +37,7 @@ LM.meta = null;
 // footprints. Share in-flight reads and successful results, never failures.
 const collReads = new Map();
 const collTask = (key, load) => (collReads.has(key) || collReads.set(key, modelTask(load)), collReads.get(key)());
-const collFile = async file => {
-  const r = await fetch('data/lm-coll/' + file + '.json');
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
-};
+const collFile = file => fetch('data/lm-coll/' + file + '.json').then(readTable);
 // Outlines sharing a file (collG) are keyed by landmark id.
 export const readLandmarkColl = (id, area) => collTask(id, async () => {
   const c = area ? (await collTask(area, () => collFile(area)))[id] : await collFile(id);
@@ -55,7 +53,34 @@ export const GOCHEOK_DOME_OUTLINE = GOCHEOK_DOME_FOOTPRINT.map(([lat, lon]) => [
 ]);
 
 // ── 공유 커튼월 PBR 텍스처 + 야간 오피스 발광 아틀라스 (단 2 텍스처) ──────────
+const { WATER_UV, createGlassFacadeTextures, clearGlassCaps, markSkylineGlass, bindStreetImage } = await glassPaint;
 export { WATER_UV };
+
+export function createSharedMaterials(glassTex) {
+  return landmarkMaterials(BUCKETS, LM, glassTex);
+}
+
+// Keep the near builders and the offline model catalogue on the same finishes.
+export function landmarkFinishes(mats, heritageMaterial) {
+  // The painted timber and tiles of Bosingak and Daehanmun share one draw. Keep their own
+  // colours in the night wash instead of adding flat amber to every surface.
+  const bellPaint = heritageMaterial();
+  bellPaint.onBeforeCompile = shader => {
+    const tag = '#include <emissivemap_fragment>';
+    shader.fragmentShader = shader.fragmentShader.replace(tag, tag + '\ntotalEmissiveRadiance *= vColor.rgb;');
+  };
+
+  const blueRoofMaterial = heritageMaterial();
+  blueRoofMaterial.emissive.setHex(0x193d78);
+
+  function light(preset, lit) {
+    mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
+    for (const [m, ...k] of [[mats.stone, .14, .04], [mats.metal, .09, .03], [mats.heritage, .24, .12], [bellPaint, .66, .38, .18],
+      [blueRoofMaterial, .32, .14], [mats.glow, 1.85, 1.15, preset.id === 'morning' ? .35 : .18]]) m.emissiveIntensity = lit(...k);
+  }
+  const heritage = id => id === 'cheongwadae' ? blueRoofMaterial : /^(bosingak|daehanmun)$/.test(id) ? bellPaint : mats.heritage;
+  return [heritage, light, bellPaint];
+}
 
 // ── 단일 BufferGeometry 버킷 빌더 (선형 RGB 정점색 + 복합 조형 프리미티브) ──────
 const _tmpCol = new THREE.Color();
@@ -622,14 +647,7 @@ export function peaceGateBlockPts(s) {
   return [[a, d], [b, d], [b, -d], [a, -d]];
 }
 
-export function pointInLocalPoly(x, z, P) {
-  let inside = false;
-  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-    const [xi, zi] = P[i], [xj, zj] = P[j];
-    if ((zi > z) !== (zj > z) && x < xi + (xj - xi) * (z - zi) / (zj - zi)) inside = !inside;
-  }
-  return inside;
-}
+export { pointInLocalPoly };
 
 // ── 덕수궁 대한문, 석조전 (중구 정동) ───────────────────────────────────
 // 공용: 로컬 프레임(ry) 박스, 직선 계단(z0에서 dir 방향으로 하강, 단마다 지반 스커트)
@@ -1045,36 +1063,19 @@ export function* landmarkSteps({
 
   // One shared, lazy elevation atlas for the station blocks only.
   let frontage, probes;
-  function streetTexture(path, uniform, linear = false) {
-    const texture = new THREE.Texture();
-    texture.flipY = false;
-    if (linear) {
-      texture.generateMipmaps = false;
-      texture.minFilter = THREE.LinearFilter;
-    }
-    const use = image => {
-      if (disposed) return;
-      texture.image = image;
-      texture.needsUpdate = true;
-      uniform.value = texture;
-    };
-    // Decoded off the main thread. Sent as an image, the picture was decoded in the frame that first drew it. The same pixels.
-    fetch(path).then(r => r.ok ? r.blob() : Promise.reject()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(use, () => {
-      const image = new Image();
-      image.onload = () => use(image);
-      image.src = path;
-    });
-    return texture;
-  }
   function gangnamFrontage() {
     if (!frontage && typeof Image !== 'undefined') {
-      frontage = streetTexture('textures/gangnam_frontage.webp', wetFrontage);
-      probes = streetTexture('textures/gangnam_irradiance.webp', streetIrradiance, true);
+      frontage = new THREE.Texture();
+      probes = new THREE.Texture();
+      probes.generateMipmaps = false;
+      probes.minFilter = THREE.LinearFilter;
+      bindStreetImage(frontage, wetFrontage, 'textures/gangnam_frontage.webp');
+      bindStreetImage(probes, streetIrradiance, 'textures/gangnam_irradiance.webp');
     }
     return frontage;
   }
   const glassTex = createGlassFacadeTextures();
-  const mats = landmarkMaterials(BUCKETS, LM, glassTex);
+  const mats = createSharedMaterials(glassTex);
   // Restore the authored LED and floodlight colors in the existing shared glow pass.
   const nightGlowTint = { value: 0 }, screenTime = { value: 0 };
   mats.glow.onBeforeCompile = shader => {
@@ -1121,17 +1122,7 @@ export function* landmarkSteps({
   root.name = 'seoul-hero-landmarks'; root.userData.farShadow = 1;
   scene.add(root);
 
-  // The painted timber and tiles of Bosingak and Daehanmun share one draw. Keep their own
-  // colours in the night wash instead of adding flat amber to every surface.
-  const bellPaint = heritageMaterial();
-  bellPaint.onBeforeCompile = shader => {
-    const tag = '#include <emissivemap_fragment>';
-    shader.fragmentShader = shader.fragmentShader.replace(tag, tag + '\ntotalEmissiveRadiance *= vColor.rgb;');
-  };
-
-  const blueRoofMaterial = heritageMaterial();
-  blueRoofMaterial.emissive.setHex(0x193d78);
-
+  const [heritageFor, lightFinishes] = landmarkFinishes(mats, heritageMaterial);
   registerCutaway(allMats);
 
   // Zero-GC 프러스텀 컬링 스크래치
@@ -1214,14 +1205,14 @@ export function* landmarkSteps({
       y: demY,
       // heights measured from the sea (a bridge over an island): never seated on the ground below
       seaLevel: !!meta.seaLevel,
-      demSynced: !!meta.water || !!meta.seaLevel || hasFixedGround(meta.id),
+      demSynced: usesSourceHeight(meta),
       nearRadius: COVERS.test(meta.id) ? 0 : meta.near ?? 2300,
       pre: COVERS.test(meta.id) ? 0 : meta.pre ?? 700, ev: meta.ev ?? 1500, // 거리 소품 히어로는 짧게 미리 받고 빨리 비운다 (메모리, 로드 몰림 완화)
       farRadius: 24000,
       boundR: Math.max(meta.r, meta.h * 0.55) + 30,
       nearObj: null, // the group, see withGroup
       farMesh,
-      heritageMaterial: meta.id === 'cheongwadae' ? blueRoofMaterial : /^(bosingak|daehanmun)$/.test(meta.id) ? bellPaint : mats.heritage,
+      heritageMaterial: heritageFor(meta.id),
       loadRegion,
       nearLoaded: false,
       nearFetched: false, // 한 번이라도 빌더를 받아 조립했는지 (LRU 해제 후에도 유지, 지연 로딩 검증용)
@@ -1560,9 +1551,7 @@ export function* landmarkSteps({
     lastTodId = preset.id || 'noon'; dark = preset.dark || 0; eve = preset.lit ?? 1;
     nightGlowTint.value = lit(1, 0);
     if (LM.skyline) farMat.emissive.setScalar(lit(1, .35));
-    mats.glass.emissiveIntensity = (preset.glassGlow ?? 0.06) * 1.15;
-    for (const [m, ...k] of [[mats.stone, .14, .04], [mats.metal, .09, .03], [mats.heritage, .24, .12], [bellPaint, .66, .38, .18],
-      [blueRoofMaterial, .32, .14], [mats.glow, 1.85, 1.15, lastTodId === 'morning' ? .35 : .18]]) m.emissiveIntensity = lit(...k);
+    lightFinishes(preset, lit);
     for (const e of entries) syncGlb(e);
     showTrim();
   }
@@ -1795,9 +1784,7 @@ export function* landmarkSteps({
     // 공유 차용한 streamer PBR 텍스처는 소유권이 streamer에 있으므로 슬롯만 분리(dispose 금지)
     for (const detach of borrowedBindings) detach();
     for (const tex of glassTex) tex.dispose?.();
-    if (wetFrontage.value === frontage) wetFrontage.value = null;
     frontage?.dispose();
-    if (streetIrradiance.value === probes) streetIrradiance.value = null;
     probes?.dispose();
     for (const m of allMats) m.dispose();
     if (coll?.extra) {
@@ -1807,76 +1794,7 @@ export function* landmarkSteps({
     }
   }
 
-  // 보행 단(meta.plat): 광화문 월대, 화단 앉음턱, 벤치 상면. 로컬 다각형(ry 0), slope면 [y0, dy/dz, z 보정, 선택 dy/dx], d면 지형 + d (광장 판석)
-  addBridgePlatforms(entries);
-  // Only the horizontal footprint is fixed. Read the live deck, step and water heights on every query.
-  const platforms = new Map(), cell = n => Math.floor(n / 256);
-  for (const e of entries) if (e.plat) {
-    for (let i = cell(e.x - e.r); i <= cell(e.x + e.r); i++) {
-      for (let j = cell(e.z - e.r); j <= cell(e.z + e.r); j++) {
-        const key = i * 65536 + j;
-        if (!platforms.has(key)) platforms.set(key, []);
-        platforms.get(key).push(e);
-      }
-    }
-  }
-  const boxOf = pts => {
-    const X = pts.map(p => p[0]), Z = pts.map(p => p[1]);
-    return [Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)];
-  };
-  function platformAt(x, z, curY = Infinity, step = 2.8, groundOnly = false, contact) {
-    // Publish the exact height only for continuous earth slopes. A
-    // higher platform, a stairstep or a bridge must not inherit this hint.
-    if (contact) contact.bankY = -Infinity;
-    let best = khs?.platformAt(x,z,curY+step) ?? -Infinity;
-    const platE = platforms.get(cell(x) * 65536 + cell(z));
-    if (!platE) return best;
-    for (let index = 0; index < platE.length; index++) {
-      const e = platE[index], lx = x - e.x, lz = z - e.z;
-      if (lx * lx + lz * lz > e.r * e.r) continue;
-      if (e.parkVisit) {
-        const y=e.y+e.parkVisit.floor(lx,lz);
-        if (y<=curY+step && y>best) best=y;
-        continue;
-      }
-      if (e.id === 'daehanmun' && e.khs?.[0]?.obj) continue; // use the streamed gate's paving
-      // The streamed Seokjojeon stair starts closer to the facade than the
-      // fallback model. Blend its bottom landing into the garden path.
-      if(e.id==='seokjojeon'&&e.khs?.[0]?.obj){
-        const angle=SEOKJOJEON_SPEC.ry,cs=Math.cos(angle),sn=Math.sin(angle);
-        const u=lx*cs-lz*sn,v=lx*sn+lz*cs;
-        if(Math.abs(u)<4&&v>=23.55&&v<27.3){
-          const landing=e.nearGroup.position.y;
-          const t=Math.max(0,(v-23.6)/3.7);
-          const y=landing+(heightAt(x,z)+.06-landing)*t;
-          if(y<=curY+step)best=Math.max(best,y);
-          continue;
-        }
-      }
-      for (const p of e.plat) {
-        // People ask for every step they take: the four sides of the platform settle most of them.
-        const b = p.box ??= boxOf(p.pts);
-        if (lx < b[0] || lx > b[1] || lz < b[2] || lz > b[3]) continue;
-        const { pts, h, slope: s, d } = p;
-        if (groundOnly && !(s && e.walkSlope) && (d == null || d < 0 || d > .55)) continue;
-        if (!pointInLocalPoly(lx, lz, pts)) continue;
-        let y;
-        if (d != null) y = heightAt(x, z) + d;
-        else if (s) {
-          let rise = s[1] * (lz + s[2]) + (s[3] || 0) * (lx + (s[4] || 0));
-          if (s[5]) rise = s[5] * Math.floor(rise / s[5]);
-          y = (e.water ? e.nearGroup.position.y : e.y) + s[0] + rise;
-        } else y = (e.water ? e.nearGroup.position.y : e.y) + h;
-        // Solid earth replaces the coarse terrain, even when a visitor
-        // spawns on a bank higher than a step. Decks still have a path below.
-        if (y > best && (y <= curY + step || e.groundFill)) {
-          best = y;
-          if (contact) contact.bankY = e.groundFill && s && !s[5] && (s[1] || s[3]) ? y : -Infinity;
-        }
-      }
-    }
-    return best;
-  }
+  const platformAt = platformQuery(entries, heightAt, (x,z,h)=>khs?.platformAt(x,z,h), SEOKJOJEON_SPEC);
 
   return {
     root,

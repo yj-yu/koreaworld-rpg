@@ -1,6 +1,9 @@
 #pragma once
 
 #include "KoopLayers.h"
+#include "KoopCrowdMotion.h"
+#include "KoopCrowdFeet.h"
+#include "KoopCrowdLook.h"
 #include <vector>
 #include <utility>
 
@@ -33,15 +36,20 @@ static_assert(sizeof(Morph)==84,"Invalid face motion packing");
 struct Rig
 {
     char Name[32]{};
+    U32 Binding=0;
     bool Bag=false;
     // Only populated on the optional copy with procedural facial features.
     bool Detailed=false,ShortCuff=false,AllowTint=false;
-    float HeadX=0,HeadZ=0,Waist=0;
+    float HeadX=0,HeadZ=0,Waist=0,HairMean=1;
     U32 First=0;
     std::vector<Morph> Tracks;
     Pose Rows[48];
     std::vector<Vertex> Rest;
     std::vector<U32> Triangles;
+    std::vector<FaceDelta> Expressions;
+    std::vector<FingerDelta> LeftGrip,RightGrip;
+    LookChain Look;
+    ShoeBindings Shoes;
 
     // Blend matrices once per body. Both joints, grip and normals follow
     // the same sample. Do not extrapolate from speed during a pause.
@@ -105,7 +113,7 @@ struct Collection
         return nullptr;
     }
 
-    bool Open(const Byte* P,std::size_t Size,U32 Wanted)
+    bool Open(const Byte* P,std::size_t Size,U32 Wanted,U32 (*Checksum)(const Byte*,U32)=nullptr)
     {
         if (!P || !Wanted || Size<16 || Size>Budget || !KoopLive::Setup(P,Size,"KGC1")) return false;
         U32 Words[4];
@@ -129,6 +137,7 @@ struct Collection
             std::memcpy(&Bytes,P+At+32,4);
             std::memcpy(&Flag,P+At+36,4);
             At+=40;
+            const auto First=At;
             KoopGeometry::View M;
             if (Bytes>Size-At || Flag>1 || !M.Open(P+At,Bytes) ||
                 M.Vertices>16384 || M.Indices>65536) return false;
@@ -148,6 +157,7 @@ struct Collection
                 V.UV[0]=Joint;
                 R.Rest.push_back(V);
             }
+            R.Shoes.Read(R.Rest);
             for (U32 I=0;I<M.Indices;++I) R.Triangles.push_back(M.Index(I));
             if (Size-At<48*20*12*2) return false;
             for (auto& PoseRow:R.Rows)
@@ -159,6 +169,13 @@ struct Collection
                     Value=Q/2048.f;
                     if (std::abs(Value)>4.f) return false;
                 }
+            // Match the baked KWM instance to this exact rest mesh and
+            // all 48 poses. Exclude the session and container headers.
+            if (Checksum)
+            {
+                const U32 Digest=Checksum(P+First,U32(At-First));
+                R.Binding=Digest ? Digest : 1u;
+            }
         }
         if (At!=Size) return false;
         Rigs=std::move(Next);

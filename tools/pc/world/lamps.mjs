@@ -12,6 +12,7 @@ import { shelterId,shelterModel } from './shelter.mjs';
 import { placePoles } from '../../../src/street-poles.js';
 import { TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
 
+export const onsongId='fixtures/onsong';
 export const lampId='fixtures/street-led',teeId='fixtures/campus-led';
 const data=JSON.parse(readFileSync(new URL('../../../public/data/traffic-meta.json',import.meta.url)));
 const fixture=(row,detail)=>{
@@ -56,6 +57,11 @@ function alley(detail) {
 }
 
 export async function lampModel(detail,id,art) {
+  if (id===onsongId) return (await import('./onsong-model.mjs')).postModel(detail);
+  if (id?.startsWith('fixtures/shop-')) {
+    const {shopModel}=await import('./shop-models.mjs');
+    return shopModel(detail,id);
+  }
   if (id===shelterId) return shelterModel(detail,data,art);
   if (![lampId,alleyId,teeId].includes(id)) throw Error('Unknown street fixture');
   const doc=new Document(), buffer=doc.createBuffer(), scene=doc.createScene();
@@ -107,13 +113,34 @@ export async function lampGroups(parts,overrides) {
   return groups;
 }
 
+export async function fixtureGroups(parts,overrides) {
+  // Keep the storefront builder out of regional road worker imports.
+  const {shopIds}=await import('./shop-models.mjs');
+  const groups=await lampGroups(parts,overrides);
+  const {dropProfile}=await import('./onsong-model.mjs');
+  groups.push({...await fixtureGroup(onsongId,parts,overrides),onsongWire:dropProfile()});
+  for (const [slot,id] of shopIds.entries()) {
+    const group=await fixtureGroup(id,parts,overrides);
+    groups.push({...group,shopSlot:slot});
+  }
+  return groups;
+}
+
 // Like a vehicle or landmark, keep the generated reference after any
 // installed hand-made tier. The live renderer can lose a package mid-trip.
 export async function fixtureGroup(id,parts,overrides,art) {
-  if (!fixtures.includes(id)) throw Error('Unknown fixture');
+  const shop=id?.startsWith('fixtures/shop-') ? (await import('./shop-models.mjs')).shopIds.indexOf(id)+1 : 0;
+  if (!fixtures.includes(id) && !shop && id!==onsongId) throw Error('Unknown fixture');
   const variants=[],reference=await lampModel(false,id,art);
-  const make=(tier,bytes)=>parts(id,tier,{sha256:createHash('sha256').update(bytes).digest('hex'),
-    credit:'KO-OP, traffic-meta, src/props, tools/pc/world',license:'AGPL-3.0'},'prop',bytes);
+  const make=async(tier,bytes)=>{
+    const variant=await parts(id,tier,{sha256:createHash('sha256').update(bytes).digest('hex'),
+      credit:id===onsongId ? 'KO-OP, public/app-ext/north-onsong-post.js and north-onsong-paint.js' :
+        shop ? 'KO-OP, public/props/shop-fronts.js and shop-alley-shapes.js' :
+        'KO-OP, traffic-meta, src/props, tools/pc/world',license:'AGPL-3.0'},'prop',bytes);
+    // Hand-made tiers below keep their materials and instance channels.
+    if (shop) for (const part of variant.parts??[]) part.shopFinish=shop;
+    return variant;
+  };
   let detail=false;
   if (overrides) {
     const {native,models,dir}=overrides;
@@ -138,12 +165,17 @@ export async function fixtureGroup(id,parts,overrides,art) {
 }
 
 export function roadLighting(manifest,region,tx,tz,source) {
-  const ground=decodeSurfaceTile(source),coll=new ChunkCollider(),roads=[];
+  const ground=decodeSurfaceTile(source),coll=new ChunkCollider(),roads=[],pages=[],shops=new Map();
+  const roadsByChunk=new Map();
   if (ground.tx!==tx || ground.tz!==tz) throw Error('Wrong light placement tile');
   const ox=tx*size,oz=tz*size;
   const inside=(x,z)=>x>=ox && x<ox+size && z>=oz && z<oz+size;
   const streamer={hasTerrainAt:inside,korea:region.korea};
   const blocked=createPropBlocker({manifest,streamer,coll});
+  // Reserve the surveyed row at pole feet only. The same arm can
+  // still illuminate pavement across the other side of the boundary.
+  const isBlocked=(x,z,margin,lit,foot)=>
+    foot && streamer.korea?.north?.lampRow?.(x,z) || blocked(x,z,margin,lit,foot);
   const {n,x0,z0,cell,cover}=ground;
   const heightAt=(x,z)=>sampleTerrainTile(ground,x,z);
   const coverAt=(x,z)=>inside(x,z)?cover[Math.round((z-z0)/cell)*n+Math.round((x-x0)/cell)]:3;
@@ -152,10 +184,13 @@ export function roadLighting(manifest,region,tx,tz,source) {
     coll.setChunk(key,reply.coll,reply.bounds);
     coll.setRoad(key,reply.road,reply.roadSegs);
     roads.push(...(reply.roadSegs || []));
+    if (reply.roadSegs?.length) roadsByChunk.set(key,reply.roadSegs);
+    pages.push({shop:reply.shop?.pos,road:reply.road});
+    if (reply.shop) shops.set(key,reply.shop);
   }
   function finish() {
     const list=placeStreetlights({roads,cx:ox+size/2,cz:oz+size/2,R:size*Math.SQRT1_2+10,
-      maxCount:Infinity,heightAt,coverAt,isBlocked:blocked,requireSidewalk:true,pavedAt:(x,z)=>coll.kindAt(x,z)===2});
+      maxCount:Infinity,heightAt,coverAt,isBlocked,requireSidewalk:true,pavedAt:(x,z)=>coll.kindAt(x,z)===2});
     const instances=[],lights=[];
     for (const p of list) {
       if (!inside(p.x,p.z)) continue;
@@ -179,5 +214,9 @@ export function roadLighting(manifest,region,tx,tz,source) {
     }
     return {instances,lights};
   }
-  return {include,finish};
+  async function furnish(lamps,trees,signs) {
+    const {streetFurniture}=await import('./street-furniture.mjs');
+    return streetFurniture({tx,tz,coll,roads,pages,manifest,region,blocked,inside,coverAt,heightAt,lamps,trees,signs});
+  }
+  return {include,finish,furnish,coll,roads,roadsByChunk,shops};
 }

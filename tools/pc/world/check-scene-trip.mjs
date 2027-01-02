@@ -1,6 +1,7 @@
 // Manual test with the real browser, ticket readers, transfer, timetable,
 // service doors and destination stamp. No scene meshes in source control.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,17 +24,28 @@ const stages=['entry','paid','passage','closed','open','aboard','moving','arriva
 
 // Get reference points from Three, before coordinate conversion, using
 // the world matrix of each rendered instance. Include offset geometry.
-function measureScene() {
+async function measureScene() {
   const g=window.__game,t=g.st.metro,T=g.THREE;
   t.draw();
   const view=t.cross?.view||t.view;
-  const points=[];
+  const points=[],prints=[];
   const transform=new T.Matrix4();
   view.scene.updateMatrixWorld();
   view.scene.traverseVisible(mesh=>{
     if (!mesh.isMesh || !mesh.material?.visible || mesh.material.opacity<=.01) return;
     const p=mesh.geometry.attributes.position;
     if (!p || !p.count) return;
+    if (mesh.name==='metro-hall-prints') {
+      const map=mesh.material.map,c=map?.image,uv=mesh.geometry.attributes.uv;
+      if (!map?.isCanvasTexture || c?.tagName!=='CANVAS' || c.isConnected!==false ||
+          c.width!==1024 || c.height!==560) throw Error('Unexpected fare hall sheet');
+      const rgba=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      const slot=points.length,coords=Array.from({length:p.count},(_,i)=>
+        [uv.getX(i),Math.fround(map.flipY?1-uv.getY(i):uv.getY(i))]);
+      const indices=Array.from(mesh.geometry.index.array);
+      prints.push(crypto.subtle.digest('SHA-256',rgba).then(hash=>
+        ({slot,coords,indices,digest:Array.from(new Uint8Array(hash))})));
+    }
     const instances=mesh.isInstancedMesh?mesh.count:1;
     for (let i=0;i<instances;i++) {
       if (mesh.isInstancedMesh) {
@@ -51,11 +63,11 @@ function measureScene() {
       }
     }
   });
-  return {points,inside:!!t.ride,doors:t.ride?.doors,kmh:t.ride?.speed,street:!!t.streetView,
+  return {points,prints:await Promise.all(prints),inside:!!t.ride,doors:t.ride?.doors,kmh:t.ride?.speed,street:!!t.streetView,
     guests:window.__koopScenes.guests.length};
 }
 
-function verifyPositions(folder,block,reference,tile,assets) {
+function verifyPositions(folder,block,reference,tile,assets,prints) {
   const count=block.readUInt32LE(4);
   assert.equal(count,reference.length);
   let worst=0;
@@ -79,6 +91,23 @@ function verifyPositions(folder,block,reference,tile,assets) {
       assert.ok(Number.isFinite(mm) && mm<1,'Instance drift in mm: '+mm);
       worst=Math.max(mm,worst);
     }
+  }
+  // Position samples alone cannot detect a missing fare notice, a flipped
+  // sheet or two machines addressing each other's printed labels.
+  for (const {slot,coords,indices,digest} of prints) {
+    const offset=16+slot*64,mesh=assets.get(block.readUInt32LE(offset+4));
+    assert.equal(block.readUInt32LE(offset+12),3);
+    const pixels=readFileSync(join(folder,'Scene_'+block.readUInt32LE(offset+8)+'.ksb'));
+    assert.equal(pixels.toString('ascii',0,4),'KSG1');
+    assert.deepEqual([4,8,12].map(i=>pixels.readUInt32LE(i)),[1024,560,4]);
+    assert.deepEqual(createHash('sha256').update(pixels.subarray(16)).digest(),Buffer.from(digest));
+    assert.equal(mesh.readUInt32LE(4),coords.length);
+    assert.equal(mesh.readUInt32LE(8),indices.length);
+    for (const [i,uv] of coords.entries()) {
+      const at=16+i*56+24;
+      assert.deepEqual([mesh.readFloatLE(at),mesh.readFloatLE(at+4)],uv);
+    }
+    for (const [i,index] of indices.entries()) assert.equal(mesh.readUInt32LE(16+56*coords.length+4*i),index);
   }
   return {points:count*3,worst};
 }
@@ -137,7 +166,8 @@ export async function ride(exe,folder) {
       await files.pending;
       const block=files.frame({...sample,pending:false});
       assert.equal(block.readUInt32LE(4),sample.rows.length,label);
-      const match=verifyPositions(folder,block,ref.points,now.tile,assets);
+      if (label==='entry') assert.equal(ref.prints.length,1,'Missing fare hall notices');
+      const match=verifyPositions(folder,block,ref.points,now.tile,assets,ref.prints);
       points+=match.points;
       worst=Math.max(worst,match.worst);
       if (ref.street) assert.ok(sample.flags&1);

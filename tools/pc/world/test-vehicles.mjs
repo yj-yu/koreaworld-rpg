@@ -132,3 +132,47 @@ for (const [id,{bytes,license}] of base) {
 assert.equal(driverCount,Object.keys(source.models).length);
 assert.equal(trafficCount,base.size-driverCount);
 console.log('[PASS] Vehicle art and driver poses',{driverCount,trafficCount,parts,triangles,motions});
+// One vehicle, two bodies. The optional duty pack must never leak into
+// normal fleet selection, even after recalling a work truck from a slot.
+{
+  const {sanitationTruck}=await import('./models.mjs');
+  const {encodeFrame}=await import('./protocol.mjs');
+  const {measureWheels,spinReference}=await import('./garage.mjs');
+  const details=new Map(),id='fleet/truck_1t_sanitation';
+  let plain;
+  const shift=await sanitationTruck((key,hash,license,node,prim)=>{
+    assert.equal(key,id);
+    assert.notEqual(hash,base.get('fleet/truck_1t').hash);
+    const bytes=encodeMesh(node,prim);
+    plain={bytes,license:{...license,baseSha256:sha(bytes)}};
+  },details);
+  assert.equal(globalThis.fetch,originalFetch);
+  assert.equal(references.truck_1t_sanitation,undefined);
+  const detail=details.get(id);
+  await checkArt(plain.license,plain.bytes,detail.glb);
+  assert.ok(detail.lenses.head[0]<0 && detail.lenses.tail[0]>0);
+  assert.equal(Object.keys(detail.joints).length,12);
+  const {near}=shift.models;
+  const geometry=shift.getGeo(near.c.find(p=>p.n==='body').g);
+  const mesh={geometry,userData:{}};
+  const [i,y,z]=spinReference(measureWheels(near,geometry));
+  const turn=wheelRig({userData:near.u,getObjectByName:()=>mesh});
+  const st={mode:'drive',car:{id:near.n,pos:{x:12,y:4,z:8},yaw:0}};
+  const fleet={root:{children:[]},wheelSpin:0};
+  const game={worldFrames:1,st,fleet,manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
+    camera:{position:{x:0,y:1,z:0},quaternion:{x:0,y:0,z:0,w:1},fov:58,aspect:1.6}};
+  try {
+    for (const [on,travel] of [[false,0],[true,2.4],[true,-1.8],[false,0],[true,0]]) {
+      turn(travel,.1);
+      fleet.isSanitationTruck=on;
+      const angle=fleet.wheelSpin+travel/turn.radius;
+      fleet.wheelSpin=Math.atan2(Math.sin(angle),Math.cos(angle));
+      const frame=worldFrame(game),bytes=encodeFrame(frame,1,1);
+      assert.equal(frame.player.vehicle,'truck_1t');
+      assert.equal(bytes.toString('ascii',128,bytes.indexOf(0,128)),on?id.slice(6):near.n);
+      const p=mesh.geometry.attributes.position;
+      assert.ok(Math.cos(bytes.readFloatLE(196)-Math.atan2(y-p.getY(i),p.getZ(i)-z))>.99999);
+    }
+  } finally {mesh.geometry.dispose();}
+  console.log('[PASS] Sanitation truck body, headlights, reversing and return to the normal fleet');
+}

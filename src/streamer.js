@@ -221,6 +221,22 @@ function blocksEntrance(x,z,mouths) {
   }
   return false;
 }
+// Apply the survey exclusions in the same order for every consumer of a
+// finished chunk. A layer without its regional data keeps the original trees.
+export function* clearChunkTrees(region, built, hasTile, elevation, cover, entrances, sliced = false) {
+  if (!built.trees0Mats && !built.trees1Mats) return;
+  // The coast can move broadleaves to the pine list. Finish each
+  // clearance pass on both lists before starting the next one.
+  if (region?.north?.clearTrees) { region.north.clearTrees(built); if (sliced) yield; }
+  if (region?.clearTrack) { region.clearTrack(built); if (sliced) yield; }
+  if (region?.clearPlazas) { region.clearPlazas(built); if (sliced) yield; }
+  dryTrees(built);
+  if (sliced) yield;
+  const b = built.treeBs, mouths = b && entrances?.(b[0], b[2], b[3]);
+  if (sliced && b && entrances) yield;
+  settleBankTrees(built, hasTile, elevation, cover, mouths);
+  if (sliced) yield;
+}
 export function settleBankTrees(built, hasTile=getCachedT, elevation=readH, cover=coverAt, mouths) {
   const b = built.treeBs;
   if (!b || (!mouths?.length && Mh(b[0]+3870, b[2]-3320) > b[3]+160)) return;
@@ -2764,17 +2780,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         yield;
       }
       if (built.trees0Mats || built.trees1Mats) {
-        // The coast can move broadleaves to the pine list. Finish each
-        // clearance pass on both lists before starting the next one.
-        if (krMod?.north?.clearTrees) { krMod.north.clearTrees(built); if (sliced) yield; }
-        if (krMod?.clearTrack) { krMod.clearTrack(built); if (sliced) yield; }
-        if (krMod?.clearPlazas) { krMod.clearPlazas(built); if (sliced) yield; }
-        dryTrees(built);
-        if (sliced) yield;
-        const b = built.treeBs, mouths = b && entrancesNear(b[0], b[2], b[3]);
-        if (sliced && b) yield;
-        settleBankTrees(built, getCachedT, readH, coverAt, mouths);
-        if (sliced) yield;
+        yield* clearChunkTrees(krMod, built, getCachedT, readH, coverAt, entrancesNear, sliced);
         if (near) for (const k of ['trees0Mats', 'trees1Mats']) { const fit = fitTreesToWalls(built[k], built.coll); let s; while (!(s = fit.next()).done) if (sliced) yield; built[k] = s.value; }
         const tk = chunkSpecies(built.tx, built.tz, built.trees1Mats, !near).slice(0, 4);
         // A ginkgo must not carry the mark of a cherry: it would blossom in April and turn orange in autumn.

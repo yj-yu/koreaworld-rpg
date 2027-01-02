@@ -108,14 +108,18 @@ struct Shape
     U32 Index(U32 I) const { return I<Indices ? Read<U32>(Triangles+I*4) : 0; }
     U32 DrawVertices() const { return Flat?Indices:Vertices; }
     U32 DrawIndices() const { return Double?2*Indices:Indices; }
-    bool Open(const Byte* Source,std::size_t Size)
+    // Only a close sports uniform can contain the entire stage rig.
+    // Live activities retain the 4 MiB / 64 joint limits.
+    bool Open(const Byte* Source,std::size_t Size,bool Field=false)
     {
         *this=Shape{};
-        if (!Source || Size<32 || Size>ShapeLimit || Read<U32>(Source)!=0x314d414b ||
+        if (!Source || Size<32 || Size>(Field ? 7u*1024*1024 : ShapeLimit) || Read<U32>(Source)!=0x314d414b ||
             Read<U32>(Source+28)!=0) return false;
         const U32 N=Read<U32>(Source+4),M=Read<U32>(Source+8),B=Read<U32>(Source+12),
             D=Read<U32>(Source+16),Flags=Read<U32>(Source+20),W=Read<U32>(Source+24);
-        if (N<3 || N>65536 || M<3 || M>300000 || M%3 || B>64 || D>16 || Flags>3 ||
+        if (N<3 || M<3 || M%3 ||
+            (Field ? N>100000 || M>420000 || B!=66 || D || Flags :
+                     N>65536 || M>300000 || B>64 || D>16 || Flags>3) ||
             W!=9+(B?5u:0u)+6*D || Size!=32+4*(N*W+M)) return false;
         const Byte* Base=Source+32;
         for (U32 I=0;I<N;++I)

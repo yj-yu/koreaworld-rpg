@@ -109,7 +109,7 @@ public:
         std::memcpy(Links.data(),Rows,Links.size()*sizeof(Link));
         return true;
     }
-    template<class Buffer> void Turn(const KoopOutfit::View& V,const Closeup& G,Buffer& Points,Buffer& Normals) const
+    template<class Buffer,class Poses> void Turn(const Poses& V,const Closeup& G,Buffer& Points,Buffer& Normals) const
     {
         if (Links.empty() || (!G.Yaw && !G.Pitch)) return;
         const auto Origin=[&](Step S)

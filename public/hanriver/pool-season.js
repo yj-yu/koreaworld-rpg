@@ -10,12 +10,19 @@ export function poolFull(id = '', t = Date.now(), q = typeof location < 'u' ? ne
   if (d.getUTCFullYear() < SHUT.until && SHUT.ids.includes(id.slice(0, 8))) return false;
   return q ? q === 'green' || q === 'summer' : md >= OPEN && md <= CLOSE;
 }
-/** Joints of an empty floor: [[x, z], [x, z]] across the outline P every `step` metres, along its longest side and square to it */
-export function joints(P, step = 5) {
+// Coordinates across the long and short sides, with origin at the outside limits of the floor.
+export const jointStep = 5, jointHalfWidth = .03;
+export function jointAxes(P) {
   let u = 1, v = 0, m = 0; P.forEach((a, i) => { const b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > m) { m = l; u = (b[0] - a[0]) / l; v = (b[1] - a[1]) / l; } });
-  const out = [];
-  for (const [c, s] of [[u, v], [-v, u]]) { // s1: along the line, s2: across it
+  return [[u, v], [-v, u]].map(([c, s]) => { // s1: along the line, s2: across it
     const L = P.map(([x, z]) => [x * c + z * s, z * c - x * s]), lo = Math.min(...L.map(p => p[1])), hi = Math.max(...L.map(p => p[1]));
+    return { c, s, L, lo, hi };
+  });
+}
+/** Joints of an empty floor: [[x, z], [x, z]] across the outline P every `step` metres, along its longest side and square to it */
+export function joints(P, step = jointStep) {
+  const out = [];
+  for (const { c, s, L, lo, hi } of jointAxes(P)) {
     for (let w = lo + step / 2; w < hi; w += step) {
       const X = []; L.forEach((a, i) => { const b = L[(i + 1) % L.length]; if (a[1] > w !== b[1] > w) X.push(a[0] + (b[0] - a[0]) * (w - a[1]) / (b[1] - a[1])); });
       X.sort((a, b) => a - b); for (let i = 0; i + 1 < X.length; i += 2) if (X[i + 1] - X[i] > .3) out.push([X[i], X[i + 1]].map(t => [t * c - w * s, t * s + w * c]));

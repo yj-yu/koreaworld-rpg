@@ -496,6 +496,12 @@ export function basinJets(x, y, z, r, main, n, small, share) {
     ...ring(6, (a, i) => ({ at: [x + .3 * Math.cos(a), y, z + .3 * Math.sin(a)], h: main * .7, phase: i * .5, still: .4, glow: POOL })),
     ...ring(n, (a, i) => ({ at: [x + Math.sin(a) * r * share, y, z + Math.cos(a) * r * share], h: small, phase: i * .52, glow: POOL, splash: .36 }))];
 }
+// The offline garden cook uses the same bowl, gravity and cutoff.
+export function gardenBowl() {
+  const { at, reach } = PLACES.seokjojeon;
+  return { jets: at(), reach, gravity: G, arc: ARC };
+}
+
 // Seokjojeon garden: four bronze figures spout into the bowl (they come with the surveyed building).
 // The spray in the middle is PLACES.seokjojeon.
 export function gardenJets(cx, y, cz) {

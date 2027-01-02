@@ -9,6 +9,8 @@ import { encodeFrame } from './protocol.mjs';
 import { gaitBlock,withLayers,frameWriter } from './layers.mjs';
 import { faceBlock } from './faces.mjs';
 import { citizenRigs } from './models.mjs';
+import { labHex,packLin,SHOW_L } from '../../../public/avatar/look.js';
+import { skinTone } from '../../../public/people/faces.js';
 import { tuckWaist,fitWaist } from './waist.mjs';
 import { coverWrists,fitCuffs,measureRoom } from './arm-room.mjs';
 import { compile } from '../../../scripts/lib/cxx.mjs';
@@ -187,6 +189,17 @@ try {
   const repeated=Buffer.from(full);
   repeated.write('FAC1',16+base.length);
   save('Repeated.kxl',repeated);
+  // Compare the native relative colour transfer with the source range
+  // from avatar/look.js and the lightness correction in people/wardrobe.
+  const tone=(l,a,b)=>skinTone((l+SHOW_L)*.82,a,b);
+  const reference=tone(62.7,11.6,17.8),samples=[];
+  for(let l=54;l<=72;l++) for(let a=6;a<=16;a++) for(let b=13;b<=23;b++) {
+    const entry=Buffer.alloc(16);
+    entry.writeUInt32LE(packLin(labHex(l+SHOW_L,a,b)));
+    tone(l,a,b).forEach((value,i)=>entry.writeFloatLE(value/reference[i],4+4*i));
+    samples.push(entry);
+  }
+  save('Tones.bin',Buffer.concat(samples));
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/faces.cpp',import.meta.url));
   const bin=join(dir,'expression');
   const flagsCpp=process.argv.includes('--sanitize')

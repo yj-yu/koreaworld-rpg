@@ -23,6 +23,13 @@ int main(int Argc, char** Argv)
     {
         const auto Left = RoadBeam(1,0,0,Bits,1);
         const auto Right = RoadBeam(1,0,0,Bits,-1);
+        if (Bits == 24)
+        {
+            const auto Rain = RoadBeam(0,2,1,Bits,0);
+            if (Left.Low || Left.Tail || Left.Amber || Right.Low || Right.Tail || Right.Amber ||
+                Rain.Low || Rain.Tail || Rain.Amber) return 63;
+            continue;
+        }
         if (Left.Amber != float(Bits%2) || Right.Amber != float((Bits/2)%2) ||
             Left.Low != 1 || Left.Tail != Right.Tail || ((Left.Tail>.9f) != bool(Bits&4))) return 61;
     }

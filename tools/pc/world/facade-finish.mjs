@@ -4,11 +4,26 @@
 import { wallClass,cladding,finish } from '../../../public/props-ext/facade-relief.js';
 import { aptWall,schemeOf } from '../../../public/structs/house-types.js';
 
-export const CURTAIN=7; // glass towers, a class of its own here
+// Class 7 with metal is a glass tower. With plain cladding it is a wall with piers.
+export const CURTAIN=7,ESTATE=8;
 export const TILE=0,STONE=1,METAL=2,PLAIN=3;
-// Five bits survive the 8-bit vertex colour of the engine. Alpha 1 means "no class".
-export const facadeCode=(kind,skin)=>(kind*4+skin+.5)/32;
-export const readFacade=a=>a>=1?null:{kind:Math.floor(a*32)>>2,skin:Math.floor(a*32)&3};
+// Keep all 32 old combinations unchanged. In an 8-bit vertex colour those
+// centres end in 3 or 4 modulo 8. Use 1 and 6 within the old tower range
+// for registered apartments. Older materials still read a tower, and 255
+// still means "no class". See estateTone in the original facade module.
+export function facadeCode(kind,skin,D=6090) {
+  if (kind!==ESTATE) return (kind*4+skin+.5)/32;
+  const plan=Math.round(D/10)%100,accent=D<6500?0:D<7500?1:2;
+  // Frames use their own wall colour. Columns and stripes have three accents.
+  const slot=plan===9?0:(plan===10?1:4)+accent;
+  return (225+8*(slot>>1)+5*(slot&1))/255;
+}
+export function readFacade(a) {
+  if (a>=1) return null;
+  const byte=Math.round(a*255),low=byte&7;
+  if (byte>=225 && byte<=249 && (low===1 || low===6)) return {kind:ESTATE,skin:PLAIN};
+  return {kind:Math.floor(a*32)>>2,skin:Math.floor(a*32)&3};
+}
 
 // Skins of the tables in facade-relief.js, by the same steps. Compare claddingOf and finishOf in the wall shader.
 const CLAD=[[-9,TILE],[.16,STONE],[.34,METAL],[.5,STONE],[.66,METAL],[.8,TILE],[.92,METAL]];
@@ -26,6 +41,30 @@ function skinned(kind,r,g,b) {
   const sum=Math.max(r+g+b,1e-4);
   if (kind===0) return [pick(CLAD,(b-r)*10/sum-.55),cladding(r,g,b)];
   return [pick(FINISH,(r-b)/sum),finish(r,g,b)];
+}
+
+// On a slope the two ends can straddle a regional repaint threshold.
+// Interpolating their classes would invent several window patterns on
+// one wall. Follow wallFaces and faceWindows: the end with smaller
+// x*nz - z*nx sets the finish. Keep the darker foot of that same end.
+function matchWallEnds({idx,pos,norm},tags,out) {
+  for(let i=0;i+5<idx.length;i+=3) {
+    const a=idx[i];
+    if (tags[a*2+1]!==1 || a!==idx[i+3]) continue;
+    // chunk-worker's q(a,b,e,f) reverses each triangle for a back face.
+    const reversed=idx[i+1]===idx[i+5];
+    if (!reversed && idx[i+2]!==idx[i+4]) continue;
+    const b=idx[i+(reversed?2:1)],e=idx[i+(reversed?1:2)],f=idx[i+(reversed?4:5)];
+    i+=3;
+    const alpha=out[a*4+3];
+    if (alpha===out[b*4+3] && alpha===out[e*4+3] && alpha===out[f*4+3]) continue;
+    if ([b,e,f].some(v=>tags[v*2]!==tags[a*2] || tags[v*2+1]!==1)) continue;
+    const left=(pos[b*3]-pos[a*3])*norm[a*3+2]-(pos[b*3+2]-pos[a*3+2])*norm[a*3];
+    const [A,B,E,F]=left<0?[b,a,e,f]:[a,b,f,e];
+    out.copyWithin(B*4,A*4,A*4+4);
+    out.copyWithin(F*4,E*4,E*4+4);
+    out[A*4+3]=out[B*4+3]=out[E*4+3];
+  }
 }
 
 // part: a wall or detail mesh of the chunk worker, tags: from windowCoordinates. Returns RGBA per vertex.
@@ -56,11 +95,12 @@ export function facadeColours(part,tags,group) {
           if (kind===0 || body.every((v,k)=>v===[r,g,b][k])) [skin,rgb]=skinned(kind,...body);
         }
         // A wall without windows is render, unless it is brick.
-        if (windowed || kind===4) alpha=facadeCode(kind,skin);
+        if (windowed || kind===4) alpha=facadeCode(kind,skin,D);
       }
     }
     for(let k=0;k<3;k++) out[i*4+k]=Math.min(1,Math.max(0,rgb[k]));
     out[i*4+3]=alpha;
   }
+  if (group==='wall' && tags && part.idx && norm && detail) matchWallEnds(part,tags,out);
   return out;
 }

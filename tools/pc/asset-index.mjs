@@ -6,11 +6,22 @@ import { closeSync,constants,fstatSync,lstatSync,openSync,readdirSync,readSync }
 import { join } from 'node:path';
 import { runtimeFiles } from './runtime-index.mjs';
 import { resolveSites } from './world/landmark-rows.mjs';
+import { parkFiles } from './world/park-sites.mjs';
+import { yardFiles,yards,yardRows,yardTiles,yardWalls } from './world/yard-sites.mjs';
+import { gateFiles,domeInputs,domeSource } from './world/hall-inputs.mjs';
 import { heroImages,headerEnd } from './hero-images.mjs';
 
 const roots=['public','src','data'],entries=['world.json','index.html'];
 const part=s=>s==='.well-known'||(!s.startsWith('.')&&/^[\p{L}\p{M}\p{N} _.,+@&!()-]+$/u.test(s));
 const script=/^(public|src)\/.*\.m?js$/;
+// These web models also add geometry after the initial GLB load.
+function liveModel(file) {
+  if (gateFiles.includes(file) || /^src\/landmarks\/jamsil-[\w-]+\.js$/.test(file))
+    return 'models/heroes/jamsil-stadium';
+  if (domeInputs.includes(file)) return domeSource;
+  if (/^src\/landmarks\/(?:worldcup\.js|worldcup-layout\.json|grandstand\.js)$/.test(file))
+    return 'models/heroes/worldcup';
+}
 // Keep ignored raw downloads and local population build shards out of
 // both the scan and the report. Retain published game tables and models.
 const localSource=path=>/(?:^|\/)(?:raw|hdmap-raw)(?:\/|$)|\/KO-OP-NGII-[^/]*\.zip$|^data\/ko-personas-(?:10pct|51m)\/[^/]+\.parquet$/i.test(path);
@@ -60,8 +71,9 @@ function fingerprint(path,temp,chunks,hero) {
 }
 
 export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFiles(root))) {
-  const metadata=new Map(),images=new Map();
-  const rows=[],scripts=new Set(),temp=Buffer.allocUnsafe(512*1024);
+  const metadata=new Map(),images=new Map(),builders=new Map(),stands=new Map();
+  const rows=[],scripts=new Set(),temp=Buffer.allocUnsafe(512*1024),live=new Map();
+  const outdoor=new Set(yards.flatMap(s=>yardFiles(s.id)));
   const total={files:0,bytes:0,observed:0,offline:0};
   function visit(file) {
     const path=join(root,file),s=lstatSync(path,{throwIfNoEntry:false});
@@ -75,7 +87,19 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
       }
       return;
     }
-    if (script.test(file)) {scripts.add(file);return;}
+    const model=liveModel(file);
+    if (model) {
+      if (!live.has(model)) live.set(model,createHash('sha256'));
+      live.get(model).update(file).update(fingerprint(path,temp).sha256);
+    }
+    if (script.test(file)) {
+      scripts.add(file);
+      if (outdoor.has(file) || /^public\/landmarks\/|^src\/landmarks\/(?:index|glass-paint)\.js$|^src\/surface-highlights\.js$/.test(file))
+        builders.set(file,fingerprint(path,temp).sha256);
+      if (/^src\/landmarks\/(?:ballpark[\w-]*|grandstand|parks\/[\w-]+)\.js$/.test(file))
+        stands.set(file,fingerprint(path,temp).sha256);
+      return;
+    }
     if (!s.isFile() || !inputPath(file)) throw Error('Unexpected game input '+file);
     // Derive site records from exactly the bytes that were hashed.
     const hero=file.startsWith('public/models/heroes/') && file.endsWith('.glb');
@@ -105,7 +129,8 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
     row.requestedBy=row.requestedBy.filter(caller=>scripts.has(caller));
   const report={format:1,total,rows};
   if (metadata.size===geography.length) {
-    const [meta,world,{origin,terrain}]=geography.map(f=>JSON.parse(metadata.get(f)));
+    const [meta,world,manifest]=geography.map(f=>JSON.parse(metadata.get(f)));
+    const {origin,terrain}=manifest;
     // Live ground can change with no edit to the model or source datum.
     // Fixed walls and floating objects never use a terrain sample.
     const local=new Set(terrain?.tiles);
@@ -115,8 +140,35 @@ export function assets(root,loaded=new Set(),activity,offline=new Set(runtimeFil
       const x=Math.floor((row.x+dx)/terrain.tileSize),z=Math.floor((row.z+dz)/terrain.tileSize);
       if (local.has(x+','+z)) return 'public/'+terrain.template.replace('{tx}',x).replace('{tz}',z);
     };
-    report.sites=resolveSites(meta,world,origin).map(({site,row})=>({
+    // Procedural models share the game's dimensions, lighting and assembler.
+    // A change to an individual builder only invalidates that site's model.
+    const common=[meta.specs,meta.matCfg,world.todPresets,builders.get('public/landmarks/shapes.js'),
+      ...[...builders].filter(([file])=>file.startsWith('src/'))];
+    const stadium=[...stands].filter(([file])=>!file.includes('/parks/'));
+    // A park fits the entire playing surface and the walk up from the
+    // street. Include adjacent local tiles inside that footprint.
+    const apron=({x,z,radius})=>{
+      const files=[];
+      if (terrain) {
+        if (!Number.isFinite(terrain.tileSize) || terrain.tileSize<=radius) throw Error('Invalid park tile size');
+        const tile=p=>Math.floor(p/terrain.tileSize);
+        for (let a=tile(x-radius);a<=tile(x+radius);a++)
+          for (let b=tile(z-radius);b<=tile(z+radius);b++)
+            if (local.has(a+','+b)) files.push('public/'+terrain.template.replace('{tx}',a).replace('{tz}',b));
+      }
+      return files;
+    };
+    const cooks=new Map([...live].map(([name,hash])=>[name,hash.digest('hex')]));
+    const locations=[...resolveSites(meta,world,origin),...yardRows(origin,scripts)];
+    report.sites=locations.map(({site,row})=>({
       id:row.id,asset:row.asset,tile:row.tile,ground:ground(row),
+      ...(site.yard ? {apron:yardTiles(row,manifest),builder:createHash('sha256').update(JSON.stringify(
+        [yardFiles(row.id).map(file=>[file,builders.get(file)]),yardWalls(row,locations)])).digest('hex')} :
+        site.park ? {apron:apron(row),builder:createHash('sha256').update(JSON.stringify(
+        [stadium,stands.get(parkFiles.get(row.id))])).digest('hex')} :
+        !site.glb ? {builder:createHash('sha256').update(JSON.stringify(
+          [common,builders.get('public/landmarks/'+row.id+'.js')])).digest('hex')} : {}),
+      ...(cooks.has(row.asset)?{builder:cooks.get(row.asset)}:{}),
       ...(images.has(row.asset)?{images:images.get(row.asset)}:{}),
       sha256:createHash('sha256').update(JSON.stringify([site,row])).digest('hex')
     }));
@@ -135,7 +187,10 @@ function sites(data) {
         typeof row.asset!=='string' || !/^models\/(?:[\w-]+\/)*[\w-]+$/.test(row.asset) || row.asset.length>512 ||
         (row.images!==undefined && (!Array.isArray(row.images) || !row.images.every(uri=>heroImages.includes(uri)))) ||
         (row.ground!==undefined && (!inputPath(row.ground) || !row.ground.startsWith('public/chunks/'))) ||
+        (row.apron!==undefined && (!Array.isArray(row.apron) || row.apron.length>(yards.some(s=>s.id===row.id)?48:9) ||
+          row.apron.some(f=>!inputPath(f) || !f.startsWith('public/chunks/')))) ||
         !Array.isArray(row.tile) || row.tile.length!==2 || !row.tile.every(n=>Number.isSafeInteger(n) && Math.abs(n)<=10000) ||
+        (row.builder!==undefined && (typeof row.builder!=='string' || !/^[a-f0-9]{64}$/.test(row.builder))) ||
         typeof row.sha256!=='string' || !/^[a-f0-9]{64}$/.test(row.sha256))
       throw Error('Invalid landmark inventory row');
     map.set(row.id,row);
@@ -150,12 +205,14 @@ export function siteChanges(before,after,files=assetChanges(before,after)) {
   const manifest=changed.has('public/chunks/manifest.json');
   for (const id of [...new Set([...(a?.keys()??[]),...b.keys()])].sort()) {
     const old=a?.get(id),current=b.get(id),ref=current??old;
-    const model=changed.has('public/'+ref.asset+'.glb') ||
+    const model=!!(old && current && old.builder!==current.builder) || changed.has('public/'+ref.asset+'.glb') ||
       !!current?.images?.some(uri=>changed.has('public/models/heroes/'+uri));
     // Earlier reports still identify changed models, images and local ground files.
     // A manifest can switch to regional terrain while both files remain.
     const terrain=changed.has(current?.ground) || changed.has(old?.ground) ||
-      !!(manifest && current && old && current.ground!==old.ground);
+      [current,old].some(site=>site?.apron?.some(file=>changed.has(file))) ||
+      !!(manifest && current && old && (current.ground!==old.ground ||
+        JSON.stringify(current.apron)!==JSON.stringify(old.apron)));
     if (!model && !terrain && (!a || (old?.sha256===current?.sha256 && old?.asset===current?.asset &&
         old.tile.every((n,i)=>n===current.tile[i])))) continue;
     const change=!current?'removed':a && !old?'added':model?'model':terrain?'ground':'placement';
