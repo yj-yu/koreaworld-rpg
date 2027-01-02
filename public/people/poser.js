@@ -201,6 +201,8 @@ export function createPoser(bank, person) {
       [A.a, A.b, W].forEach((j, n) => { lq[j] = slerp(was[n], lq[j], w); }); again(`UpperArm.${s}`);
       if (!g.keep) { const h = turnsOf(hand, s); for (let i = 0; i < h.length; i += 2) lq[h[i]] = slerp(lq[h[i]], h[i + 1], w); } hold[s] = g.holds || hold[s];
     },
+    // lifts a whole arm out to its side by an angle, hand and elbow as they are
+    aside(s, angle) { spin(`UpperArm.${s}`, axisQ(0, 0, 1, (s === 'L' ? 1 : -1) * angle * o.w)); again(`UpperArm.${s}`); },
     fingers(s, hand, k = 1) { const h = turnsOf(hand, s), w = clamp(o.w * k, 0, 1); for (let i = 0; i < h.length; i += 2) lq[h[i]] = slerp(lq[h[i]], h[i + 1], w); },
     mood(m) { for (const k in m) mood[k] = (mood[k] || 0) + m[k] * o.w; },
     // a direction of the modelled pose, gone along with a bone by the part k

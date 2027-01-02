@@ -187,7 +187,20 @@ const LIST = {
     const palm = put(1, .050), tips = put(2, .046), top = put(0, .030), into = o.along(`UpperLeg.${s}`, [-POUCH.dir[0] * k, 0, -POUCH.dir[2]], .75);
     o.hand(s, { point: palm, palm: [into[0] * k, into[1], into[2]], fingers: [(tips[0] - top[0]) * k, tips[1] - top[1], tips[2] - top[2]], pole: [.75, -.1, -1], hand: 'rest', via: 'palm' });
   }],
-  bag: [0, (o) => { o.hand(o.side, { off: [.10, -1.14, .03], palm: [-1, 0, .1], fingers: [.02, -1, .05], pole: [.5, -.3, -1], hand: 'bag', k: .75 }); }, { need: 'handbag' }],
+  // An arm that swings free beside a wide coat. The recordings know a bare body, so the hand of every second step went into the cloth
+  // and was gone. The coat is taken as an oval as wide as it was measured (lap.js) and .24 m deep to the front and back (estimate).
+  beside: [0, (o) => {
+    const s = o.side, k = s === 'L' ? 1 : -1, z = o.scale, a = o.joint(`UpperArm.${s}`), h = o.joint(`UpperLeg.${s}`), w = o.joint(`Wrist.${s}`), fall = a[1] - w[1], row = (h[1] - w[1]) / z / .08; if (!o.arg || fall < .25 * z || row < -2) return;
+    let wide = 0; for (let j = max(0, Math.floor(row)); j <= row + 2; j++) wide = max(wide, o.arg[j] || 0); if (!wide) return;
+    const across = k * h[0] + wide, oval = Math.sqrt(max(0, 1 - ((w[2] - h[2]) / (.24 * z)) ** 2)), deep = across * oval + .030 * z - k * w[0]; if (deep > 0) o.aside(s, min(.45, deep / fall));
+  }],
+  // arg.beside: how far the clothes stand out beside the hip (lap.js). Hand and bag hang next to a flared coat, not in it; the cloth
+  // gives way by 2 cm. The recorded arm keeps a quarter of its say, so the goal lies as much farther out.
+  bag: [0, (o) => {
+    const s = o.side, k = s === 'L' ? 1 : -1, z = o.scale, rows = o.arg?.beside; let out = .10;
+    if (rows) { const a = o.joint(`UpperArm.${s}`), h = o.joint(`UpperLeg.${s}`), w = o.joint(`Wrist.${s}`)[0] * k, clear = h[0] * k + max(0, ...rows.slice(1)) + .045 * z; out = min(.55, max(out, ((clear - .25 * w) / .75 - a[0] * k) / o.arm)); }
+    o.hand(s, { off: [out, -1.14, .03], palm: [-1, 0, .1], fingers: [.02, -1, .05], pole: [.5, -.3, -1], hand: 'bag', k: .75 });
+  }, { need: 'handbag' }],
   tote: [0, (o) => { o.hand(o.side, { at: 'strap', off: [.0, -.06, .035], palm: [-.35, .1, -1], fingers: [-.75, .6, -.1], pole: [.6, -1, -.1], hand: 'loose', via: 'grip' }); }, { need: 'tote' }],
   hug_bag: [0, (o) => { both(o, (s, k) => o.hand(s, { at: 'belly', off: [k > 0 ? .02 : .0, k > 0 ? .02 : -.06, .16], palm: [-.2, 0, -1], fingers: [-1, .1, -.1], pole: [.9, -.9, -.2], hand: 'loose' })); }, { need: 'paper-bag' }],
   umbrella: [0, (o, t) => { if (o.arg?.axis) return holdShaft(o); o.hand(o.side, { off: [-.10, -.26 + .004 * sin(t * 2), .42], palm: [-1, 0, -.10], fingers: [-.10, .06, 1], pole: [.45, -1, -.35], hand: 'shaft', via: 'grip', level: true }); }, { need: 'umbrella' }],
