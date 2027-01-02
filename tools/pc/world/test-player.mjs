@@ -45,7 +45,7 @@ async function visit({place,vehicle,weather,index,capture}) {
     if (start.onFoot) {
       assert.ok(Math.abs(play.st.camYaw-(start.yaw-Math.PI))<1e-6);
       let rise=0;
-      const frames=place==='deoksu-bridge' ? 32 : place==='hyangwonjeong' ? 28 : 18;
+      const frames=({'deoksu-bridge':32,hyangwonjeong:28,donhwamun:48,'daehanmun-gate':28})[place]??18;
       for (let i=0;i<frames;++i) {
         const y=play.st.pos.y;
         await step(10,'KeyW','ShiftLeft');
@@ -139,7 +139,7 @@ else {
   assert.throws(()=>origin({place:'bad'}));
   assert.throws(()=>origin({place:'busan',lat:'35',lon:'129'}));
   assert.throws(()=>origin({lat:'0',lon:'0'}));
-  for (const id of ['songdo-campustown-rise-a','bosingak']) {
+  for (const id of ['songdo-campustown-rise-a','bosingak','daehanmun','changdeokgung-donhwamun']) {
     const {x,z}=landmarks.find(row=>row.id===id);
     assert.deepEqual(origin({place:id}),{x,z,street:true,faceLandmark:true});
     assert.throws(()=>origin({place:id,lat:'35',lon:'129'}));

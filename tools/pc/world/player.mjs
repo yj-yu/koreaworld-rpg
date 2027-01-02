@@ -72,7 +72,7 @@ export async function drive(argv=process.argv.slice(2)) {
   if (values.list) {
     console.log('장소 / Places', ['campus',...places.map(p=>p.key)].join(' '));
     console.log('웹 랜드마크 ID도 사용 가능 / Also accepts browser landmark IDs',landmarks.length);
-    console.log('다리 앞에서 출발 / Palace walks',walks.join(' '));
+    console.log('궁궐 앞에서 걷기 / Palace walks',walks.join(' '));
     console.log('차량 / Vehicles',Object.keys(refs).join(' '));
     return;
   }
