@@ -11,6 +11,7 @@ import { ROLES, roleOf } from './roles.js';
 const DRIVE = ['taxi', 'street', 'delivery'];
 /** n 채울 횟수, of 세는 일(없으면 모든 일), what 그 일의 이름, go 그 일을 시작하는 직업, after 먼저 열려 있어야 하는 직업, lic 시험, real 실제 요건 */
 export const RULES = {
+  football: { n: 0, what: '아무 일', lic: '프로축구 입단 테스트', real: '축구 규칙 4문제 중 3문제를 맞히면 입단할 수 있어요. 게임용 테스트예요.' },
   baseball: { n: 0, what: '아무 일', lic: '프로야구 입단 테스트', real: '야구 규칙 4문제 중 3문제를 맞히면 입단할 수 있어요. 게임용 테스트예요.' },
   fish: { n: 5, what: '아무 일', go: 'taxi', lic: '어선 안전조업 시험', real: '어선 선장은 해마다 안전조업교육을 4시간 받아요' },
   snow: { n: 6, of: DRIVE, what: '택시나 배달', go: 'taxi', lic: '제설 작업 실무 시험', real: '차도에서는 제설차를 몰고 보도에서는 눈삽을 밀어요' },

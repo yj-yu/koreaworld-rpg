@@ -391,7 +391,17 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     assert.equal(ci.current?.label, J.t.seatOrder);
     ci.use();
     assert.ok(ci.open, 'the next offer opens the menu');
-    ci.close(); ci.update(.2);
+    ci.close();
+    ci.use();
+    assert.ok(st.seat.netPose() && !ci.open, 'the press that closed the menu cannot also leave the chair');
+    tick();
+    assert.equal(ci.current?.label, J.t.seatOrder, 'the order prompt returns on the next frame');
+    ci.use();
+    assert.ok(ci.open);
+    ci.use(); // Dismiss with E, then press again before the next frame.
+    ci.use();
+    assert.ok(st.seat.netPose() && !ci.open);
+    tick();
     keys.clear(); st.seat(1 / 30);
     assert.ok(st.seat.netPose(), 'releasing the stick keeps the chair');
     keys.add('KeyA'); st.seat(1 / 30);
@@ -444,7 +454,14 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     await ci.run(c);
     const again = async () => {
       ci.run({kind:'seat', x:-.35, z:-2.75, y:0, yaw:Math.PI, seatHeight:.47});
-      await ci.run({...c, inRoom:true}); await pay(all('ci-row')[1]);
+      ci.update(.2); ci.use(); ci.update(.2);
+      assert.ok(ci.open);
+      await pay(all('ci-row')[1]);
+      // A second E two frames after confirming used to cancel this order.
+      for (let i = 0; i < 2; i++) { st.seat(1 / 60); ci.update(1 / 60); }
+      ci.use();
+      assert.ok(ci.open && st.seat.netPose(), 'still seated with the waffle on the way');
+      ci.close();
     };
     await again();
     keys.add('KeyW'); st.seat(1/60); keys.clear();

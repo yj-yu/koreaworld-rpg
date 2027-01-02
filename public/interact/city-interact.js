@@ -793,7 +793,12 @@ export async function createCityInteract(g) {
     el('button', 'ci-x', T.close, ft).onclick = close;
     D.exitPointerLock?.();
   }
-  function close() { panel.classList.remove('ci-song-list', 'ci-side'); open = false; panel.innerHTML = ''; panel.style.display = ''; closeInfo(); }
+  function close() {
+    panel.classList.remove('ci-song-list', 'ci-side'); open = false; panel.innerHTML = ''; panel.style.display = ''; closeInfo();
+    // The menu hid the chair's action. A repeat press in this gap must
+    // not stand the diner up and cancel an unserved order.
+    if (inside && seatAt) { seatAt.waitScan = true; scanT = 0; }
+  }
   // Same order as the minimap and NPCs. A free walk keeps ticking within a sky preset.
   const hourNow = () => {
     const game = globalThis.__game, fixed = game?.hour;
@@ -2180,7 +2185,7 @@ export async function createCityInteract(g) {
     if (scannedHome !== activeHome()) return true;
     if (!scannedHome && !inside && (checking?.() || st.activityTrip?.pending?.() || globalThis.__game?.visit?.settling)) return true;
     if (seatAt && lostSeat(seatAt)) { stand(); return true; }
-    if (seatAt?.waitScan) return true; // retry between sitting and the first order prompt
+    if (seatAt?.waitScan) return true; // sitting down or returning from the menu
     if (seatAt && !cur) { if (seatAt.path) seatAt.leave ||= Math.max(.05, seatAt.t); else stand(); return true; }
     if (!cur) return !!inside || !!st.home?.active || !!globalThis.__game?.visit?.reservesKey;
     if (cur.kind === 'till') { till?.press(); return true; } // the prompt stays: a press only hurries or answers

@@ -37,6 +37,8 @@ function validQuest(k,value) {
   // quests.js initializes jumps even on a new game. Both it and the job
   // streak belong to the player, while the wallet stays with the citizen.
   if (['visited','jobsDone','jumps','gates','career'].includes(k)) return records(value,count);
+  if (k==='football') return fields(value,['slot','games','ticks','goals','passes','tackles','saves','earned','fixture','through','bonus']) &&
+    Object.values(value).every(count) && value.slot<22;
   if (k==='baseball') return fields(value,['club','order','games','pa','hits','hr','rbi','walks','bf','pitches','so','steals','catches','earned']) &&
     Object.values(value).every(count) && value.club<10 && value.order<10;
   if (k==='shift') return fields(value,['n','at']) && count(value.n) && value.n>0 && count(value.at);
