@@ -4108,10 +4108,25 @@ body.photo-mode #view-hint{display:none}`;
         };
       }
       const visited = new Set(boundaryState.visited), route = boundary.core.active;
+      const lastMiddleHub = [...visited].reverse().find(name => {
+        const i = route.stops.findIndex(s => s.name === name);
+        return i > 0 && i < route.stops.length - 1;
+      });
+      const reverseDirection = boundaryState.active?.direction === -1 ? 1 : -1;
       return {
         got: false, title: `🧭 ${route.name || route.id} (${visited.size}/${route.stops.length})`,
         desc: route.stops.map(s => `${visited.has(s.name) ? '✅' : boundaryState.next?.stop?.name === s.name ? '➡️' : '⬜'} ${s.icon} <span>${s.name}</span>`).join(SEP),
-        btns: [['🧭 다음 거점 표시', () => tourDest()], [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary]],
+        btns: [
+          ['🧭 다음 거점 표시', () => tourDest()],
+          ...(lastMiddleHub ? [[`↔️ ${lastMiddleHub}에서 ${reverseDirection === -1 ? '역' : '정'}방향 재개`, () => {
+            boundary.resumeAt(lastMiddleHub, reverseDirection);
+            boundarySelection = null;
+            tourDest();
+            save();
+            toast?.(`🧭 ${lastMiddleHub}에서 ${reverseDirection === -1 ? '역' : '정'}방향으로 재개했어요`);
+          }]] : []),
+          [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary],
+        ],
       };
     }
     if (tourSelection?.boundary) return boundaryPicker(x, z);
