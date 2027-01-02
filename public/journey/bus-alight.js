@@ -91,7 +91,8 @@ export function createBusAlightReservation() {
     if (!t || !saved || !Array.isArray(stops)) return null;
     if (saved.next) return reserveNext(t);
     const matches = stops.filter(s => s && s.raw === saved.raw && s.at === saved.at && s.name === saved.name &&
-      (!Number.isInteger(saved.index) || s.index === saved.index));
+      (!Number.isInteger(saved.index) || s.index === saved.index) &&
+      (!Number.isInteger(saved.loop) || !Number.isInteger(s.loop) || s.loop === saved.loop));
     return matches.length === 1 ? reserve(t, matches[0]) : null;
   }
 

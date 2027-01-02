@@ -98,7 +98,7 @@ export function nextStops(r, n = NEXT_N, withRoute = false) {
         const d = Math.max(0, Math.round(acc + e.stopS));
         if (!repeated || (withRoute && announcedRepeat(r, out, e, i, d))) {
           names?.add(name);
-          out.push(withRoute ? { name, d, edge:e, at:e.stopS, raw:e.sn, index:i } : { name, d });
+          out.push(withRoute ? { name, d, edge:e, at:e.stopS, raw:e.sn, index:i, loop:Number.isInteger(r.loop) ? r.loop : null } : { name, d });
         } else if (!seen) seen = new Set();
         seen?.add(e);
       }

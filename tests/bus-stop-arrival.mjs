@@ -35,6 +35,9 @@ assert.equal(saved.route.loop, 0);
 assert.equal(S.matches(saved, { showNo: '순환12', direction: '북쪽', loop: 0 }), true);
 assert.equal(S.matches(saved, { showNo: '순환12', direction: '남쪽', loop: 0 }), false, 'opposite direction cannot resume');
 assert.equal(S.matches(saved, { showNo: '순환12', direction: '북쪽', loop: 1 }), false, 'different loop checkpoint cannot resume');
+const restoreStops = [{ name: '환승센터', raw: edge.sn, at: edge.stopS, index: 0, loop: 0, edge }];
+assert.ok(S.restore(saved, { stops: 3 }, { ...riding, loop: 0 }, restoreStops, A), 'same loop restores the saved reservation');
+assert.equal(S.restore(saved, { stops: 3 }, { ...riding, loop: 1 }, restoreStops, A), null, 'different loop does not restore the saved reservation');
 
 const future = { sn: '다음', stopS: 80, dead: false };
 const ride2 = { ...riding, e: future, seq: [future], s: 70 };
