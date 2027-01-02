@@ -20,7 +20,7 @@ const PATIENCE = [30000, 8000]; // ms a new body may stay hidden: the first one,
 const AIR = 1.6;          // metres above the ground at which nobody shades it any more
 
 export async function createPlayer(host, localSkin) {
-  const stage = await getStage(), stroke = createStroke(); let body = null, turn = 0, worn = '', want = null, cue = '', landed = 0, hit = 0, shade = null, layers = 0, jobs = new Set(), state0 = null, indoors0 = false, lent0, citizen = '', first = '', tall = 0, rise = 0, hanbok = '', tried = 0; const held = new Set(), carried = new Map(), weight = createWeight(16);
+  const stage = await getStage(), stroke = createStroke(); let body = null, turn = 0, worn = '', want = null, cue = '', landed = 0, hit = 0, shade = null, layers = 0, jobs = new Set(), state0 = null, indoors0 = false, lent0, citizen = '', first = '', tall = 0, rise = 0, hanbok = '', tried = 0; const railArg = {}, held = new Set(), carried = new Map(), weight = createWeight(16);
   // gestures that last as long as their reason
   const keep = (name, on, options) => { if (on) { held.add(name); return body.acts.start(name, options); } if (held.delete(name)) body.acts.stop(name); };
   if (globalThis.__koopLib?.assetUrl) void loadStairs(globalThis.__koopLib.assetUrl('data/road-structures.bin'));
@@ -114,7 +114,8 @@ export async function createPlayer(host, localSkin) {
       const order = g && !state.metro && !state.stay && !state.home?.active && !g.interact?.inside && !g.traffic?.riding && g.map?.mission?.();
       carryGoods(body, carried, host, free ? hands || state.hands : null, dt, street, order);
       if (mo.landT > 0 && landed <= 0 && !busy) body.acts.start('land', { arg: { force: mo.landS } }); landed = mo.landT; if (mo.hitT > 0 && hit <= 0) body.acts.start('hit'); hit = mo.hitT;
-      const now = mo.fid && !carried.size && !job?.do && !state.inTalk && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
+      const rail = street ? state.handrail : null; if (rail) { railArg.both = rail.two; railArg.rise = rail.rise; if (rail.two) { railArg.L = own(rail.L); railArg.R = own(rail.R); } else railArg.point = own(rail[rail.side]); } keep('hold_rail', rail, rail && { side: rail.side, arg: railArg });
+      const now = !rail && mo.fid && !carried.size && !job?.do && !state.inTalk && !state.bike ? mo.fid.k : ''; if (now !== cue) { if (cue) body.acts.stop(cue); if (now) body.acts.start(now, { side: mo.fid.s > 0 ? 'R' : 'L' }); cue = now; }
       const still = swim || fly || air || falling || !!state.bike || state.mode === 'drive' || !!job?.still, high = job?.sit || mo.seatHeight; c.gaitMode = still || sitting ? 0 : gait; c.sit = sitting && !!high;
       if (c.sit) { c.st.seatHeight = high; c.st.table = job?.table ?? (mo.tableYaw != null ? .72 : undefined); c.st.tableYaw = asked?.tableYaw; }
       const chat = state.lifeChat, calm = mo.idleW > .1 && !busy; c.hdY = (mo.listenYaw || 0) + (calm ? mo.lookC[0] * mo.idleW : 0) + (busy ? 0 : mo.turn * .3); c.chatGaze.head = (mo.listenPitch || 0) + (calm ? mo.lookC[1] * mo.idleW : 0); c.eyeYaw = chat?.yaw || 0; c.chatGaze.eye = chat?.eye || 0; c.chat = !!chat;

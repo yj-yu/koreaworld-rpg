@@ -167,3 +167,12 @@ Shelter roofs and awnings have space underneath. `public/carjack/street-decks.js
 On a slope or a step each foot of the player finds its own height with `footing` in `public/people/feet.js`. The body goes down until the lower foot stands, the other knee bends, and the soles follow the slope. On a prop, the soles follow its top even when a toe extends beyond the edge. Stairs are walked as a smooth slope, so `public/people/treads.js` tells the feet where each single step lies. New stairs push theirs to `globalThis.__koopTreads` (numbers as in `addTread`), without importing the file.
 
 An outdoor seat needs its height in metres as the eighth value of its line in `public/data/city-interact.json`. Without it the player cannot sit down.
+
+`public/lib/handrails.js` knows where rails lie that a hand can hold: the hand rails of footbridge stairs, the top rails of footbridge
+decks (both follow from `data/road-structures.bin`, exactly as `structs/footbridge-detail.js` draws them) and those of hill walks, which
+`nature/hill-walks.js` leaves in `globalThis.__koopRails` as `[ax, ay, az, bx, by, bz, nx, nz]`: two ends of the bar's top and the direction
+from it to the people. Another module that draws a rail can add its own in the same way. Bridges are laid out square by square when
+somebody comes by, at most 2,500 pieces are kept and 64 new ones taken in at a time. `createGrip()` is one hand on a rail: down it slides,
+up it holds on and moves to the next hold. The player has it through `public/interact/rail.js` (`st.handrail`; standing at a level rail for .9 s
+rests both hands on it), citizens through `habits.js` when `a.rl` is set (`takesRail` in `npc/bridge-walks.js`, shares by age are estimates).
+The gesture is `hold_rail`. Test: `node tests/handrails.mjs`.

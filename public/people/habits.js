@@ -3,11 +3,12 @@
 import { STYLES } from '../npc/walk-style.js';
 import './contact-moves.js';
 import { GESTURES, umbrellaGrip } from './gestures.js';
+import { createGrip } from '../lib/handrails.js';
 
 export const DRAWN = { umbrella: 1, stroller: 2, trolley: 4, bag: 8, dog: 16 };          // things we draw ourselves, so npc-places.js leaves them out
 const HANDS = { cold_step: 2, phone: 2, sleeve: 2, rub: 2, warm: 2, hips: 2, stretch: 2, bounce: 2, shrug: 2, breathe: 0, look: 0 };          // hands a small habit takes, one when not listed
 const STROLLERS = ['#1e3a5f', '#52525b', '#d6c7a1', '#27272a', '#6b7a5a', '#9f1239'], TROLLEYS = ['#1f2a44', '#5b2333', '#2f4f3a', '#4b4b52', '#1c1c1e', '#7a4b6b'], SACKS = ['#2f4f3a', '#8a7b5c', '#1f2a44', '#7a2e2e', '#5b6770'];
-const STRAIGHT = [0, 1, 0];
+const STRAIGHT = [0, 1, 0], onRight = side => side === 'R', leftFull = c => (c.sbg | 0) > 0 || !!c.smk;
 const hex = n => '#' + (n >>> 0).toString(16).padStart(6, '0'), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // What somebody carries by profession and age: the bags of citizen-avatar.js
@@ -20,7 +21,7 @@ export const carriesCane = c => !!c?.carry && !c.carry.w;
 // acts: createActor(). step() once a frame; afterwards `parked` lists what stands beside a seated person, [name, colour, x, z, yaw,
 // height] in metres from their feet, and `drawn` the DRAWN bits.
 export function createHabits(acts, { seed = 0, skirt = false } = {}) {
-  const kept = new Map(), now = new Set(), free = { L: true, R: true }; let cue = 'none', asked = null, waving = false, wave = null, laughed = false, nodded = false, sip = 9 + seed % 17;
+  const kept = new Map(), now = new Set(), free = { L: true, R: true }; let cue = 'none', asked = null, waving = false, wave = null, laughed = false, nodded = false, sip = 9 + seed % 17, rail = null;
   const pick = (want = 'R') => (free[want] ? want : free[want === 'R' ? 'L' : 'R'] ? (want === 'R' ? 'L' : 'R') : null);
   // Keep easing the arm down after a release, but stop drawing
   // its prop before another hand or the ground takes over.
@@ -101,9 +102,11 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
         }
         const mine = carried(c);
         if (mine) {
-          if (mine.name === 'cane') { if (!sitting) keep('own', 'cane', 'R', { need: 'cane', colour: mine.colour, arg: { led: moving } }); }
+          // whoever wants the rail has the bag or the cane in the other hand, and leaves it there
+          const spare = c.rl && free.L && !leftFull(c) ? 'L' : 'R', had = kept.get('own'); if (spare === 'L' && had?.side === 'R' && !had.ending) release(had);
+          if (mine.name === 'cane') { if (!sitting) keep('own', 'cane', spare, { need: 'cane', colour: mine.colour, arg: { led: moving } }); }
           else if (sitting) habits.parked.push([mine.name, mine.colour, .34, .02, 0, c.st?.tableYaw == null ? c.st?.seatHeight || 0 : 0]);
-          else keep('own', mine.gesture, 'R', { need: mine.name, colour: mine.colour });
+          else keep('own', mine.gesture, spare, { need: mine.name, colour: mine.colour });
         }
         const sbg = c.sbg | 0, buy = c.buy?.code === sbg ? c.buy : null;          // buy: carried out of a shop (npc/purchase.js)
         if (sbg && sbg < 4) {
@@ -147,6 +150,9 @@ export function createHabits(acts, { seed = 0, skirt = false } = {}) {
           if (c.xl && !skirt && c.st?.tableYaw == null) keep('legs', 'cross_leg', null, { side: c.xl === 2 ? 'R' : 'L', arg: { free: !(free.L && free.R) } });
         } else if (c.re?.hot || c.re?.pose) { /* street-reacts.js has the hands */ } else if (style === 'call') keep('screen', 'call', grip);
         else if (style === 'screen') keep('screen', 'text', grip, { arg: { one: true } });
+        // the hand rail of a stair (npc/bridge-walks.js says who wants it), with a right hand that is free
+        const bar = c.rl && free.R && !sitting ? (rail ||= createGrip()).step(dt, c.x, c._gy ?? c.y, c.z, c.yaw, moving ? c.gaitSpeed || 1 : 0, onRight) : rail?.drop();
+        if (bar) { const p = near(bar), a = keep('rail', 'hold_rail', 'R', {}); if (a) { p[1] += bar.lift; (a.arg ||= {}).point = p; a.arg.rise = bar.rise; } }
         // sun and rain without an umbrella
         if (moving && !sitting && style !== 'call' && style !== 'screen') { if (c.wet) keep('sky', 'rain_shield', 'R'); else if (c.vis) keep('sky', 'visor', 'R'); }
 
