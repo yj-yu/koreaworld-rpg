@@ -32,3 +32,25 @@ test('saved state restores the selected stop and next service day clears detour 
   assert.equal(restored.state.phase, 'normal');
   assert.equal(restored.state.selectedReplacement, null);
 });
+test('summary uses the live clock and names the next market day after a missed connection', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 360 });
+  service.selectReplacement('hampyeong-market-east');
+  const late = makeMarketSummary(service, {
+    date: new Date('2027-01-12T12:00:00+09:00'),
+    day: 12, minute: 1288, market: true, active: true
+  });
+  assert.equal(late.connection.connected, false);
+  assert.equal(late.connection.nextMarketDay, 17);
+  assert.equal(late.connection.nextMarketDayOffset, 5);
+});
+
+test('changing the replacement stop is reversible and survives a save/reload', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 360 });
+  assert.equal(service.selectReplacement('hampyeong-market-east').id, 'hampyeong-market-east');
+  assert.equal(service.selectReplacement('hampyeong-terminal-west').id, 'hampyeong-terminal-west');
+  assert.equal(service.state.selectedReplacement, 'hampyeong-terminal-west');
+  const restored = createHampyeongMarketDay({ day: 12, minute: 360 });
+  assert.equal(restored.restore(service.save()), true);
+  assert.equal(restored.state.selectedReplacement, 'hampyeong-terminal-west');
+  assert.equal(restored.walkingTransfer('함평터미널', 'hampyeong-terminal-west').minutes, 2);
+});
