@@ -8,6 +8,7 @@ import {missions, progress, assignment, retryRoute} from './campaign.js';
 import {createPlanner, editTrip} from './planner.js';
 import {playTrip} from './play.js';
 import {createThreePath, rewardSummary, reviewEntry, endingStats, threePathJournal, sectionTitle, SECTION_COUNT} from './three-path.js';
+import {trailAccessNotes, trailTitle, trailsForRegion} from './three-trails.js';
 
 function deviceStorage() {
   try { return globalThis.localStorage; } catch { return null; }
@@ -116,7 +117,7 @@ export function openExpedition(ui, storage = deviceStorage()) {
       const details = el('details', '', 'margin:10px 0;padding:8px;border:1px solid #44716f;border-radius:10px');
       const region = provinces.find(p => p.id === entry.region);
       const regionLabel = region ? (en ? region.en : region.ko) : entry.region;
-      el('summary', (index + 1) + '. ' + review.title + ' / ' + regionLabel, 'cursor:pointer;line-height:40px', details);
+      el('summary', (index + 1) + '. ' + review.trail + ' · ' + review.title + ' / ' + regionLabel, 'cursor:pointer;line-height:40px', details);
       el('p', review.description + '\\n' +
         t('경로 서명: ', 'Route signature: ') + review.signature, 'white-space:pre-line;margin:8px 0', details);
       for (const row of review.rows) el('p', (row.section + 1) + '. ' + row.title + ' · ' + row.choice +
@@ -255,13 +256,26 @@ export function openExpedition(ui, storage = deviceStorage()) {
       }
       if (!available) note(t('이곳에서 가능한 과제가 없어요.', 'No assignments available here.'));
     }
-    function threePath(resume) {
+    function threePath(resume, trailId = null) {
       const places = [...index.values()].flat();
       const siteKeys = places.map(place => place.key).filter(Boolean);
       const sites = places.filter(place => place.key).map(place => ({
         key: place.key, ko: place.row?.[2] || place.key, en: place.row?.[3] || place.key,
       }));
       const savedPath = pathLog.active;
+      if (!resume && !savedPath && !trailId) {
+        const {act} = screen(t('세 길 선택', 'Choose a regional trail'));
+        act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
+        note(t('현장 접근 조건에 따라 다음 구간과 답사 결말이 달라집니다.',
+          'Access conditions change the next section and the ending.'));
+        const availableTrails = trailsForRegion(region);
+        for (const trail of availableTrails) act(trail.ko + ' / ' + trail.en,
+          () => threePath(false, trail.id), true);
+        if (!availableTrails.length) note(t('이 권역에는 세 길 전용 자료가 없어 공통 답사로 진행합니다.',
+          'This region has no named trail pack; shared fieldwork is available.'));
+        act(t('세 길 공통 답사', 'Shared fieldwork'), () => threePath(false, 'generic'), !availableTrails.length);
+        return;
+      }
       if (savedPath && savedPath.en !== en) {
         const {act} = screen(t('언어를 바꾸면 이어할 수 있어요', 'Switch language to resume'));
         act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
@@ -292,7 +306,7 @@ export function openExpedition(ui, storage = deviceStorage()) {
       let run;
       if (resume && savedPath) {
         try {
-          run = createThreePath({region, seed:savedPath.seed, en}, savedPath);
+          run = createThreePath({region, seed:savedPath.seed, en, trailId:savedPath.trailId ?? 'generic'}, savedPath);
         } catch {
           pathLog.discard();
           run = null;
@@ -300,8 +314,8 @@ export function openExpedition(ui, storage = deviceStorage()) {
       }
       if (!run) {
         const seed = seedFor() + '/three-path';
-        const initial = pathLog.begin({region, seed, en, siteKeys, sites});
-        run = createThreePath({region, seed, en, sites}, initial);
+        const initial = pathLog.begin({region, seed, en, trailId: trailId ?? 'generic', siteKeys, sites});
+        run = createThreePath({region, seed, en, trailId: trailId ?? 'generic', sites}, initial);
       }
       const draw = () => {
         if (run.complete) {
@@ -313,7 +327,7 @@ export function openExpedition(ui, storage = deviceStorage()) {
           if (ending) {
             const labels = rewardSummary(pathLog, en).find(row => row.id === ending);
             note((labels?.rewardClaimed ? '✓ ' : '★ ') + labels.label);
-            note(t('9구간의 관찰을 하나의 결말로 묶었습니다. 새 결말은 한 번만 보상으로 기록돼요.',
+            note(t('[' + trailTitle(run.state.trailId, false) + '] 9구간의 관찰을 하나의 결말로 묶었습니다. 새 결말은 한 번만 보상으로 기록돼요.',
               'The nine observations formed one ending. Each ending reward is recorded only once.'));
             note((result.rewards.length ? '🎁 ' + t('새 결말 보상 획득', 'New ending reward claimed') :
               '✓ ' + t('이미 수집한 결말 보상', 'Ending reward already collected')));
@@ -323,16 +337,18 @@ export function openExpedition(ui, storage = deviceStorage()) {
             (row.rewardClaimed ? ' · ' + t('보상 수령', 'reward claimed') : '')).join('\n'));
           act(t('이번 답사 돌아보기', 'Review this fieldwork'), () => showPathEntry(ending, overview));
           act(t('결말 수집 보기', 'View ending collection'), () => pathCollection(overview));
-          act(t('다른 선택으로 재답사', 'Revisit with different choices'), () => threePath(false), true);
+          act(t('다른 선택으로 재답사', 'Revisit with different choices'), () => threePath(false, run.state.trailId), true);
           return;
         }
         const sectionId = run.state.path?.[run.state.section] ?? run.state.section;
-        const {act} = screen(sectionTitle(sectionId, en));
+        const {act} = screen(trailTitle(run.state.trailId, en) + ' · ' + sectionTitle(sectionId, en));
         act(t('‹ 지역 탐방', '‹ Regional fieldwork'), overview);
+        note(trailAccessNotes(run.state.trailId, en));
         note((run.state.section + 1) + ' / ' + SECTION_COUNT + '  ·  ' +
           t('현장 선택에 따라 다음 구간 자체가 달라집니다.', 'Your field choice changes the next section itself.'));
         const choices = run.choices();
-        for (const option of choices) {
+        const blocked = choices.filter(option => !option.available);
+        for (const option of choices.filter(option => option.available)) {
           const place = option.siteKey && index.values().flatMap(items => items).find(p => p.key === option.siteKey);
           const label = place?.row ? place.row[en ? 3 : 2] : townName(place?.cityId ?? current, en);
           act(option.label + ' · ' + label, () => {
@@ -341,6 +357,7 @@ export function openExpedition(ui, storage = deviceStorage()) {
             draw();
           }, false);
         }
+        if (blocked.length) note(blocked.map(option => '🔒 ' + option.label + ' · ' + option.blockedReason).join('\\n'));
         note(t('관찰 기록은 기기 안에만 저장됩니다. 중간에 닫아도 이 구간부터 이어집니다.',
           'Observations stay on this device. If you close the view, you can resume from this section.'));
         act(t('진행 중인 답사 중단', 'Discard active fieldwork'), () => {

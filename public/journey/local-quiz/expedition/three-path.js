@@ -1,6 +1,7 @@
 // Nine-section fieldwork: choices change the next section, observations and ending.
 // The active run is deliberately small JSON so it survives a reload on a phone.
 import {sequence} from './itinerary.js';
+import {trailAccess, trailFor, trailNext, trailTitle} from './three-trails.js';
 
 export const THREE_PATH_STORAGE_KEY = 'seoulworld.journey.three-path.v1';
 export const THREE_PATH_VERSION = 1;
@@ -99,6 +100,7 @@ export function choiceTitle(section, id, en = false) {
 export function choicesFor(state, en = false) {
   if (!state || !Number.isInteger(state.section) || state.section < 0 || state.section >= SECTION_COUNT) return [];
   const sourceIndex = currentSection(state);
+  const trail = trailFor(state.trailId);
   const source = CHOICES[sourceIndex];
   const seen = new Set(state.observations.flatMap(row => row.tags));
   const random = sequence(state.seed + '/section/' + state.section + '/' + sourceIndex);
@@ -107,11 +109,13 @@ export function choicesFor(state, en = false) {
   const siteRecord = key => state.sites?.find(row => row.key === key) ?? null;
   const unusedSites = sites.filter(site => site && !usedSites.has(site));
   const sitePool = unusedSites.length ? unusedSites : sites;
-  const options = source.map(([id, ko, english, tags], order) => ({
-    id, label: en ? english : ko, detail: en ? english : ko,
-    tags: tags.filter(tag => tag !== 'life' || sourceIndex === 2 || seen.has('life')),
-    order, next: nextSection(sourceIndex, id), section: sourceIndex,
-  }));
+  const options = source.map(([id, ko, english, tags], order) => {
+    const access = trailAccess(state.trailId, state, id);
+    return {id, label: en ? english : ko, detail: en ? english : ko,
+      tags: tags.filter(tag => tag !== 'life' || sourceIndex === 2 || seen.has('life')),
+      order, next: trail.id === 'generic' ? nextSection(sourceIndex, id) : trailNext(state.trailId, sourceIndex, id),
+      section: sourceIndex, available: access.ok, blockedReason: access.reason};
+  });
   // A prior observation changes ordering and therefore the next field decision.
   options.sort((a, b) => (Number(seen.has(b.tags[0])) - Number(seen.has(a.tags[0])) ||
     random() - .5 || a.order - b.order));
@@ -143,6 +147,7 @@ export const endings = {
 function normalize(value) {
   if (!value || value.version !== THREE_PATH_VERSION || !safeText(value.region, 40) ||
       !safeText(value.seed, 120) || typeof value.en !== 'boolean' ||
+      (value.trailId !== undefined && (!safeText(value.trailId, 40) || !trailFor(value.trailId))) ||
       !Number.isInteger(value.section) || value.section < 0 || value.section > SECTION_COUNT ||
       !Array.isArray(value.siteKeys) || value.siteKeys.length > 9 ||
       !value.siteKeys.every(validKey) || !Array.isArray(value.observations) ||
@@ -161,6 +166,7 @@ function normalize(value) {
       siteKey: row.siteKey, ...(row.siteName !== undefined ? {siteName: row.siteName} : {}), tags: row.tags.slice()});
   }
   const result = {version: THREE_PATH_VERSION, region: value.region, seed: value.seed, en: value.en,
+    trailId: value.trailId ?? 'generic',
     section: value.section, path: path.slice(), siteKeys: value.siteKeys.slice(), sites, observations};
   if (value.ending !== undefined && (value.section !== SECTION_COUNT || !Object.hasOwn(endings, value.ending))) return null;
   if (value.ending) result.ending = value.ending;
@@ -168,13 +174,13 @@ function normalize(value) {
 }
 
 export function createThreePath(meta, saved = null) {
-  const {region, seed, en = false, siteKeys = [], sites = []} = meta;
+  const {region, seed, en = false, trailId = 'generic', siteKeys = [], sites = []} = meta;
   const initial = saved ? normalize(saved) : normalize({
-    version: THREE_PATH_VERSION, region, seed, en, section: 0,
+    version: THREE_PATH_VERSION, region, seed, en, trailId, section: 0,
     path: [0], siteKeys: siteKeys.filter(validKey).slice(0, 9),
     sites: sites.filter(validSite).slice(0, 9), observations: [],
   });
-  if (!initial || initial.region !== region || initial.en !== en) throw Error('Invalid three-path state');
+  if (!initial || initial.region !== region || initial.en !== en || initial.trailId !== trailId) throw Error('Invalid three-path state');
   const state = clone(initial);
   const api = {
     get state() { return clone(state); },
@@ -184,7 +190,7 @@ export function createThreePath(meta, saved = null) {
     observe(id, siteKey = null) {
       if (state.section >= SECTION_COUNT) return false;
       const option = api.choices().find(item => item.id === id);
-      if (!option || (siteKey !== null && siteKey !== option.siteKey)) return false;
+      if (!option || !option.available || (siteKey !== null && siteKey !== option.siteKey)) return false;
       state.observations.push({section: state.section, sectionId: currentSection(state), choice: option.id,
         siteKey: option.siteKey ?? '', siteName: option.siteName ?? '', tags: option.tags.slice()});
       state.path.push(option.next);
@@ -199,7 +205,7 @@ export function createThreePath(meta, saved = null) {
 function blank() { return {version: THREE_PATH_VERSION, active: null, completed: [], rewards: []}; }
 
 function validCompleted(row) {
-  return row && safeText(row.region, 40) && Object.hasOwn(endings, row.ending) &&
+  return row && safeText(row.region, 40) && safeText(row.trailId ?? 'generic', 40) && Object.hasOwn(endings, row.ending) &&
     Number.isInteger(row.sections) && row.sections === SECTION_COUNT && safeText(row.signature, 2048) &&
     (!row.siteKeys || (Array.isArray(row.siteKeys) && row.siteKeys.length <= SECTION_COUNT && row.siteKeys.every(validKey))) &&
     (!row.sites || (Array.isArray(row.sites) && row.sites.length <= SECTION_COUNT && row.sites.every(validSite))) &&
@@ -216,7 +222,7 @@ export function reviewEntry(entry, en = false) {
   if (!validCompleted(entry)) return null;
   const observations = entry.observations ?? [];
   return {
-    region: entry.region, ending: entry.ending, title: endings[entry.ending][en ? 1 : 0],
+    region: entry.region, trailId: entry.trailId ?? 'generic', trail: trailTitle(entry.trailId ?? 'generic', en), ending: entry.ending, title: endings[entry.ending][en ? 1 : 0],
     description: endings[entry.ending][2], signature: entry.signature,
     rows: observations.map(row => ({section: row.section, sectionId: row.sectionId ?? row.section,
       title: sectionTitle(row.sectionId ?? row.section, en),
@@ -250,7 +256,7 @@ export function readThreePath(storage) {
         !Array.isArray(value.rewards)) return blank();
     const active = value.active ? normalize(value.active) : null;
     const completed = value.completed.filter(validCompleted).map(row => ({
-      region: row.region, ending: row.ending, sections: SECTION_COUNT, signature: row.signature,
+      region: row.region, trailId: row.trailId ?? 'generic', ending: row.ending, sections: SECTION_COUNT, signature: row.signature,
       ...(row.siteKeys ? {siteKeys: row.siteKeys.slice()} : {}),
       ...(row.sites ? {sites: row.sites.map(item => ({...item}))} : {}),
       ...(row.observations ? {observations: row.observations.map(item => ({...item, tags:item.tags.slice()}))} : {}),
@@ -286,11 +292,11 @@ export function threePathJournal(storage) {
     finish(state) {
       const checked = normalize(state);
       if (!checked || checked.section !== SECTION_COUNT) return {ok: false, rewards: []};
-      const entry = {region: checked.region, ending: checked.ending, sections: SECTION_COUNT,
+      const entry = {region: checked.region, trailId: checked.trailId, ending: checked.ending, sections: SECTION_COUNT,
         signature: routeSignature(checked.observations), siteKeys: checked.siteKeys.slice(),
         ...(checked.sites?.length ? {sites: checked.sites.map(item => ({...item}))} : {}),
         observations: checked.observations.map(row => ({...row, tags: row.tags.slice()}))};
-      const identity = entry.region + '/' + entry.signature;
+      const identity = entry.region + '/' + entry.trailId + '/' + entry.signature;
       const duplicate = data.completed.some(row => row.region + '/' + row.signature === identity);
       if (!duplicate) {
         data.completed.push(entry);
