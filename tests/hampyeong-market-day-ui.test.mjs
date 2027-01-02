@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { marketClock, makeMarketSummary } from '../public/app-ext/hampyeong-market-day.js';
+import { marketClock, makeMarketSummary, UI_STORAGE_KEY, marketDateKey, readDismissed } from '../public/app-ext/hampyeong-market-day.js';
 import { createHampyeongMarketDay } from '../public/traffic-ext/hampyeong-market-day.js';
 
 test('KW02 calendar date opens only on the real market days and closes after the detour window', () => {
@@ -31,4 +31,12 @@ test('saved state restores the selected stop and next service day clears detour 
   restored.tick({ day: 3, minute: 10 });
   assert.equal(restored.state.phase, 'normal');
   assert.equal(restored.state.selectedReplacement, null);
+});
+
+test('closed market HUD stays dismissed after a refresh on the same Korean calendar date', () => {
+  const date = new Date('2027-01-12T06:00:00+09:00');
+  const storage = new Map([[UI_STORAGE_KEY, JSON.stringify({ dateKey: marketDateKey(date) })]]);
+  const adapter = { getItem: key => storage.get(key) || null };
+  assert.equal(readDismissed(adapter, date), true);
+  assert.equal(readDismissed(adapter, new Date('2027-01-13T06:00:00+09:00')), false);
 });
