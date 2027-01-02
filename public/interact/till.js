@@ -15,7 +15,7 @@ export const KEEP = 120;                              // seconds a drink or bag 
 export function handsFor(goods, kind, bag) {
   const n = goods.length, inside = () => goods.map(g => g.id + ':' + g.colour).join(','), one = (g, hand, grip = wearable(g.id)) => {
     const side = grip === 'hang' ? 'L' : grip === 'both' ? 'R' : hand;
-    return { key: side + g.id + g.colour, do: grip === 'hang' ? 'bag' : grip === 'both' ? 'carry_tray' : 'cup', side, need: g.id, colour: g.colour, grip };
+    return { key: side + g.id + g.colour, do: grip === 'hang' ? 'bag' : grip === 'both' ? 'carry_tray' : 'cup', side, need: g.id, colour: g.colour, grip, ...(g.packet && { packet: g.packet }) };
   };
   if (!n) return [];
   if (bag) return [one({ id: 'grocery-bag', colour: '#d9c7a4' }, 'L', 'hang')];
@@ -153,7 +153,12 @@ export function createTill(io) {
 
   // The things in the basket, or asked for at the counter (fetch), pass over it. confirm(bag, current, approved) checks the visit and reports payment
   const sale = ({ items, sum, fetch, confirm, bagless }) => errand(async r => {
-    const goods = items.map(([name, price]) => ({ ...goodOf(name), name, price })), n = goods.length, list = []; let bag = false, left = sum ?? goods.reduce((a, g) => a + g.price, 0);
+    const goods = items.map(([name, price]) => {
+      const item = { ...goodOf(name), name, price };
+      if (kind === 'conv' && io.heatable?.(name)) { item.packet = name; item.use = null; }
+      return item;
+    });
+    const n = goods.length, list = []; let bag = false, left = sum ?? goods.reduce((a, g) => a + g.price, 0);
     r.fetch = fetch; await toTill(r);
     if (fetch) { clerk({ yaw: F.yaw, task: 'shelve' }); await wait(.8 * quick()); }
     const step = min(.24, .9 / max(1, n));
@@ -233,6 +238,18 @@ export function createTill(io) {
   return {
     behind: (x, z) => staffOnly(F, x, z), told() { const t = performance.now() / 1000; if (t - toldAt > 6) { toldAt = t; say(tr(T.staffSay), 2.6); } },
     F, sale, cafe, pickup, pick, press, update, handsFor,
+    opened(name) {
+      // Take one sealed item, including one brought in from the street.
+      const i = carried.findIndex(g => g.packet === name);
+      if (i >= 0) carried.splice(i, 1);
+      else if (earlier[0]?.packet === name) earlier = [];
+      else {
+        const j = st.hands?.findIndex(h => h.packet === name);
+        if (!(j >= 0)) return;
+        st.hands = st.hands.length === 1 ? null : st.hands.filter((_, index) => index !== j);
+      }
+      sipping = false; dirty = true;
+    },
     carry(goods) { earlier = []; carried = goods; bagged = false; dirty = true; }, // hired gear, handed over another counter
     get busy() { return !!run; }, get prompt() { return prompt; }, get hands() { return hands; }, get pending() { return !!order; }, get order() { return order; }, get carried() { return carried; }, get total() { return total; }, meshes,
     moved() { const r = run; if (!r) return; if (r.paid) { r.fast = true; if (r.wait) r.wait.t = min(r.wait.t, .05); } else cancel(); },

@@ -855,3 +855,15 @@ html body.explore.mb-land #hud-time {top:var(--edge-y); left:calc(var(--edge-x) 
   body.explore:not(.mb-touch) #hud-time { left:calc(var(--edge-x) - 4px); top:62px; flex-direction:row; gap:4px; }
   body.explore:not(.mb-touch,.photo-mode) #life-pill { column-gap:3px; }
 }
+
+/* A blur of what lies behind an element, however small, makes the browser draw the whole 3D picture once more before it can
+   put the element on it. On an M5 at 1920 x 1080 the 45 px news pill alone took 8 ms of every frame (34 pictures a second
+   instead of 46), and a box of 40 x 20 px costs what one of 400 x 200 px does. So nothing that stands over the live world
+   blurs it: these keep their tint. Windows that cover the world keep the blur. tests/hud-no-blur.mjs holds both lists.
+   Only the plain property is written here. The build adds the -webkit- one for Safari by itself, and where a rule names
+   both it keeps the -webkit- one alone, which no other browser reads. */
+html body :is(#nw-pill, .nw-here, #npc-prompt, #npc-pill, #npc-ticker, .npc-bub, .ci-prompt, .ci-panel .ci-card,
+  #seoul-metro-prompt, #god-wish, #ui-coach, #ui-photo, #ui-clock, #life-pill, .in-ui, #mp-panel, #rc-dlt, #topbar,
+  #keys-pop, .glass, #mb-top button, .mb-act-btn, #mb-ctx .mb-ext) {
+  backdrop-filter: none !important;
+}

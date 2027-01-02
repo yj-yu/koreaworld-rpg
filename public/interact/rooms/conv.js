@@ -87,7 +87,7 @@ export function conv({ THREE, name, fit, variant, opt, layer }) {
   // ---- noodle bar: hot water, microwave, a counter along the window
   const wz = 3.35; box(W / 2 - .34, .45, wz, .6, .9, 1.5, '#d5d2cb', 'wood2'); box(W / 2 - .35, .915, wz, .66, .035, 1.54, '#ecebe7', 'stone');
   box(W / 2 - .33, 1.09, wz - .42, .4, .3, .5, '#2b2d30', 'plastic'); print(W / 2 - .535, 1.1, wz - .47, .32, .2, -PI / 2, [7.05, 6.05, .1, .1], { col: '#0c0f12', tag: 'gloss' }); glow(W / 2 - .536, 1.16, wz - .25, .004, .022, .07, '#7fe3a0', 0);
-  box(W / 2 - .3, 1.19, wz + .12, .3, .5, .28, '#d2d6d9', 'metal'); box(W / 2 - .47, 1.31, wz + .12, .06, .06, .2, '#26282b', 'plastic'); for (const s of [-1, 1]) cyl(W / 2 - .48, 1.23, wz + .12 + s * .05, .011, .1, '#c23a30', 'plastic', { seg: 7 }); box(W / 2 - .45, .945, wz + .12, .13, .02, .24, '#54585c', 'mesh', { cast: false });
+  box(W / 2 - .3, 1.19, wz + .12, .3, .5, .28, '#d2d6d9', 'metal'); box(W / 2 - .47, 1.31, wz + .12, .06, .06, .2, '#26282b', 'plastic'); for (const s of [-1, 1]) cyl(W / 2 - .48, 1.23, wz + .12 + s * .05, .011, .1, '#c23a30', 'plastic', { seg: 7 }); box(W / 2 - .49, .945, wz + .12, .14, .02, .24, '#54585c', 'mesh', { cast: false });
   for (let i = 0; i < 3; i++) cyl(W / 2 - .3, 1.0 + i * .05, wz + .5, .05, .1, '#f5f3ee', 'paper'); box(W / 2 - .3, 1.02, wz + .64, .1, .17, .09, '#b98a55', 'wood'); solid.push([W / 2 - .7, wz - .77, W / 2, wz + .77]); spots.push([W / 2 - 1.15, wz, 'water', '♨️']);
   const bz = D / 2 - .33; box(2.46, 1.0025, bz, 2.7, .045, .42, '#c79a68', 'lacquer', { cast: false }); for (const x of [1.25, 2.46, 3.7]) tube([[x, .97, bz], [x, .03, bz]], .022, '#33373b'); solid.push([1.1, bz - .2, W / 2, D / 2]);
   for (let k = 0; k < 4; k++) { const x = 1.5 + k * .6, z = bz - .55; K.lathe(x, 0, z, [[.19, 0], [.19, .012], [.03, .03], [.022, .05], [.022, .68]], '#8d9398', 'chrome', { seg: 12 }); K.lathe(x, .69, z, [[.15, 0], [.168, .015], [.168, .045], [.14, .06]], ['#c8893e', '#3a4a45'][k % 2], 'leather', { seg: 14 }); tube(Array.from({ length: 9 }, (_, i) => [x + Math.sin(i / 8 * PI * 2) * .13, .28, z + Math.cos(i / 8 * PI * 2) * .13]), .008, '#8d9398', 'chrome', 5); seats.push([x, z, 0, .75]); }
@@ -129,5 +129,56 @@ export function conv({ THREE, name, fit, variant, opt, layer }) {
     at(6, 7, 1, 1, A.poster('따뜻한 커피', '갓 내린 한 잔', ['#5a3524', '#c08a52'], '#fff3df', (g, w, h) => { g.fillStyle = '#f7f2e8'; g.beginPath(); g.moveTo(w * .3, h * .34); g.lineTo(w * .7, h * .34); g.lineTo(w * .64, h * .8); g.lineTo(w * .36, h * .8); g.fill(); g.fillStyle = '#8a5a34'; g.fillRect(w * .32, h * .48, w * .36, h * .16); }));
     at(7, 7, 1, 1, A.poster('야식 세트', '밤 9시부터', ['#23305c', '#7a4a86'], '#ffe9a8', (g, w, h) => { g.fillStyle = '#ffdf7a'; g.beginPath(); g.arc(w * .68, h * .42, h * .12, 0, 7); g.fill(); g.fillStyle = '#c23a2a'; g.beginPath(); g.ellipse(w * .42, h * .66, w * .24, h * .12, 0, 0, 7); g.fill(); g.fillStyle = '#f4d27a'; for (let i = 0; i < 6; i++) g.fillRect(w * (.24 + i * .06), h * .58, 3, h * .12); }));
   };
-  return { kit: K, art, W, D, H, solid, seats, spots, cast, shelves, counter, c1: main, till: { x: tx + .18, y: th + .032, z: tz - .42, yaw: PI / 2 } };
+  return { kit: K, art, W, D, H, solid, seats, spots, cast, shelves, counter, warmer: [W / 2, wz], c1: main, till: { x: tx + .18, y: th + .032, z: tz - .42, yaw: PI / 2 } };
+}
+
+// One coloured mesh for a portion. Dimensions in metres, local +z
+// towards the window. The water column only exists under the nozzle.
+export function snackMesh(T, name, ready) {
+  const p = [], c = [], indices = [], colour = new T.Color();
+  function add(shape, tint, x, y, z, angle = 0) {
+    const first = p.length / 3;
+    shape.rotateY(angle).translate(x, y, z);
+    p.push(...shape.attributes.position.array);
+    colour.set(tint);
+    for (let i = 0; i < shape.attributes.position.count; i++) c.push(colour.r, colour.g, colour.b);
+    for (const j of shape.index.array) indices.push(first + j);
+    shape.dispose();
+  }
+  const box = (x,y,z,w,h,d,col,a) => add(new T.BoxGeometry(w,h,d),col,x,y,z,a);
+  const disc = (x,y,z,r,h,col,b = r) => add(new T.CylinderGeometry(r,b,h,20),col,x,y,z);
+  if (name === '컵라면') {
+    disc(0,.05,0,.049,.10,'#f6f3ec',.035);
+    disc(0,.047,0,.046,.062,'#cf3a24',.038);
+    disc(0,.097,0,.051,.008,'#f8f5ef');
+    disc(0,.102,0,.045,.004,'#ad4717');
+    if (!ready) {
+      disc(.024,.164,-.026,.003,.124,'#cde4ed');
+      box(-.013,.111,.021,.07,.002,.043,'#f5e7c2',-.25);
+    } else {
+      for (let j = -2; j <= 2; j++) box(j*.009,.105,0,.005,.004,.053,'#ffda74',j*.26);
+      box(.023,.108,.007,.009,.003,.024,'#519739',.65);
+      box(-.018,.108,-.013,.014,.003,.011,'#cf3917');
+    }
+  } else if (name === '도시락') {
+    box(0,.018,0,.225,.036,.14,'#27262a');
+    box(-.052,.038,0,.098,.016,.119,'#fff6db');
+    box(.051,.038,.022,.092,.012,.068,'#924125');
+    for (const x of [.027,.054,.081]) box(x,.048,.021,.02,.012,.06,'#da893e',.1);
+    box(.028,.038,-.039,.046,.012,.034,'#cb4723');
+    box(.08,.038,-.039,.044,.012,.034,'#669238');
+    if (!ready) box(0,.059,0,.09,.005,.145,'#e2c589');
+  } else {
+    box(0,.003,0,.215,.006,.091,'#fcf3e1');
+    box(0,.012,0,.2,.009,.01,'#cd9954');
+    box(.024,.024,0,.128,.035,.042,'#dc8839');
+    for (let j = 0; j < 4; j++) box(j*.026-.016,.043,0,.005,.003,.04,'#984023',.32);
+  }
+  if (ready && name !== '핫바') for (const side of [-1,1]) box(0,.004,-.085+side*.006,.209,.005,.005,'#d9b67a');
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(c, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }

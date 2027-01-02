@@ -7,7 +7,7 @@ export { createRoomsAhead } from './rooms-ahead.js';
 import { bank } from './rooms/bank.js';
 import { hosp } from './rooms/hosp.js';
 import { laundry } from './rooms/laundry.js';
-import { conv } from './rooms/conv.js';
+import { conv, snackMesh } from './rooms/conv.js';
 import { market } from './rooms/market.js';
 import { bakery } from './rooms/bakery.js';
 import { flower } from './rooms/flower.js';
@@ -1923,12 +1923,40 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     }
     return { place, lift, dispose, bite, tableHeight, chop: ['roll','sushi','grill','mandu'].includes(id), get plated() { return plated; } };
   }
+  let portion;
+  function hotMeal(name, ready, seat) {
+    if (!built?.warmer || closed) return;
+    if (portion && (portion.userData.item !== name || portion.userData.ready !== ready)) {
+      g.remove(portion); portion.geometry.dispose(); portion = null;
+    }
+    if (!name || seat) { food?.dispose(); food = null; }
+    if (!name) return;
+    if (!portion) {
+      portion = new THREE.Mesh(snackMesh(THREE, name, ready), SH.plate);
+      portion.layers.set(LAYER);
+      portion.name = ready ? 'counter-meal-ready' : 'counter-meal-preparing';
+      portion.userData.item = name; portion.userData.ready = ready;
+      g.add(portion);
+    }
+    const [wall, z] = built.warmer;
+    if (seat) {
+      portion.rotation.y = seat.yaw;
+      portion.position.set(seat.x + Math.sin(seat.yaw) * .55, 1.025, seat.z + Math.cos(seat.yaw) * .55);
+    } else if (name === '컵라면') {
+      portion.rotation.y = 0;
+      portion.position.set(wall - (ready ? .61 : .504), ready ? .933 : .955, z + .096);
+    } else {
+      portion.rotation.y = Math.PI / 2;
+      portion.position.set(wall - .608, .933, z - .42);
+    }
+  }
   function serve(x, z, yaw, dish) {
+    if (portion && portion.userData.item === dish) return;
     food?.dispose(); food = trays(1, dish);
     food.place([{ x, z, yaw }]);
   }
   return {
-    group: g, W, D: Dp, H, update, serve, trays, kind, door: [0, Dp / 2 - 0.6], counter, seats, seatTables, spots, solid, cast, c1,
+    group: g, W, D: Dp, H, update, serve, hotMeal, trays, kind, door: [0, Dp / 2 - 0.6], counter, seats, seatTables, spots, solid, cast, c1,
     old, till: built?.till, eats, bench: built?.bench, spare: built?.spare, desks: built?.desks, stove: built?.stove, machine: built?.machine, shelves: built?.shelves, mirror: built?.kit.mirror, get openFront() { return shell?.openFront; }, light: shell?.light,
     steps: shell?.steps, dress: shell?.dress,
     dispose() {
