@@ -26,8 +26,8 @@ const fmtTime = minute => {
 };
 const nextMarketLabel = (clock, connection) => {
   if (!connection?.nextMarketDay) return '';
-  const date = new Date(clock.date.getTime());
-  date.setDate(date.getDate() + (connection.nextMarketDayOffset || 0));
+  const date = new Date(clock.date.getTime() + 9 * 3600000);
+  date.setUTCDate(date.getUTCDate() + (connection.nextMarketDayOffset || 0));
   return date.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' });
 };
 const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
