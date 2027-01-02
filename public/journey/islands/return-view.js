@@ -1,6 +1,7 @@
 import { displayTime, remaining } from './connections.js';
 import { hold, minute, nearest } from './network.js';
 import { localPier, mainlandOptions, matchingExit, visitWindow } from './return-window.js';
+import { recovery } from './return-link.js';
 
 // Panels are transient. Only an explicit selection enters the actor's
 // existing book, and no timer runs when the player leaves the phone.
@@ -100,22 +101,30 @@ export function returnView(sheet, ctx, ui, state, handlers) {
   }
   for (const option of options) {
     const row = group();
+    const handoff = recovery([option], { port: option.to, now: option.end }).handoff;
     text(name(option.to) + (option.home ? ' / ' + t('마지막 육지 항구') : ''), row);
     note(t('예상 도착') + ' ' + clock(option.end), row);
+    note(t('항구 도착 후') + ' ' + handoff.stop + ' / ' + t('도보') + ' ' + duration(handoff.walk), row);
+    note(t('연계버스 막차 추정') + ' ' + clock(handoff.last), row);
     describe(option, row);
     if (option.last) {
       note(t('오늘 복귀할 수 있는 마지막 출발') + ' ' + clock(option.last.start), row);
       if (stops(option) !== stops(option.last)) note(stops(option.last), row);
     } else note(t('다음 날 이후 도착'), row);
-    if (state.plan || state.parcel || delay) continue;
-    button(t('귀항 경로 저장') + ' → ' + name(option.to), () => {
+    button(t('항구 정류장 길 안내'), () => {
+      if (now()) navigate(option.to);
+    }, row);
+    if (state.plan || state.parcel) continue;
+    button(t(delay ? '결항 후 대체 귀항 경로 저장' : (handoff.missed ? '막차 이후 익일 귀항 경로 저장' : '귀항 경로 저장')) + ' → ' + name(option.to), () => {
       if (!now()) return;
       const selected = matchingExit(option, minute(ctx.now()));
-      if (!selected || localPier(ctx.position())?.id !== pier.id || hold(ctx.game?.weather)) {
+      if (!selected || localPier(ctx.position())?.id !== pier.id) {
         ctx.notify(t('출발 조건이 바뀌어 경로를 다시 계산했어요.'));
         return draw();
       }
+      // Saving is safe while a ferry hold is active: it only preserves the
+      // next valid choice. Boarding still rechecks weather in log.js.
       save(selected);
-    }, row, option.home);
+    }, row, option.home || delay);
   }
 }
