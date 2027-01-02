@@ -53,6 +53,7 @@ assert.equal(createFieldworkController(gwStorage).state.section, 1);
 
 const jnStorage = storage();
 const jn = createFieldworkController(jnStorage);
+assert.equal(jn.setRegion('jn'), 'jn');
 jn.begin();
 assert(jn.choices().some(option => /상왕산/.test(option.siteName)));
 jn.restart();
