@@ -65,3 +65,14 @@ assert.ok(merged.boundary.routes || merged.boundary.done);
 assert.ok(merged.boundary.closed[routes[0].id]['1'].options.some(o => o.id === 'river'));
 
 console.log('boundary-tour-entry: game start, detour, reload, reverse revisit, merge, and no-reward replay passed');
+
+// A fresh browser controller rehydrates the active route from local storage.
+const autoStorage = makeStorage();
+const autoFirst = createBoundaryTourSession({ routes, storage: autoStorage, key: 'auto' });
+autoFirst.open(routes[0].id, { direction: 1, hub: '서쪽 거점' });
+autoFirst.step(0, 0, 10);
+const autoReload = createBoundaryTourSession({ routes, storage: autoStorage, key: 'auto' });
+assert.equal(autoReload.core.active.id, routes[0].id);
+assert.equal(autoReload.snapshot().visited[0], '서쪽 거점');
+assert.equal(autoReload.snapshot().next.stop.name, '경계 마을');
+console.log('boundary-tour-entry: automatic reload resume passed');

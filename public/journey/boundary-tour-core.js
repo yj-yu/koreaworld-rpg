@@ -99,6 +99,16 @@ export function createBoundaryTourCore(routes,saved={}) {
     // A finished route is immutable: replaying it must never mint progress or rewards.
     if (S.done[id]) return null;
     route=byId(id); if (!route) return null;
+    // Projected boundary routes carry one deterministic playable closure.
+    // Seed it once so the event survives reloads and device merges.
+    for (const c of route.boundary?.closures || []) {
+      if (!Number.isInteger(c?.edge) || !okKey(c.reason) || !Array.isArray(c.options) || !c.options.length) continue;
+      S.closed[route.id] ??= {};
+      if (!S.closed[route.id][String(c.edge)]) {
+        const parsed = c.options.map(option);
+        S.closed[route.id][String(c.edge)] = { reason: c.reason, options: parsed.map(o => ({ id: o.id, label: o.label, stops: o.stops })) };
+      }
+    }
     progress=stateOf(S,route); const h=hub&&names(route).includes(hub)?hub:progress.active?.hub||route.stops[0].name;
     progress.active={direction:direction===-1?-1:1,hub:h,detours:progress.active?.detours||[]};
     order=build(progress.active.direction,h,revisit); cursor=0; pending=null; persist(); return route;
@@ -166,6 +176,12 @@ export function createBoundaryTourCore(routes,saved={}) {
       pending:pending&&{edge:pending.edge,reason:pending.reason,options:pending.options.map(option)}};
   }
   function stop() { persist(); route=progress=null; order=[]; cursor=0; pending=null; }
+  // A saved boundary route is resumed as soon as the map controller is rebuilt.
+  function restoreSaved() {
+    const ids = Object.keys(S.routes || {}).filter(id => !S.done[id]);
+    const id = ids.find(candidate => byId(candidate));
+    return id ? open(id, { ...(S.routes[id]?.active || {}), revisit: true }) : null;
+  }
   // A versioned hand-off record lets the map UI survive reloads and merge
   // progress from another device without exposing mutable internal objects.
   function checkpoint() {
@@ -195,6 +211,7 @@ export function createBoundaryTourCore(routes,saved={}) {
     const visited=stateOf(S,r).visited;
     return {id:r.id,done:!!S.done[id],visited,missing:S.done[id]?[]:names(r).filter(n=>!visited.includes(n)),active:S.routes[id]?.active?structuredClone(S.routes[id].active):null};
   }
+  restoreSaved();
   return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
     merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};

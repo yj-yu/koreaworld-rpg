@@ -19,7 +19,17 @@ export function projectCircuit(row, city, toXZ) {
     // Keep the two source circuits only on the selected route. The facility
     // reader checks each original pack before joining the relevant stops.
     const sources = city.ends.map(([original, town]) => projectCircuit(original, town, toXZ));
-    return { id: 'district:link:' + city.id, city: city.name, stops, len: loopLen(stops), sources, boundary: { type: 'province-boundary', hubs: [stops[0].name], segments: stops.map((stop, edge) => ({ edge, from: stop.name, to: stops[(edge + 1) % stops.length].name })) } };
+    const edge = Math.max(1, Math.floor(stops.length / 2) - 1);
+    const from = stops[edge], to = stops[(edge + 1) % stops.length];
+    const dx = to.x - from.x, dz = to.z - from.z, length = Math.hypot(dx, dz) || 1;
+    const mx = (from.x + to.x) / 2, mz = (from.z + to.z) / 2;
+    const nx = -dz / length, nz = dx / length;
+    const detourStop = (side, label) => ({ name: city.name + ' · ' + label, kind: 'l', icon: icons.l, x: mx + nx * side * 160, z: mz + nz * side * 160 });
+    const closures = [{ edge, reason: '도 경계 구간 임시 폐쇄: 우회 경로를 선택하세요.', options: [
+      { id: 'boundary-detour-left-' + edge, label: '마을길 우회', stops: [detourStop(1, '마을길 우회')] },
+      { id: 'boundary-detour-right-' + edge, label: '능선길 우회', stops: [detourStop(-1, '능선길 우회')] },
+    ] }];
+    return { id: 'district:link:' + city.id, city: city.name, stops, len: loopLen(stops), sources, boundary: { type: 'province-boundary', hubs: [stops[0].name], closures, segments: stops.map((stop, edge) => ({ edge, from: stop.name, to: stops[(edge + 1) % stops.length].name })) } };
   }
   return { id: 'district:' + city.id, city: city.name, stops, len: loopLen(stops) };
 }
