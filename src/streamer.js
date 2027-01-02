@@ -832,7 +832,8 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   const steps = refineSteps(mesh, fine, bX, bZ, stp, compact && 'packed', rims, render);
   for (let since = performance.now(); ;) {
     const { done, value } = steps.next();
-    if (done) return value;
+    // The refined mesh copies the coarse lists into longer ones: empty the ones it no longer uses.
+    if (done) { for (const f of ['pos', 'norm', 'col', 'idx']) if (value[f]?.buffer !== mesh[f].buffer) spent(mesh[f]); return value; }
     if (!imm && performance.now() - since > 4) { await work.turn(); since = performance.now(); }
   }
 }
