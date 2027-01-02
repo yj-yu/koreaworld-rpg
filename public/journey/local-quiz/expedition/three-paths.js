@@ -96,11 +96,17 @@ export function choiceSet(path, stage, observations = []) {
   const options = CHOICES[path]?.[stage];
   if (!options) return [];
   const tags = new Set(observations);
-  return options.map(([ko, en], index) => ({
-    id: path + '-' + stage + '-' + index,
-    ko, en,
-    observation: index === 0 ? path : index === 1 ? (stage % 2 ? 'people' : 'gap') : (tags.has('water') ? 'water' : 'ridge'),
-  }));
+  return options.map(([ko, en], index) => {
+    const context = stage >= 3 && (tags.has('people') || tags.has('water') || tags.has('ridge'));
+    const suffix = context && index === 0 && tags.has('water') ? [' · 물길 단서 따라', ' · follow the water clue']
+      : context && index === 1 && tags.has('ridge') ? [' · 높은 곳에서 다시 본다', ' · revisit from higher ground']
+      : context && index === 2 && tags.has('people') ? [' · 사람에게 확인한다', ' · confirm with people'] : ['', ''];
+    return {
+      id: path + '-' + stage + '-' + index,
+      ko: ko + suffix[0], en: en + suffix[1],
+      observation: index === 0 ? path : index === 1 ? (stage % 2 ? 'people' : 'gap') : (tags.has('water') ? 'water' : 'ridge'),
+    };
+  });
 }
 
 export function endingFor(path, observations) {
