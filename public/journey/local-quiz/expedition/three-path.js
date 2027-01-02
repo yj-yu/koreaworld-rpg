@@ -72,6 +72,11 @@ const safeText = (v, n) => typeof v === 'string' && v.length > 0 && v.length <= 
 const validKey = v => safeText(v, 600);
 const clone = value => JSON.parse(JSON.stringify(value));
 
+// The route records the section graph explicitly so a reload follows the same branch.
+// Older snapshots may omit it; the straight nine-section path is the safe fallback.
+const defaultPath = length => Array.from({length}, (_, index) => index);
+const currentSection = state => state.path[state.section] ?? state.section;
+
 export function sectionTitle(index, en = false) {
   return SECTION_NAMES[index]?.[en ? 1 : 0] ?? '';
 }
