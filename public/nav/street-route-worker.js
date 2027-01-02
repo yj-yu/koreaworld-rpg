@@ -3,6 +3,7 @@ import { streetGraph, findWay } from './street-graph.js';
 import { decodeRounds } from '../structs/roundabouts/codec.js';
 import { routeRounds } from './street-roundabouts.js';
 import { PAIR } from '../traffic-ext/turn-rules/resolve.js';
+import { compileRegionalRoutePolicy } from '../traffic-ext/regional-route-policy.js';
 
 const TILE = 16000;
 let base = [];
@@ -105,20 +106,14 @@ self.onmessage = async ({ data }) => {
     if (options?.mode === 'walk' && [from,to].some(([x,z]) => Math.hypot(x+21088,z-18867) < 700)) sorae(roads);
     const sets = [...base, { roads: [].concat(...packs), reach: 25, regional: true },
       { roads, regional: true }];
-    const blockedTurns = new Set();
-    for (const control of options?.regionalControls || []) {
-      for (const pair of control.turns || control.turnPairs || []) {
-        const normalized = Array.isArray(pair) ? pair : pair && typeof pair === 'object'
-          ? [pair.from ?? pair.in ?? pair.incoming, pair.to ?? pair.out ?? pair.outgoing] : pair;
-        if (Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1])) {
-          blockedTurns.add(pair[0] * PAIR + pair[1]);
-        } else if (Array.isArray(normalized) && Number.isFinite(normalized[0]) && Number.isFinite(normalized[1])) {
-          blockedTurns.add(normalized[0] * PAIR + normalized[1]);
-        }
-        else if (typeof normalized === 'number') blockedTurns.add(normalized);
-      }
-    }
-    way = findWay(streetGraph(routeRounds(sets, list)), from, to, { ...options, blockedTurns });
+    // Compile both legacy edge-pair controls and explicit route-node pairs.
+    // The latter are the IDs produced by streetGraph, so a regional feed can
+    // close the exact vehicle transition without mutating the shared graph.
+    const policy = compileRegionalRoutePolicy(options?.regionalControls || []);
+    way = findWay(streetGraph(routeRounds(sets, list)), from, to, {
+      ...options,
+      blockedTurns: policy.blockedTurns,
+    });
   } catch (e) { console.warn('[route]', e.message); }
   self.postMessage({ id, way });
 };
