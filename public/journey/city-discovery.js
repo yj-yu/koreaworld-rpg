@@ -4016,6 +4016,29 @@ body.photo-mode #view-hint{display:none}`;
     if (n) toast?.(`⏸ 도 경계 탐방 저장, ${n}곳 방문`);
     else toast?.('🧭 도 경계 탐방을 그만뒀어요');
   }
+  function savedBoundaryRoutes() {
+    return boundaryRoutes.map(route => {
+      const record = boundary.routeRecord(route.id);
+      return record && !record.done && record.visited.length ? { route, record } : null;
+    }).filter(Boolean).sort((a, b) => b.record.visited.length - a.record.visited.length);
+  }
+  function resumeBoundary(id) {
+    if (tour.active || boundary.core.active) return null;
+    const route = boundaryRoutes.find(r => r.id === id);
+    const record = route && boundary.routeRecord(id);
+    if (!route || !record || record.done || !record.visited.length) return null;
+    const active = record.active || {};
+    const direction = active.direction === -1 ? -1 : 1;
+    const hub = route.stops.some(s => s.name === active.hub)
+      ? active.hub
+      : (direction === -1 ? route.stops.at(-1).name : route.stops[0].name);
+    if (!boundary.resumeSaved(id, { direction, hub })) return null;
+    boundarySelection = null;
+    hookMini(); tourDest(); save();
+    const next = boundary.snapshot().next;
+    toast?.(`▶️ ${route.name || id} 도 경계 탐방 재개: ${record.visited.length}/${route.stops.length}, 다음 거점 ${next?.stop?.name || '누락 구간'}`);
+    return route;
+  }
   function boundaryPicker(x, z) {
     const routes = boundaryRoutes.slice().sort((a, b) => {
       const da = Math.hypot(a.stops[0].x - x, a.stops[0].z - z);
@@ -4029,11 +4052,15 @@ body.photo-mode #view-hint{display:none}`;
         btns: routes.map(route => [`🗺️ ${route.name}`, () => { boundarySelection = { route }; }])
       };
     }
-    const route = boundarySelection.route;
+    const record = boundary.routeRecord(route.id);
+    const hasResume = record && !record.done && record.visited.length;
     return {
       got: false, title: `🧭 ${route.name} 도 경계 탐방`,
-      desc: route.stops.map((s, i) => `${i + 1}. ${s.icon} <span>${s.name}</span>`).join(SEP) + '<br>중간 거점에서 역방향 재개·우회·누락 구간 재탐방을 지원합니다.',
+      desc: route.stops.map((s, i) => `${i + 1}. ${s.icon} <span>${s.name}</span>`).join(SEP) + (hasResume
+        ? `<br>저장된 진행 ${record.visited.length}/${route.stops.length} · 누락 구간을 이어서 탐방할 수 있습니다.`
+        : '<br>중간 거점에서 역방향 재개·우회·누락 구간 재탐방을 지원합니다.'),
       btns: [
+        ...(hasResume ? [[`▶️ 이어서 탐방 (${record.visited.length}/${route.stops.length})`, () => resumeBoundary(route.id)]] : []),
         ['정방향 출발', () => startBoundary(route.id, 1)],
         ['역방향 출발', () => startBoundary(route.id, -1)],
         ['이전 코스', () => { boundarySelection = null; }],
@@ -4137,6 +4164,10 @@ body.photo-mode #view-hint{display:none}`;
     }
     const card = tourPicker(tour.tours, done, x, z, tourSelection, value => { tourSelection = value; }, startTour, fmtD, tour.saved.paused);
     if (!tourSelection) {
+      const resumes = savedBoundaryRoutes();
+      for (const { route, record } of resumes.slice(0, 3).reverse()) {
+        card.btns.unshift([`▶️ ${route.name} 이어가기 (${record.visited.length}/${route.stops.length})`, () => resumeBoundary(route.id)]);
+      }
       card.btns.unshift(['🧭 도 경계 탐방', () => { tourSelection = { boundary: true }; }]);
       card.btns.unshift(regionalButton());
     }
