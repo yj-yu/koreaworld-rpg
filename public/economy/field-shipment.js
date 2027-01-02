@@ -32,6 +32,21 @@ const defaultPlan = {
 };
 const defaultInventory = [{ id: 'radish', cropId: 'radish', name: '무 / Radish', unit: '상자 / crate', available: 30, unitPrice: 12000 }];
 
+// Keep the game shell's inventory/settlement view in sync with the persisted book.
+// The shipment ledger remains the source of truth; these mirrors let other game
+// systems show the same result without mutating the ledger behind the panel.
+function mirrorGameState(game, book) {
+  if (!game || !book) return;
+  try {
+    game.fieldInventory = book.listInventory().map(x => ({
+      id: x.id, cropId: x.cropId, name: x.name, unit: x.unit,
+      available: x.available, unitPrice: x.unitPrice,
+    }));
+    game.fieldSettlement = book.getSettlementSummary();
+    game.fieldShipmentAudit = book.getAuditReport();
+  } catch {}
+}
+
 function planFrom(detail) {
   const raw = detail?.marketDays || detail?.markets || detail?.schedule ? detail : read(PLAN_KEY, defaultPlan);
   try {
@@ -47,9 +62,10 @@ function style() {
 }
 
 export function createFieldShipment({ toast = () => {}, inventory = null } = {}) {
+  const game = globalThis.__game;
   let plan = planFrom(), book = null, panel = null, selectedMarket = '';
   const seedInventory = () => inventory || globalThis.__game?.fieldInventory || read('seoulworld-rpg.field-inventory.v1', defaultInventory);
-  const save = () => write(SAVE_KEY, book.serialize());
+  const save = () => { write(SAVE_KEY, book.serialize()); mirrorGameState(game, book); };
   const rebuildForPlan = nextPlan => {
     const old = book?.state;
     if (old) {
@@ -64,6 +80,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     try { book = saved ? restoreProduceShipmentBook(saved) : createProduceShipmentBook({ plan, inventory: seedInventory() }); }
     catch { book = createProduceShipmentBook({ plan, inventory: seedInventory() }); }
     selectedMarket ||= book.listMarketDays()[0]?.id || '';
+    mirrorGameState(game, book);
     return book;
   };
   const notify = message => { try { toast(message); } catch {} };
@@ -112,7 +129,11 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     setPlan: next => rebuildForPlan(planFrom(next)), setInventory: next => { write('seoulworld-rpg.field-inventory.v1', next); book = createProduceShipmentBook({ plan, inventory: next, cash: book?.state.cash || 0 }); save(); render(); },
     snapshot: () => ensure().state,
   };
-  addEventListener('koop:field-plan', event => rebuildForPlan(planFrom(event.detail)));
+  const onPlan = event => rebuildForPlan(planFrom(event.detail));
+  addEventListener('koop:field-plan', onPlan);
+  // County radio/field-plan producers may use either event name; both feed the
+  // same idempotent plan rebuild and preserve existing shipment state.
+  addEventListener('koop:county-radio-field-plan', onPlan);
   addEventListener('koop:field-shipment-open', open);
   return api;
 }

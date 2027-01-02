@@ -4,7 +4,7 @@
  */
 import { createFieldShipment } from './field-shipment.js';
 
-export const FIELD_SHIPMENT_APP_ID = 'field-shipment';
+export const FIELD_SHIPMENT_APP_ID = 'shipment';
 
 export function createFieldShipmentPhoneApp({ shipment, open = () => {
   globalThis.dispatchEvent?.(new CustomEvent('koop:field-shipment-open'));
@@ -32,7 +32,7 @@ export function createFieldShipmentPhoneApp({ shipment, open = () => {
 export function installFieldShipmentPhoneApp({ game = globalThis.__game, shipment } = {}) {
   if (!game) return null;
   const existing = game.phoneApps?.find?.(app => app.id === FIELD_SHIPMENT_APP_ID);
-  if (existing) return { app: existing, shipment: game.fieldShipment };
+  if (existing) return { app: existing, shipment: game.fieldShipment || shipment || null };
   const adapter = shipment || createFieldShipment({
     toast: typeof game.toast === 'function' ? game.toast.bind(game) : () => {},
   });

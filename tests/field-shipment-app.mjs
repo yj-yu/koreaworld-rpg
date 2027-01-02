@@ -16,6 +16,7 @@ const ui = {
 let opened = 0;
 const app = createFieldShipmentPhoneApp({ shipment: fakeShipment, open: () => { opened += 1; } });
 assert.equal(app.id, FIELD_SHIPMENT_APP_ID);
+assert.equal(FIELD_SHIPMENT_APP_ID, 'shipment');
 assert.match(app.render(ui), /<card><button><note>/);
 const button = calls.find(row => row[0] === 'btn');
 button[2]();
