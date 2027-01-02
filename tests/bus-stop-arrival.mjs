@@ -46,7 +46,7 @@ assert.equal(S.matches(S.read(), { showNo: '순환12', direction: '남쪽', loop
 
 
 const future = { sn: '다음', stopS: 80, dead: false };
-const ride2 = { ...riding, e: future, seq: [future], s: 70 };
+const ride2 = { ...riding, e: future, seq: [future], s: 80 };
 const trip2 = { bus: { active: true, edge: future, doorAt: 10, motion: [80, 0, 6] }, stops: 0 };
 const reserved = A.replace(trip2, { edge: future, at: 80, raw: future.sn, name: future.sn, index: 0, loop: 0 });
 assert.equal(dropState(reserved, ride2, trip2, [reserved]), 'open', 'reserved stop opens on arrival');
