@@ -3,7 +3,7 @@
 import { activityStarts, visitor } from '../lib/visitor.js';
 
 export function doorVisit(K, site, doors, label) {
-  let pending = false,
+  let pending,
     ride,
     hall,
     armed = true;
@@ -17,12 +17,12 @@ export function doorVisit(K, site, doors, label) {
   const walking = (d) => !st.bike && !st.parkBike && atDoor(d);
   async function enter(d) {
     if (pending || !walking(d)) return;
-    pending = true;
     armed = false;
     const current = visitor({ G: () => K.g, signal: K.signal });
     const trip = st.activityTrip, choice = activityStarts.get(st);
     const valid = () =>
       current() && st.activityTrip === trip && activityStarts.get(st) === choice && walking(d);
+    pending = valid;
     try {
       const { enterExpo } = await import('./expo-hall.js');
       if (!valid()) return;
@@ -40,7 +40,7 @@ export function doorVisit(K, site, doors, label) {
       console.warn('[places]', site, e);
       if (valid()) K.toast('문이 열리지 않아요. 잠시 뒤에 다시 와 주세요');
     } finally {
-      pending = false;
+      pending = null;
     }
   }
   for (const d of doors) {
@@ -68,6 +68,8 @@ export function doorVisit(K, site, doors, label) {
     return ride.list;
   }
   return {
+    // Reserve the action key during loading and the fade only for this visit.
+    get busy() { return !!pending?.(); },
     near(x, z, out) {
       for (const d of offers()) K.prompt(out, d);
     },

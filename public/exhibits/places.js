@@ -64,10 +64,12 @@ export const SITES = {
     ],
   },
   namhae: {
+    // In the game's coastal grid the hard quay extends under the old
+    // berth. Keep its entrance and put the estimated hull out in water.
     ko: '남해 거북선전시관', lat: 34.9427, lon: 127.8752, fee: 500, hours: { summer: SUMMER, winter: WINTER, last: .5 }, rest: null,
     walk: { at: [66, 22], heading: 90, half: 20, wide: 3 },
     show: [
-      { kind: 'turtle', ko: '남해 거북선', type: '복원 거북선', at: [58, -4], heading: 90, on: 'sea', length: 34, hull: 26, beam: 10, high: 6.3, guess: true, made: 1980, gate: { z: -5.8, side: -1, gap: 5 },
+      { kind: 'turtle', ko: '남해 거북선', type: '복원 거북선', at: [58, -20], heading: 90, on: 'sea', length: 34, hull: 26, beam: 10, high: 6.3, guess: true, made: 1980, gate: { z: -5.8, side: -1, gap: 21, quay: 7 },
         notes: ['해군이 학자 16명의 고증을 받아 만들었습니다', '해군사관학교에 있다가 1999년 12월 31일에 이곳으로 옮겨 왔습니다'] },
     ],
   },

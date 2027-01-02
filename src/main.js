@@ -1216,7 +1216,7 @@ function stepWorld(dt, fdt, live, brief) {
     person.position.copy(P);
     person.rotation.set(0,st.yaw,0);
   }
-  else if (st.mode === 'walk' && !traffic.riding && !suitCine.on) piece('walk', updateWalk, dt, palaceGuide?.forward(dt)); else if (st.mode === 'fly') piece('fly', updateFly, dt);
+  else if (st.mode === 'walk' && !traffic.riding && !suitCine.on) piece('walk', updateWalk, dt, st.exhibitWalk?.(dt) || palaceGuide?.forward(dt)); else if (st.mode === 'fly') piece('fly', updateFly, dt);
   part('fleet', fleet, dt, keys, velVec); part('racing', R.racing, dt, env.tod);
   // On the road the other cars move as finely as one's own. So does the car or helicopter that carries the player.
   const carT = cityT.cars(dt, brief && st.mode !== 'drive' && !traffic.riding && !st.seat);

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { center, gates } from '../public/places/kintex.js';
 import { create as coex, DOORS, GATES } from '../public/places/coex-hall.js';
 import { goThing, THINGS } from '../public/ui/things-to-do.js';
+import { nearbyActions } from '../public/ui/nearby.js';
 import { layout, UPPER, lift, escalators } from '../public/places/expo-plan.js';
 import { SITES } from '../public/places/sites.js';
 const read = (f) => JSON.parse(readFileSync(new URL('../public/' + f, import.meta.url)));
@@ -96,12 +97,13 @@ for (const [name, doors] of [
       pauses++; st.bike = false; st.parkBike = null;
       return true;
     };
-    const st = { mode: 'walk', pos: { x: 0, z: 0 }, bike: true, parkBike: park };
+    const st = { mode: 'walk', pos: new T.Vector3(), bike: true, parkBike: park };
     const g = {
       st,
+      npc: { life: { n: { uuid: 'A' } } },
       ensureSearch: async () => ({
         visit([, , , x, z]) {
-          st.pos = { x, y: 0, z };
+          st.pos.set(x, 0, z);
         },
       }),
     };
@@ -119,6 +121,10 @@ for (const [name, doors] of [
       },
     };
     const visit = id === 'coex-hall' ? coex(K) : center(K, i === 1);
+    g.places = { live: new Map([[id, { part: visit }]]) };
+    g.fleet = { currentSpec: {} };
+    st.car = { pos: st.pos.clone() };
+    const actions = () => nearbyActions(g, { querySelector: () => null, getElementById: () => null }).map(a => a.id);
     const scan = () => {
       const out = ['shop', 'subway', 'visit', 'place'].map(kind =>
         ({ kind, d: 0, r: 3, label: name, placeId: 'other' }));
@@ -146,13 +152,35 @@ for (const [name, doors] of [
     assert.equal(pauses, 0, 'cycling past a door must not pause the rental');
     Object.assign(st.pos, { x: d.x + dx, z: d.z + dz });
     // Interrupt just after the real door responds, before creating a room.
-    g.hands = { react() { opened++; st.tpFrom = {}; } };
+    let released;
+    g.hands = { react() { opened++; st.tpFrom = {}; released = !visit.busy; } };
     const rider = scan();
-    await Promise.all([rider.run(), rider.run()]);
+    const opening = Promise.all([rider.run(), rider.run()]);
+    st.activityTrip.select([]); // The next city scan no longer offers the door.
+    assert.ok(st.activityTrip.preparing(), id + ': a repeated F must not call a car');
+    assert.deepEqual(actions(), []);
+    await opening;
     assert.deepEqual([pauses, opened], [1, 1]);
+    assert.ok(released);
+    assert.deepEqual(actions(), ['own']);
     const out = [];
     visit.near(st.pos.x, st.pos.z, out);
     assert.match(out[0]?.label, /들어가기/);
+
+    // Return on foot. Keep the key through the actual fade, but release it
+    // immediately if another citizen takes over without moving the player.
+    assert.ok(await goThing(g, title, places[i]));
+    g.hands = null;
+    let fade;
+    K.cue = () => {
+      st.activityTrip.select([]);
+      fade = [st.activityTrip.preparing(), actions()];
+      g.npc.life.n = { uuid: 'B' };
+      fade.push(visit.busy, actions());
+    };
+    await scan().run();
+    assert.deepEqual(fade, [true, [], false, ['own']]);
+    assert.ok(!st.home && !visit.busy);
     visit.dispose();
   }
 }
