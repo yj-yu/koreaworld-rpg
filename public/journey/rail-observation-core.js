@@ -132,11 +132,13 @@ export function createRailObservations(data, saved = {}) {
     return { clue, duplicate, newlyCollected: !duplicate, progress: progress(), badges: Object.values(state.badges) };
   };
   const chooseDestination = (from, destinationId) => {
-    const options = destinationOptions(from);
+    const source = clean(from);
+    if (!state.visits[source]) throw Error('먼저 역에 방문해야 합니다');
+    const options = destinationOptions(source);
     const option = options.find(o => o.id === destinationId);
     if (!option) throw Error('선택할 수 없는 다음 목적지입니다');
-    const choice = { ...option, from: clean(from), at: Date.now() };
-    state.choices[clean(from)] = choice;
+    const choice = { ...option, from: source, at: Date.now() };
+    state.choices[source] = choice;
     state.choiceHistory.push(choice);
     if (state.choiceHistory.length > 64) state.choiceHistory.splice(0, state.choiceHistory.length - 64);
     award();
@@ -159,8 +161,10 @@ export function createRailObservations(data, saved = {}) {
     return { station, visited: !!state.visits[station.name], revisits: state.revisits[station.name] || 0, clues: clues.map(c => ({ id: c.id, kind: c.kind, text: c.text, collected: !!state.clues[c.id] })), destinations: destinationOptions(station.name) };
   };
   const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
+  const missedStations = () => stations.filter(station => state.visits[station.name] && pendingFor(station.name).length)
+    .map(station => ({ name: station.name, clues: pendingFor(station.name).length, revisits: state.revisits[station.name] || 0 }));
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, routeProgress, catalogue, stationReport, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, missedStations, routeProgress, catalogue, stationReport, progress, get saved() { return serialize(); }, get current() { return state.current; } });
 }
 
 export { BADGE_NAMES, CLUE_KINDS, ROUTE_BADGES };

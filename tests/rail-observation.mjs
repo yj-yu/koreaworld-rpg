@@ -26,6 +26,7 @@ test('단서는 방문 후 1회만 보상하고 놓친 단서를 복원한다', 
   assert.equal(o.observe(first.id, 11).newlyCollected, true);
   assert.equal(o.observe(first.id, 12).duplicate, true);
   assert.equal(o.missed('대전').clues.length, 2);
+  assert.deepEqual(o.missedStations(), [{ name: '대전', clues: 2, revisits: 0 }]);
   const restored = createRailObservations(data, o.saved);
   assert.equal(restored.missed('대전').clues.length, 2);
   assert.equal(restored.observe(first.id, 13).duplicate, true);
@@ -33,6 +34,7 @@ test('단서는 방문 후 1회만 보상하고 놓친 단서를 복원한다', 
 
 test('다음 목적지 선택은 인접 역으로 제한되고 이력이 저장된다', () => {
   const o = createRailObservations(data);
+  assert.throws(() => o.chooseDestination('서울', 'a:대전'), /먼저 역에 방문/);
   const first = o.visit('서울');
   const next = o.chooseDestination('서울', first.destinations[0].id);
   assert.ok(['대전', '강릉'].includes(next.station));

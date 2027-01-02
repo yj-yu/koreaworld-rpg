@@ -21,7 +21,7 @@ export function openRailObservation(options = {}, cd = {}) {
   if (!previous) {
     try { previous = JSON.parse(localStorage.getItem(key)); } catch {}
   }
-  const obs = createRailObservations(RAIL_DATA, seedRailVisits(previous || {}, cd.rail?.saved));
+  const obs = createRailObservations(RAIL_DATA, seedRailVisits(previous || {}, cd.rail));
   const save = () => {
     cd.railObservation = obs.saved;
     try { localStorage.setItem(key, JSON.stringify(cd.railObservation)); } catch {}
@@ -61,6 +61,15 @@ export function openRailObservation(options = {}, cd = {}) {
         element('span', card, clue.text);
       }
     }
+    const revisit = element('section', root);
+    element('b', revisit, tr('놓친 단서 재탐색'));
+    const missedStations = obs.missedStations();
+    if (!missedStations.length) {
+      element('small', revisit, tr('현재까지 놓친 단서가 없습니다.'));
+    } else {
+      const missedGrid = element('div', revisit, null, 'ro-grid');
+      for (const item of missedStations) button(missedGrid, `${item.name} · ${item.clues}${tr('개 단서')}`, () => render(item.name));
+    }
     const choices = element('section', root);
     element('b', choices, tr('다음 목적지 선택'));
     const choiceGrid = element('div', choices, null, 'ro-grid');
@@ -97,6 +106,7 @@ export function openRailObservation(options = {}, cd = {}) {
     }
     root.focus({ preventScroll: true });
   };
-  render(options.station || obs.current || obs.stations[0]?.name);
+  const initial = obs.stations.some(station => station.name === options.station) ? options.station : (obs.current || obs.stations[0]?.name);
+  render(initial);
   return view;
 }
