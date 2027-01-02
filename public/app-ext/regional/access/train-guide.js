@@ -1,6 +1,7 @@
 import { checkAbort } from '../abort.js';
 import { loadStations, trainsBetween, services, arrivals } from './rail-pairs.js';
-import { clock, trainStop, types, railDays as days, weekdayLabel } from './rail-data.js';
+import { clock, trainStop, timetable, types, railDays as days, weekdayLabel } from './rail-data.js';
+import { lastTrainOptions, selectLastTrain, serializeLastTrainPlan, restoreLastTrainPlan } from './last-train.js';
 import { insertRide } from './link-pairs.js';
 import { button, itinerary } from './view.js';
 import { units } from './plan.js';
@@ -54,6 +55,7 @@ export async function trainGuide(command, value, state, context) {
     let html = back + legs + '<b>' + title(leg) + '</b>' + warning;
     days.forEach((d, i) => { html += button('trainday:' + i, i === day ? '✓ ' + d : d, i === day); });
     html += button('trainx', '주변 역에서 한 번 갈아타기');
+    html += button('trainlast', '막차·놓친 열차 대안');
     html += '<b>직행은 양쪽 30 km 이내 역까지의 직선거리 합이 짧은 순서로 최대 8개를 표시합니다.</b>';
     if (!results.length) html += '<b>이 요일에는 두 장소 근처를 잇는 직행열차가 없습니다.</b>';
     results.forEach((p, i) => {
@@ -63,6 +65,41 @@ export async function trainGuide(command, value, state, context) {
     return show(html, { leg, data, day, results });
   }
   const list = button('trainlist', '역과 요일 선택');
+  const renderLast = (plan, extra = {}) => {
+    let html = list + '<b>' + enN(plan.station[0]) + ' → ' + enN(plan.destination[0]) + '</b>' +
+      '<b>환승 여유 ' + plan.transferMinutes + '분, 출발 기준 ' + clock(plan.now) + '</b>' +
+      '<b>출발 → 도착, (+1)은 다음 날</b>';
+    if (plan.missed.length) html += '<b role=alert>놓친 열차: ' + plan.missed.map(row => row.number + ' ' + clock(row.departure)).join(', ') + '</b>';
+    if (!plan.alternatives.length) html += '<b>조건에 맞는 막차 대안이 없습니다.</b>';
+    for (let i = 0; i < plan.alternatives.length; i++) {
+      const row = plan.alternatives[i];
+      const picked = plan.selected?.number === row.number && plan.selected?.departure === row.departure;
+      const label = (picked ? '✓ ' : '') + types[row.type] + ' ' + row.number + ', ' + clock(row.departure) + ' → ' + clock(row.arrival);
+      html += button('trainlastpick:' + i, label, picked);
+    }
+    if (plan.selected) html += button('trainlastadd', '선택한 대안을 일정에 넣기');
+    html += button('trainlastsave', '막차 대안 보관');
+    if (extra.saved) html += '<b>막차 대안을 보관했습니다. 이 화면을 다시 열어 복원할 수 있습니다.</b>';
+    return show(html, { leg, data, day, results, pair, calls, window, page, lastTrain: serializeLastTrainPlan(plan) });
+  };
+  if (command === 'trainlast' || command === 'trainlastrestore' || command === 'trainlastpick' || command === 'trainlastsave') {
+    if (!pair) throw Error('열차 구간을 먼저 선택하세요');
+    let plan;
+    if (command === 'trainlast') {
+      const board = await timetable(trainStop(data.places[pair.from]), context);
+      plan = lastTrainOptions(board, day, { destination: data.places[pair.to], now: hours[window], transferMinutes: 10 });
+    } else {
+      plan = restoreLastTrainPlan(state.lastTrain);
+    }
+    if (command === 'trainlastpick') plan = selectLastTrain(plan, pick(value, plan.alternatives.length));
+    return renderLast(plan, { saved: command === 'trainlastsave' });
+  }
+  if (command === 'trainlastadd') {
+    const plan = restoreLastTrainPlan(state.lastTrain);
+    if (!plan.selected) throw Error('막차 대안을 먼저 선택하세요');
+    const next = insertRide(stops, leg, stations(pair).map(trainStop));
+    return itinerary({ base, stops: next }, context);
+  }
   if (command === 'trainpair') {
     pair = results[pick(value, results.length)];
     try {
