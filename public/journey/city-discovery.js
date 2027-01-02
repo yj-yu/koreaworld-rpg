@@ -4003,7 +4003,10 @@ body.photo-mode #view-hint{display:none}`;
   function startBoundary(id, direction = 1) {
     if (tour.active || boundary.core.active) return null;
     const route = boundaryRoutes.find(r => r.id === id);
-    if (!route || !boundary.open(id, { direction, hub: direction === -1 ? route.stops.at(-1).name : route.stops[0].name })) return null;
+    const savedBoundary = boundary.routeRecord(id);
+    const resumeDirection = savedBoundary?.active?.direction === -1 ? -1 : savedBoundary?.active?.direction === 1 ? 1 : direction;
+    const resumeHub = savedBoundary?.active?.hub || (resumeDirection === -1 ? route?.stops.at(-1).name : route?.stops[0].name);
+    if (!route || !boundary.open(id, { direction: resumeDirection, hub: resumeHub })) return null;
     boundarySelection = null;
     hookMini(); tourDest(); save();
     const nx = boundary.snapshot().next;

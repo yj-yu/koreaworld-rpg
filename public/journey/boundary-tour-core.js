@@ -95,12 +95,14 @@ export function createBoundaryTourCore(routes,saved={}) {
     }
     return missingOnly?out.filter(s=>!progress.visited.includes(s.name)):out;
   };
-  function open(id,{direction=1,hub,revisit=false}={}) {
+  function open(id,{direction,hub,revisit=false}={}) {
     // A finished route is immutable: replaying it must never mint progress or rewards.
     if (S.done[id]) return null;
     route=byId(id); if (!route) return null;
-    progress=stateOf(S,route); const h=hub&&names(route).includes(hub)?hub:progress.active?.hub||route.stops[0].name;
-    progress.active={direction:direction===-1?-1:1,hub:h,detours:progress.active?.detours||[]};
+    progress=stateOf(S,route);
+    const d=direction===-1?-1:direction===1?1:(progress.active?.direction===-1?-1:1);
+    const h=hub&&names(route).includes(hub)?hub:progress.active?.hub||route.stops[0].name;
+    progress.active={direction:d,hub:h,detours:progress.active?.detours||[]};
     order=build(progress.active.direction,h,revisit); cursor=0; pending=null; persist(); return route;
   }
   function close(edge,reason,choices) {
