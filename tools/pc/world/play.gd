@@ -121,7 +121,9 @@ func instance_group(parent: Node3D, id: String, index: int, part: Dictionary) ->
 	var groups:=pool if parent==actors else foliage
 	var key:=id+"#"+str(index)
 	if not groups.has(key):
-		groups[key]=super.instance_group(parent,id,index,part)
+		var created:=super.instance_group(parent,id,index,part)
+		if not created: return null
+		groups[key]=created
 		if software and (id.ends_with("/base") or id.begins_with("traffic/")):
 			groups[key].cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var node: MultiMeshInstance3D=groups[key]

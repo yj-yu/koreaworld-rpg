@@ -78,9 +78,32 @@ func load_mesh(data: PackedByteArray, start: int, size_bytes: int) -> ArrayMesh:
 		arrays[Mesh.ARRAY_COLOR]=colors
 	return upload(arrays)
 
+# Match editor-input.mjs. The packed wrapper is only for staged files.
+# Region surfaces are still unwrapped KWM1 records inside a KWR packet.
+static func editor_input(data: PackedByteArray, kind: String) -> PackedByteArray:
+	if kind != "KWM1" and kind != "KWT1": return PackedByteArray()
+	if data.size() <= 16: return PackedByteArray()
+	var tag := data.slice(0,4).get_string_from_ascii()
+	if tag == kind: return data
+	if tag != "KZP1" or data.slice(4,8).get_string_from_ascii() != kind: return PackedByteArray()
+	var length := data.decode_u32(8)
+	if length < 65536 or length > 256*1024*1024+24 or data.size()*10 > length*9 or data.decode_u32(12) != data.size()-16:
+		return PackedByteArray()
+	var raw := data.slice(16).decompress(length, FileAccess.COMPRESSION_DEFLATE)
+	if raw.size() != length or raw.slice(0,4).get_string_from_ascii() != kind: return PackedByteArray()
+	return raw
+
+func read_editor(path: String, kind: String) -> PackedByteArray:
+	var data := editor_input(FileAccess.get_file_as_bytes(path),kind)
+	if data.is_empty():
+		printerr("Invalid ",kind," editor input ",path)
+		quit(1)
+	return data
+
 func texture(row: Dictionary) -> Texture2D:
 	if tex.has(row.name): return tex[row.name]
-	var raw := FileAccess.get_file_as_bytes(base_path+"/Textures/"+row.name+".kwt")
+	var raw := read_editor(base_path+"/Textures/"+row.name+".kwt","KWT1")
+	if raw.is_empty(): return null
 	var width := raw.decode_u32(4)
 	var height := raw.decode_u32(8)
 	var normal := raw.decode_u32(12) == 2
@@ -173,7 +196,8 @@ func add_region(stage: Node3D, bytes: PackedByteArray) -> void:
 		put_surface(stage,row)
 
 func instance_group(stage: Node3D, _id: String, _index: int, part: Dictionary) -> MultiMeshInstance3D:
-	var bytes := FileAccess.get_file_as_bytes(base_path+"/Meshes/"+part.name+".kwm")
+	var bytes := read_editor(base_path+"/Meshes/"+part.name+".kwm","KWM1")
+	if bytes.is_empty(): return null
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = load_mesh(bytes, 0, bytes.size())
@@ -200,6 +224,7 @@ func batch(stage: Node3D, placements: Dictionary, wheels: Dictionary = {}, thrus
 		for index in variant.parts.size():
 			var part: Dictionary = variant.parts[index]
 			var node := instance_group(stage,id,index,part)
+			if not node: return
 			var multi := node.multimesh
 			var transforms: Array = placements[id]
 			if multi.instance_count != transforms.size(): multi.instance_count = transforms.size()
@@ -416,7 +441,8 @@ func studio(document: Dictionary, dest: String, ids: Array, close_up: bool, reve
 			continue
 		var fallback: Dictionary = entry.variants[-1]
 		var ref: Dictionary = fallback.parts[0]
-		var bytes := FileAccess.get_file_as_bytes(base_path+"/Meshes/"+ref.name+".kwm")
+		var bytes := read_editor(base_path+"/Meshes/"+ref.name+".kwm","KWM1")
+		if bytes.is_empty(): return
 		var bounds := load_mesh(bytes,0,bytes.size()).get_aabb()
 		var focus := bounds.get_center()
 		var range_m := maxf(bounds.size.length()*1.41,bounds.size.y*2.55)

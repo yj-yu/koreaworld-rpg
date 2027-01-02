@@ -10,6 +10,7 @@
 
 `pc:sync -- --target unreal`로 만든 `Unreal/Meshes/*.kwm`과 `Unreal/Textures/*.kwt`는
 [공통 리더](../../tools/pc/editor-input.mjs)의 `readInput`으로 여세요. 원래 형식과 파일별 무손실 압축을 함께 읽습니다.
+`npm run test:pc-native`는 Godot 검사 뷰어에서도 두 형식과 잘못된 헤더를 확인합니다.
 메시와 텍스처가 64 KiB 이상이고 헤더를 포함해 10% 이상 작아질 때만 압축합니다.
 `KZP1` 뒤에 원래 형식 네 바이트, 압축 전 크기와 스트림 크기(각각 리틀 엔디언 32비트), zlib 스트림 하나가 옵니다.
 압축 전 상한은 8,192 × 8,192 RGBA 텍스처와 헤더를 합한 256 MiB + 24바이트입니다. 더 큰 메시는 원래 형식으로 둡니다.
@@ -451,6 +452,7 @@ npm run pc:dev -- --direct --graphics cinematic --place deoksu-bridge --weather 
 
 Use `readInput` from the [shared reader](../../tools/pc/editor-input.mjs) for `Unreal/Meshes/*.kwm` and
 `Unreal/Textures/*.kwt` after `pc:sync -- --target unreal`. Raw and losslessly compressed files can coexist.
+`npm run test:pc-native` also checks both formats and malformed headers in the Godot inspection client.
 Only inputs of at least 64 KiB that shrink by 10% or more including overhead get a wrapper.
 `KZP1` precedes the four original magic bytes, decoded and compressed lengths as little-endian uint32s,
 and one zlib stream. The decoded limit is one 8192 × 8192 RGBA texture plus header, 256 MiB + 24 bytes.
