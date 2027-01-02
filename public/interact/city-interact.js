@@ -28,6 +28,7 @@ import { postWon } from '../lib/post-rates.js';
 import { createPostOffice } from './post-office.js';
 import { createLibraryDesk } from './library-desk.js';
 import { logSpend } from '../lib/spend-log.js';
+import { createAirportBusLedger } from '../traffic-ext/airport-bus-settlement.js';
 import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from '../lib/lotto.js';
 import { groundEv, restEv, restFront } from '../lib/ev-charge.js';
 import { selfStation } from '../lib/fuel-self.js';
@@ -264,6 +265,7 @@ export async function createCityInteract(g) {
   // 통합환승할인 (J.fare.xfer): 내린 시각부터 실제 시간 30분(21~07시 60분) 안에 다시 타면 기본운임 차액만, 4번까지. 지방은 시도 규칙(xfer.region)
   //   방금 내린 번호의 버스를 다시 타면 할인이 없다. chain인 부산은 사이에 다른 것을 탔어도 이미 탄 번호면 없다. nos: 이어진 환승에서 탄 버스 번호
   let xfer = null, rideOn = false, busLeg = null;
+  const airportLedger = createAirportBusLedger();
   const xferOf = (f, subway=false, no, sido = regionSido(st.pos)) => {
     const X = { ...J.fare.xfer, ...J.fare.xfer.region?.[sido] }, h = hourNow(), dt = xfer ? Date.now() - xfer.t : -1, win = (h >= X.night[0] || h < X.night[1] ? X.nightMin : X.min) * 6e4;
     const id = subway || no == null ? null : String(no), nos = xfer?.nos || [], same = subway ? xfer?.metro : id != null && (X.chain ? nos.includes(id) : !xfer?.metro && nos.at(-1) === id);
@@ -360,9 +362,22 @@ export async function createCityInteract(g) {
     const xs = xferOf(free ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : kind || (rf ?? J.fare.bus), false, no, sido);
     return { nt, af, ez, fw, free, std, xs, fare: xs.n, sido };
   }
-  async function busEnter(no, active, coach, stop) {
+  async function busEnter(no, active, coach, stop, vehicle, boardService) {
     // 고속, 시외, 공항버스: 거리, 나이, 시각으로 셈한 운임 { n, night }(bus-net.js coachQuote). 환승할인과 K-패스가 없다
-    if (coach) { let broke = false; const ok = await pay(coach.n, fmt(coach.night ? T.coachNight : T.busBoard, { n: coach.n.toLocaleString() }), active, null, null, () => (broke = true)); if (!ok && broke) g.toast(T.busPoor); return ok || broke; }
+    if (coach) {
+      let broke = false;
+      const ok = await pay(coach.n, fmt(coach.night ? T.coachNight : T.busBoard, { n: coach.n.toLocaleString() }), active, null, null, () => (broke = true));
+      if (!ok && broke) g.toast(T.busPoor);
+      if (!ok) return false;
+      const S = boardService;
+      const r = S?.of?.(vehicle), airportFare = S?.air?.fare(r?.from, coach?.to) || 0;
+      if (airportFare || r?.kind === 'airport') {
+        const key = [r?.id || no, vehicle?.spawnN || 'coach', r?.from || '', coach?.to || ''].join(':');
+        const receipt = airportLedger.board({ key, route: r?.id || '', no, origin: r?.from || '', destination: coach?.to || '', fare: coach.n, transfer: { eligible: false, reason: 'airport-coach' } });
+        if (receipt.ok || receipt.duplicate) busLeg = { paid: coach.n, k: 0, nos: [], airport: { key, destination: coach?.to || '', fare: coach.n } };
+      }
+      return true;
+    }
     const { fare, xs, sido } = busQuote(no, stop); let broke = false;
     // 처음 시작한 사람은 지갑이 비어 있다. 예전처럼 탈 수는 있게 기사님이 태워 준다(게임적 허용, 환승할인과 K-패스 적립은 없음)
     if (!await pay(fare, fmt(T.busBoard, { n: fare.toLocaleString() }), active, null, null, () => (broke = true))) {
@@ -2313,7 +2328,19 @@ export async function createCityInteract(g) {
       if (!inside && !entering) { const GR = window.__game?.renderer; if (GR?.render?.__ci && baseRender) GR.render = baseRender; if (baseMask != null) { g.camera.layers.mask = baseMask; baseMask = baseRender = null; } }
       const home = activeHome();
       if ((scanT -= dt) <= 0 || home !== scannedHome) { scanT = 0.15; scan(home); if (warmed !== 1) warmUp();
-        const rd = !!g.traffic?.()?.riding; if (rideOn && !rd && busLeg) { xfer = { ...busLeg, t: Date.now() }; busLeg = null; } rideOn = rd; if (open && !inside && openAt && hypot(st.pos.x - openAt[0], st.pos.z - openAt[1]) > 40) close(); }
+        const rd = !!g.traffic?.()?.riding; if (rideOn && !rd && busLeg) {
+          const leg = busLeg;
+          xfer = { ...leg, t: Date.now() };
+          busLeg = null;
+          if (leg.airport) Promise.resolve(g.quests?.()).then(q => {
+            const balance = q?.stats?.().won;
+            const receipt = airportLedger.alight(leg.airport.key, { stop: leg.airport.destination, balance });
+            if (!receipt.ok) return;
+            const transfer = receipt.row.transfer?.eligible ? '환승 가능' : '환승 없음';
+            const money = Number.isSafeInteger(balance) ? ` 잔액 ${balance.toLocaleString()}원` : '';
+            g.toast?.(`🧾 공항버스 하차 · ${receipt.row.destination} · ${transfer}${money}`, true);
+          }).catch(() => {});
+        } rideOn = rd; if (open && !inside && openAt && hypot(st.pos.x - openAt[0], st.pos.z - openAt[1]) > 40) close(); }
       if (seatAt) pose();
       if (boostT > 0 && (boostT -= dt) <= 0) st.walkMul = 1;
       if (waitBus) {

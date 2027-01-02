@@ -518,7 +518,7 @@ export function createBusBoarding(c) {
     const coach = to ? quote(r?.kind, ticket ? ticket.km : to.km, to.name, r?.from, service?.run?.(bus)) : null;
     if (!isCoach(bus) && bus.edge?.kr) {
       const stop = service?.boardingStop?.(bus);
-      if (stop?.fareArea) return I.busEnter(c.no(bus), active, coach, stop);
+      if (stop?.fareArea) return I.busEnter(c.no(bus), active, coach, stop, bus, c.service?.());
       const source = c.regionalStop?.(bus.edge);
       if (source) {
         const fareArea = source.fareArea ?? c.fareAreaAt?.(source);
