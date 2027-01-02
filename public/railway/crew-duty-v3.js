@@ -19,6 +19,7 @@ const menu=()=>({
  'on-board':[{label:tx('구간 개찰','Check section tickets'),action:'check'},{label:tx('오승객 안내','Guide passenger'),action:'guide'},{label:tx('근무 취소','Cancel duty'),action:'cancel'}],
  'service-check':[{label:tx('오승객 안내','Guide passenger'),action:'guide'},{label:tx('지연 보고','Report delay'),action:'delay'},{label:tx('취소','Cancel'),action:'cancel'}],
  'delay-report':[{label:tx('인계 메모','Write handover'),action:'handover'},{label:tx('취소','Cancel'),action:'cancel'}],
+ 'reeducation':[{label:tx('재교육 이수 후 재인계','Complete retraining and retry handover'),action:'retrain'},{label:tx('근무 취소','Cancel duty'),action:'cancel'}],
  'complete':[{label:tx('평가 확인 및 종료','Review and finish'),action:'finish'}]
 })[state.phase]||[];
 async function chooseShift(station){
@@ -59,6 +60,7 @@ async function open(station){
    if(n>=0&&n<3){const [minutes,reason]=['0|운행 정상','5|선로 조정','20|승객 승하차'][n].split('|');state=reduce(state,ACTIONS.REPORT_DELAY,{minutes,reason});}
  }
  if(action==='handover')state=reduce(state,ACTIONS.HANDOVER,{note:tx('다음 승무원에게 지연 사유와 승객 상황을 인계했습니다.','Delay reason and passenger situation handed to the next crew.')});
+ if(action==='retrain')state=reduce(state,ACTIONS.RETRAIN);
  if(action==='finish'){
    const reward=canReward(state), before=state.completed;state=reduce(state,ACTIONS.FINISH);
    if(reward&&state.completed>before){const q=await G()?.ensureQuests?.().catch(()=>null);q?.addXp?.(evaluation(state).grade==='우수'?40:20);}
