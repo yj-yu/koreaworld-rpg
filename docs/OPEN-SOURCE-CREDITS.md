@@ -22,6 +22,7 @@ Only work that is merged into `main`. To get there a change passes the tests, th
 | Docs, translations, config | half a line per line |
 | 3D models, textures, generated data | per file (a model counts the same whether it is 1 MB or 10 MB) |
 | Reverted work | zero, and so is the revert |
+| A commit that changes more than 1,000 text files | zero: that is the whole tree written again (main copied into a branch without a merge, or everything deleted and restored), and those lines are other people's work |
 | Lockfiles, chunks, the credit files themselves | zero |
 
 Then each person's work is added up per day (Korean time) and scored on a square root curve:
@@ -62,7 +63,8 @@ The leaderboard also has a **This week** view, the last seven days, so a newcome
 
 - Commit with an email GitHub knows. GitHub's private address (`12345+you@users.noreply.github.com`) is linked to your account automatically.
 - Writing together? Add `Co-authored-by: Name <email>` lines. Co-authors share the commit equally.
-- Using an AI coding agent is fine. If the agent commits under its own name, add `Requested-by: your-github-login` to the message and the work is yours. Agents are never ranked themselves.
+- Using an AI coding agent is fine. Agents are never ranked themselves. When you are the commit author and the agent is only a `Co-authored-by`, the whole commit is yours. When the agent commits under its own name, please add `Requested-by: your-github-login` to the message: without it nobody can tell whose work it is, and it is counted for the maintainer.
+- Bring `main` into your branch with a merge (`git merge origin/main` or `node scripts/merge-main.mjs`). Do not copy the tree of `main` into an ordinary commit, and do not delete everything and restore it: such a commit earns nothing, and your own lines inside it are lost with it.
 - Sending a 3D model through the [upload page](https://yj-yu.github.io/koreaworld-rpg/contribute/) without git: the intake bot commits it in your name, so it counts like any commit.
 - Not counted yet: issue reports and reviews. They are real help, and we are looking for a way to count them that cannot be gamed.
 
@@ -109,6 +111,7 @@ KO-OP는 여러 사람의 손으로 짓습니다. `main`에 들어간 모든 작
 | 문서, 번역, 설정 | 한 줄에 절반 |
 | 3D 모델, 텍스처, 생성 데이터 | 파일 수 (1 MB든 10 MB든 모델 하나는 같음) |
 | 되돌린 작업 | 0점, 되돌린 커밋도 0점 |
+| 텍스트 파일을 1,000개 넘게 바꾼 커밋 | 0점. 트리 전체를 다시 쓴 것(main을 병합 없이 브랜치에 복사했거나 전부 지웠다 되살림)이고, 그 줄은 다른 사람의 작업입니다 |
 | 잠금 파일, 청크, 기여 기록 파일 자체 | 0점 |
 
 그다음 사람마다 하루(한국 시간)치 작업을 합쳐 제곱근 곡선으로 점수를 매깁니다.
@@ -149,7 +152,8 @@ KO-OP는 여러 사람의 손으로 짓습니다. `main`에 들어간 모든 작
 
 - GitHub가 아는 이메일로 커밋하세요. GitHub 비공개 주소(`12345+아이디@users.noreply.github.com`)는 자동으로 계정에 연결됩니다.
 - 함께 작업했다면 `Co-authored-by: 이름 <이메일>` 줄을 넣으세요. 공동 작성자는 커밋을 똑같이 나눕니다.
-- AI 코딩 에이전트를 써도 됩니다. 에이전트가 자기 이름으로 커밋하면 메시지에 `Requested-by: 내-github-아이디`를 넣으면 내 작업이 됩니다. 에이전트 자신은 순위에 오르지 않습니다.
+- AI 코딩 에이전트를 써도 됩니다. 에이전트 자신은 순위에 오르지 않습니다. 내가 커밋 작성자이고 에이전트가 `Co-authored-by`로만 붙으면 커밋 전체가 내 작업입니다. 에이전트가 자기 이름으로 커밋할 때는 메시지에 `Requested-by: 내-github-아이디`를 꼭 넣어 주세요. 없으면 누구 작업인지 알 수 없어 메인테이너 몫으로 셉니다.
+- `main`은 병합으로 가져오세요 (`git merge origin/main` 또는 `node scripts/merge-main.mjs`). `main`의 트리를 일반 커밋으로 복사하거나 전부 지웠다 되살리지 마세요. 그런 커밋은 0점이고, 그 안에 든 내 줄도 함께 빠집니다.
 - git 없이 [업로드 페이지](https://yj-yu.github.io/koreaworld-rpg/contribute/)로 3D 모델을 보내면 접수 봇이 내 이름으로 커밋하므로 다른 커밋처럼 셉니다.
 - 아직 세지 않는 것: 이슈 제보와 리뷰. 분명한 도움이라, 조작할 수 없게 세는 방법을 찾고 있습니다.
 
