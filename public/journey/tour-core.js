@@ -347,16 +347,27 @@ export function createTourCore(tours, saved, resolveDistrict) {
     return null;
   }
 
-  function reverseAtHub(id) {
-    if (!route || !act || act.id !== id || !isLink(id)) return null;
-    const hub = act.got.length ? route.stops[act.got[act.got.length - 1]] : null;
-    if (!hub) return null;
-    act.direction = act.direction === -1 ? 1 : -1;
+  // Resume from a visited intermediate hub. The explicit hub is validated
+  // against the route and visited ledger so a stale map tap cannot teleport
+  // progress or change the active route's direction.
+  function resumeAtHub(id, hubName, direction = -1) {
+    if (!route || !act || act.id !== id || !isLink(id) || typeof hubName !== 'string') return null;
+    const index = route.stops.findIndex(stop => stop.name === hubName);
+    if (index < 0 || !act.got.includes(index)) return null;
+    act.direction = direction === -1 ? -1 : 1;
+    act.hub = hubName;
     S.active.direction = act.direction;
+    S.active.hub = hubName;
     return next();
   }
 
+  function reverseAtHub(id) {
+    if (!route || !act || act.id !== id || !isLink(id)) return null;
+    const hub = act.got.length ? route.stops[act.got[act.got.length - 1]] : null;
+    return hub ? resumeAtHub(id, hub.name, act.direction === -1 ? 1 : -1) : null;
+  }
+
   return { tours, byId, start, startIfIdle, stop, step, next, progress, restore,
-    closeSegment, chooseDetour, reverseAtHub,    get pending() { return !active() && S.active || null; },
+    closeSegment, chooseDetour, reverseAtHub, resumeAtHub,    get pending() { return !active() && S.active || null; },
     get active() { return active(); }, get got() { return active() ? act.got.slice() : []; }, get saved() { active(); return S; } };
 }
