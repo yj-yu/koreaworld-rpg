@@ -2054,7 +2054,11 @@ function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, multi, seoulO
       if (owner !== north) throw new DOMException('Region changed', 'AbortError');
       if (noGrid) demMiss.set(key, { overview: true, n: 0 }); else demMiss.delete(key);
       lruS(lakeC, key, lake, 128);
-      return encodeTerrainTile({ tx, tz, cell, n, halo, heights, cover });
+      const tile = encodeTerrainTile({ tx, tz, cell, n, halo, heights, cover });
+      // The northern reader makes both grids anew for each call and keeps neither. The tile holds its own rounded copy,
+      // so they leave memory now instead of waiting for the browser's clean up (1.7 MB in 20 s of flight over the capital).
+      for (const a of [heights, cover]) if (a.buffer instanceof ArrayBuffer && a.byteLength === a.buffer.byteLength) a.buffer.transfer?.(0);
+      return tile;
     }
     const noAtlas = !atlas;
     const land = !fast && hasLandChunk(tx * 2, tz * 2);
