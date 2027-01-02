@@ -154,6 +154,28 @@ export function hubUi() {
         : `지연 사유: ${reason}${screen.notice.until != null ? ` · ${screen.notice.until} 이후 인수 가능` : ''}`;
       body.append(make('p', '', noticeText));
     }
+    // The latest notice is useful for the immediate decision, but the
+    // timeline is what makes a later re-entry understandable after a save.
+    // Render only the bounded history supplied by the pure flow view.
+    if (Array.isArray(screen.notifications) && screen.notifications.length) {
+      body.append(make('h3', '', tr('수하물 처리 기록')));
+      const history = make('div', 'rows');
+      const labels = {
+        delay: en() ? 'Delay reported' : '지연 신고',
+        'location-change': en() ? 'Handoff location changed' : '인수 장소 변경',
+        cancelled: en() ? 'Recovery cancelled' : '인수 취소',
+      };
+      for (const item of screen.notifications.slice().reverse()) {
+        const row = make('div', 'row');
+        row.style.cursor = 'default';
+        const when = make('span', '', String(item.at ?? '-'));
+        const kind = make('span', '', labels[item.kind] || item.kind || (en() ? 'Update' : '상태 변경'));
+        const where = make('small', '', baggageLocationLabel(item.location || record.location, en()));
+        row.append(when, kind, where);
+        history.append(row);
+      }
+      body.append(history);
+    }
     const owner = make('input'); owner.type = 'text'; owner.placeholder = tr('소유자 ID'); owner.autocomplete = 'off'; owner.value = 'player'; owner.setAttribute('aria-label', tr('소유자 ID'));
     const delegate = make('input'); delegate.type = 'text'; delegate.placeholder = tr('대리 수령 코드'); delegate.autocomplete = 'one-time-code'; delegate.setAttribute('aria-label', tr('대리 수령 코드'));
     const location = make('select'); location.setAttribute('aria-label', tr('인수 장소'));

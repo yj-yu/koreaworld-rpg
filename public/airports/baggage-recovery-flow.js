@@ -113,6 +113,12 @@ export function createBaggageRecoveryFlow({
       notice: current.notice,
       options: optionsFor(current, context),
       record: current.record,
+      // Keep a bounded, immutable view of the notification trail on every
+      // revisit. The UI can explain what happened while the passenger was
+      // away, and save/restore keeps the explanation with the handoff.
+      notifications: Array.isArray(current.record.notifications)
+        ? current.record.notifications.slice(-6).map(item => ({ ...item }))
+        : [],
       revision: current.record.revision,
     });
   }
