@@ -11,5 +11,5 @@ const two=createBoundaryTourSession({routes,storage,key:'resume'});
 assert.equal(two.core.active.id,routes[0].id); assert.equal(two.snapshot().next.stop.name,'동');
 two.resumeAt('중',-1); assert.equal(two.snapshot().active.direction,-1); assert.equal(two.snapshot().next.stop.name,'서');
 two.step(0,0,3); two.stop();
-const three=createBoundaryTourSession({routes,storage,key:'resume'}); assert.equal(three.snapshot().active.direction,-1); assert.equal(three.snapshot().next.stop.name,'동');
+const three=createBoundaryTourSession({routes,storage,key:'resume'}); assert.equal(three.snapshot().active.direction,-1); assert.equal(three.snapshot().active.hub,'서'); assert.equal(three.snapshot().next.stop.name,'북');
 console.log('boundary-tour resume-on-reload and hub reverse preservation passed');

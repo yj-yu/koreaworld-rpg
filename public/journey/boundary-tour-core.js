@@ -143,7 +143,9 @@ export function createBoundaryTourCore(routes,saved={}) {
   function step(x,z,now=Date.now()) {
     const target=next(); if(!target||target.type!=='stop'||!finite(x)||!finite(z)) return target?.type==='closure'?target:null;
     if(Math.hypot(target.stop.x-x,target.stop.z-z)>=BOUNDARY_REACH_M) return null;
-    progress.visited=uniq([...progress.visited,target.stop.name]); cursor++;
+    progress.visited=uniq([...progress.visited,target.stop.name]);
+    if (names(route).includes(target.stop.name)) progress.active.hub=target.stop.name;
+    cursor++;
     if(names(route).every(n=>progress.visited.includes(n))) {
       S.done[route.id]=finite(now)?now:Date.now(); delete S.routes[route.id];
       const result={type:'complete',route:target,done:true}; route=progress=null; order=[]; cursor=0; pending=null; return result;
