@@ -10,7 +10,7 @@ import { SECONDS_PER_HOUR, hourSeconds, walkLate, walkHours } from './daily-life
 import { baseHeight, heightScale } from '../avatar/look.js';
 import { logSpend } from '../lib/spend-log.js';
 import { gameDay } from '../lib/game-day.js';
-import { createCountyLife } from './county-life.js';
+import { createCountyLife, countyLifePaths } from './county-life.js';
 import { createCountyLifeSchedule } from './county-life-schedule.js';
 import { nextAtHome, homeDoor, familiarAtHome } from '../home/homebody.js';
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
@@ -310,7 +310,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   countyHandoff.textContent = '부재 시 인계 / Handoff';
   countyJobBtn.type = 'button';
   countyJobBtn.textContent = '직업 방식 적용 / Apply work path';
-  countyJob.setAttribute('aria-label', '직업 의뢰 방식 / Work path');
+  countyJob.setAttribute('aria-label', '후속 의뢰 방식 / Follow-up path');
   countyRole.setAttribute('aria-label', '생활 일정 종류 / Life schedule');
   for (const [value, label] of [['family', '가족 식사 · Family meal'], ['job', '직업 의뢰 · Work errand'], ['meal', '이웃 식사 · Neighbor meal']]) {
     const option = D.createElement('option');
@@ -340,12 +340,18 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
   const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}#npc-life-btn .nlb-t{display:inline-block;max-width:26vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}body.mb-touch.mb-land #npc-life-btn .nlb-t{display:none}body:has(#toast[style*="opacity: 1"]) #npc-life,body.mb-touch:has(#hud.xp) #npc-life,body.mb-touch:has(:is(#god-vg,#god-q,#god-wake,#god-me-peek,#city-quiz,#koop-me)) #npc-life{visibility:hidden}'; D.head.append(bs);
   // Let the translator own the text node between quest state changes.
   const county = createCountyLife({ g, data: J, toast, onLabel: text => { countyBtn.textContent = text; } });
-  for (const path of county.jobPaths()) {
-    const option = D.createElement('option'); option.value = path.id; option.textContent = path.label; countyJob.append(option);
-  }
+  const refreshCountyPathChoices = () => {
+    countyJob.replaceChildren();
+    for (const path of countyLifePaths(countyRole.value)) {
+      const option = D.createElement('option'); option.value = path.id; option.textContent = path.label; countyJob.append(option);
+    }
+    countyJob.value = '';
+    countyJobBtn.textContent = countyRole.value === 'job' ? '직업 방식 적용 / Apply work path' : '후속 의뢰 적용 / Apply follow-up';
+  };
   const syncJobControls = () => {
-    const visible = countyRole.value === 'job';
+    const visible = ['family', 'job', 'meal'].includes(countyRole.value);
     countyJob.hidden = !visible; countyJobBtn.hidden = !visible;
+    refreshCountyPathChoices();
   };
   let countySchedule;
   const paintCountySchedule = text => {
