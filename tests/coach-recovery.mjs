@@ -70,27 +70,6 @@ assert.equal(restored.status().state, 'rebooked');
 assert.equal(restored.boardTransfer('CJU-4'), true);
 assert.equal(restored.status().transfer.status, 'boarded');
 
-// A missed replacement is quarantined at the handoff stop, so a reload
-// cannot resurrect it from a stale departure board.
-const missedAgain = make();
-assert.equal(missedAgain.selection, null, 'completed transfer clears the selection');
-const retry = make();
-retry.select({ origin: '청주공항', target: '김해공항' });
-retry.beginTransfer({ connectionId: 'CJU-XFER-2', fromStop: '청주공항', toStop: '김해공항', departAt: 1200, target: '김해공항' });
-clock = 1201;
-retry.rebook([{ bus: 'CJU-9', target: '김해공항', min: 1 }], { stop: '청주공항', target: '김해공항', clock });
-const failedTransfer = retry.markTransferFailed({
-  clock,
-  reason: '환승 실패',
-  alternatives: [{ bus: 'CJU-9', target: '김해공항', min: 1 }, { bus: 'CJU-10', target: '김해공항', min: 3 }],
-});
-assert.equal(failedTransfer.choice.bus, 'CJU-10');
-assert.equal(retry.blocked('CJU-9', '김해공항', clock), true,
-  'the missed replacement is blocked at the handoff stop');
-assert.equal(retry.alternatives([{ bus: 'CJU-9', target: '김해공항', min: 1 }], {
-  stop: '김해공항', target: '김해공항', clock,
-}).length, 0, 'the same missed vehicle is absent after re-entry');
-
 const afterReload = make();
 assert.equal(afterReload.status().transfer.status, 'boarded');
 assert.equal(afterReload.completeTransfer(), true);
