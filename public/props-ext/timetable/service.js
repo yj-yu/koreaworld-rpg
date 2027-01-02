@@ -68,7 +68,7 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
     return out;
   }
   return {
-    clock, store, get list, transfer,
+    transfer,
     planTransfer(from, to, options = {}) {
       return transfer.plan({ legs: transferLegs(), from, to, now: options.now ?? min, weekday: options.weekday ?? wd, minTransfer: options.minTransfer, limit: options.limit });
     },
