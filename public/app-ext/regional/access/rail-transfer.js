@@ -4,6 +4,7 @@ import { stationKey, trainStop, validate, clock, types, weekdayLabel } from './r
 import { connectionChoices } from './rail-change.js';
 import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
+import { rankLateTransfers, MIN_TRANSFER } from './rail-last.js';
 
 const SIZE = 12, OPTIONS = 4;
 
@@ -67,7 +68,7 @@ export async function changeGuide(command, value, state, context) {
   const { enN, signal } = context;
   const origin = { base, stops, rail, day, page };
   const back = button('railpage:' + page, '환승 없이 가는 역과 열차 편수');
-  let { groups, group, slice = 0, dest, choices, order = 0, resultPage = 0 } = state;
+  let { groups, group, slice = 0, dest, choices, order = 0, resultPage = 0, lateTransfer = false } = state;
   const show = (html, extra) => ({
     head: '<nav class=kr>' + html + '</nav>', rows: [], access: { ...origin, ...extra }
   });
@@ -115,8 +116,9 @@ export async function changeGuide(command, value, state, context) {
     order = pick(value, choices.length);
     resultPage = 0;
   } else if (command === 'railxpage') resultPage = pick(value, Math.ceil(choices[order].length / OPTIONS));
+  else if (command === 'railxlate') { lateTransfer = !lateTransfer; resultPage = 0; }
   else if (command !== 'railxadd') throw Error('Unknown transfer action');
-  const options = choices[order];
+  const options = lateTransfer ? rankLateTransfers(choices[order], -1, MIN_TRANSFER) : choices[order];
 
   function extend(item) {
     const next = appendStop(stops, trainStop(rail.places[item.via]));
@@ -126,7 +128,8 @@ export async function changeGuide(command, value, state, context) {
   let html = button('railxslice:' + slice, '도착역 선택') + back +
     '<b>' + enN(rail.from[0]) + ' → ' + enN(dest[0]) + ' (' + weekdayLabel(day) + ')</b>' +
     '<b>열차 운행일 기준, 2026.09.08~11.13 자료, 실시간 정보 아님</b>' +
-    '<b>같은 역에서 10~120분 대기하는 환승 예시입니다.</b>';
+    '<b>같은 역에서 10~120분 대기하는 환승 예시입니다.</b>' +
+    (options.length ? button('railxlate', lateTransfer ? '일반 환승 순서' : '막차 환승 여유') : '');
   if (!options.length) html += '<b>해당 요일에 맞는 환승편이 없습니다.</b>';
   else {
     if (choices.some(list => list.some((item, i) => item !== options[i]))) {
@@ -139,10 +142,10 @@ export async function changeGuide(command, value, state, context) {
     const start = resultPage * OPTIONS;
     for (let i = start; i < Math.min(start + OPTIONS, options.length); i++) {
       const item = options[i], via = rail.places[item.via];
-      const label = describe(item, via, enN);
+      const label = describe(item, via, enN) + (lateTransfer ? '<small>' + (item.safe ? '환승 여유 확보' : '환승 여유 부족') + ' · ' + item.wait + '분</small>' : '');
       const repeated = stops.some(s => [via, dest].some(p => (s[3] === p[1] && s[4] === p[2]) || sameStation(p, s)));
       html += repeated || stops.length > MAX_STOPS - 2 ? '<b>' + label + '</b>' : button('railxadd:' + i, label);
     }
   }
-  return show(html, { groups, group, slice, dest, choices, order, resultPage });
+  return show(html, { groups, group, slice, dest, choices, order, resultPage, lateTransfer });
 }
