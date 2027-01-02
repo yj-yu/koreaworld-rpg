@@ -31,5 +31,5 @@ assert.equal(obs.saved.choices[first].station, destination.station);
 const restored = createRailObservations(RAIL_DATA, obs.saved);
 assert.equal(restored.progress().stations, 1);
 assert.equal(restored.progress().clues, 1);
-assert.equal(restored.missed(first).clues.length, 2);
+assert.equal(restored.missed(first).pending.length, 2);
 console.log('rail observation regional: 9 courses, 51 stations, revisit, choice, duplicate and restore checks passed');
