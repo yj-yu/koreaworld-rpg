@@ -266,7 +266,21 @@ export function ridePanel(G, toast) {
         refresh();
       };
       busBox.querySelector('[data-drop-action="change"]').onclick = () => {
-        if (seat === busSeat) clearDrop(seat.ride);
+        if (seat === busSeat && drop) {
+          // Change to the next physical visit without clearing the durable
+          // reservation first. Same-name loop stops remain distinct by index.
+          const current = drop;
+          const candidates = stops.filter(stop =>
+            stop !== current &&
+            (stop.index !== current.index || stop.at !== current.at || stop.raw !== current.raw));
+          const next = candidates[0];
+          if (next && dropState(next, traffic.riding, traffic.busTrip, stops) !== 'lost') {
+            reserveDrop(traffic.busTrip, next);
+            toast?.(`하차 예약을 ${next.name}(으)로 변경했어요.`);
+          } else {
+            toast?.('변경할 다음 정류장이 없어요.');
+          }
+        }
         refresh();
       };
     }
