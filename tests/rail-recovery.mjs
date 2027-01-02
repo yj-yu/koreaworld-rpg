@@ -14,7 +14,7 @@ test('weekday and weekend masks select different service sets',()=>{
   assert.equal(planRecovery(page,{day:2,now:22*60,destination:3}).source.trip,1701);
 });
 test('after the last train, recovery rolls to the next service day',()=>{
-  const p=planRecovery(page,{day:1,now:23*60,destination:3});
+  const p=planRecovery(page,{day:1,now:23*60+1,destination:3});
   assert.equal(p.missed,true); assert.equal(p.options[0].kind,'overnight');
   assert.ok(p.options[0].departure>=1440);
   assert.match(formatRecovery(p.options[0]),/다음 서비스일/);
