@@ -167,7 +167,10 @@ public class KOOPWorld : ModuleRules
         PublicDefinitions.Add("KOOP_GARDEN_KEY=0x" + SourceKey(Tablet + Granite +
             EditorSource("KoopGateStoneFinish.h") + EditorSource("KoopGardenFinish.h") +
             EditorSource("KoopGardenStone.h")) + "ULL");
-        PublicDefinitions.Add("KOOP_SURVEY_KEY=0x" + SourceKey(EditorSource("KoopSurveyFinish.h")) + "ULL");
+        string Survey = EditorSource("KoopSurveyFinish.h");
+        PublicDefinitions.Add("KOOP_SURVEY_KEY=0x" + SourceKey(Survey) + "ULL");
+        PublicDefinitions.Add("KOOP_SURVEY_GRANITE_KEY=0x" + SourceKey(Survey + Granite +
+            EditorSource("KoopSurveyGranite.h")) + "ULL");
         PublicDefinitions.Add("KOOP_PALACE_KEY=0x" + SourceKey(EditorSource("KoopPalaceFinish.h") +
             EditorSource("KoopPalaceFrame.h")) + "ULL");
         PublicDefinitions.Add("KOOP_PALACE_CARVING_KEY=0x" + SourceKey(Tablet + EditorSource("KoopTabletLods.h") +

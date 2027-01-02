@@ -1,5 +1,6 @@
 #pragma once
 #include "KoopMaterials.h"
+#include "KoopSurveyGranite.h"
 #include "KoopSurfaces.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Materials/MaterialExpressionPixelNormalWS.h"
@@ -7,13 +8,12 @@
 namespace KoopSurveyFinish
 {
 // The base graph owns the original colour, opacity, tangent normal and
-// emissive maps. Change only reflected light and surface roughness.
-inline bool Bind(UMaterial* M,const FJsonObject& Part)
+// emissive maps. Add microrelief on the surveyed bridges and pavilion supports.
+inline bool Bind(UMaterial* M,const KoopSurfaces::FSurveyPaint& Paint,UTexture2D* Granite)
 {
     using namespace KoopMaterials;
-    KoopSurfaces::FSurveyPaint Paint;
     auto* Data=M->GetEditorOnlyData();
-    if (!Paint.Read(Part) || !Data->BaseColor.Expression || !Data->Roughness.Expression) return false;
+    if (!Data->BaseColor.Expression || !Data->Roughness.Expression) return false;
     UMaterialExpressionScalarParameter* Wet=nullptr;
     UMaterialExpressionScalarParameter* Snow=nullptr;
     for (const auto& Item:M->GetExpressionCollection().Expressions)
@@ -24,13 +24,15 @@ inline bool Bind(UMaterial* M,const FJsonObject& Part)
         }
     if (!Wet || !Snow) return false;
     M->PreEditChange(nullptr);
+    using EKind=KoopSurfaces::FSurveyPaint::EKind;
+    if (Paint.Kind==EKind::Granite) KoopSurveyGranite::Bind(M,Granite,Wet,Snow);
     auto* Gain=Node<UMaterialExpressionConstant3Vector>(M,-1050,3020);
     Gain->Constant=FLinearColor(Paint.Gains[0],Paint.Gains[1],Paint.Gains[2]);
     // Relative rain exposure, saturated roughness and diffuse absorption.
     auto* Layer=Node<UMaterialExpressionConstant3Vector>(M,-1050,3240);
-    using EKind=KoopSurfaces::FSurveyPaint::EKind;
     switch (Paint.Kind)
     {
+        case EKind::Granite:
         case EKind::Stone: Layer->Constant=FLinearColor(.84f,.32f,.33f); break;
         case EKind::Giwa: Layer->Constant=FLinearColor(1.f,.19f,.16f); break;
         case EKind::Timber: Layer->Constant=FLinearColor(.23f,.36f,.12f); break;

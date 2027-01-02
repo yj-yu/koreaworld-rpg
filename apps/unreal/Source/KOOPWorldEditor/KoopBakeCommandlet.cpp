@@ -369,7 +369,15 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         if (!KoopJeongjeonFinish::Bind(Material,Grain)) return nullptr;
     }
     if (Finish==KoopSurfaces::EFinish::JeongjeonRoof && !KoopJeongjeonGiwa::Bind(Material,BakeKilnPress())) return nullptr;
-    if (Part->HasField(TEXT("surveyPaint")) && !KoopSurveyFinish::Bind(Material,*Part)) return nullptr;
+    if (Part->HasField(TEXT("surveyPaint")))
+    {
+        KoopSurfaces::FSurveyPaint Paint;
+        if (!Paint.Read(*Part)) return nullptr;
+        UTexture2D* Rock=nullptr;
+        if (Paint.Kind==KoopSurfaces::FSurveyPaint::EKind::Granite)
+            Rock=BakeDetailMap(TEXT("Granite"),KOOP_GRANITE_KEY,KoopGranite::Edge,true,KoopGranite::Paint);
+        if (!KoopSurveyFinish::Bind(Material,Paint,Rock)) return nullptr;
+    }
     if (Part->HasField(TEXT("shrineBounce")) && !KoopHallLight::Bind(Material,*Part)) return nullptr;
     if (bObservatory && !KoopObservatoryWash::Bind(Material)) return nullptr;
     if (Finish==KoopSurfaces::EFinish::Garden)

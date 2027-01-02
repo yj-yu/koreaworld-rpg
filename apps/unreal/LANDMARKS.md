@@ -223,6 +223,8 @@
 
 덕수궁의 기준 높이는 그대로 둡니다. [원본 지면 연결 함수](../../public/palaces/grounds.js)는 양쪽 제방을 가로질러 높이를 재고 상판이 흙에 묻힐 때만 다리를 올립니다. 중앙 석재 띠와 모래 가장자리의 단차를 유지합니다. 걷는 높이도 같은 석판의 기울기에서 읽습니다. [언리얼 변환](../../tools/pc/world/palace-approach.mjs)은 실제 지형과 같은 함수를 사용합니다. 비스듬한 석판은 정점에 변환을 적용해 전단을 보존합니다. 땅을 읽지 못하면 궁궐 원본 전체를 남깁니다.
 
+언리얼에서 해태와 거북 조각, 난간을 가까이 보세요. [실측 석재 재질](Source/KOOPWorldEditor/KoopSurveyGranite.h)은 실측 노멀 맵 위에 성문과 공유하는 화강암 결을 입힙니다. 거리와 기울기에 따라 40 cm 주기의 잔결이 먼저 사라집니다. 한 픽셀이 2.15 cm 이상을 덮으면 125 cm 주기의 큰 결도 읽지 않습니다. 원본 색과 굴곡, 접촉 음영은 그대로 남습니다. 경회루의 하부 석주와 돌도 이 재질을 공유합니다. 붉은 목재 기둥과 덕수궁 모래는 제외합니다. 비에 젖으면 미세 굴곡을 줄이고, 눈이 쌓인 수평면에서는 덧입힌 결을 지웁니다. 구역 이동 전후에는 같은 석상이 제자리에 있는지, 이음매나 비스듬한 돌에서 빛이 튀는지 확인하세요.
+
 `node tests/palace-grounds.mjs`와 `npm run test:unreal`로 높이와 교체 범위를 확인하세요. 현장에서는 양쪽에서 걸어 들어가며 첫 석판과 상판 사이의 틈, 발 높이와 돌난간을 살핍니다. 멀어졌다 다시 돌아올 때 다리가 겹치거나 사라지는지도 확인하세요.
 
 ### 궁궐과 종묘의 연못
@@ -573,6 +575,8 @@ The [pavilion converter](../../tools/pc/world/palace-survey.mjs) fits each surve
 | [Geumcheongyo at Deoksugung](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891581027005252&order=1&type=1) | 56,064 | Retain the full palace shell and fit the original 70 approach slabs. |
 
 Keep the Deoksugung ground datum. The [source join](../../public/palaces/grounds.js) samples both banks across the deck and raises only a buried bridge. Preserve the step between the central stone strip and the sand at its edges. Read the walking height from each actual slab plane. The [Unreal converter](../../tools/pc/world/palace-approach.mjs) runs the same join on the rendered terrain and applies the shear to the vertices before export. A missing terrain sample retains the complete original palace.
+
+Inspect the guardians, turtle and balusters at arm's length in Unreal. The [stone material](Source/KOOPWorldEditor/KoopSurveyGranite.h) reorients the gate granite grain around the survey normal. The 40 cm repeat fades first. When a pixel spans 2.15 cm, the 125 cm layer also skips sampling. Keep the survey tint, normal and contact shading throughout. Share the grain on Gyeonghoeru’s lower stone columns and masonry. Skip the painted red posts and the sand at Deoksugung. Rain softens the relief and snow on horizontal faces masks the grain. Walk across the district boundary and back to check for sliding patterns or glints at seams and on oblique faces.
 
 Run `node tests/palace-grounds.mjs` and `npm run test:unreal` to check height and replacement. Walk both directions and inspect the first joint, foot clearance and rails. Leave and return to the district to check for a gap or a second bridge.
 

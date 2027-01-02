@@ -134,7 +134,7 @@ struct FSurveyPaint
 {
     float Gains[3]{};
     uint32 Revision=0;
-    enum class EKind : uint8 { Covered,Stone,Giwa,Timber };
+    enum class EKind : uint8 { Covered,Stone,Giwa,Timber,Granite };
     EKind Kind=EKind::Covered;
 
     bool Read(const FJsonObject& Part)
@@ -161,8 +161,12 @@ struct FSurveyPaint
                 !FMath::IsFinite(X) || X<0. || X>4.) return false;
             Gains[I]=float(X);
         }
-        if (bBridge) Kind=EKind::Stone;
+        // Keep the packed earth on both sides of the Deoksugung path.
+        if (bBridge) Kind=Name.Contains(TEXT("Sand_")) ? EKind::Stone : EKind::Granite;
         else if (Name.Contains(TEXT("Giwa")) || Name.Contains(TEXT("Roof0"))) Kind=EKind::Giwa;
+        // The pale supports below the hall are stone. The red columns
+        // start a storey higher and retain their painted timber finish.
+        else if (Name==TEXT("MI_KHL_Stone") || Name==TEXT("MI_KHL_Pillar01A")) Kind=EKind::Granite;
         else if (Name.Contains(TEXT("Stone")) || Name.Contains(TEXT("KHL_Pillar")) ||
                  Name.Contains(TEXT("KHL_Stair")) || Name.Contains(TEXT("KHL_Land"))) Kind=EKind::Stone;
         else if (Name.Contains(TEXT("Redpillar")) || Name.Contains(TEXT("Rafter")) ||
@@ -383,7 +387,7 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
     {
         FSurveyPaint Finish;
         if (!Finish.Read(Part)) return FString();
-        constexpr uint64 Stamp=KOOP_SURVEY_KEY;
+        const uint64 Stamp=Finish.Kind==FSurveyPaint::EKind::Granite ? KOOP_SURVEY_GRANITE_KEY : KOOP_SURVEY_KEY;
         return FString::Printf(TEXT("_KHS%08X%08X_%08X"),uint32(Stamp>>32u),uint32(Stamp),Finish.Revision)+Suffix();
     }
     if (Part.HasField(TEXT("palaceSurface")))

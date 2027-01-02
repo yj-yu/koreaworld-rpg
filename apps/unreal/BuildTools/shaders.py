@@ -63,6 +63,8 @@ EXTRA = {
     "Injeongjeon tablet": {"LocalCm":"float3", "Carving":"float2", "Paint":"float3", "Glow":"float3", "Lamp":"float3", "Finish":"float", "Metal":"float"},
     "Injeongjeon pigments": {"LocalCm":"float3", "LocalN":"float3", "Kind":"float", "Day":"float3", "Light":"float3"},
     "Observatory wash": {"LocalCm":"float3", "FaceNormal":"float3", "Wear":"float2", "Day":"float3", "Light":"float3"},
+    "Survey granite": {"StoneWorld":"float3", "StoneEye":"float3", "StoneColour":"float3", "StoneFinish":"float", "StoneWet":"float", "StoneSnow":"float"},
+    "Carved relief": {"Carving":"float3", "TextureSlope":"float3"},
     "Garden waterline": {"StoneCm":"float2", "HeightCm":"float", "PoolCm":"float", "Day":"float3", "Finish":"float"},
     "Gate granite": {"StoneCm":"float2", "FaceNormal":"float3", "Wear":"float2", "Wetness":"float", "SnowCover":"float",
                      "Day":"float3", "Light":"float3", "Finish":"float"},
@@ -281,6 +283,7 @@ def expressions(header=HEADER):
     text += header.with_name("KoopPalaceFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopJeongjeonFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopJeongjeonGiwa.h").read_text(encoding="utf-8")
+    text += header.with_name("KoopSurveyGranite.h").read_text(encoding="utf-8")
     text += header.with_name("KoopSurveyFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopHallLight.h").read_text(encoding="utf-8")
     text += header.with_name("KoopObservatoryWash.h").read_text(encoding="utf-8")
@@ -312,7 +315,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Lake optics", "Lunar disc", "Rainbow dispersion", "Garden waterline", "Gyeonghoeru rain", "Jeongjeon bounce", "Injeongjeon tablet", "Injeongjeon pigments", "Observatory wash", "Jeongjeon pine", "Jeongjeon giwa", "Gate granite", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Survey granite", "Carved relief", "Lake optics", "Lunar disc", "Rainbow dispersion", "Garden waterline", "Gyeonghoeru rain", "Jeongjeon bounce", "Injeongjeon tablet", "Injeongjeon pigments", "Observatory wash", "Jeongjeon pine", "Jeongjeon giwa", "Gate granite", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)
@@ -331,7 +334,7 @@ def expressions(header=HEADER):
             resources = "Texture2D Brush; SamplerState BrushSampler;"
         if name == "Jeongjeon pine":
             resources = "Texture2D Wood; SamplerState WoodSampler;"
-        if name in ("Gate granite", "Garden waterline"):
+        if name in ("Survey granite", "Gate granite", "Garden waterline"):
             resources = "Texture2D Rock; SamplerState RockSampler;"
         if name in ("Gate tiles", "Jeongjeon giwa"):
             resources = "Texture2D Pressed; SamplerState PressedSampler;"
@@ -364,14 +367,14 @@ def expressions(header=HEADER):
         if name == "Ballpark turf":
             resources = ("Texture2D Pile; SamplerState PileSampler;\n"
                          "Texture2D Earth; SamplerState EarthSampler;")
-        if name in ("Lake optics", "Street lettering", "Plaza aluminium", "Han deck", "Han steel", "Han water",
+        if name in ("Survey granite", "Lake optics", "Street lettering", "Plaza aluminium", "Han deck", "Han steel", "Han water",
                     "Ballpark turf", "Gate lettering", "Gate tiles", "Gate timber", "Jeongjeon pine", "Jeongjeon giwa", "Gate granite", "Injeongjeon tablet", "Injeongjeon pigments", "Observatory wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Yeouido glazing"):
-            code = {"Lake optics": "Pool", "Street lettering": "Ink", "Plaza aluminium": "Alloy", "Han water": "Tide",
+            code = {"Survey granite":"Granules", "Lake optics": "Pool", "Street lettering": "Ink", "Plaza aluminium": "Alloy", "Han water": "Tide",
                     "Ballpark turf":"Infield", "Gate lettering":"Leaf",
                     "Gate tiles":"Clay", "Gate timber":"Lacquer", "Jeongjeon pine":"Pine", "Jeongjeon giwa":"Kiln", "Gate granite":"Block", "Injeongjeon tablet":"Tablet", "Injeongjeon pigments":"Palace", "Observatory wash":"Wash", "Jamsil coating":"Glazing", "Jamsil lens":"Optic",
                     "Lantern optic":"Barrel", "Yeouido glazing":"Gold"}.get(name, "Crossing")
             pins = re.findall(r'Output\('+code+r',TEXT\("(\w+)"\),CMOT_Float([13])\);', text)
-            if len(pins) != {"Clay":3, "Lacquer":4, "Pine":5, "Kiln":5, "Block":4, "Tablet":3, "Palace":1, "Wash":1, "Leaf":4, "Glazing":4, "Optic":3, "Barrel":3, "Gold":3}.get(code, 5):
+            if len(pins) != {"Granules":2, "Clay":3, "Lacquer":4, "Pine":5, "Kiln":5, "Block":4, "Tablet":3, "Palace":1, "Wash":1, "Leaf":4, "Glazing":4, "Optic":3, "Barrel":3, "Gold":3}.get(code, 5):
                 raise ValueError("Missing outputs for " + name)
             for key, channels in pins:
                 field = ("float" if channels == "1" else "float3") + " " + key
@@ -379,6 +382,7 @@ def expressions(header=HEADER):
                 arguments += ", " + key
                 declarations += field + ";\n    "
             pixel = ("float4(result + LakeNormal + LakeScatter + LakeLoss, LakeOpacity + LakeRough)" if code == "Pool" else
+                     "float4(result + ChiselSlope, ChiselRough)" if code == "Granules" else
                      "float4(result + GoldLight, GoldMetal + GoldRough)" if code == "Gold" else
                      "float4(result + InkNormal + InkGlow, InkMask + InkRough + InkMetal)" if code == "Ink" else
                      "float4(result + LeafNormal, LeafRough + LeafAO + LeafMetal)" if code == "Leaf" else
