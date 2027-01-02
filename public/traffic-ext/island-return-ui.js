@@ -99,11 +99,11 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     actions.append(b);
   }
   function render(s = controller.snapshot()) {
-    actions.replaceChildren(); routes.replaceChildren();
+    actions.replaceChildren(); routes.replaceChildren(); window.__islandReturnJourneyState = controller.snapshot();
     text(status, '상태: ' + (koStatus[s.status] || s.status));
     const p = s.plan;
-    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
-    if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {
+    text(detail, p ? (p.from + ' → ' + p.to + (p.delayMinutes ? ' · 지연 +' + p.delayMinutes + '분' : '') + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
+    if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING || (s.status === RETURN_STATUS.INTERRUPTED && !s.plan)) {
       for (const route of ROUTES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name; b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#f8fafc';
         b.onclick = () => { const c = nowClock(); controller.select({ routeId: route.id, now: c.now, day: c.day, finalStop }); save(); render(); };
@@ -124,7 +124,7 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
   }
   launcher.onclick = () => { panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; render(); };
   close.onclick = () => { panel.style.display = 'none'; };
-  window.__islandReturn = { controller, open: () => { panel.style.display = 'block'; render(); }, element: panel };
+  window.__islandReturn = { controller, open: () => { panel.style.display = 'block'; render(); }, element: panel, getState: () => controller.snapshot() };
   render();
   return window.__islandReturn;
 }

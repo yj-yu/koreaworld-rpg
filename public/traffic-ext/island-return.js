@@ -187,7 +187,7 @@ export function createIslandReturn(config = {}) {
     const arrivalDay = state.plan.arrivalDay ?? state.day ?? 0;
     const bus = chooseBus(buses, state.plan.busStop, Number(at), state.plan.walkMinutes || 0, arrivalDay, state.plan.finalStop);
     if (!bus) return emit('refresh-no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus', plan: { ...state.plan, bus: null } });
-    const plan = { ...state.plan, bus, sameDay: bus.day === arrivalDay };
+    const plan = { ...state.plan, bus, sameDay: bus.day === Math.floor(Number(at) / DAY) };
     return emit('refresh-connection', { status: RETURN_STATUS.PORT_WALK, now: at, reason: bus.day > arrivalDay ? 'next-day-connection' : 'connected', plan });
   }
   function resume() {
