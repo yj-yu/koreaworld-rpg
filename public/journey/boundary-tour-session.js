@@ -27,6 +27,11 @@ export function createBoundaryTourSession({routes, storage=defaultStorage(), key
     resumeSaved:(id,opts)=>mutate(()=>core.resumeSaved(id,opts)),
     restore:record=>mutate(()=>core.restore(record)),
     revisit:id=>mutate(()=>core.revisit(id)),
+    // Expose the same hub hand-off used by the map so an interrupted boundary
+    // circuit can resume in reverse without reaching into the core object.
+    resumeAt:(hub,direction)=>mutate(()=>core.resumeAt(hub,direction)),
+    stop:()=>mutate(()=>core.stop()),
+    merge:other=>mutate(()=>core.merge(other)),
     checkpoint:()=>core.checkpoint(),
     routeRecord:id=>core.routeRecord(id),
     snapshot:()=>core.snapshot(),

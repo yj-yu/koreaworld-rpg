@@ -178,7 +178,19 @@ export function createBoundaryTourCore(routes,saved={}) {
     const active=record.active && typeof record.active==='object' ? record.active : {};
     const direction=active.direction===-1?-1:1, hub=names(r).includes(active.hub)?active.hub:r.stops[0].name;
     const detours=Array.isArray(active.detours)?active.detours.filter(okKey).slice(0,MAX):[];
-    const safe={boundary:{routes:{[r.id]:{visited:uniq(record.visited).filter(n=>names(r).includes(n)).slice(0,MAX),active:{direction,hub,detours}}},closed:{},done:{}}};
+    // A checkpoint may arrive on a fresh device before the original save's
+    // closure ledger. Carry the pending choice itself so the map can restore
+    // the decision dialog instead of silently skipping the closed segment.
+    let checkpointClosure=null;
+    if (record.pending && Number.isInteger(record.pending.edge) &&
+        record.pending.edge>=0 && record.pending.edge<r.stops.length &&
+        okKey(record.pending.reason) && Array.isArray(record.pending.options) && record.pending.options.length) {
+      try {
+        const options=record.pending.options.map(option);
+        checkpointClosure={reason:record.pending.reason,options};
+      } catch { return null; }
+    }
+    const safe={boundary:{routes:{[r.id]:{visited:uniq(record.visited).filter(n=>names(r).includes(n)).slice(0,MAX),active:{direction,hub,detours}}},closed:checkpointClosure ? {[r.id]:{[String(record.pending.edge)]:{reason:checkpointClosure.reason,options:checkpointClosure.options}}} : {},done:{}}};
     const merged=mergeBoundarySaves(saved,safe,[r]);
     Object.assign(S,merged.boundary);
     const opened=open(r.id,{direction,hub,revisit:true});
