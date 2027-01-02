@@ -30,6 +30,10 @@ try {
     click(`[data-action="deliver"][data-id="${id}"]`); await wait();
   }
   click('[data-action="settle-all"]'); await wait();
+  if (!document.querySelector('details')) throw Error('timeline details were not rendered');
+  document.querySelector('[data-field="market"]').value = 'm-10';
+  document.querySelector('[data-field="market"]').dispatchEvent(new Event('change', { bubbles: true }));
+  click('[data-action="settle-market"]'); await wait();
   const settled = shipment.snapshot();
   if (settled.cash !== 36000 || ids.some(id => settled.shipments[id].status !== 'settled')) throw Error('bulk settlement did not reach saved game state');
   click('[data-action="close"]'); shipment.open(); await wait();

@@ -196,6 +196,36 @@ function apiFor(s) {
       ids.forEach(id => apiFor(s).settle({ shipmentId: id }));
       return ids.map(id => pub(s.shipments[id]));
     },
+    settleMarketDay({ marketId }) {
+      findMarket(s, marketId);
+      const ids = Object.values(s.shipments)
+        .filter(x => x.marketId === marketId && x.status === STATUS.DELIVERED)
+        .map(x => x.id);
+      ids.forEach(id => apiFor(s).settle({ shipmentId: id }));
+      return { marketId, settled: ids.map(id => pub(s.shipments[id])), receiptCount: ids.length };
+    },
+    getMarketDayLedger(marketId) {
+      const market = findMarket(s, marketId);
+      const rows = Object.values(s.shipments).filter(x => x.marketId === market.id);
+      return {
+        ...clone(market),
+        shipments: rows.map(pub),
+        openQuantity: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
+        deliveredQuantity: rows.reduce((n, x) => n + x.delivered, 0),
+        dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        settledAmount: cash(rows.filter(x => x.status === STATUS.SETTLED).reduce((n, x) => n + x.paid, 0)),
+        cancelledQuantity: rows.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
+      };
+    },
+    getAuditReport() {
+      const conservation = apiFor(s).getConservationReport();
+      const issues = conservation.filter(x => {
+        const lot = s.lots[x.id];
+        const original = lot.available + x.reserved + x.delivered;
+        return !Number.isFinite(original) || x.conserved < 0;
+      }).map(x => x.id);
+      return { ok: issues.length === 0, issues, conservation, ledgerEntries: s.ledger.length, shipmentCount: Object.keys(s.shipments).length };
+    },
     serialize() { return JSON.stringify(s); },
   };
 }
