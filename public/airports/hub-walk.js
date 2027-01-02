@@ -313,9 +313,12 @@ export function hubs(field, api) {
   /** The one thing that can be done here now: { text, run }, or null. */
   function openRecoveryDesk(J, S, bag, toast) {
     const originalTag = J.tag;
-    const screen = baggageFlow.revisit(originalTag, api.time.now(), {
-      allowDelay: !!bag && bag.near && (bag.t || 0) < 10,
+    const desk = baggageFlow.openDesk({
+      tag: originalTag,
+      now: api.time.now(),
+      context: { allowDelay: !!bag && bag.near && (bag.t || 0) < 10 },
     });
+    const screen = desk.screen;
     if (screen.notice?.id) {
       baggage.acknowledgeNotice(screen.notice.id);
       persistBaggage();
@@ -336,7 +339,7 @@ export function hubs(field, api) {
         say(toast, '수하물 실물이 있는 인수 지점에서 다시 확인하세요.', 'must');
         return;
       }
-      const result = baggageFlow.choose(originalTag, choice.action, {
+      const result = baggageFlow.submitDesk(desk.token, choice.action, {
         ...choice,
         now: api.time.now(),
         // The selected desk is the authoritative physical handoff point.

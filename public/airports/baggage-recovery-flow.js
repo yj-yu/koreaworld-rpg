@@ -75,6 +75,12 @@ export function createBaggageRecoveryFlow({
   clock = () => Date.now(),
 } = {}) {
   const sessions = new Map();
+  // A desk dialog can stay open while the belt, save, or another terminal
+  // changes the authoritative record. Keep a short-lived capability tied to
+  // the revision that was actually rendered, so a stale click cannot claim
+  // or move the case through an old screen.
+  const deskSessions = new Map();
+  let nextDeskSession = 1;
 
   function optionsFor(view, context = {}) {
     if (!view.found) return [];
@@ -269,6 +275,53 @@ export function createBaggageRecoveryFlow({
     });
   }
 
+  function openDesk({ tag, now = clock(), context } = {}) {
+    const screen = begin({ tag, now, returning: true, context });
+    if (!screen.record) return { token: null, screen };
+    const token = `desk-${nextDeskSession++}-${String(tag)}-${screen.revision ?? 0}`;
+    deskSessions.set(token, {
+      tag,
+      revision: screen.revision ?? null,
+      location: screen.location,
+      openedAt: now,
+    });
+    return { token, screen };
+  }
+
+  function submitDesk(token, action, payload = {}) {
+    const session = deskSessions.get(token);
+    const now = payload.now ?? clock();
+    if (!session) {
+      return result(BAGGAGE_FLOW_STEPS.blocked, action, {
+        tag: payload.tag,
+        reason: 'unknown-desk-session',
+        rewardGranted: false,
+      });
+    }
+    const current = view(session.tag, now, true);
+    if (!current.record) {
+      deskSessions.delete(token);
+      return result(BAGGAGE_FLOW_STEPS.blocked, action, {
+        tag: session.tag,
+        reason: 'unknown',
+        rewardGranted: false,
+      });
+    }
+    if (session.revision != null && current.record.revision !== session.revision) {
+      deskSessions.delete(token);
+      return result(BAGGAGE_FLOW_STEPS.blocked, action, {
+        tag: session.tag,
+        reason: 'stale-request',
+        record: current.record,
+        revision: current.record.revision,
+        rewardGranted: false,
+      });
+    }
+    const out = choose(session.tag, action, payload);
+    if (out.reason !== 'stale-request') deskSessions.delete(token);
+    return out;
+  }
+
   function revisit(tag, now = clock(), context) {
     return begin({ tag, now, returning: true, context });
   }
@@ -276,6 +329,8 @@ export function createBaggageRecoveryFlow({
   return {
     begin,
     choose,
+    openDesk,
+    submitDesk,
     revisit,
     view,
     recovery,
