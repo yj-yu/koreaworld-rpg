@@ -113,6 +113,12 @@ export function createRailCore(data, toXZ, saved) {
   }
   const lineProgress = l => tally(l.st);
   const progress = () => tally(stations);
+  const stampListeners = new Set();
+  function subscribeStamp(listener) {
+    if (typeof listener !== 'function') return () => {};
+    stampListeners.add(listener);
+    return () => stampListeners.delete(listener);
+  }
   function stamp(x, z, now = Date.now()) {
     const ev = { stamped: [], lines: [], complete: false };
     for (let i = lowerBound(x - STAMP_R); i < byX.length && byX[i].x < x + STAMP_R; i++) {
@@ -123,6 +129,9 @@ export function createRailCore(data, toXZ, saved) {
       }
     }
     if (!ev.stamped.length) return ev;
+    for (const listener of stampListeners) {
+      try { listener(ev); } catch (error) { console.warn('[rail-arrival]', error); }
+    }
     for (const l of lines) if (ev.stamped.some(s => s.lines.includes(l)) && lineProgress(l).got === l.st.length) ev.lines.push(l);
     ev.complete = progress().got === stations.length;
     return ev;
@@ -140,5 +149,5 @@ export function createRailCore(data, toXZ, saved) {
     return best;
   }
 
-  return { stations, lines, trip, stamp, progress, lineProgress, nextOnLine, get saved() { return S; } };
+  return { stations, lines, trip, stamp, subscribeStamp, progress, lineProgress, nextOnLine, get saved() { return S; } };
 }
