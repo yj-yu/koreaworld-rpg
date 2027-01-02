@@ -5,6 +5,7 @@ import { sayAt, facing } from '../npc/speech-bubble.js';
 import { keyIs } from './guide-core.js';
 import { readLevel } from './toast-level.js';
 import { lineIcons } from '../ui/line-icons.js';
+import { createBusRideFlow } from './bus-ride-flow.js';
 
 const panels = new WeakMap();
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
@@ -75,6 +76,7 @@ export function ridePanel(G, toast) {
   let busView, busSeat, drop, picks = 0;
   const alight = createBusAlightReservation();
   const rideState = createBusTripStateStore();
+  const flow = createBusRideFlow();
   let observedTrip = null;
   const clearDrop = trip => {
     const t = trip || trafficNow()?.busTrip;
@@ -138,16 +140,17 @@ export function ridePanel(G, toast) {
     }
     const regional = journey?.step(rd,x,z,now,traffic?.busTrip);
     const arrival = busArrivalEvent(rd, traffic?.busTrip);
-    if (arrival && traffic.busTrip.lastArrivalKey !== arrival.key) {
-      traffic.busTrip.lastArrivalKey = arrival.key;
-      traffic.busTrip.lastArrival = arrival;
-      journey?.onBusArrival?.(arrival, traffic.busTrip);
+    const visit = flow.observeArrival(traffic?.busTrip, arrival);
+    if (visit) {
+      const arrivalStop = visit.arrival;
+      traffic.busTrip.lastArrival = arrivalStop;
+      journey?.onBusArrival?.(arrivalStop, traffic.busTrip);
       rideState.write(rideState.capture(traffic.busTrip, rd, drop));
       // Arrival is the authoritative game event. Consume only the same
       // physical visit, then let the normal boarding toggle perform the
       // actual exit. A repeated name on a later loop cannot consume this.
       if (drop) {
-        const arrived = alight.consume(traffic.busTrip, arrival);
+        const arrived = alight.consume(traffic.busTrip, arrivalStop);
         if (arrived) {
           const name = arrived.name;
           drop = null;
