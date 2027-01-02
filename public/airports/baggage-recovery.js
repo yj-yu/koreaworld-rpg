@@ -271,7 +271,7 @@ export function createBaggageRecovery({
     }
     if (recipient === 'delegate') {
       const expired = record.delegateExpiresAt != null &&
-        at(opts.now) > record.delegateExpiresAt;
+        at(opts.now) >= record.delegateExpiresAt;
       if (!record.delegateCode || opts.delegateCode !== record.delegateCode || expired) {
         return result(false, expired ? 'delegate-expired' : 'delegate-not-authorized', current);
       }
