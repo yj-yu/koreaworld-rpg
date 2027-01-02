@@ -63,7 +63,7 @@ export function createAirportBusSettlement({ store = globalThis.localStorage, no
     const id = idOf({ ...input, at });
     const old = find(id);
     if (old) return { ...old, reused: true };
-    const q = quoteAirport({ ...input, at, previous: lastAlight(), rules: R });
+    const q = quoteAirportBus({ ...input, at, previous: lastAlight(), rules: R });
     const e = { type: 'pending', id, at, ...q, attemptId: input.attemptId || null, status: 'pending' };
     state.events.push(e); save(); return { ...e, reused: false };
   }
@@ -96,7 +96,7 @@ export function createAirportBusSettlement({ store = globalThis.localStorage, no
     state.events.push(out); save(); return { ...out, reused: false };
   }
   return {
-    begin, commit, cancel, alight, quote: input => quoteAirport({ ...input, previous: input.previous || lastAlight(), rules: R }),
+    begin, commit, cancel, alight, quote: input => quoteAirportBus({ ...input, previous: input.previous || lastAlight(), rules: R }),
     history(limit = 8) { return state.events.filter(e => e.type !== 'pending').slice(-limit).reverse().map(clean); },
     snapshot() { return clean(state); },
     clear() { state = { version: 1, events: [] }; save(); },
