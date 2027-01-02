@@ -369,6 +369,9 @@ export function hubs(field, api) {
         say(toast, '수하물 인수를 취소했습니다.', 'must');
       } else if (result.reason === 'already-claimed') {
         say(toast, '이미 인수된 수하물입니다.', 'must');
+      } else if (result.reason === 'desk-expired') {
+        say(toast, '인수 창이 오래되어 만료되었습니다. 현재 위치에서 수하물 정보를 다시 확인하세요.', 'must');
+        if (on && st?.airTrip === J && J.tag === originalTag) openRecoveryDesk(J, S, bag, toast);
       } else if (result.reason === 'stale-request') {
         // The dialog is closed before submitDesk so the newly authoritative
         // record can be rendered without stacking modal dialogs. This turns
