@@ -2,6 +2,7 @@ import { countyList } from './county-life.js';
 
 const KEY = 'koreaworld.county-life-schedule.v1';
 const DAY = 86400000;
+const MAX_HISTORY = 16;
 const WINDOWS = [
   { id: 'morning', start: 7, end: 10, role: 'family', kind: 'family', label: '아침 가족 식사', labelEn: 'Morning family meal' },
   { id: 'afternoon', start: 11, end: 15, role: 'job', kind: 'job', label: '오후 직업 의뢰', labelEn: 'Afternoon work errand' },
@@ -125,7 +126,8 @@ export function createCountyLifeSchedule({
         handoffs: [...(state.handoffTrail || [])],
       });
     }
-    state = { version: 1, stage: 'scheduled', day: startDay, step: first, county: nextCounty, assignee: null, delegated: false, revisit, completed: [], rewarded: state.rewarded || [], handoffTrail: [], branchTrail: [], history, outcome: null, jobPath: null, branchPath: null };
+    const retainedHistory = history.slice(-MAX_HISTORY);
+    state = { version: 1, stage: 'scheduled', day: startDay, step: first, county: nextCounty, assignee: null, delegated: false, revisit, completed: [], rewarded: state.rewarded || [], handoffTrail: [], branchTrail: [], history: retainedHistory, outcome: null, jobPath: null, branchPath: null };
     active = null;
     save();
     refresh();
@@ -186,4 +188,5 @@ export function createCountyLifeSchedule({
   refresh();
   return { start, step, handoff, cancel, restore, current: () => ({ ...state, window: currentWindow() }), windows: scheduleWindows };
 }
+
 
