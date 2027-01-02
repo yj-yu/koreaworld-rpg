@@ -27,7 +27,7 @@ const PORT_LINKS = Object.freeze({
   hwaheung: { stop: '화흥포항 정류장', last: 20 * 60 + 40 },
 });
 
-const minute = n => Number.isFinite(n) ? ((n % DAY) + DAY) % DAY : null;
+const absolute = n => Number.isFinite(n) && n >= 0 ? n : null;
 const nextDay = n => Number.isFinite(n) && n >= DAY;
 
 export function portLink(port) {
@@ -36,12 +36,13 @@ export function portLink(port) {
 
 export function arrivalHandoff({ port, scheduled, actual, walk = WALK_BUFFER, now = actual } = {}) {
   const link = portLink(port);
-  const planned = minute(scheduled);
-  const landed = minute(actual);
-  const at = minute(now);
+  const planned = absolute(scheduled);
+  const landed = absolute(actual);
+  const at = absolute(now);
   const delay = planned == null || landed == null ? 0 : Math.max(0, landed - planned);
   const walkReady = landed == null ? null : landed + Math.max(0, walk);
-  const last = link.last;
+  const dayBase = landed == null ? 0 : Math.floor(landed / DAY) * DAY;
+  const last = dayBase + link.last;
   const missed = walkReady != null && walkReady > last;
   const day = missed || (at != null && at > last) ? 1 : 0;
   return Object.freeze({ port, stop: link.stop, scheduled: planned, landed,
