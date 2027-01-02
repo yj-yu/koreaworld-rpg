@@ -220,6 +220,26 @@ export function createCoachRecovery({
     ...context
   } = {}) {
     quarantine({ bus, stop, until, reason });
+    // A failed regional-airport coach is itself a missed connection when the
+    // player has an active destination. Materialise that event here so the
+    // game HUD can open the rebooking picker immediately; callers do not need
+    // a second, fragile transfer-specific callback.
+    if (!transfer && selection) {
+      const clock = now();
+      transfer = {
+        connectionId: cleanName('coach:' + (stop || '')),
+        fromStop: cleanName(selection.origin),
+        toStop: cleanName(stop),
+        departAt: clock,
+        arriveAt: clock,
+        target: cleanName(selection.target),
+        status: 'missed',
+        reason: String(reason || 'failed').slice(0, 40),
+        failedAt: clock,
+      };
+      revision++;
+      persist();
+    }
     return rebook(list, { ...context, stop });
   }
 
