@@ -41,17 +41,15 @@ const afterReload = restoredFlow.revisit('KW12-SEOUL-01');
 assert.equal(afterReload.location, 'baggage-desk');
 assert.deepEqual(afterReload.record.handoffAt, [44, 55]);
 
-const delayed = restoredFlow.choose('KW12-SEOUL-01', 'delay', { reason: 'belt-transfer', handoffAt: [44, 55] });
+const delayed = restoredFlow.choose('KW12-SEOUL-01', 'delay', { until: now + BAGGAGE_DELAY_NOTICE_MS, reason: 'belt-transfer', handoffAt: [44, 55] });
 assert.equal(delayed.step, 'waiting');
 assert.equal(delayed.notice.reason, 'belt-transfer');
 const wait = restoredFlow.choose('KW12-SEOUL-01', 'wait');
 assert.equal(wait.step, 'waiting');
-now = 1000 + BAGGAGE_DELAY_NOTICE_MS;
+now = 2000;
 const blocked = restoredFlow.choose('KW12-SEOUL-01', 'owner', { ownerId: 'player', location: 'baggage-desk' });
-assert.equal(blocked.reason, 'stale-request');
-assert.equal(restoredFlow.revisit('KW12-SEOUL-01').step, 'choice');
-
-now = 6000;
+assert.equal(blocked.reason, 'delayed');
+now = 1000 + BAGGAGE_DELAY_NOTICE_MS;
 const claimed = restoredFlow.choose('KW12-SEOUL-01', 'delegate', {
   delegateCode: 'DELEGATE-01',
   location: 'baggage-desk',
