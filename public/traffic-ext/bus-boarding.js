@@ -72,10 +72,17 @@ export function createBusBoarding(c) {
   const { st } = c, fleet = () => c.fleet(), P = st.pos, G = () => globalThis.__game, now = c.now;
   const storage = globalThis.localStorage;
   const recovery = createCoachRecovery({ now, read: key => storage?.getItem?.(key), write: (key, value) => storage?.setItem?.(key, value), remove: key => storage?.removeItem?.(key) });
-  const recoveryDue = e => c.service?.()?.due?.(e, fleet(), 4)?.map(d => ({
-    bus: d.bus && retryId(d.bus), target: c.service?.()?.wish, min: d.min,
-    available: !!d.bus,
-  })) || [];
+  const recoveryDue = e => {
+    const S = c.service?.(), rs = recovery.status();
+    const raw = S?.due?.(e, fleet(), 4)?.map(d => ({
+      bus: d.bus && retryId(d.bus), target: S.wish, min: d.min,
+      available: !!d.bus,
+    })) || [];
+    return recovery.alternatives(raw, {
+      stop: e?.sn || e?.id,
+      target: rs.transfer?.target || rs.target || S?.wish,
+    });
+  };
   // 막대 글자는 채운 한국어로 두면 i18n이 화면에서 바꾼다. 번호 없는 버스(노선 추정)는 앞의 문구를 쓴다
   const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
   // 번호가 '서초09', 'N37', 'M5107'이면 채운 뒤에는 못 옮긴다. 틀을 먼저 번역하고 채운다
@@ -85,6 +92,7 @@ export function createBusBoarding(c) {
   const say = (k, a, m) => { const no = c.no(a); if (isCoach(a)) return k === 'bus' ? label(no, c.name(a)) : tr(T[k + 'C']).replace('{no}', label(no, c.name(a))).replace('{m}', m); return tr(T[k][no ? 1 : 0]).replace('{no}', globalThis.__i18n?.name?.(String(no)) ?? no).replace('{m}', m); };
   const open = a => doorOpen(a, now());
   let stop = null, call = null, step = null, armed = false, scan = 0, stay = 0, gap = 0, none = false, idle = 0, gone = 0, served = 0;
+  let promptedTransferRevision = -1;
   const retryId = a => a?.spawnN ?? a?.id ?? a?.krt;
   const restoreChoice = S => { const saved = recovery.selection; if (S && saved && !S.wish && saved.target) S.select?.(saved.target, saved.point); };
 
@@ -638,6 +646,18 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
         line = call && !call.came ? say(s < 45 ? 'soon' : 'eta', call.bus, ceil(s / 60)) : tr(T[none ? 'off' : 'look']);
         if (c.service?.()) {
           recovery.checkTransfer(now(), recoveryDue(stop));
+          const transferState = recovery.status();
+          if ((transferState.transfer?.status === 'missed' || transferState.transfer?.status === 'rebooked') &&
+              transferState.revision !== promptedTransferRevision) {
+            promptedTransferRevision = transferState.revision;
+            // Open from the failure transition itself. The HUD remains the
+            // fallback when a browser blocks modal focus or the list is empty.
+            queueMicrotask(() => {
+              if (!disposed && !c.rider() && stop) {
+                recoveryPicker.open(recoveryDue(stop), transferState.transfer.target || transferState.target);
+              }
+            });
+          }
           soon = c.service().due(stop, fleet());
           const later = soon.filter(d => !call || d.bus !== call.bus && (call.came || d.min * 60 > s)) // 불러 둔 버스보다 먼저 온다는 말은 하지 않는다
            .slice(0, call && !call.came ? 2 : 3);
@@ -706,7 +726,19 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       }
       if (t.spot?.out && open(bus) >= .5) leave(t.spot.door === 'front' ? 0 : 1);
     } else {
-      if (stop) recovery.checkTransfer(now(), recoveryDue(stop));
+      if (stop) {
+        recovery.checkTransfer(now(), recoveryDue(stop));
+        const transferState = recovery.status();
+        if ((transferState.transfer?.status === 'missed' || transferState.transfer?.status === 'rebooked') &&
+            transferState.revision !== promptedTransferRevision) {
+          promptedTransferRevision = transferState.revision;
+          queueMicrotask(() => {
+            if (!disposed && !c.rider() && stop) {
+              recoveryPicker.open(recoveryDue(stop), transferState.transfer.target || transferState.target);
+            }
+          });
+        }
+      }
       // Touch movement and teleportation have no held movement key. Drop
       // the old wait before scanning so it cannot pin a distant stop.
       if (armed && (st.mode !== 'walk' || st.bike || st.seat || busy() || hypot(P.x - spot[0], P.z - spot[1]) > 1.2)) {
