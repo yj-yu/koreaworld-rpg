@@ -4,6 +4,7 @@ export const BUS_TRIP_STATE_KEY = 'koreaBusTripState';
 const finite = n => Number.isFinite(n) ? n : null;
 const int = n => Number.isInteger(n) ? n : null;
 const stopKey = s => s && { name: String(s.name || ''), raw: s.raw ?? null, at: finite(s.at), index: int(s.index) };
+const directionOf = riding => String(riding?.direction ?? riding?.headsign ?? riding?.showName ?? riding?.lineName ?? '');
 
 export function createBusTripStateStore(storage = globalThis.localStorage, key = BUS_TRIP_STATE_KEY) {
   const read = () => {
@@ -26,7 +27,7 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     const route = {
       no: String(riding.showNo ?? riding.lineNo ?? ''),
       name: String(riding.showName ?? riding.lineName ?? ''),
-      direction: riding.seq?.[0]?.sn ? String(riding.seq[0].sn) : '',
+      direction: directionOf(riding),
       index: int(riding.i),
       raw: riding.e?.sn ?? null,
       at: finite(riding.e?.stopS),
@@ -34,6 +35,7 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     return {
       v: 1, route, stops: int(trip.stops) ?? 0,
       alight: reservation ? stopKey(reservation) : null,
+      arrival: trip.lastArrival ? stopKey(trip.lastArrival) : null,
       reboardable: true,
     };
   };
@@ -41,13 +43,15 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     if (!state?.route || !riding) return false;
     const no = String(riding.showNo ?? riding.lineNo ?? '');
     const name = String(riding.showName ?? riding.lineName ?? '');
+    const direction = directionOf(riding);
     if (state.route.no && no && state.route.no !== no) return false;
     if (state.route.name && name && state.route.name !== name) return false;
+    if (state.route.direction && direction && state.route.direction !== direction) return false;
     return true;
   };
   const restore = (state, trip, riding, stops, alight) => {
     if (!matches(state, riding) || !trip || !Array.isArray(stops)) return null;
-    const restored = { stops: state.stops | 0, resumed: true, reservation: null };
+    const restored = { stops: state.stops | 0, resumed: true, reservation: null, arrival: state.arrival || null };
     if (state.alight) {
       restored.reservation = alight.restore(trip, stops, state.alight);
       if (!restored.reservation) return null;

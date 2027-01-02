@@ -137,6 +137,28 @@ export function nextCallState(seat, r, trip) {
   return 'lost';
 }
 
+// Emit one stable arrival identity for the active physical visit.  A loop may
+// pass the same named stop more than once; the route index and the original
+// stop label are therefore part of the key.  The UI uses this event to update
+// the durable trip checkpoint without treating every 500 ms poll as a new
+// arrival.
+export function busArrivalEvent(r, trip) {
+  const bus = trip?.bus;
+  if (!bus?.active || !r?.seq || !r.e || r.e.dead || bus.edge !== r.e ||
+      !Number.isInteger(r.i) || r.seq[r.i] !== r.e || r.e.stopS < 0 ||
+      Math.abs((Number(r.s) || 0) - r.e.stopS) > 2 || bus.doorAt == null ||
+      !(bus.motion?.[2] > 0) || Math.abs(bus.motion?.[1] || 0) >= .3) return null;
+  const index = r.i;
+  return {
+    key: `${index}:${r.e.sn ?? ''}:${r.e.stopS}`,
+    index,
+    name: r.e.sn ?? '',
+    raw: r.e.sn ?? null,
+    at: r.e.stopS,
+    loop: Number.isInteger(r.loop) ? r.loop : -1,
+  };
+}
+
 // Regional streaming retires every edge, including unchanged streets.
 // Accept a replacement only for a retired edge with the very same
 // directed geometry, width, original stop label and distance along it.

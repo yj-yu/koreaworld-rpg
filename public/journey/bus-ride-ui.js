@@ -1,4 +1,4 @@
-import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState } from './bus-ride-core.js';
+import { nextStops, aheadStop, rideCard, busTitle, dropState, nextCallState, busArrivalEvent } from './bus-ride-core.js';
 import { createBusAlightReservation } from './bus-alight.js';
 import { createBusTripStateStore } from './bus-trip-state.js';
 import { sayAt, facing } from '../npc/speech-bubble.js';
@@ -122,12 +122,20 @@ export function ridePanel(G, toast) {
       const restored = saved && rideState.restore(saved, traffic.busTrip, rd, routeStops, alight);
       if (restored) {
         traffic.busTrip.stops = restored.stops;
+        if (restored.arrival) traffic.busTrip.lastArrival = restored.arrival;
         drop = restored.reservation;
       } else if (saved) {
         rideState.clear();
       }
     }
     const regional = journey?.step(rd,x,z,now,traffic?.busTrip);
+    const arrival = busArrivalEvent(rd, traffic?.busTrip);
+    if (arrival && traffic.busTrip.lastArrivalKey !== arrival.key) {
+      traffic.busTrip.lastArrivalKey = arrival.key;
+      traffic.busTrip.lastArrival = arrival;
+      journey?.onBusArrival?.(arrival, traffic.busTrip);
+      rideState.write(rideState.capture(traffic.busTrip, rd, drop));
+    }
     const passenger = rd && G?.npc?.busSeat;
     if (drop && traffic?.busTrip) drop = alight.current(traffic.busTrip) || drop;
     // Once the helper has left, only an already chosen stop can survive.
