@@ -19,14 +19,14 @@ for (let index = 0; index < route.stops.length; index++) {
   assert.equal(inspectObservation(db, route, index, q.answer).ok, true);
 }
 assert.equal(observationState(db, route).found, 3);
-assert.equal(observationBadge(db, route).ko, '분기 여행자');
+assert.equal(observationBadge(db, route).ko, 'revisit-route · 분기 여행자');
 
 assert.deepEqual(recordObservationVisit(db, route, 0), { revisit: false, visits: 1 });
 assert.deepEqual(recordObservationVisit(db, route, 0), { revisit: true, visits: 2 });
 assert.deepEqual(recordObservationVisit(db, route, 1), { revisit: false, visits: 1 });
 assert.deepEqual(recordObservationVisit(db, route, 1), { revisit: true, visits: 2 });
 assert.equal(observationState(db, route).revisits, 2);
-assert.equal(observationBadge(db, route).ko, '되돌아온 기록가');
+assert.equal(observationBadge(db, route).ko, 'revisit-route · 되돌아온 기록가');
 
 const restored = new Map(store);
 const restoredDb = { getItem: key => restored.get(key) ?? null, setItem: (key, value) => restored.set(key, String(value)) };
