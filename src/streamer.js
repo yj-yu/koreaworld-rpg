@@ -974,7 +974,17 @@ windowRates.value = WINDOW_LIGHT_RATES.noon;
 const sea = globalThis.__koopSea ||= { tSea: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uSea: { value: new Float32Array(24) } };
 // The year of the rice paddies outside Seoul, filled by public/countryside/paddy. All zero: farmland is drawn as before.
 const paddy = globalThis.__koopPaddy ||= { uPad: { value: new Float32Array(8) }, uPadMap: { value: new Uint32Array(72) }, uPadLook: { value: new Uint32Array(56) } };
-const _px = { uFrostGrid:{value:new Float32Array(68)}, ...street, ...sea, ...paddy, tLots: { value: lotGrid }, tWall: { value: wallMap }, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSweep: { value: new Float32Array(48) }, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
+// Far town of the terrain shader (fcTown): 16 x 16 tiles round the player, a bit per tile that shows its own buildings.
+const townAt = new THREE.Vector2(NaN), townRows = new Float32Array(16), townOn = new Set(), uTown = { value: new Float32Array([.3, .85, .4, 0]) };
+let townDirty = 0;
+const townTile = (tx, tz, on) => { const k = (tx + 32768) * 65536 + tz + 32768; on ? townOn.add(k) : townOn.delete(k); townDirty = 1; };
+const townSync = (x, z) => {
+  const cx = Mf(x / CHUNK_SIZE) - 8, cz = Mf(z / CHUNK_SIZE) - 8;
+  if (!townDirty && cx === townAt.x && cz === townAt.y) return;
+  townDirty = 0; townAt.set(cx, cz); townRows.fill(0);
+  for (const k of townOn) { const i = Mf(k / 65536) - 32768 - cx, j = k % 65536 - 32768 - cz; if (i >= 0 && i < 16 && j >= 0 && j < 16) townRows[j] += 2 ** i; }
+};
+const _px = { uTown, uTownAt: { value: townAt }, uTownMask: { value: townRows }, uFrostGrid:{value:new Float32Array(68)}, ...street, ...sea, ...paddy, tLots: { value: lotGrid }, tWall: { value: wallMap }, tSeoulNight: { value: null }, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: eveningFill, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: windowRates, uWet: carWet, uSnow: SNOW_U, uSweep: { value: new Float32Array(48) }, uSnowAge: { value: 0 }, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
 // uR01O: 8192 m grid anchor near the camera. Fine world-space detail (wall, roof, road, terrain, ground, shop) reads world position minus this
 // (vR01L, v*L in wvV, vGdW) with an exact anchor phase (r03 in data/streamer-shaders.json), so float precision holds 300 km from the Seoul origin.
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
@@ -2294,7 +2304,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   hookM(plazaMat, UI.hk2[1], s => { Object.assign(s.uniforms, r01R, _px, { uPlazaOrigin: { value: stnO } }); pTerr(s, ...(SH?.plaza || [])); });
   [mats.wall, mats.shop, mats.road, mats.glass, mats.tree0, mats.tree1, mats.trunk, plazaMat].forEach(keepHook);
 
-  let nightMap;
+  // One sampler for two maps of the city: where small buildings stand by day (alpha only, 1 MB), its lights from dusk.
+  let nightMap, nightTex, townTex, cityNight = 0;
+  const cityMap = () => { const day = townTex && !cityNight; uTown.value[3] = +!!day; _px.tSeoulNight.value = day ? townTex : nightTex || null; tSeoulNight.value = nightTex || null; };
   const pbrTexs = [pTex, lTex]; pbrTexs.forEach(t => zeroHitch?.initTexture?.(t));
   const pbrP = installPbrTextures({
     ui: UI, load: loadPbr, mats, uniforms: [r01W, r01R], street, normalMap: NM[8],
@@ -2355,6 +2367,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   }).catch(() => { tGlbDone = true; tSwap.length = 0; });
 
   const hlod = hlodBuf ? buildHLODMesh(scene, hlodBuf) : null;
+  if (hlod) hlod.onMask = townTile, setTimeout(() => loadPbr('textures/seoul-town.webp', false, 1).then(t => {
+    if (!t) return;
+    t.format = THREE.RedFormat; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1;
+    townTex = t; pbrTexs.push(t); zeroHitch?.initTexture?.(t); cityMap();
+  }), 6e3);
   // Two city builders on phones for the first tiles, then builder-rest.js decides. Four finished no sooner and took 300 MB more while loading.
   const poolSize = SMALL || globalThis.__koopLean ? 2 : Mx(2, Mn(4, navigator.hardwareConcurrency || 2)), workers = [], pendingJobs = new Map(); let nextJobId = 1;
 
@@ -3491,6 +3508,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     _px.uTime.value = SWAY_U.uSwayT.value = now * .001;
     krMod?.north?.vehicles?.frame(now,pos);
     { const o = _px.uR01O.value; if (Mh(pos.x - o.x, pos.z - o.z) > 6e3) o.set(Mr(pos.x / 8192) * 8192, 0, Mr(pos.z / 8192) * 8192); }
+    townSync(pos.x, pos.z);
     if (due && fast && !cmtNx) cmtNx = true;
     else {
       // The extra slices catch up on preparation, not on disposal. A busy
@@ -3778,11 +3796,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     setTod: p => {
       // One asynchronous fetch at dusk. The unbound sampler is black while loading.
       if (p?.nightFactor > .3) nightMap ??= loadPbr('textures/seoul-night.webp', false, 1).then(t => {
-        if (t) { t.anisotropy = 1; _px.tSeoulNight.value = t; pbrTexs.push(t); zeroHitch?.initTexture?.(t); }
+        if (t) { t.anisotropy = 1; nightTex = t; pbrTexs.push(t); zeroHitch?.initTexture?.(t); cityMap(); }
       });
+      cityNight = p?.nightFactor > .3; cityMap();
       setParallaxNight(p?.nightFactor ?? 0); { const r = WINDOW_LIGHT_RATES[p?.id] ?? WINDOW_LIGHT_RATES.noon; _px.uWindowRates.value = restDayNow() ? restRates(r) : r; } _px.uFacadeFill.value = p?.facadeFill ?? 0; skyEve = p?.eve ?? 1; skyTod = p?.id; skyDark = p?.dark || 0; skySync();
       const u = lakeMat.uniforms;
-      if (p?.phi != null && p?.theta != null) { const ph = p.phi * MPI / 180, th = p.theta * MPI / 180, sp = Ms(ph); u.uSunDir.value.set(sp * Ms(th), Mco(ph), sp * Mco(th)).normalize(); }
+      if (p?.phi != null && p?.theta != null) { const ph = p.phi * MPI / 180, th = p.theta * MPI / 180, sp = Ms(ph); u.uSunDir.value.set(sp * Ms(th), Mco(ph), sp * Mco(th)).normalize(); u.uSunDir.value.toArray(uTown.value); }
       if (p?.sunColor != null) u.uSunCol.value.setHex(p.sunColor);
       if (p?.fogColor != null) u.uFogCol.value.setHex(p.fogColor);
       if (p?.fogNear != null) u.uFogNear.value = p.fogNear;

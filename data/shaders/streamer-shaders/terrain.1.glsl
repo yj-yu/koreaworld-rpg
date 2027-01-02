@@ -926,6 +926,20 @@ if(uSea[0].w<-1.5){
   }
 }
 /* /slopes */
+/* far town */
+if(uTown.w>.5&&uNight<.3){
+  vec2 fcW=vTrL.xz+uR01O.xz,fcS=(fcW+vec2(20992.,19968.))/40960.,fcC=floor(fcW/500.)-uTownAt;
+  float fcK=tU*(1.-max(gM,tRk))*S(.8,.95,tN.y)*(1.-S(.15,.3,uNight));
+  if(fcC.x>=0.&&fcC.x<16.&&fcC.y>=0.&&fcC.y<16.){
+    int row=int(fcC.y);
+    fcK*=1.-mod(floor(uTownMask[row/4][row%4]*exp2(-fcC.x)),2.);
+  }
+  if(fcK>.01&&all(greaterThan(fcS,vec2(.001)))&&all(lessThan(fcS,vec2(.999)))){
+    float cover=texture2D(tSeoulNight,vec2(fcS.x,1.-fcS.y)).r;
+    if(cover>.03)tL=mix(tL,fcTown(fcW,normalize(vTrW-cameraPosition),cover,tL,uTown.xyz),fcK);
+  }
+}
+/* /far town */
 diffuseColor.rgb=tL;
 if(uNight>.3){
   vec2 st=(vTrL.xz+uR01O.xz+vec2(20992.,19968.))/40960.;
