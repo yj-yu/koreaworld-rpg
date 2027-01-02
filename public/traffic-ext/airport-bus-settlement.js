@@ -105,10 +105,10 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     const active = state.active;
     if (!active) return { ok: true, airport: false, charged: 0 };
     active.to = String(to || active.to);
+    const minutes = transferMinutesFor(at, hour);
     state.ledger.unshift({ ...active, status: 'completed', alightAt: at,
       transferTo: active.to, transferExpiresAt: at + minutes * 60000, transferMinutes: minutes });
     state.ledger = state.ledger.slice(0, MAX_LEDGER);
-    const minutes = transferMinutesFor(at, hour);
     state.transfer = { at, to: active.to, minutes };
     state.active = null;
     persist();
