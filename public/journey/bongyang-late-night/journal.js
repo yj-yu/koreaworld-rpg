@@ -3,7 +3,6 @@ import { BONGYANG_LATE_NIGHT_VERSION, start, step, outcome } from './engine.js';
 const KEY = 'koreaworld:bongyang-late-night:v1';
 const MAX_RECORD = 16_384;
 const clone = value => structuredClone(value);
-const memory = () => new Map();
 const storageOf = store => store || (globalThis.localStorage || { getItem: () => null, setItem() {} });
 
 export function encode(id, moves, best = null) {
@@ -59,4 +58,7 @@ export function journal({ store, day = 5, minute = 23 * 60 + 55, destination = '
     }
   };
 }
-export { memory };
+export function memory() {
+  const map = new Map();
+  return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
+}

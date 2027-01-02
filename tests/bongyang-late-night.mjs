@@ -33,7 +33,7 @@ test('missing the selected train creates alternatives across midnight and recove
   s = step(s, choose(s, 'board/jecheon-connection'));
   assert.equal(s.at, 'home');
   assert.equal(s.status, 'arrived');
-  assert.equal(s.minute, 1534);
+  assert.equal(s.minute, 1874);
 });
 
 test('cancel is a terminal recovery and cannot be double-applied', () => {

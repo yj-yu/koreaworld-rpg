@@ -6,7 +6,7 @@ const rows = Object.freeze([
   { id:'relay-weekday', days:[1,2,3,4,5], from:'bongyang', to:'home', depart:1430, arrive:1518, platform:2, walk:7, fare:7700, kind:'경유' },
   { id:'direct-weekend', days:[0,6], from:'bongyang', to:'cheongnyangni', depart:1410, arrive:1482, platform:1, walk:4, fare:8400, kind:'직통' },
   { id:'first-train', days:[0,1,2,3,4,5,6], from:'bongyang', to:'jecheon', depart:318, arrive:343, platform:3, walk:5, fare:2600, kind:'첫차' },
-  { id:'jecheon-connection', days:[0,1,2,3,4,5,6], from:'jecheon', to:'home', depart:1468, arrive:1534, platform:4, walk:6, fare:4200, kind:'환승' }
+  { id:'jecheon-connection', days:[0,1,2,3,4,5,6], from:'jecheon', to:'home', depart:1808, arrive:1874, platform:4, walk:6, fare:4200, kind:'환승' }
 ]);
 const byId = new Map(rows.map(x => [x.id,x]));
 const validDay = d => Number.isInteger(d) && d >= 0 && d < 7;
@@ -19,7 +19,7 @@ const nextDay = (state, service) => {
 const departureAt = (state, service) => service.depart + nextDay(state, service) * DAY;
 const arrivalAt = (state, service) => service.arrive + nextDay(state, service) * DAY;
 const clock = m => `${String(Math.floor(m / 60) % 24).padStart(2,'0')}:${String(m % 60).padStart(2,'0')}${m >= DAY ? ' (+1일)' : ''}`;
-const station = s => s.at === 'jecheon' ? 'jecheon' : s.at === 'bongyang' ? 'bongyang' : null;
+const station = s => s.at === 'platform' ? byId.get(s.selected)?.from : s.at === 'jecheon' ? 'jecheon' : s.at === 'bongyang' ? 'bongyang' : null;
 const running = (s,d) => s.days.includes(d);
 function check(s) {
   if (!s || s.v !== BONGYANG_LATE_NIGHT_VERSION || !validDay(s.day) || !validMinute(s.minute) ||
@@ -64,6 +64,10 @@ export function options(input) {
     const x=byId.get(s.selected);
     return [opt('walk/'+x.id,`플랫폼 ${x.platform}로 이동하기`,{detail:`${x.walk}분 필요`}),opt('back','열차 선택으로 돌아가기'),opt('cancel','취소하고 역에서 나가기')];
   }
+  if (s.at==='jecheon' && s.selected) {
+    const x=byId.get(s.selected);
+    return [opt('walk/'+x.id,`플랫폼 ${x.platform}로 이동하기`,{detail:`${x.walk}분 필요`}),opt('back','환승 열차 선택으로 돌아가기'),opt('cancel','취소하고 역에서 나가기')];
+  }
   if (s.at==='platform' && s.selected) {
     const x=byId.get(s.selected), late=s.minute>departureAt(s,x);
     return late ? [opt('missed',`${x.kind} 열차를 놓쳤다 — 대체 일정 생성`),opt('cancel','역에서 나가기')] :
@@ -78,6 +82,7 @@ export function options(input) {
 }
 export function step(input,key) {
   check(input); const s=input;
+  if (['cancelled','arrived'].includes(s.status)) throw new RangeError('허용되지 않은 여정 입력');
   if (key==='restart') return start(s.day,s.minute,s.destination);
   if (key==='cancel') return move(s,'cancel',{at:'cancelled',status:'cancelled'});
   if (key==='back' && s.at==='bongyang' && s.selected) return move(s,'back',{selected:null,status:'planning'});
@@ -91,7 +96,7 @@ export function step(input,key) {
     return move(s,key,{selected:x.id,status:'selected'});
   }
   if (key.startsWith('walk/')) {
-    if (s.at!=='bongyang' || key.slice(5)!==s.selected) throw new RangeError('플랫폼 이동 불가');
+    if (!['bongyang','jecheon'].includes(s.at) || key.slice(5)!==s.selected) throw new RangeError('플랫폼 이동 불가');
     const x=byId.get(s.selected); return move(s,key,{at:'platform',minute:s.minute+x.walk,energy:Math.max(0,s.energy-x.walk),status:'boarding'});
   }
   if (key.startsWith('board/')) {
