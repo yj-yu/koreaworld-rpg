@@ -10,7 +10,7 @@ import { previousCheckIn, checkInLines, homeWords, memoryLine, recallLine, promi
 // src/npc/index.js가 템플릿을 읽은 뒤 불러오며, 필요한 함수와 상태(S, 게터와 세터)를 X로 넘긴다.
 import { sayAt } from './speech-bubble.js';
 import { isMeal } from '../lib/meal-options.js';
-import { walletHolder, watchBody } from '../god/body-selection.js';
+import { walletHolder, watchBody, STORE as BODY_STORE } from '../god/body-selection.js';
 import { cityRules } from '../lib/city-rules.js';
 import { trTpl, commuteAnchor, censusWorkplace } from './life-text.js';
 import { slotReward, workPay, hourly, accrue, noteAdvance, paidIv, newWageDay, dayPaidH, NEAR_WORK } from './life-pay.js';
@@ -911,7 +911,22 @@ export function create(X) {
   if (env && !env.__skipT) { const c0 = env.cycleTod; env.__skipT = 1; env.cycleTod = (...a) => skipBand() ?? c0.apply(env, a); }
   let contT = 0; // lifeStep이 5초마다 부른다 (따로 타이머를 두지 않음)
   const saveLeave = () => { saveCont(); keepLife(); };
-  globalThis.addEventListener?.('pagehide', saveLeave); D.addEventListener?.('visibilitychange', () => { if (D.hidden) saveLeave(); });
+  globalThis.addEventListener?.('pagehide', saveLeave); D.addEventListener?.('visibilitychange', () => { if (D.hidden) saveLeave(); else void catchUp(); });
+  // A second tab switched citizens and came back to the one shown here,
+  // or was closed. Read its save in place: this page is never reloaded and
+  // a stale tab would otherwise refuse wages, purchases and saving for good.
+  // A different citizen is adopted only when the player picks one (liveAs).
+  async function catchUp() {
+    if (S.disposed || D.hidden || walletHolder()) return;
+    const body = await BP;
+    if (!body || S.disposed || walletHolder()) return;
+    try {
+      const id = body.current();
+      if (life) { if (id === life.n.uuid) await liveAs(life.n, 1); }
+      else if (id === 'me') body.switchTo('me', null, {});
+    } catch {}
+  }
+  globalThis.addEventListener?.('storage', event => { if (event.key === BODY_STORE) void catchUp(); });
   async function liveAs(n, quiet, hr, arrival) {
     if (arrival) arrival.life = null;
     if (n && !playable(n)) return;
@@ -957,10 +972,15 @@ export function create(X) {
     let r;
     const day0 = gameDay(); // 33차: 바꾸기 전 세상 날짜 (새 몸의 첫 밤은 그 다음 날)
     try {
-      r = body.switchTo(n?.uuid || 'me', n, { lifeKey, contKey: CONT_KEY, find: findNpc, toXZ: (la, lo) => [toX(lo), toZ(la)] });
-    } catch {
+      // Another tab changed citizens and has finished. Adopt its save
+      // first: the rejoin reloads life, phone and wallet and flushes
+      // nothing held here. Then this choice is an ordinary switch.
+      const to = n?.uuid || 'me';
+      if (!walletHolder() && body.current() !== to) body.switchTo(body.current(), null, {});
+      r = body.switchTo(to, n, { lifeKey, contKey: CONT_KEY, find: findNpc, toXZ: (la, lo) => [toX(lo), toZ(la)] });
+    } catch (error) {
       if (!quiet && S.open && g?.interact?.inside) closeDrawer();
-      onToast?.('시민을 저장하지 못했어요. 이 기기의 저장 공간을 확인해 주세요.');
+      onToast?.(/^Body changed/.test(error?.message) ? '다른 탭에서 시민이 바뀌었어요. 다시 골라 주세요.' : '시민을 저장하지 못했어요. 이 기기의 저장 공간을 확인해 주세요.');
       return;
     }
     setGameDay(ldJ(LIFE_KEY, {})?.gd); // 31차: 몸마다 게임 날짜 (저장에 없으면 실제 날짜)

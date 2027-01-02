@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { frameGuard, frameMeter } from '../public/lib/frame-guard.js';
+import { frameLimit } from '../public/lib/frame-pacer.js';
 import { weakChip } from '../public/lib/weak-chip.js';
 
 function rig(opts = {}) {
@@ -370,6 +371,49 @@ function watched(opts, hz, draw, seconds, cap = 0) {
   const far = watched({ aim: 33, grace: 0 }, 60, (i, steps) => i % Math.max(1, 4 - steps) === 0, 30);
   assert.deepEqual(far.log.slice(0, 2), ['-dpr', '-dpr']);
   assert.ok(far.on.dpr >= 3, 'stepped until the pictures came: ' + far.log);
+}
+// A cap that does not divide the screen's rate. The loop's limiter (frameLimit) then draws after two and after three
+// refreshes in turn, and the usual gap may be the long one: 25 read on a 75 Hz screen that shows all 30.
+// slow(second): pictures a second that a slow spell really shows in that second, or 0 for a device that keeps the cap.
+function capped(hz, cap, aim, seconds, slow = () => 0) {
+  const r = rig({ aim, grace: 0 }), m = frameMeter(), due = frameLimit();
+  let frame = 0, peak = 0, k = 0, mean = 0;
+  for (let s = 0; s < seconds; s++) {
+    const crawl = slow(s);
+    for (let i = 0; i < hz; i++) { const t = ++k * 1000 / hz; if (crawl ? k % Math.round(hz / crawl) === 0 : due(t, cap)) frame++; m.tick(t, frame, 4); }
+    const x = m.take(); if (x.screen >= peak) peak = x.screen;
+    const fps = x.gap ? 1000 / x.gap : 0; mean = x.mean;
+    r.g.sample(fps, x.work, cap, peak, fps && mean);
+  }
+  return { ...r, mean };
+}
+{
+  for (const hz of [50, 60, 75, 90, 120, 144, 165]) for (const aim of [28, 33]) {
+    const fine = capped(hz, 30, aim, 120);
+    near(fine.mean, 30, 1);
+    assert.deepEqual(fine.log, [], 'all 30 of the cap shown on a ' + hz + ' Hz screen is not slow: ' + fine.log.join());
+  }
+  // Really slow for a while, then fine: the steps are given back on a 144 Hz screen as on one of 60.
+  const spell = hz => capped(hz, 30, 28, 400, s => s < 12 ? 12 : 0);
+  for (const hz of [60, 75, 144]) {
+    const r = spell(hz);
+    assert.ok(r.log.includes('-dpr'), 'the slow spell is seen at ' + hz + ' Hz');
+    assert.deepEqual(r.on, { dpr: 0, reflect: 0, quality: 0 }, 'and all is given back at ' + hz + ' Hz: ' + r.log.join());
+  }
+  // Under the cap for real (about 22 of 30) is still caught, whatever the screen.
+  for (const hz of [60, 75, 144]) assert.ok(capped(hz, 30, 28, 30, () => 22).log.includes('-dpr'), '22 of 30 at ' + hz + ' Hz is slow');
+}
+// Poor seconds fail a run only on end. A run that won most of the way (33 became 52 with its last step) meets a busy
+// street for two seconds, five times, with good seconds at the screen's rate between them: it keeps its steps.
+{
+  const r = rig({ aim: 33, grace: 0 }), sec = (fps, mean) => r.g.sample(fps, 6, 60, 60, mean);
+  for (let i = 0; i < 20; i++) sec(30, r.on.dpr >= 4 ? 52 : 33);
+  assert.deepEqual([r.on.dpr, r.g.half], [4, true]);
+  for (let dip = 0; dip < 6; dip++) { for (let i = 0; i < 16; i++) sec(60, 57); sec(30, 36); sec(30, 36); }
+  assert.deepEqual([r.on.dpr, r.g.half], [4, true], 'separate dips are not five seconds on end: ' + r.log.join());
+  // Five on end still are.
+  for (let i = 0; i < 8; i++) sec(30, 36);
+  assert.deepEqual([r.on.dpr, r.g.half], [0, false], r.log.join());
 }
 // The menu joins them: pictures from the world frames, the screen from the callbacks, and seconds that say nothing left out.
 {

@@ -63,7 +63,7 @@
 
 이 복구는 실패 후에도 저장소에 접근할 수 있을 때 작동합니다. 브라우저는 여러 키의 쓰기를 한꺼번에 보장하지 않습니다. 쓰는 도중 탭이 닫히는 경우까지 복구하지는 못합니다.
 
-생활과 휴대폰은 처음 불러온 몸 목록을 탭마다 기억합니다. 몸 전환이 끝날 때마다 목록의 `handoff`가 바뀝니다. 같은 시각에 원래 시민에게 돌아와도 이전 탭은 생활, 문자, 지갑을 덮어쓰지 못합니다. 현재 시민을 다시 선택하면 이전 상태를 비우고 최신 저장을 읽습니다. 다른 탭에서 같은 시민으로 계속 플레이하며 동시에 쓰는 경우까지 조정하지는 않습니다.
+생활과 휴대폰은 처음 불러온 몸 목록을 탭마다 기억합니다. 몸 전환이 끝날 때마다 목록의 `handoff`가 바뀝니다. 같은 시각에 원래 시민에게 돌아와도 이전 탭은 생활, 문자, 지갑을 덮어쓰지 못합니다. 현재 시민을 다시 선택하면 이전 상태를 비우고 최신 저장을 읽습니다. 이전 탭은 다시 보일 때와 목록이 바뀐 것을 알았을 때, 목록의 시민이 자기가 보여 주던 시민과 같으면 스스로 그렇게 합니다. 다른 시민을 고르면 먼저 목록의 시민을 읽은 뒤 바꿉니다. 페이지를 다시 열지 않습니다. 다른 탭에서 같은 시민으로 계속 플레이하며 동시에 쓰는 경우까지 조정하지는 않습니다.
 
 ## 처음 깃드는 시민 몸
 
@@ -189,7 +189,7 @@ The lock does not order all balance changes. Rewards before a tab sees its first
 
 Storage can reject a write at any time. This rollback handles synchronous failures while storage remains accessible. Browser storage does not provide a transaction across keys or protect against a tab closing during a write. At most 12 inactive citizens are kept. The oldest inactive slots go first when the serialized index exceeds 600,000 characters. The player and both bodies involved in a switch are protected. A switch stops if these slots alone would exceed the budget, the index is unreadable, or a slot contains fields this client cannot restore.
 
-Life and phone remember the body index first read by this tab. Each switch changes its `handoff` counter, even on a return to the same citizen within one clock tick. A stale tab cannot save life, messages or the wallet over that change. Selecting the active citizen again reads the latest data without flushing the old tab. This does not coordinate simultaneous writes by two tabs that stay on the same citizen.
+Life and phone remember the body index first read by this tab. Each switch changes its `handoff` counter, even on a return to the same citizen within one clock tick. A stale tab cannot save life, messages or the wallet over that change. Selecting the active citizen again reads the latest data without flushing the old tab. The old tab does this by itself when it becomes visible or sees the index change, if the index names the citizen it already shows. Choosing another citizen first reads the indexed one, then switches. The page is never reloaded. This does not coordinate simultaneous writes by two tabs that stay on the same citizen.
 
 ### Living as a citizen
 

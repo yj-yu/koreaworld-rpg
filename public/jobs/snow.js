@@ -1,4 +1,5 @@
 import { snowFleet, winterSize } from '../traffic-ext/snow-truck.js';
+import { crewSnow } from '../traffic-ext/night-services.js';
 import '../people/snow-worker.js'; // the same two-handed push_snow gesture
 import { works } from './wear.js';
 import { worth, SEC } from './pay.js';
@@ -125,7 +126,7 @@ export function create({ st, scene, coll }, D) {
   function step(dt) {
     const w = g.weather, cover = w?.lying ?? w?.snowCover ?? 0;
     const truck = g.fleet.plough, drive = st.mode === 'drive', moving = drive && !!truck && !car.wrecked;
-    const snow = cover >= .22;
+    const snow = crewSnow(w);
     const held = snow && shovelling && hand();
     const work = moving && snow && down && car.speed > .3 && !car.ai && !car.impactAir;
     const p = drive ? car.pos : st.pos;

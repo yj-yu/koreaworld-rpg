@@ -98,11 +98,54 @@ game.start(); game.assign(); job.post(game,9); advance(1,{...idle,action:PASS});
 assert.equal(job.player.games,2);
 checkPlayer({quest:state});
 job.leave();
+// Clocking out pays the started minute to the citizen who played it.
+const started = job.player.earned;
+job.stop();
+assert.equal(paid.length,2);
+assert.ok(paid[1].base>0 && paid[1].base<paid[0].base && paid[1].xp<150,'part of a minute');
+assert.ok(job.player.earned>started);
 const old = structuredClone(state.football);
 job.stop(); advance(61*HZ);
 assert.deepEqual(job.player,old);
 assert.deepEqual(create({st},D).player,old);
-assert.equal(paid.length,1);
+assert.equal(paid.length,2);
+
+// A started minute never follows the player into the next citizen.
+{
+  const events = {};
+  globalThis.addEventListener = (name,f) => { (events[name] ||= []).push(f); };
+  globalThis.removeEventListener = (name,f) => { events[name] = (events[name] || []).filter(x=>x!==f); };
+  const fire = name => { for (const f of [...events[name] || []]) f({}); };
+  const match = new Session(77), count = paid.length;
+  const play = (shift,n) => {
+    for (let i=0;i<n;i++) { tick(match.s,{9:move(i)}); shift.post(match,9); }
+  };
+  globalThis.__koopDuty = {stop(){ first.stop(); }};
+  const first = create({st},D);
+  first.sign(9); first.start();
+  st.duty = {m:D.mission};
+  match.choose(9); first.post(match,9);
+  play(first,40*HZ);
+  assert.equal(paid.length,count);
+  fire('koop:body-save');
+  assert.equal(paid.length,count+1,'the leaving citizen is paid before the wallet changes');
+  assert.ok(paid.at(-1).base<paid[0].base);
+  play(first,10*HZ);
+  const record = first.player.earned;
+  fire('koop:body');
+  assert.equal(paid.length,count+1,'play after the save is dropped with the old body');
+  assert.equal(first.player.earned,record);
+  assert.deepEqual(events['koop:body'],[]);
+  const next = create({st},D);
+  next.start(); next.post(match,9);
+  play(next,55*HZ);
+  assert.equal(paid.length,count+1,'the next citizen starts a new minute');
+  play(next,10*HZ);
+  assert.equal(paid.length,count+2);
+  assert.equal(paid.at(-1).base,paid[0].base);
+  next.stop();
+  delete globalThis.addEventListener; delete globalThis.removeEventListener; delete globalThis.__koopDuty; delete st.duty;
+}
 
 // A released shirt cannot receive a previous occupant's pass or goal.
 const m = new Session(19);
@@ -139,7 +182,7 @@ assert.equal(k.players[11].play.tackles,1);
 // Observe a whole minute as the guest. Omit frames, replay a frame and
 // hand over authority midway. Only this guest's play can enter the wallet.
 const host = new Session(125), peer = new Session(0), id='45cd62ab-bcca-4493-9e75-ebc5493cf7ad';
-const work = create({st},D);
+const work = create({st},D), before = paid.length;
 work.sign(0);
 host.choose(9);
 peer.id=id; peer.host=host.id; peer.want=0;
@@ -166,7 +209,7 @@ peer.receive({t:'state',host:id,players:[]});
 assert.ok(peer.authority);
 for(let i=0;i<30*HZ;i++) { tick(peer.s,{0:move(i)}); work.post(peer,0); }
 assert.equal(work.player.ticks,start+60*HZ);
-assert.equal(paid.length,2);
+assert.equal(paid.length,before+1);
 const corrupted=frame(peer.s,peer.owners);
 corrupted.people[0][15]+='x';
 assert.equal(read(corrupted),undefined);
