@@ -34,6 +34,26 @@ export function createCountyLifeSchedule({
   const save = () => write(storage, { ...state, savedAt: now() });
   const currentWindow = () => WINDOWS[state.step] || null;
   const historySuffix = () => state.history?.length ? ' · 이전 일정 ' + state.history.length + '회 / ' + state.history.length + ' prior cycles' : '';
+  const historyForCounty = county => {
+    const name = clean(typeof county === 'string' ? county : county?.name);
+    return (state.history || []).filter(entry => entry.county === name).map(entry => ({
+      ...entry,
+      branches: [...(entry.branches || [])],
+      handoffs: [...(entry.handoffs || [])],
+    }));
+  };
+  const revisitSummary = county => {
+    const visits = historyForCounty(county);
+    const latest = visits.at(-1) || null;
+    return {
+      county: clean(typeof county === 'string' ? county : county?.name),
+      visits: visits.length,
+      latestDay: latest?.day ?? null,
+      outcome: latest?.outcome ?? null,
+      branchPath: latest?.branchPath ?? null,
+      handedOff: Boolean(latest?.handoffs?.length),
+    };
+  };
   const label = () => {
     if (state.stage === 'idle') return '시군 일정 시작 / Start county schedule';
     if (state.stage === 'handoff') return state.county + ' 의뢰를 다른 주민에게 인계 / Handoff to another resident';
@@ -190,7 +210,7 @@ export function createCountyLifeSchedule({
     return state.stage;
   };
   refresh();
-  return { start, step, handoff, cancel, restore, current: () => ({ ...state, window: currentWindow() }), windows: scheduleWindows };
+  return { start, step, handoff, cancel, restore, historyForCounty, revisitSummary, current: () => ({ ...state, window: currentWindow() }), windows: scheduleWindows };
 }
 
 
