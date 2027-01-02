@@ -33,7 +33,7 @@ assert.equal(fallback.candidates.length, 0, 'the cancelled primary service must 
 const flow = createIslandReturn({ routes, ports, buses });
 let state = flow.select({ routeId: 'primary', now: 500, day: 10, finalStop: 'home' });
 assert.equal(state.status, RETURN_STATUS.BOARDING);
-assert.equal(state.reason, 'alternative-route');
+assert.equal(state.plan.reason, 'alternative-route');
 assert.equal(state.plan.routeId, 'backup');
 assert.equal(state.plan.requestedRouteId, 'primary');
 
