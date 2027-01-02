@@ -16,7 +16,7 @@ export function monuments(register, models) {
     if (!form) { left.indoors++; continue; }
     if (!(lat > 33 && lat < 38.7 && lon > 124 && lon < 132)) { left.nowhere++; continue; }
     const [x, z] = toWorld(lat, lon);
-    if (models.covers(x, z, form.name)) { left.modelled++; continue; }
+    if (models.covers(x, z, form.name, r.province === '서울')) { left.modelled++; continue; }
     const beside = grid.near(x, z, CROWD);
     if (beside.length >= MOST || beside.some(([d, o]) => o.kind === form.kind && d < 12)) { left.crowded++; continue; }
     const row = { x, z, ...form, rank: Math.max(0, r.rank), county: r.county };

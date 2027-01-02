@@ -28,7 +28,7 @@ const finish = g => { let r; do r = g.next(); while (!r.done); return r.value; }
 }
 
 const index = J('heritage-kr/index.json'), files = fs.readdirSync(DATA).filter(f => f !== 'index.json');
-{ // every tile is listed, small, outside Seoul, and its rows are whole
+{ // every tile is listed, small, inside the country, and its rows are whole
   assert.deepEqual(files.sort(), [...index.s.map(k => `s_${k}.json`), ...index.t.map(k => `t_${k}.json`)].sort());
   let sites = 0, trees = 0; const seoul = J('korea-atlas.json') && [[-13000, 16500], [-15500, 15000]];
   for (const f of files) {

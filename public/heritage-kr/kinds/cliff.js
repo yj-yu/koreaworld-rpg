@@ -102,7 +102,7 @@ function many(C, p, y, h) {
   const n = p.count, k = min(1.35, h * .62);
   for (let i = 0; i < n; i++) {
     const main = i === (n >> 1), x = (i - (n - 1) / 2) * (4.4 / n), up = main ? 0 : .28 * hash(C.seed, i, 160), sits = main || hash(C.seed, i, 161) < .3;
-    relief(C, p, x, y + up, k * (main ? 1.25 : sits ? .62 : .95), C.seed + i, { pose: sits ? 'seated' : 'standing', top: i % 2 ? 'crown' : 'knot', mudra: i % 2 ? 'breast' : 'earth', small: true, light: true, sides: 6, detail: main });
+    relief(C, p, x, y + up, k * (main ? 1.25 : sits ? .62 : .95), C.seed + i, { pose: sits ? 'seated' : 'standing', top: i % 2 ? 'crown' : 'knot', mudra: i % 2 ? 'breast' : 'earth', small: true, light: true, sides: n > 5 ? 5 : 6, detail: main && n <= 5 }); // seven figures keep within the far budget on a steep face
   }
 }
 
