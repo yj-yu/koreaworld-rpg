@@ -4058,7 +4058,8 @@ body.photo-mode #view-hint{display:none}`;
       got: false, title: `🧭 ${route.name} 도 경계 탐방`,
       desc: (() => {
         const record = boundary.routeRecord(route.id);
-        const progress = record?.done ? '✅ 완주 기록이 저장되어 있습니다.' : `저장 ${record?.visited?.length || 0}/${route.stops.length} · 누락: ${(record?.missing || []).join(', ') || '없음'}`;
+        const options = boundary.resumeOptions(route.id).map(option => option.label).join(' · ');
+        const progress = record?.done ? '✅ 완주 기록이 저장되어 있습니다.' : `저장 ${record?.visited?.length || 0}/${route.stops.length} · 누락: ${(record?.missing || []).join(', ') || '없음'} · ${options}`;
         return route.stops.map((s, i) => `${i + 1}. ${s.icon} <span>${s.name}</span>`).join(SEP) + `<br>${progress}<br>중간 거점에서 역방향 재개·우회·누락 구간 재탐방을 지원합니다.`;
       })(),
       btns: [

@@ -214,9 +214,18 @@ export function createBoundaryTourCore(routes,saved={}) {
   function routeRecords() {
     return catalog.map(r => routeRecord(r.id)).filter(Boolean);
   }
+  function resumeOptions(id) {
+    const record = routeRecord(id), r = byId(id);
+    if (!record || record.done || !r) return [];
+    const hub = record.active?.hub || record.visited.at(-1) || r.stops[0].name;
+    return [
+      { direction: 1, hub, label: '정방향 재개' },
+      { direction: -1, hub, label: '역방향 재개' },
+    ];
+  }
   restoreSaved();
   return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
     merge(other){const combined=mergeBoundarySaves(saved,other,catalog); Object.assign(saved,combined); if (!route) restoreSaved(); return combined;},
-    routeRecords,
+    routeRecords, resumeOptions,
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }

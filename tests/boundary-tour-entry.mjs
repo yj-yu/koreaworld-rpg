@@ -85,3 +85,10 @@ const mergedResult = mergeSession.merge(mergeOther);
 assert.ok(mergedResult.boundary.done[routes[0].id]);
 assert.equal(mergeSession.routeRecords()[0].done, true);
 console.log('boundary-tour-entry: merged completion index passed');
+
+const optionStorage = makeStorage();
+const optionSession = createBoundaryTourSession({ routes, storage: optionStorage, key: 'options' });
+optionSession.open(routes[0].id, { hub: '중간 거점', direction: -1 });
+assert.deepEqual(optionSession.resumeOptions(routes[0].id).map(item => item.direction), [1, -1]);
+assert.equal(optionSession.resumeOptions(routes[0].id)[0].hub, '중간 거점');
+console.log('boundary-tour-entry: explicit resume options passed');
