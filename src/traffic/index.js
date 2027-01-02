@@ -475,7 +475,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       ag.hl = ag.run = ag.sch = ag.ns = ag.pT = ag.ru = ag.rh = ag.rhT = ag.rhX = ag.rhG = ag.gvW = ag.gvT = ag.mw = ag.part = ag.leader = ag._whoV = ag._u = ag.spawnN = ag.sr = ag.wild = ag.respawn = ag.bx = ag.bt = ag.jrG = ag._le = ag._hE = ag.nf = ag.nx = ag.n2 = ag.n2e = ag.n3 = ag.n3e = ag._who = ag._fd = ag._wr = ag.bxE = ag.releasePair = ag.sdR = ag.goR = ag.goQ = ag.gw = ag.gwE =
         ag.fe = ag._pE = ag._pH = ag._pN = ag._pC = ag.rc = ag.rc0 = ag.doorAt = ag.waitUntil = ag.servedStop = ag.showNo = ag.showName = ag.spT = ag.pk = ag.kb = ag.kri = ag.kro = ag.krt = ag.rkE = ag.rkS = ag.rent = ag.pN =
         ag.icHx = ag.icHz = ag.icN = ag.icS = ag._whoH = ag._srN = ag._srT = ag._rs = ag._gd = ag._gn = ag._ckT = ag._ckZ = ag._rwL = ag._rwP = ag._rwS = ag._rwT = ag._rwZ = ag._ms0 = ag._b = ag._ut = ag._rtX =
-        ag._rtZ = ag._c0 = ag._c0d = ag._dw = ag._bs = ag._ls = ag.reck = ag.skid = ag.condition = ag.draped = ag.fr = ag.pull = ag.box = ag.bump = ag.homeEdge = ag.byHome = ag._ps = ag.hz = ag.yard = ag.held = ag.home = ag.veil = undefined;
+        ag._rtZ = ag._c0 = ag._c0d = ag._dw = ag._bs = ag._ls = ag.reck = ag.skid = ag.condition = ag.draped = ag.towed = ag.fr = ag.pull = ag.box = ag.bump = ag.homeEdge = ag.byHome = ag._ps = ag.hz = ag.yard = ag.held = ag.home = ag.veil = undefined;
       if (i < 0) { for (const k in ag) if (typeof ag[k] === 'number' && !WHOLE.has(k)) ag[k] = .5; continue; }
       // [BLDG-B] the intercity coaches go after all other agents, so no other agent's index (spawn salts, hashes) moves
       // extra slots go last so the base fleet keeps its order (spawn salts, pickers) whether or not they run
@@ -1469,7 +1469,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     // [BLDG-B] a private car respawning in a rental-car zone (regional.js rentalShare) takes a rental body colour, given back when it
     //   respawns as an own car (rc0: its palette colour)
     if (RENT_K.has(ag.kind) && RX?.rentalShare) { const w = e.kr && hashSeed(salt, 47) < RX.rentalShare(e.mx, e.mz, manifest.origin); if (w || ag.rc0 != null) { if (ag.rc0 == null) ag.rc0 = ag.im.getColorAt(ag.slot, _col).getHex(); ag.im.setColorAt(ag.slot, _col.setHex(w ? RX.RENT_COLS[Mfloor(hashSeed(salt, 53) * RX.RENT_COLS.length)] : ag.rc0)); ag.im.instanceColor.needsUpdate = true; ag.rent = w ? 1 : 0; if (!w) ag.rc0 = null; } }
-    ag.gwE = null; ag.gwT = 0;
+    ag.gwE = null; ag.gwT = 0; ag.towed = false;
     ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.rtW = ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.jq = ag.hl = ag.shiftE = ag.rampExit = ag.rtH = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.sa = ag.bp = ag.br = 0; ag.pv = ag.py = NaN; ag.swT = ag.stuckT = ag.blockT = ag.respawn = ag.blockRecycle = 0; ag.bx = -1; ag.bt = 1e9;
     if (ag.isBus) BF?.dress(ag, !e.kr);
     if (ag.sr) barNow(ag);
@@ -3059,7 +3059,8 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (ag.em || ag.home) sp = DP.speed(ag, e, m[0], sp);
     if (e.ly) sp = LY.speed(ag, e, sp);
     if (ag === ridingAgent && busTrip.halt) sp = Mmin(sp, m[1] < 1 ? 0 : m[1] - .5), ag.sig = 3; // somebody has hit the driver (traffic-ext/bus-cabin.js): 6 m/s2, a full brake with people standing (estimate)
-    if (globalThis.__game?.weather?.winter?.stranded(ag)) sp = 0;
+    const winter = globalThis.__game?.weather?.winter;
+    if (winter?.stranded(ag)) sp = 0;
     ag.hold = sp < .3 && m[1] < .3;
     sp = aheadLimit(ag, Mmin(sp, ag.ease)); // ease, shy, lamp: courtesy between drivers (traffic-ext/manners.js)
     if (MW && sirs.length && e.el >= 0 && !ag.sr && !ag.pursuit) sp = MW.cross(ag, e, sp, sirs, dt);
@@ -3073,7 +3074,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (jamK>.3 && screened && m[1]<.1 && !ag.rw && !ag.sr && !ag.pursuit &&
         ag._wr?.motion?.[1]>.1 && sp<jamK * RX.JAM_GAP * 1.15 * hdK) sp=0;
     if (m[1] < .3 && sp > (jamK && ag._who === 0 ? .1 : 1) && !ag.sr && !ag.pursuit) {
-      if (!ag.rw) ag.startWait = (globalThis.__game?.weather?.winter?.delay(ag,false)||0) + .5 + ag.slot % 4 * .2 + (jamK && ag._who === 0 ? jamK * RX.JAM_START * (screened ? 1 : .5) : 0)
+      if (!ag.rw) ag.startWait = (winter?.delay(ag,false)||0) + .5 + ag.slot % 4 * .2 + (jamK && ag._who === 0 ? jamK * RX.JAM_START * (screened ? 1 : .5) : 0)
             + (jamK>.3 && (ag.isBus || ag.kind==='truck') ? .5 : 0);
       if ((ag.rw = (ag.rw || 0) + dt) < ag.startWait) sp = 0;
     } else if (m[1]>=.3 || jamK>.3 && sp<=.1) ag.rw=0;
@@ -3143,11 +3144,15 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
       ag.brk = ag.bkT > 0 || m[1] < 0.3;
       if (lit && !ag.brk && m[1] < 1) ag.bkT = -.25;
     }
+    // Limit only the speed the driver could achieve. Traffic lights, starting
+    // delay, braking and the vehicle ahead have already set the demand.
+    const grip = winter?.climb?.(ag, sp, dt) ?? Infinity;
     const dv = (sp - m[1]) * Mmin(1, dt * (sp < m[1] ? 12 : 5.5));
     // 가속은 차종의 발진 가속도(launchAcc, 추정)까지만. 제동은 겹침을 막는 안전 장치라 그대로 둔다.
     // 예전에는 목표 속도를 0.18초 시정수로 따라가 신호가 바뀌면 정지 상태에서 0.5초 만에 시속 47 km가 됐다.
     const la = ru ? ag.len > 6.5 ? 2.8 : 4.5 : jamK > .3 && !ag.sr && !ag.pursuit ? ag.isBus || ag.kind === 'truck' ? 1.2 : 2 : launchAcc(ag);
     m[1] = DR && !ag.pursuit && !ag.sr ? DR.pedal(ag, sp, dt, la) : m[1] + Mmin(dv, dt * la); // 페달과 운전자 성향: 번들 밖 traffic-ext/driving.js
+    if (m[1] > grip) m[1] = grip;
     if (m[1] < 0.05 && sp === 0) m[1] = 0;
     // The two map endpoints need not coincide. Carry the actual distance
     // driven across the join instead of consuming the gap in one frame.
@@ -4107,6 +4112,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (tpFresh || n0 !== agents.length) nap.fill(0), roll.fill(0), n0 = agents.length;
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i];
+      // While hitched, only the lift advances the car, even on coasting ticks.
+      if (ag.towed) {
+        roll[i] = nap[i] = napT[i] = 0;
+        if (ag.active) lampsAndWheels(ag, ag.motion, dt);
+        continue;
+      }
       const calm = !ag.respawn && !ag.skid && !ag.pursuit && !ag.em; // taken, hit or called: awake at once
       if (roll[i]) {
         if (calm && ag.active && !(ag.motion[2] > 0) && ag !== ridingAgent && !ag.hl) { roll[i]--; coast(ag, dt); }

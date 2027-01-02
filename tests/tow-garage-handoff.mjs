@@ -12,8 +12,8 @@ const mocks = {
     return { add: () => ({ go(){}, remove(){} }), frame(){}, dispose(){} };
   }`,
   'tow-kit.js': `export { BAR, TOP, REEL } from '${new URL('../public/traffic-ext/tow-kit.js', import.meta.url)}';
-    export const openTruck = THREE => ({ o: new THREE.Object3D(), step(){}, set(){}, dispose(){} });
-    export const openWreck = () => ({ o: {}, light(){}, pose(){}, dispose(){} });
+    export const openTruck = THREE => ({ o: new THREE.Object3D(), step(){}, set(){}, lock(){}, unlock(){}, dispose(){} });
+    export const openWreck = () => ({ o: {}, light(v){ this.signal = v; }, pose(){}, dispose(){} });
     export const createProps = () => ({ at(){}, step(){}, cable(){}, dispose(){} });`,
   'carried.js': `export const card = { show: o => o.onPress(), hide(){} };`,
 };
@@ -63,11 +63,27 @@ async function run(regional, forbidden) {
   }
   assert.equal(loss, undefined);
   assert.ok(role.job?.haul);
+  assert.ok(role.job.body.signal < 4, 'no parked snow layer on winch pickup');
   assert.equal(role.job.x, regional && !forbidden ? 420 : 800);
   assert.equal(role.job.z, 0);
   assert.equal(role.job.garages, null);
   assert.equal(requests, +regional);
   assert.equal(checks, +regional);
+  const { w, F, N, out } = role.job;
+  const before = w.x;
+  st.mode = 'drive';
+  st.car.pos.x += 4;
+  role.frame(.1, 25);
+  assert.ok(Math.abs(w.x - before - 4) < .001 && N.x > F.x);
+  for (let i = 1; i <= 15; i++) {
+    st.car.yaw += .04;
+    st.car.pos.x -= Math.sin(st.car.yaw) * .5;
+    st.car.pos.z -= Math.cos(st.car.yaw) * .5;
+    role.frame(.1, 25 + i / 10);
+    const [x, z] = role.place(0, -3.8 - out);
+    assert.ok(Math.hypot(x - N.x, z - N.z) < .001, 'axle stays on rear crossbar through a bend');
+    assert.ok(Math.abs(Math.hypot(x - F.x, z - F.z) - w.base) < .001);
+  }
   role.stop();
 }
 

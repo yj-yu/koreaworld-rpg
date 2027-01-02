@@ -8,9 +8,9 @@ export function salt(c){
   function apply(){
     const {pos:p,yaw}=g.st;
     if(near(p)){
-      stock=3;g.toast?.('제설제를 받았습니다. 길 위에서 ] 키로 뿌리세요.');return;
+      stock=3;g.toast?.(c.touch?.() ? '제설제를 받았습니다. 길에서 제설제 버튼을 눌러 뿌리세요.' : '제설제를 받았습니다. 길 위에서 ] 키로 뿌리세요.');return;
     }
-    if(!stock){g.toast?.('경사로의 제설함 근처에서 ] 키를 누르세요.');return;}
+    if(!stock){g.toast?.(c.touch?.() ? '경사로의 제설함 근처에서 제설제 버튼을 누르세요.' : '경사로의 제설함 근처에서 ] 키를 누르세요.');return;}
     const x=p.x-Math.sin(g.st.camYaw??yaw)*1.25,z=p.z-Math.cos(g.st.camYaw??yaw)*1.25;
     const y=g.surfaceAt(x,z,p.y,.4);
     if(!(Math.abs(y-p.y)<.45)||c.at(x,y,z).clean)return;
@@ -32,7 +32,7 @@ export function salt(c){
     update(dt){
       if((wait-=dt)<=0){
         wait=.7;const show=g.st.mode==='walk'&&near(g.st.pos);
-        if(show&&!hint)g.toast?.('제설함에서 ] 키로 제설제를 받으세요.');hint=show;
+        if(show&&!hint)g.toast?.(c.touch?.() ? '제설함에서 제설제 버튼을 눌러 보급받으세요.' : '제설함에서 ] 키로 제설제를 받으세요.');hint=show;
       }
       while(patches.length&&c.time-patches[0].t>110)patches.shift();
       const m=new T.Matrix4();let i=0;

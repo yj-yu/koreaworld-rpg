@@ -2,7 +2,21 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../src/three-ns.js';
 import { createWeatherSystem, normalTempC } from '../src/weather.js';
-import { climDays, climAnom, climateMode } from '../public/app-ext/weather.js';
+import { climDays, climAnom, climateMode, liveSnowHour } from '../public/app-ext/weather.js';
+
+// Jeju observation at 15:30 UTC. This is a weather parser check only.
+{
+  const time = ['14:30','14:45','15:00','15:15','15:30','15:45'].map(t => '2026-12-31T'+t);
+  const now = {time:time[4],interval:900,snowfall:.23};
+  const quarters = {time,snowfall:[.39,.39,.39,.23,.23,0]};
+  assert.ok(Math.abs(liveSnowHour(now,quarters)-1.24)<1e-8);
+  assert.equal(liveSnowHour({...now,snowfall:0},quarters),0);
+  assert.equal(liveSnowHour({...now,interval:3600},quarters),.23);
+  assert.equal(liveSnowHour({...now,interval:undefined},quarters),.23);
+  assert.equal(liveSnowHour({...now,snowfall:null},quarters),null);
+  assert.equal(liveSnowHour(now,{...quarters,time:time.with(2,time[1])}),.92);
+  assert.equal(liveSnowHour(now,{...quarters,snowfall:quarters.snowfall.with(3,null)}),.92);
+}
 
 globalThis.document ??= { createElement: () => ({
   getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} })
@@ -81,6 +95,7 @@ try {
   const first = delayed.liveTick(coast);
   await new Promise(resolve => setImmediate(resolve));
   assert(!delayed.liveData.live, 'no partial forecast');
+  assert.equal(delayed.livePending, true);
   delayed.liveTick(jeju);
   const last = delayed.liveTick(inland);
   assert.equal(calls - start, 3);
@@ -94,6 +109,7 @@ try {
   assert.equal(delayed.liveData.waveM, null);
   assert.equal(delayed.liveData.tempLive, 26);
   assert.equal(delayed.mode, 'clear');
+  assert.equal(delayed.livePending, false);
   delayed.dispose();
 
   // Direct callers bypass liveTick. An incomplete inland report cannot use

@@ -33,7 +33,7 @@ export function roadGrip(W = globalThis.__game?.weather, coll, pos) {
   return W.mode === 'rain' || W.wetCover > 0 ? GRIP.wet : 1;
 }
 // 손으로 몰기 시작해 눈길, 언 길이면 한 번 알림(차마다, 붙잡는 힘이 바뀌면 다시)
-export const GRIP_MSG = { snow: '❄️ 눈길이에요. 미끄러우니 천천히 달리고 일찍 브레이크를 밟으세요', ice: '🧊 길이 얼었어요. 제동거리가 마른 길보다 약 5배 길어요. 천천히, 앞차와 멀리' };
+export const GRIP_MSG = { snow: '❄️ 눈길이에요. 미끄러우니 천천히 달리고 일찍 브레이크를 밟으세요', ice: '🧊 길이 얼었어요. 속도를 줄이고 앞차와 거리를 충분히 두세요' };
 // 연료(땅 위 차, 경주 빼고): 연료통 FUEL.tank L, 연비 FUEL.kmL km/L(국산 중형 승용 복합연비 어림, 추정)로 달린 거리만큼 줄고,
 //   FUEL.warn 몫 아래로 내려가면 경고등 알림, 다 떨어지면 가속이 안 된다. 주유소에서 산 리터(interact/city-interact.js fuel)만큼 다시 찬다(c.tank까지).
 //   남은 양은 차마다 localStorage(FUEL.keyBy)에 5초마다(연료통 크기는 TANK)
@@ -555,9 +555,9 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     if (st.mode !== 'drive') { c.vy = 0; c.pos.y -= 5000; } // 견인된 차와 같은 자리(carjack.js tow). 다시 부르면 새로 온다
   }
 
-  function warnGrip(c,gk) {
+  function warnGrip(c,gk,icy = gk <= GRIP.ice) {
     if(gk>=.5)c._gw=0;
-    if (gk < .5 && c._gw !== gk && abs(c.speed) > 3) { c._gw = gk; onToast?.(GRIP_MSG[gk <= GRIP.ice ? 'ice' : 'snow']); }
+    if (gk < .5 && c._gw !== gk && abs(c.speed) > 3) { c._gw = gk; onToast?.(GRIP_MSG[icy ? 'ice' : 'snow']); }
   }
   function updateGroundVehicle(dt, keys, velVec) {
     const c = st.car, spec = FleetSpecs[currentId]; c.nitro ??= 1;
@@ -579,7 +579,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     const weak = 1 - .5 * clamp((70 - hp) / 70, 0, 1); if (hp >= 100) { c.bent = 0; c.flat = null; }
     const surface=winter?.at(c.pos.x,c.pos.y,c.pos.z);
     const grip=surface?winter.traction(surface):gk;
-    warnGrip(c,grip);
+    warnGrip(c,grip,surface?.ice);
     c.vid = currentId; const fuelOn = !parked && !c.raceMode && !c.raceLock && !NO_FUEL.has(currentId); if (fuelOn) fuelSlot(c);
     const evOn = c.ev = !c.raceMode && !c.raceLock && EV.has(currentId); if (evOn && c._bid !== currentId) { const keep = c._bid == null && Number.isFinite(c.batt); if (c._bid && Number.isFinite(c.batt)) battSaveBy(c._bid, c.batt); c._bid = currentId; c.cap = capOf(currentId); c.maxKW = BATT_BY[currentId]?.[2] ?? 0; c.batt = keep ? min(c.cap, c.batt) : battLoadBy(currentId); }
     // 자동 주행(traffic autopilot): 조향,가속,제동을 아날로그 값으로 넣는다. 방향키를 누르면 즉시 수동으로 돌아간다.

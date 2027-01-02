@@ -160,7 +160,8 @@ if(rdDet < -1.001){
 float gr=.93+.13*trN(r03(vR01L.xz,4.8,1024.)+vR01W.y*6.5),jt=1.-.16*(1.-S(.012,.032,abs(fract(vRdUv.y)-.5)*2.)),ny=normalize(vR01N).y;\
 diffuseColor.rgb=vColor.rgb*gr*jt*(1.+stGrain*.65*S(.3,.8,ny))*(1.+.10*S(.7,.98,ny)*S(0.,.35,vRdUv.x))*(1.-.24*(1.-S(0.,.34,vRdUv.x))*(1.-abs(ny)))*(1.+.65*max(0.,-ny));\
 rdRough=mix(.84,.72,S(.7,.98,ny));\
-rdSn=S(.55,.9,ny)*.5;\
+// Covered tunnel decks and lane paint use -.75. Keep open approaches exposed.
+rdSn=step(rdDet,-.875)*S(.55,.9,ny)*.5;\
 }
 else if(rdDet>1.5&&rdDet<3.5&&vColor.b<-.39){\
 float h=-vColor.b,t=rdDet<2.5?abs(vColor.g-h):h*abs(vRdUv.y-1.8)/1.8,x=abs(vRdUv.x),aa=clamp(rdAx*.2,.01,.1),edge=S(h-.25-aa,h-.25+aa,t)*(1.-S(.24-aa,.24+aa,abs(fract(x+.5)-.5)));\

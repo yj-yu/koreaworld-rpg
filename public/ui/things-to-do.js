@@ -1,6 +1,6 @@
 // What a player can do in the game and where: the list the help tab of the menu shows first (ui/menu.js fetches this file when help is opened).
 // Rows are [what, where and when, places]. A destination is [label, place id], [label, place id, null, activity id]
-// for a separate on-site action, [label, latitude, longitude, optional activity id], or [label, '?'] for a kind of shop
+// for a separate on-site action, [label, latitude, longitude, optional activity id, optional camera yaw], or [label, '?'] for a kind of shop
 // with no single place, which opens the search for the label (the nearest come first). A row with
 // one place needs no label. Trailheads are within reach of the park signs, ski
 // resorts the bases of public/data/ski/, Magic Island its street door (rides/magic-island.js).
@@ -19,6 +19,8 @@ export const THINGS = [
     ['서핑 해변', '해변을 고르고 도착하면 하루 쓸 보드와 슈트를 빌려 파도를 타세요.', [['송지호', 38.338830, 128.519944, 'songjiho'], ['기사문', 38.012313, 128.731454, 'gisamun'], ['망상', 37.596015, 129.087712, 'mangsang'], ['용한리', 36.117294, 129.420486, 'yonghan'], ['월포', 36.205846, 129.372212, 'wolpo'], ['남열해돋이', 34.578690, 127.478571, 'namyeol']]],
     ['스카이다이빙', '충주 앙성. 낮에 강하 높이를 고르면 교관과 함께 비행기에 올라요.', [['', 'dive']]],
     ['패러글라이딩', '단양과 보령. 낮에 체험 비행을 선택하면 교관과 함께 이륙해요.', [['단양 양방산', 'para'], ['보령 옥마산', 'para-okmasan']]],
+    ['코엑스 전시장 둘러보기', '1층 A홀과 B홀, 3층 C홀과 D홀을 둘러보세요. A홀 만들기 체험은 오전 10시부터 밤 9시까지예요.', [['', 37.51046269, 127.05990705, null, .382]]],
+    ['킨텍스 전시장 둘러보기', '제1전시장은 1홀부터 5홀, 제2전시장은 6홀부터 10홀까지예요. 전시대 옆에서 전시물을 돌려 보세요.', [['제1전시장', 37.66852398, 126.74700276, null, Math.PI / 3], ['제2전시장', 37.66439113, 126.74159659, null, -Math.PI / 6]]],
     ['KBO 야구 경기', '구장 안에서 야구 경기 보기를 누르세요. 관람석에서 9이닝을 보거나 투수와 타자 중 한 자리를 맡으세요. 함께하기에서 같은 방과 구장에 모이면 같이 경기합니다.', Object.values(parks)],
     ['고척돔 구장 투어', '고척스카이돔 정문으로 들어가 관중석에 앉거나 중앙 계단을 따라 그라운드로 내려가세요.', [['', 37.4990899, 126.8670877, 'gocheok']]],
     ['경기장 구경', '전국 축구장, 야구장, 벨로드롬 50곳. 시즌 중 경기 날에는 선수와 관중이 모이고, 겨울에는 시민들이 트랙을 달려요. 경기장에서 소식을 보면 점수나 다음 경기를 알려 줘요.', [['전주 월드컵경기장', 'ground-jeonju-worldcup-stadium'], ['수원 야구장', 'ground-suwon-baseball-stadium'], ['논산공설운동장', 'ground-nonsan-stadium']]],
@@ -115,7 +117,7 @@ export const THINGS = [
 
 /** A press on a place of a row, from the help tab, the phone's activity app or the quest book: the same jump as 바로 이동 on the map.
     g: the game; target: one entry of a row's places; leave(): closes the screen that was pressed, called once the jump is sure. */
-export async function goThing(g, what, [label, a, b, id], { toast, leave } = {}) {
+export async function goThing(g, what, [label, a, b, id, view], { toast, leave } = {}) {
   const name = label || what; if (!g) return false;
   const req = requestActivity(g), { latest, ready } = req, st = g.st, from = st.tpFrom;
   // Seats without a release-on-travel handler would pull the player back.
@@ -162,6 +164,9 @@ export async function goThing(g, what, [label, a, b, id], { toast, leave } = {})
     const result = await search.visit([name, name === what ? '' : what, 'p', x, z]);
     if (!latest() || result === false || result?.ok === false) return false;
     landed = false;
+    if (Number.isFinite(view) && st.mode === 'walk' && !st.seat && st.pos && Math.hypot(st.pos.x - x, st.pos.z - z) < 2) {
+      st.camYaw = view; st.yaw = view + Math.PI; st.camPitch = .06;
+    }
     // Both lists use coordinates. While their entrance loads, the nearest
     // visit can be a different gate, a sculpture or a trailhead.
     const board = what === '동굴 탐험' || what === '국립박물관 관람';

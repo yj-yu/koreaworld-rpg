@@ -8,11 +8,18 @@ export function thaw(c){
     const dt=c.time-last;if(!(dt>0))return;
     last=c.time;
     const h=g.clockH?.()??g.hour??12;
-    const sun=Math.max(0,Math.sin((h-6)*Math.PI/12))*(1-(g.weather?.cloudO||0));
+    // cloudO is a sky overlay, normally zero while rain or snow is drawn.
+    const live=g.weather?.liveData;
+    const cloud=g.weather?.liveOn&&live?.live&&Number.isFinite(live.cloudPct)
+      ? Math.max(0,Math.min(1,live.cloudPct/100)) : g.weather?.cloudO||0;
+    const sun=Math.max(0,Math.sin((h-6)*Math.PI/12))*(1-cloud);
+    // During snowfall, groundStep already limits fresh cover by air temperature.
+    // Only excess local heat melts it again. Old snow still thaws in warm air.
+    const air=g.weather?.liveData?.tempC??-3,base=c.fall>0?Math.max(0,air):0;
     bins.forEach((a,i)=>{
-      const temp=(g.weather?.liveData?.tempC??-3)+(i%2?5*sun:0)-(i>=4?2:0);
-      const before=a.melt;
-      a.melt=Math.min(1,Math.max(0,a.melt+dt*(Math.max(0,temp)/160-c.fall/42)));
+      const temp=air+(i%2?5*sun:0)-(i>=4?2:0);
+      const before=a.melt,extra=Math.max(0,temp-base);
+      a.melt=Math.min(1,Math.max(0,a.melt+dt*(extra/160-c.fall/42)));
       const meltwater=Math.max(0,a.melt-before)*(c.cover??1);
       a.water=Math.min(1,Math.max(g.weather?.groundWet||0,a.water*Math.exp(-dt/(temp<0?420:110))+meltwater));
       if(a.water>.02)c.moist=true;

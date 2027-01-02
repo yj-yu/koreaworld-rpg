@@ -4,9 +4,53 @@ import * as THREE from '../src/three-ns.js';
 import { parseGlbGeometries } from '../src/glb-lite.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { interruptVisitors, visitor } from '../public/lib/visitor.js';
-import { familyAhead, homeArrival, homeControls, homeFamilySeats, homeGeometry, homeHit, homeKitchen, homeEffects } from '../public/home/home.js';
+import { homeView, homeApproach, homeLanding, familyAhead, homeArrival, homeControls, homeFamilySeats, homeGeometry, homeHit, homeKitchen, homeEffects } from '../public/home/home.js';
 import { unpack } from '../public/lib/groceries.js';
-import { setTable } from '../public/home/meal.js';
+import { setPot, setTable } from '../public/home/meal.js';
+
+
+// Same contract and same walk-in radius as the life action. Never land on
+// top of a building after a distant phone jump or follow a car into a lane.
+{
+  const house = { x: 10, z: 20 }, pl = { cx: 10, cz: 20, out: { x: 10, z: 5 } };
+  const p = { x: 26, y: 5.14, z: 20 };
+  const st = { mode: 'walk', onGround: true, pos: { ...p }, camYaw: 0, camPitch: .27 };
+  const coll = {
+    hits: q => q.x > 0 && q.x < 25 && q.z > 10 && q.z < 30,
+    inTrafficLane: (x,z) => z > 21,
+  };
+  const g = { streamer: { collider: coll }, heightAt: () => 5 };
+  const foot = homeApproach(st, house);
+  st.pos.x = 11;
+  const a = homeLanding(g, pl, foot);
+  assert.deepEqual([a.x, a.z, a.y], [p.x, p.z, p.y]);
+  assert.ok(Math.abs(a.yaw - Math.PI / 2) < .001, 'forward should walk away from the building');
+  // Walking back out, the original outward shot puts the camera
+  // through the wall. Look down the pavement instead.
+  const zoomed = homeApproach({ ...st, pos:p, camDist:7 }, house);
+  const alley = homeLanding(g, pl, zoomed);
+  assert.ok(Math.cos(alley.yaw) < -.99, 'leave room for the street camera behind the player');
+  assert.equal(homeApproach(st, null), null);
+  for (const change of [{ mode: 'drive' }, { bike: true }, { onGround: false }, { seat: {} }, { pos: { ...p, x: 41 } }])
+    assert.equal(homeApproach({ ...st, ...change }, house), null);
+  for (const bad of [null, { ...foot, y: 15 }, { ...foot, z: 23 }, { ...foot, x: 24 }]) {
+    const b = homeLanding(g, pl, bad);
+    assert.deepEqual([b.x, b.z], [pl.out.x, pl.out.z]);
+  }
+  const bank = homeLanding({ ...g, heightAt: (x,z) => x > 26.6 ? 2 : 5 }, pl, foot);
+  assert.ok(Math.cos(bank.yaw) < -.9, 'a drop on the right is not a first step');
+  assert.equal(homeLanding({}, pl, foot), pl.out);
+  const old = coll.hits;
+  coll.hits = q => old(q) || q.x > 26.6;
+  const side = homeLanding(g, pl, foot);
+  assert.equal(side.x, p.x);
+  assert.ok(Math.cos(side.yaw) < -.9, 'walk up the open alley, neither into new scaffolding nor traffic');
+  coll.hits = q => old(q) || q.x > 25;
+  assert.equal(homeLanding(g, pl, foot).z, pl.out.z);
+  coll.inTrafficLane = (x,z) => z <= 6 && Math.abs(x - pl.out.x) < 1.5;
+  const beside = homeLanding(g, pl, foot);
+  assert(!coll.inTrafficLane(beside.x, beside.z) && !coll.hits(beside));
+}
 
 const catalog = JSON.parse(readFileSync(new URL('../public/data/life-ui.json', import.meta.url)));
 const ITEMS = Object.fromEntries(catalog.items.map(row => [row[0], row]));
@@ -265,6 +309,34 @@ for (const stick of [false, true]) {
   assert(!input.valid(c) && input.valid(room), 'old bed prompt after entering again');
 }
 
+function cookDinner(built) {
+  const room = { built, scene:new THREE.Scene(), O:new THREE.Vector3(21,2,-14) };
+  const at = built.spots.find(s => s.id === 'stove').at;
+  const pot = setPot(THREE, room, at);
+  const mesh = room.scene.getObjectByName('home-stew');
+  assert.ok(mesh?.isInstancedMesh && room.scene.children.length === 1);
+  const ring = built.burners.find(r => r.x === pot.steam[0] && r.z === pot.steam[2]);
+  assert.ok(ring && Math.abs(mesh.position.y - room.O.y - ring.y - .002) < .0001);
+  const { hand, handle } = pot.pose.at;
+  const grip = handle.clone();
+  const centre = mesh.position.clone();
+  const start = hand.clone(), m = new THREE.Matrix4();
+  for (const t of [.1, .5, 1, 3, 5.9]) {
+    pot.step(t);
+    assert.ok(grip.equals(handle));
+    assert.ok(hand.distanceTo(start) > .001);
+    const a = hand.clone().sub(centre), b = grip.clone().sub(centre);
+    assert.ok(a.y > .19 && a.y < .23 && b.y > .06 && b.y < .09);
+    mesh.getMatrixAt(mesh.count - 1, m);
+    const shaft = new THREE.Vector3(0,1,0).transformDirection(m);
+    const from = new THREE.Vector3().setFromMatrixPosition(m);
+    const line = hand.clone().sub(centre).applyAxisAngle(new THREE.Vector3(0,1,0),-at.yaw).sub(from);
+    assert.ok(line.cross(shaft).length() < .0001, 'the spoon must pass through the hand');
+  }
+  pot.clear();
+  assert.equal(room.scene.children.length, 0);
+}
+
 function sharedDinner(built) {
   const { x, z } = built.entry;
   const room = { built, lx:x, lz:z, fam:[], scene:new THREE.Scene(), O:new THREE.Vector3() };
@@ -319,6 +391,7 @@ function sharedDinner(built) {
   const pose = table.pose, spoon = room.fam[0].q.spoon;
   assert.equal(pose.do, 'spoon');
   assert.ok(pose.arg.home && spoon.home);
+  assert.equal(spoon.tableY, room.O.y + room.built.table.h);
   assert.equal(pose.tableYaw, chairs[0].seat.yaw);
   assert.equal(pose.sit, chairs[0].seat.h);
   assert.ok(pose.arg.index !== spoon.index);
@@ -444,6 +517,50 @@ function reachable(home) {
     }
   }
   return [...remaining].map(s => s.id);
+}
+
+function checkView(built, type) {
+  const { x, z } = built.entry;
+  for (const aspect of [390 / 664, 16 / 9]) {
+    const c = { built, O:new THREE.Vector3(-2804, 51, 98) };
+    const back = new THREE.Vector3(0, Math.sin(.3), -Math.cos(.3));
+    const at = (x, z) => new THREE.Vector3(x, 1.45, z).add(c.O);
+    const see = () => homeView(c, at(x, z), back, 2.2, aspect, 1/60, true);
+    const d = see();
+    assert(d >= 0 && d < 1, type + ' front door');
+    assert(c.atEye, type + ' player blocks the room at ' + aspect + ', ' + d);
+    back.z *= -1;
+    const open = see();
+    assert(open >= d && open < d + .4, 'no jump on turning away from wall');
+    for (let i = 0; i < 50; i++) see();
+    assert(!c.atEye, type + ' still hidden after facing the wall');
+    back.z *= -1;
+    assert.equal(see(), d, 'retract before hitting the wall');
+    assert(c.atEye);
+    const toDoor = at(x, z).addScaledVector(back, d);
+    assert(toDoor.y <= c.O.y + 2, 'under the door frame');
+    assert.equal(homeView(c, at(x, z), back, 2.8, aspect, 1/60, false), d);
+    assert(!c.atEye, 'the close-up does not carry over to an activity');
+    // Leaning right up to the wall cannot put the camera beyond it.
+    const pivot = at(x, built.ext[2] + .25);
+    const squeezed = homeView(c, pivot, back, 2.2, aspect, 1/60, true);
+    const eye = pivot.addScaledVector(back, squeezed).sub(c.O);
+    assert(eye.z > built.ext[2] + .14 && eye.y < 2.01);
+  }
+}
+
+{
+  // Walking along a wall with alternating footfalls should not flash
+  // the body on and off at the edge of the close-up.
+  const c = { built:{ext:[-2, 2, -2, 2], walls:[[.5, 0, .65, 2]]}, O:new THREE.Vector3() };
+  const view = x => homeView(c, new THREE.Vector3(x, 1.55, 1), new THREE.Vector3(1, 0, 0), 2, 1, .05, true);
+  view(0);
+  for (let i = 0; i < 30; i++) { view(i%2 ? -.48 : -.52); assert(c.atEye); }
+  for (let i = 0; i < 20; i++) view(-1);
+  assert(!c.atEye);
+  for (let i = 0; i < 30; i++) { view(i%2 ? -.53 : -.57); assert(!c.atEye); }
+  assert(Math.abs(view(0) - .34) < 1e-6);
+  assert(c.atEye);
 }
 
 function checkOpening(home, x, z, dx, dz, length = 0.6) {
@@ -593,12 +710,14 @@ async function checkFurnishings(home, type, full) {
 for (const type of ['studio', 'villa', 'apt59', 'apt84']) {
   for (const items of [[], Object.keys(ITEMS)]) {
     const home = build({ type, items });
+    checkView(home, type);
     // family.js places at most three guests. Keep all three real seats even in a
     // studio and never offer the mattress to a guest looking for a seat later.
     const seats = homeFamilySeats(home), bed = home.spots.find(s => s.id === 'bed');
     assert.equal(new Set(seats.slice(0, 3).map(s => s.seat.x + ',' + s.seat.z)).size, 3, type + ' missing family seats');
     assert(seats.every(s => !s.lie && Math.hypot(s.seat.x - bed.x, s.seat.z - bed.z) > bed.r), type + ' family blocks bed');
     checkBedside(home, type);
+    cookDinner(home);
     sharedDinner(home);
     checkFurniture(home, type, !!items.length);
     await checkFurnishings(home, type, !!items.length);

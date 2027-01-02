@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { setPot } from '../public/home/meal.js';
 import { openMotion } from '../public/avatar/motion-clips.js';
 import { createPoser } from '../public/people/poser.js';
 import { GESTURES, gesture, at, createActor } from '../public/people/gestures.js';
@@ -108,6 +109,39 @@ each((p, pose) => {
     const lips = new THREE.Vector3(...p.marks.mouth.p).applyMatrix4(p.bones.Head.matrixWorld);
     const spoon = new THREE.Vector3(...arg.grip).addScaledVector(new THREE.Vector3(...arg.axis), .135);
     assert.ok(spoon.distanceTo(lips) < .02, p.name + ' missed the spoon');
+  }
+});
+
+// The free hand should touch the table beside the bowl. Test the chair
+// at home as well as a restaurant tray with a low and a high dish.
+each((p, pose) => {
+  for (const side of ['R','L']) for (const lift of [0,.5,1]) for (const home of [true,false]) {
+    const table = home ? .735 : .75;
+    const tip = [side === 'R' ? -.06 : .06, home ? .8 : lift ? .777 : .826, home ? .33 : .43];
+    const arg = { home, tip, weight:1, lift, table:home ? undefined : table };
+    pose('spoon',2,{ side, arg },{ clip:'sit', phase:.35, seat:{ height:.46, k:1, table:home ? table : undefined } });
+    const other = side === 'R' ? 'L' : 'R';
+    const joints = Object.keys(p.bones).filter(n => n.endsWith('.'+other) && /^(Wrist|Index|Middle|Thumb|Pinky|Ring)/.test(n));
+    const low = Math.min(...joints.map(n => where(p,n)[1])) - table;
+    assert.ok(low >= 0 && low < .04, [p.name,side,lift,table,low].join(' '));
+  }
+});
+
+// Check the real utensil targets for the closest and farthest cooktops.
+each((p, pose) => {
+  for (const [x,z] of [[-.12,.4],[-.14,.6]]) {
+    const scene = new THREE.Scene();
+    const pot = setPot(THREE,{ scene, O:new THREE.Vector3(), built:{ burners:[{ x,y:.882,z }] } },{ x:0,z:0,yaw:0 });
+    for (const t of [0,.5,1,2,4]) {
+      pot.step(t);
+      const { hand, handle } = pot.pose.at;
+      pose(pot.pose.do,t+.4,{ side:'R', arg:{ hand:hand.toArray(), handle:handle.toArray() } });
+      for (const [side,point] of [['R',hand],['L',handle]]) {
+        const knuckle = new THREE.Vector3(...where(p,'Middle2.' + side));
+        assert.ok(knuckle.distanceTo(point) < .04, p.name + ' missed a grip on the stove');
+      }
+    }
+    pot.clear();
   }
 });
 

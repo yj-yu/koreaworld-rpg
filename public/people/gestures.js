@@ -87,6 +87,19 @@ const LIST = {
   tie_shoe: [4.6, (o, t) => { crouch(o, .95, 1.0); both(o, (s, k) => o.hand(s, { point: tie(o, k, t), palm: [-.6, -.6, -.3], fingers: [-.4, -.8, .4], pole: [.8, -.3, -.4], hand: 'pinch', via: 'index' })); o.head(.25); }, { ease: .6 }],
   smile_hair: [2.4, (o, t) => { o.hand(o.side, { at: 'ear', off: [.012, .035 - .05 * smooth((t - .6) / .9), .035 - .05 * smooth((t - .6) / .9)], palm: [-1, 0, -.1], fingers: [-.2, .55, -.8], pole: [.9, -.8, .3], hand: 'loose', via: 'index' }); o.head(.06, 0, .07); }],
 
+  // Pack the lower ball first and rise to pat the head. Leave the other
+  // arm alone when it is holding an umbrella or a child's hand.
+  pack_snow: [0, (o, t) => {
+    const a=o.arg||{}, y=a.height??.32, pat=.5+.5*cos(t*5.4);
+    const low=1-smooth((y-.18)/.65);
+    crouch(o,.32+.48*low+.06*pat,.36+.42*low+.08*pat);
+    o.head(.12); o.shoulders(.10);
+    both(o,(s,k)=>{
+      if(a.one&&s!==o.side)return;
+      const z=min(.85,(a.distance??.75)-.16+.06*pat);
+      o.hand(s,{point:[k*.13,y+.09*(1-pat),z],palm:[-.4,-.8,.3],fingers:[-.1,-.3,.9],pole:[.85,-.6,-.25],hand:'cup'});
+    });
+  }, { ease:.32 }],
   // ---- on snow (visit/east/ski). arg: lean of a turn in radians, tuck, plough, air and down from 0 to 1
   ski: [0, (o) => { const a = o.arg || {}, t = a.tuck || 0, d = a.down || 0, up = a.air || 0; crouch(o, .2 + .42 * t + .55 * d - .08 * up, .3 + .5 * t - .25 * d); o.tilt(0, 0, (a.lean || 0) * .75); both(o, s => o.hand(s, { off: [.10 + .2 * up, -.64 + .16 * t, .40 - .14 * t], palm: [-1, 0, 0], fingers: [0, -.15, 1], pole: [.8, -.7, -.4], hand: 'shaft', via: 'grip', level: true })); }, { ease: .3 }],
   snowboard: [0, (o) => { const a = o.arg || {}, d = a.down || 0, up = a.air || 0, turn = 1.25 - .9 * (a.plough || 0); crouch(o, .24 + .2 * (a.tuck || 0) + .5 * d - .08 * up, .16); o.tilt(0, -turn, 0); o.spine(.06, .35 * turn, (a.lean || 0) * .6); o.head(0, .5 * turn); both(o, (s, k) => { o.knee(s, .1, .16, .2); o.hand(s, { off: [.34 + .14 * up, -.72 + .2 * up, .12 * k], palm: [0, -1, 0], fingers: [.8, -.2, .3], pole: [.6, -.4, -1], hand: 'loose' }); }); }, { ease: .3 }],
@@ -232,7 +245,11 @@ const LIST = {
     if (!g.home) { o.spine(.16 * up ** 3 + .05 * w); o.head((.26 - .20 * up) * w); }
     const tip = g.tip.map((x, i) => x + (m[i] + [0, -.004, .012][i] * z - x) * up); tip[1] += .03 * sin(PI * up);
     const d = [-k * (.62 + .1 * up), -.52 + .52 * up, .42 - 1.0 * up], l = Math.hypot(...d), a = d.map(x => x / l), grip = tip.map((x, i) => x - a[i] * .135); o.hand(o.side, { point: grip, palm: [-.55 + .2 * up, -.72 + .5 * up, -.30 - .4 * up], fingers: [-.70, -.30 + .5 * up, .62 - .75 * up], pole: [.55, -1, -.1], hand: 'pinch', via: 'index', k: w });
-    o.hand(o.other, { point: [-k * .17 * z, g.tip[1] - .055, g.tip[2] - .12 * z], palm: [-.3, -1, 0], fingers: [-.6, 0, .8], pole: [.6, -1, -.3], hand: 'loose', k: w }); g.grip = grip; g.axis = a; o.mood({ open: .5 * smooth((up - .72) / .2), round: .10 * (1 - up) });
+    // Lay the fingertips on the worktop. A low plate and a full soup
+    // bowl have different rim heights on the same table.
+    const table = g.table ?? o.seat?.table ?? g.tip[1] - .065;
+    o.hand(o.other, { point: [-k * .17 * z, table + .014 * z, g.tip[2] - .12 * z], palm: [0, -1, 0], fingers: [-.29, .012, 1], pole: [.6, -1, -.3], hand: 'flat', via: 'palm', k: w });
+    g.grip = grip; g.axis = a; o.mood({ open: .5 * smooth((up - .72) / .2), round: .10 * (1 - up) });
   }, { ease: .2 }],
   drink: [0, (o) => { // a cup without a handle, taken from the table to the lips and back
     const g = o.arg; if (!g?.p) return; const z = o.scale, up = smooth(g.lift || 0), m = o.spot('mouth'), at_ = g.p.map((x, i) => x + (m[i] + [0, -.030, .056][i] * z - x) * up); g.at = at_; g.tilt = .55 * smooth((up - .8) / .2);

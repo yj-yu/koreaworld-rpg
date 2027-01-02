@@ -1920,7 +1920,7 @@ export function createCarjack(g) {
     if (towing && !exitA && st.mode === 'walk') tow();
   }
   // ---- 체포 뒤 (수배 단계별 벌금, 타던 차 견인: traffic-meta wanted.fine, wanted.tow) ----
-  // 가진 돈이 모자라면 있는 만큼만 낸다(고지서와 미납 처리는 단순화). 견인된 차는 그 자리에서 사라지고 다시 부르면 새로 온다
+  // 가진 돈이 모자라면 있는 만큼만 낸다(고지서와 미납 처리는 단순화). 견인비는 기사가 차를 연결해 출발할 때 낸다
   let towing = false, pulled = false, stopT = 0;
   function orderOut(ag) {
     const PU = tr()?.dispatch?.custody?.pursuit; if (!PU?.room?.(ag)) return;
@@ -1957,11 +1957,15 @@ export function createCarjack(g) {
   function tow() {
     towing = false;
     const F = fl(), sp = curSpec(); if (!F || !sp || sp.kind === 'plane' || sp.kind === 'heli') return;
-    C.speed = 0; C.pos.y -= 5000; F.root.position.copy(C.pos);
+    C.speed = 0;
     const fee = tr()?.wantedSpec?.tow ?? 40000;
-    pay(fee);
-    const msg = LT('towed', { w: fee.toLocaleString() });
-    if (msg) setTimeout(() => toast(msg), 2600);
+    // Charge once the operator has actually taken the vehicle. A failed
+    // pickup must not make a parked car disappear in front of the player.
+    tr()?.dispatch?.impound?.(C, () => {
+      pay(fee);
+      const msg = LT('towed', { w: fee.toLocaleString() });
+      if (msg) setTimeout(() => toast(msg), 2600);
+    });
   }
 
   // ---- 도색소 (운전 중 P): 3,000원에 차 색을 바꾸고, 근처에 경찰이 없으면 수배를 지운다 ----

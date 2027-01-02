@@ -38,6 +38,7 @@ export function shapes(THREE) {
     face(x, y, z, w, h, yaw, uv, color = '#ffffff') { const g = new THREE.PlaneGeometry(w, h); S.geo(g, color, new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y + h / 2, z), uv); g.dispose(); return S; },
     /** four corners, counter-clockwise as seen */
     quad(a, b, d, e, color, uv) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...d, ...e], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); S.geo(g, color, null, uv); g.dispose(); return S; },
+    get vertices() { return P.length / 3; },
     get triangles() { return I.length / 3; },
     geometry() {
       const g = new THREE.BufferGeometry(), big = P.length / 3 > 65535;

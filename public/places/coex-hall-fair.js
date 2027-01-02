@@ -19,19 +19,23 @@ export const today = () => (card?.d === DAY() ? card : card = { d: DAY(), has: f
 /** Where the wheel stands still: number of the prize under the pointer when it was turned by a */
 export const under = a => ((Math.round(-a / (PI / 4)) % 8) + 8) % 8;
 
-export function plan(THREE, K, A, { low, hour }) {
+export { acts as fairActions };
+export function plan(THREE, K, A, { low, hour, pavilion=false }) {
   const sheet = fairSheet(THREE), uv = sheet.uv, S = shapes(THREE), G = shapes(THREE), solids = [], group = new THREE.Group(), st = today();
   const box = (x0, z0, x1, z1, top = 9) => solids.push([min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1), top]);
-  // ---- the room: concrete with a red carpet, folding walls, dark ceiling with lamps
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 11; j++) { const x = -W / 2 + 4 * i, z = j * D / 11, k = .56 + .035 * ((i * 7 + j * 5) % 4); S.quad([x, 0, z + D / 11], [x + 4, 0, z + D / 11], [x + 4, 0, z], [x, 0, z], [k, k * .99, k * .96]); }
-  S.quad([-2.3, .012, 38], [2.3, .012, 38], [2.3, .012, 8.4], [-2.3, .012, 8.4], '#8f3a30');
-  for (const [x, z, yaw, L] of [[-W / 2, 0, 0, W], [W / 2, D, PI, W], [-W / 2, D, PI / 2, D], [W / 2, 0, -PI / 2, D]]) {
-    S.move(x, 0, z, yaw); const n = Math.round(L / 3.2); for (let i = 0; i < n; i++) { const a = L * i / n, b = L * (i + 1) / n, k = .74 + .05 * (i % 2); S.quad([a, 0, 0], [b, 0, 0], [b, H, 0], [a, H, 0], [k, k * .985, k * .95]); S.box(a, 0, .01, .05, H, .03, '#8f8b84'); } S.box(L / 2, 0, .03, L, .25, .06, '#55585a'); S.box(L / 2, 5.6, .04, L, .3, .08, '#6c7073');
-  } S.at(null);
-  S.quad([-W / 2, H, 0], [W / 2, H, 0], [W / 2, H, D], [-W / 2, H, D], '#3a4047');
-  for (let j = 0; j < 6; j++) { const z = 4 + j * 7.5; for (const y of [H - .3, H - 1.1]) S.box(0, y, z, W, .1, .12, '#4a5057'); for (let i = 0; i < 12; i++) S.bar([-W / 2 + i * W / 12, i % 2 ? H - .25 : H - 1.05, z], [-W / 2 + (i + 1) * W / 12, i % 2 ? H - 1.05 : H - .25, z], .03, '#4a5057', 4); for (const x of [-10.5, -3.5, 3.5, 10.5]) { S.tube(x, H - 1.45, z, .3, .16, .3, '#2b2f34', 10); G.tube(x, H - 1.47, z, .27, .27, .02, '#fff3da', 10); } }
-  // the way out: the lit doors one came through
-  const open = hour >= 7.5 && hour < 17.5; S.box(0, 2.75, .12, 7, .35, .24, STEEL); for (let i = 0; i < 4; i++) { const x = -2.55 + i * 1.7; G.face(x, 0, .05, 1.6, 2.7, 0, uv.white, open ? '#c5d6de' : '#26364a'); S.box(x + .85, 0, .09, .1, 2.75, .14, STEEL); S.box(x + .5, .8, .16, .04, .9, .05, PALE); } S.box(-3.4, 0, .09, .1, 2.75, .14, STEEL);
+  // When the fair occupies the centre of Hall A, the surrounding hall owns the walls.
+  if (!pavilion) {
+    // ---- the room: concrete with a red carpet, folding walls, dark ceiling with lamps
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 11; j++) { const x = -W / 2 + 4 * i, z = j * D / 11, k = .56 + .035 * ((i * 7 + j * 5) % 4); S.quad([x, 0, z + D / 11], [x + 4, 0, z + D / 11], [x + 4, 0, z], [x, 0, z], [k, k * .99, k * .96]); }
+    S.quad([-2.3, .012, 38], [2.3, .012, 38], [2.3, .012, 8.4], [-2.3, .012, 8.4], '#8f3a30');
+    for (const [x, z, yaw, L] of [[-W / 2, 0, 0, W], [W / 2, D, PI, W], [-W / 2, D, PI / 2, D], [W / 2, 0, -PI / 2, D]]) {
+      S.move(x, 0, z, yaw); const n = Math.round(L / 3.2); for (let i = 0; i < n; i++) { const a = L * i / n, b = L * (i + 1) / n, k = .74 + .05 * (i % 2); S.quad([a, 0, 0], [b, 0, 0], [b, H, 0], [a, H, 0], [k, k * .985, k * .95]); S.box(a, 0, .01, .05, H, .03, '#8f8b84'); } S.box(L / 2, 0, .03, L, .25, .06, '#55585a'); S.box(L / 2, 5.6, .04, L, .3, .08, '#6c7073');
+    } S.at(null);
+    S.quad([-W / 2, H, 0], [W / 2, H, 0], [W / 2, H, D], [-W / 2, H, D], '#3a4047');
+    for (let j = 0; j < 6; j++) { const z = 4 + j * 7.5; for (const y of [H - .3, H - 1.1]) S.box(0, y, z, W, .1, .12, '#4a5057'); for (let i = 0; i < 12; i++) S.bar([-W / 2 + i * W / 12, i % 2 ? H - .25 : H - 1.05, z], [-W / 2 + (i + 1) * W / 12, i % 2 ? H - 1.05 : H - .25, z], .03, '#4a5057', 4); for (const x of [-10.5, -3.5, 3.5, 10.5]) { S.tube(x, H - 1.45, z, .3, .16, .3, '#2b2f34', 10); G.tube(x, H - 1.47, z, .27, .27, .02, '#fff3da', 10); } }
+    // the way out: the lit doors one came through
+    const open = hour >= 7.5 && hour < 17.5; S.box(0, 2.75, .12, 7, .35, .24, STEEL); for (let i = 0; i < 4; i++) { const x = -2.55 + i * 1.7; G.face(x, 0, .05, 1.6, 2.7, 0, uv.white, open ? '#c5d6de' : '#26364a'); S.box(x + .85, 0, .09, .1, 2.75, .14, STEEL); S.box(x + .5, .8, .16, .04, .9, .05, PALE); } S.box(-3.4, 0, .09, .1, 2.75, .14, STEEL);
+  }
   // ---- registration, and the banner over the way in
   S.box(-6, 0, 5, 5.2, 1, .8, INK); S.box(-6, 1, 5, 5.4, .05, 1, WOODY); G.face(-6, .22, 4.59, 2.6, .6, PI, uv.desk); box(-8.7, 4.5, -3.3, 5.5, 1.05); for (let i = 0; i < 8; i++) S.box(-7.9 + i * .22, 1.05, 4.9, .15, .02 + (i % 3) * .015, .21, CREAM); G.face(-4.3, 1.06, 4.75, .3, .41, PI, uv.card);
   S.box(5.9, .25, 5, 4.6, 1.15, .1, PALE); G.face(5.9, .3, 4.94, 4.4, .92, PI, uv.map); box(3.6, 4.9, 8.2, 5.1, 1.4);
@@ -73,8 +77,8 @@ export function plan(THREE, K, A, { low, hour }) {
   const spots = []; for (const id in STANDS) for (const [u, d] of id === 'robot' ? [[-.9, 2], [.9, 1.9]] : id === 'chair' ? [[-1.2, 1.7], [.5, 1.8]] : [[-1.5, 2.1], [1.4, 2.1]]) { const p = F[id].at(u, d); spots.push([p.x, p.z, F[id].yaw + PI]); }
   spots.push([-4.8, 38.6, PI, 'sit', .47], [4.0, 38.6, PI, 'sit', .47], [4.8, 38.6, PI, 'sit', .47], [5, 3.8, 0], [-2, 39.7, .3], [2.6, 39.4, -.4]);
   const V = visitors(spots, low ? 6 : 14, { lane: 0, seed: hour * 9 | 0 });
-  const hit = (x, z, y = 0) => { if (abs(x) > W / 2 - .34 || z < .45 || z > D - .34) return true; for (const b of solids) if (y < b[4] - .1 && x > b[0] - .28 && x < b[2] + .28 && z > b[1] - .28 && z < b[3] + .28) return true; return false; };
-  const block = (x, y, z) => { if (abs(x) > W / 2 - .2 || z < .25 || z > D - .2 || y > H - 1.2) return true; for (const b of solids) if (y < b[4] + .05 && x > b[0] - .1 && x < b[2] + .1 && z > b[1] - .1 && z < b[3] + .1) return true; return false; };
+  const hit = (x, z, y = 0) => { if (!pavilion && (abs(x) > W / 2 - .34 || z < .45 || z > D - .34)) return true; for (const b of solids) if (y < b[4] - .1 && x > b[0] - .28 && x < b[2] + .28 && z > b[1] - .28 && z < b[3] + .28) return true; return false; };
+  const block = (x, y, z) => { if (!pavilion && (abs(x) > W / 2 - .2 || z < .25 || z > D - .2 || y > H - 1.2)) return true; for (const b of solids) if (y < b[4] + .05 && x > b[0] - .1 && x < b[2] + .1 && z > b[1] - .1 && z < b[3] + .1) return true; return false; };
 
   // ---- what one does
   let busy = false, t = 0, race = 0, aim = 0, armOn = 0, spin = null, seat = null;
@@ -113,7 +117,7 @@ export function plan(THREE, K, A, { low, hour }) {
     { ...pressPrompt(K, A, run => act(null, 0, 0, run), st.got), ok: () => st.has },
   ];
   const pos = a => .5 - .47 * cos(a * PI * 2);
-  const api = { group, start: { x: 0, z: 1.8, yaw: 0 }, exits: [{ x: 0, z: 1.1, r: 1.5 }], hit, block, floor: (x, z) => abs(x) < 3.5 && z > wz - 1.1 ? .12 : 0, people: [...Object.values(staff), ...V.list], sky: ['#fff4e4', '#a9a49b', 3.1], back: '#2b3036', exposure: .78, camMax: 4,
+  const api = { group, start: { x: 0, z: 1.8, yaw: 0 }, exits: [{ x: 0, z: 1.1, r: 1.5 }], hit, block, floor: (x, z) => abs(x) < 3.5 && z > wz - 1.1 && z < wz + 2.1 ? .12 : 0, people: [...Object.values(staff), ...V.list], sky: ['#fff4e4', '#a9a49b', 3.1], back: '#2b3036', exposure: .78, camMax: 4,
     near(p, out) { if (A.hall) for (const q of near) if ((!busy || q.free) && (!q.ok || q.ok())) A.hall.offer(out, q); },
     tick(dt, p) {
       if (!A.hall) return; t += dt; A.tick(dt); V.tick(dt, p); if (race === 1) { aim += dt * .36; mark.position.set(...lane(pos(aim))); }

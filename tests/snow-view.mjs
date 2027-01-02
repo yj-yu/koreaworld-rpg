@@ -102,8 +102,10 @@ assert.ok(road.includes('float rdFy=0.,rdFz=0.;\nif(uSnow>.001&&rdDet<=.005){rdF
 const pav = stmt(road, 'rdSn=(.75+.25*mac)*(1.-.6*isEdge)', ';');
 const pv = (isEdge, isTac) => run(pav, { mac: 1, isEdge, isTac, rdSn: 0 }, ['rdSn']).rdSn;
 assert.ok(pv(1, 0) <= .4 + 1e-9 && pv(0, 1) <= .55 + 1e-9 && pv(0, 0) === 1, 'pavement: kerb stones and tactile strip swept, rest white');
-const kb = stmt(road, 'rdSn=S(.55,.9,ny)*.5', ';}');
-assert.equal(run(kb, { ny: 1, rdSn: 0 }, ['rdSn']).rdSn, .5, 'kerb top half covered');
+const kb = stmt(road, 'rdSn=step(rdDet,-.875)*S(.55,.9,ny)*.5', ';}');
+const ledge = rdDet => run(kb, { step:(a,b)=>Number(b>=a), rdDet, ny: 1, rdSn: 0 }, ['rdSn']).rdSn;
+assert.equal(ledge(-1), .5, 'kerb top half covered');
+assert.equal(ledge(-.75), 0, 'tunnel floor and lane paint stay bare');
 // the slush darkening still follows the cleared part
 once(road, 'float rdSl=uSnow*max(1.-abs(uSnowAge),0.)*rdAsp*(rdWt*.85+.25)*(1.-rdSn)', 'slush on the cleared part');
 assert.ok(!/[\u00b7\u2013\u2014]/.test(readFileSync(new URL('../scripts/patches/snow-view.mjs', import.meta.url), 'utf8')));

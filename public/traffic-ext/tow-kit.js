@@ -1,4 +1,4 @@
-// 사고 현장의 견인차, 끌려가는 차, 고깔과 쇠줄 (번들 밖 모듈, wrecks.js만 쓴다)
+// 사고 현장의 견인차, 끌려가는 차, 고깔과 쇠줄 (번들 밖 모듈, 사고 처리, 눈길 구난, 견인차 기사 근무)
 // 견인차는 교통 팩의 한 덩어리 모델(scripts/lib/fleet-bake/tow-truck.js)이다. 현장에 있는 동안만 같은 형상을 따로 그려 뒤의 들어 올리는 팔
 //   (언더리프트) 꼭짓점을 내리고 늘인다. 원래 배치에서는 그 차를 숨긴다. 모델을 다시 굽지 않는다.
 // 끌려가는 차도 거리의 그 차와 같은 형상, 재질, 색(그을린 색 포함)이다.
@@ -6,7 +6,8 @@
 import { builder } from './ambulance-kit.js';
 const { min, max, abs, hypot, sin, cos } = Math;
 /** 팔 끝 가로보의 자리(차 가운데에서 뒤로 m), 가로보 윗면 높이, 땅까지 내리는 깊이 */
-export const BAR = -3.80, TOP = .47, DROP = .30;
+export { BAR } from './tow-link.js';
+export const TOP = .47, DROP = .30;
 /** 쇠줄이 나오는 자리 [옆, 높이, 앞] */
 export const REEL = [.13, 1.60, -3.38];
 
@@ -39,10 +40,35 @@ function single(THREE, scene, im, slot, name, moved) {
   };
 }
 
+// 두 타이어를 양쪽에서 받치는 포크와 주황색 고정띠. 바퀴가 받침에
+// 올라간 동안만 한 메시로 그리고, 선회할 때 들린 차축과 함께 회전한다.
+function wheelLock(THREE, w) {
+  const b = builder(THREE), half = w.wid / 2, r = w.radius || w.ag?.im?.wR || .34;
+  const reach = r * .89, high = r * 1.45;
+  b.box(0x535964, 0, .015, 0, w.wid, .085, .13);
+  for (const side of [-1, 1]) {
+    const x = side * (half + .015);
+    b.box(0x303943, x, .045, 0, .085, .09, 2 * reach + .09);
+    for (const end of [-1, 1]) {
+      b.box(0xefab20, x - side * .16, .065, end * reach, .40, .095, .09);
+      b.box(0xff7416, x, (.06 + high) / 2, 0, .032, hypot(2 * reach, high - .06), .055,
+        { rx: end * Math.atan2(2 * reach, high - .06) });
+    }
+    b.box(0xc9ced2, x + side * .025, (.06 + high) / 2, 0, .032, .09, .11);
+  }
+  const o = new THREE.Mesh(b.done(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62 }));
+  o.name = 'tow-wheel-lock'; o.castShadow = o.receiveShadow = true;
+  return o;
+}
+
 /** 팔이 움직이는 견인차. veil(ag, on): 길거리 배치에서 그 차를 숨긴다 */
 export function openTruck(THREE, scene, ag, veil) {
   const im = ag.im, slot = ag.slot, body = single(THREE, scene, im, slot, 'tow-truck', true), pos = body.g.attributes.position, arm = armOf(pos), rest = arm.map(([i]) => [pos.getY(i), pos.getZ(i)]), m = new THREE.Matrix4();
-  let was = '';
+  let was = '', lock;
+  function unlock() {
+    if (!lock) return;
+    lock.removeFromParent(); lock.geometry.dispose(); lock.material.dispose(); lock = null;
+  }
   const t = {
     o: body.o, down: 0, out: 0, arm: arm.length,
     /** down 0(달릴 때 높이) ~ 1(바닥), out 뒤로 늘인 길이 m */
@@ -50,8 +76,13 @@ export function openTruck(THREE, scene, ag, veil) {
       t.down = down; t.out = out; const k = down.toFixed(3) + out.toFixed(3); if (k === was) return; was = k;
       arm.forEach(([i, w, far], n) => { pos.setY(i, rest[n][0] - DROP * down * w); pos.setZ(i, rest[n][1] - (far ? out : 0)); }); pos.needsUpdate = true;
     },
+    lock(w, x, y, z, yaw, pitch) {
+      if (!lock) { lock = wheelLock(THREE, w); scene.add(lock); }
+      lock.position.set(x, y, z); lock.rotation.set(-pitch, yaw, 0, 'YXZ');
+    },
+    unlock,
     step() { const q = ag.motion; m.makeRotationFromEuler(e.set(q[10] || 0, q[9], 0, 'YXZ')).setPosition(q[4], q[5], q[6]); body.put(m); body.light(im.sigA[slot]); },
-    dispose() { body.dispose(); veil(ag, false); },
+    dispose() { unlock(); body.dispose(); veil(ag, false); },
   }, e = new THREE.Euler();
   t.set(0, 0); t.step(); veil(ag, true);
   return t;

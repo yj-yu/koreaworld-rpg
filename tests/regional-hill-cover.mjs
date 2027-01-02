@@ -180,6 +180,31 @@ console.log('[PASS] 1. placeSteps: shrubs, rocks and tufts by cover, rocks grow 
 }
 console.log('[PASS] 3. create: five instanced meshes (shrubs, rocks, double-sided tufts, saplings, fallen boughs), coloured, no shadows, removed on dispose');
 
+// At the same XZ the driver is on the Namsan 3 pavement and the trees
+// are on the slope above. Check both placement and the near-camera refill.
+{
+  const scene = new THREE.Scene();
+  let layer;
+  const mod = HCM.make({ ...L, createStreetProps(options) {
+    layer = options;
+    return sp.createStreetProps(options);
+  } });
+  const terrainHeightAt = () => 118;
+  const api = mod.create({ scene, manifest: { chunks: {} }, heightAt: () => 64,
+    coverAt: () => 1, streamer: { terrainHeightAt, roadSegsAround: () => [] },
+    coll: null, isLowSpec: () => false });
+  assert.equal(layer.heightAt(867, 2280), 118);
+  layer.onRebuild(Array.from({length: 16}, (_, i) => ({ t: 0, x: 867+i, z: 2280, y: 118, s: [1, 1, 1], yaw: 0,
+    col: [.3,.4,.2], wood: true, grass: 31 })), 867, 2280);
+  scene.onBeforeRender(null, scene, new THREE.PerspectiveCamera());
+  for (const name of ['hill-contact', 'hill-litter', 'hill-tufts']) {
+    const m = scene.getObjectByName(name);
+    assert.ok(m.count > 0, name);
+    for (let i=0; i<m.count; i++) assert.ok(m.instanceMatrix.array[16*i+13] > 117, name);
+  }
+  api.dispose();
+}
+
 // 3b. Only what is in view is drawn: every instance that any later camera sees is in the buffer, in list order with its own colour,
 //     another camera gets the whole list, and a resting camera uploads nothing.
 {

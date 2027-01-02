@@ -1,6 +1,8 @@
 export function shelter(c){
   const cache=new Map(),coll=c.g.streamer.collider;
   c.sheltered=(x,y,z)=>{
+    // Check before the cache: the player can cross a portal within one cell.
+    if(c.g.tunnels?.coveredAt?.(x,y,z))return true;
     const key=Math.floor(x)+','+Math.round(y)+','+Math.floor(z);
     const a=cache.get(key);
     if(a&&a.until>c.time)return a.roof;

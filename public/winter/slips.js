@@ -7,8 +7,15 @@ export function slips(c){
     history.set(id,{x,y,z,time:c.time,next:a?.next||0});
     if(!a||c.time-a.time>.28)return;
     const b=history.get(id),u=x-a.x,v=z-a.z,d=Math.hypot(u,v);
+    // 순간이동 속도를 다음 보폭의 방향 전환으로 처리하지 않는다.
+    if(d/dt>10)return;
     b.vx=u/dt;b.vz=v/dt;
-    if(d/dt<.95||d/dt>10||a.next>c.time||!c.at(x,y,z).ice)return;
+    if(d/dt<.95||a.next>c.time||!c.at(x,y,z).ice)return;
+    if(id===g.st){
+      const player=g.getPerson?.();
+      const model=player?.getObjectByName?.('seoul-quaternius-avatar');
+      shoe=(model?.userData?.look??player?.userData?.look)?.shoes?.name;
+    }
     const turn=Math.hypot(b.vx-(a.vx??b.vx),b.vz-(a.vz??b.vz));
     const risk=distraction(id)*(d/dt+turn*.65+Math.max(0,(a.y-y)/d)*6)*(/boots/.test(shoe)?.66:/pumps|slides/.test(shoe)?1.35:1);
     if(risk<4.8)return;
@@ -32,7 +39,7 @@ export function slips(c){
     }
     t+=dt;if(t<.085)return;
     if(a.mode==='walk'&&a.onGround&&!a.bike&&!a.seat&&!a.metro&&!g.traffic?.riding&&!g.modalOpen)
-      step(a,p.x,p.y,p.z,g.getPerson?.()?.userData?.look?.shoes?.name,t);
+      step(a,p.x,p.y,p.z,undefined,t);
     else history.delete(a);
     c.walkers?.((n,body)=>{
       if(!n.sit&&!n.ab&&!n.inside&&!n.kdT&&!n.st&&Number.isFinite(n._gy)&&(n.x-p.x)**2+(n.z-p.z)**2<225)

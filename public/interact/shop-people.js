@@ -439,6 +439,7 @@ export function shopPeople({ online, diners, arrivalTime, now = Date.now, occupi
         const fy = sin(p.seat.yaw), fz = cos(p.seat.yaw);
         const [x,d,y] = trays.bite(side);
         s.x=q.x+fy*d+fz*x; s.z=q.z+fz*d-fy*x; s.y=q.y+y;
+        s.tableY=q.y+trays.tableHeight;
         s.rest.set(-fy*.22-side*fz,(y-.824)/.146,-fz*.22+side*fy).normalize();
       }
       if (!q.lk?._av || q.chat && !s.weight) {

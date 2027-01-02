@@ -41,7 +41,9 @@ export function createService(c) {
   let look = 0, serial = 0;
   const near = (x, z, f) => c.eachNear(x, z, e => { if (!e.dead) f(e); }, 1);
   const wrecks = () => dispatch.services.find(s => s.wrecks);
-  const shut = a => a.condition === 0;
+  // A stranded car is part of the obstruction. Never hand its wheel to the
+  // passing controller when its own tow truck parks nearby.
+  const shut = a => a.condition === 0 || c.G?.()?.weather?.winter?.stranded?.(a);
 
   // ---- 막은 것들 ----
   function blockers() {

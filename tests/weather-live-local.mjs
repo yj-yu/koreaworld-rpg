@@ -91,8 +91,8 @@ assert.equal(liveMode({ weather_code: 61, rain: 1 }, 61, 0, { pm25: 90 }), 'rain
 console.log('ok 5: 미세먼지 나쁨 -> haze');
 // 놀이용 날씨(지역 특보, 계절 연출)는 실황이 있으면 하늘을 덮지 않는다
 const { readFileSync } = await import('node:fs');
-assert.match(readFileSync(new URL('../public/news/news.js', import.meta.url), 'utf8'), /if \(W\.liveData\?\.live\) \{ if \(wxApplied\)/);
-assert.match(readFileSync(new URL('../public/journey/city-discovery.js', import.meta.url), 'utf8'), /if \(G\?\.weather\?\.liveData\?\.live\) \{ if \(season\.active\) season\.release/);
+assert.match(readFileSync(new URL('../public/news/news.js', import.meta.url), 'utf8'), /if \(W\.livePending \|\| W\.liveData\?\.live\) \{ if \(wxApplied\)/);
+assert.match(readFileSync(new URL('../public/journey/city-discovery.js', import.meta.url), 'utf8'), /if \(G\?\.weather\?\.livePending \|\| G\?\.weather\?\.liveData\?\.live\) \{ if \(season\.active\) season\.release/);
 // main.upFog resets these distances every frame. THREE.Fog mixes with smoothstep in view depth.
 const { todPresets } = JSON.parse(readFileSync(new URL('../public/data/world-static.json', import.meta.url)));
 const noon = todPresets.find(p => p.id === 'noon');
