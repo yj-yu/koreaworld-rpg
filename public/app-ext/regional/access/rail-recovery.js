@@ -24,7 +24,7 @@ function candidates(page, day, destination, now) {
     const stop = stopAt(trip, destination);
     if (!stop || tripDeparture(trip) < now) continue;
     out.push({ trip, destination, departure: tripDeparture(trip), arrival: stop.arrival,
-      via: trip.slice(4, stop.index).reduce((a, _, i) => i % 2 ? a : a, []), day, rolled: false });
+      via: (() => { const ids = []; for (let i = 4; i < stop.index; i += 2) ids.push(trip[i]); return ids; })(), day, rolled: false });
   }
   return out.sort((a, b) => a.departure - b.departure || Number(a.trip[2]) - Number(b.trip[2]));
 }
