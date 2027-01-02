@@ -100,6 +100,9 @@ export function choicesFor(state, en = false) {
   const source = CHOICES[sourceIndex];
   const seen = new Set(state.observations.flatMap(row => row.tags));
   const random = sequence(state.seed + '/section/' + state.section + '/' + sourceIndex);
+  const usedSites = new Set(state.observations.map(row => row.siteKey).filter(Boolean));
+  const unusedSites = sites.filter(site => site && !usedSites.has(site));
+  const sitePool = unusedSites.length ? unusedSites : sites;
   const options = source.map(([id, ko, english, tags], order) => ({
     id, label: en ? english : ko, detail: en ? english : ko,
     tags: tags.filter(tag => tag !== 'life' || sourceIndex === 2 || seen.has('life')),
@@ -112,7 +115,7 @@ export function choicesFor(state, en = false) {
   return options.map((option, order) => ({...option,
     // Each visible choice points at a different local record when the
     // region has enough records; a one-record region remains valid.
-    siteKey: sites[(state.section * 3 + order) % sites.length],
+    siteKey: sitePool[(state.section * 3 + order) % sitePool.length],
   }));
 }
 
@@ -206,7 +209,8 @@ export function reviewEntry(entry, en = false) {
   return {
     region: entry.region, ending: entry.ending, title: endings[entry.ending][en ? 1 : 0],
     description: endings[entry.ending][2], signature: entry.signature,
-    rows: observations.map(row => ({section: row.section, title: sectionTitle(row.section, en),
+    rows: observations.map(row => ({section: row.section, sectionId: row.sectionId ?? row.section,
+      title: sectionTitle(row.sectionId ?? row.section, en),
       choice: choiceTitle(row.section, row.choice, en), siteKey: row.siteKey, tags: row.tags.slice()})),
   };
 }
@@ -222,7 +226,8 @@ export function endingStats(log) {
 // separate field notes and must remain replayable in the collection.
 export function routeSignature(observations) {
   if (!Array.isArray(observations)) return '';
-  return observations.map(row => [row.choice, row.siteKey ?? ''].join('@')).join('.');
+  return observations.map(row => [row.section, row.sectionId ?? row.section, row.choice,
+    row.siteKey ?? '', (row.tags ?? []).join(',')].join('@')).join('.');
 }
 
 export function readThreePath(storage) {
