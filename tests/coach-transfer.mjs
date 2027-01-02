@@ -8,6 +8,7 @@ import {
   transferDue,
   transferLabel,
 } from '../public/traffic-ext/coach-transfer.js';
+import { createCoachRecovery } from '../public/traffic-ext/coach-recovery.js';
 
 const raw = {
   connectionId: 'CJU-GIM-01',
@@ -45,4 +46,37 @@ const choices = replacementCandidates([
 ], plan, 'CJU-1');
 assert.deepEqual(choices.map(row => row.bus), ['CJU-2']);
 assert.match(transferLabel(choices[0], value => value), /CJU-2/);
-console.log('coach transfer plan, due detection, replacement filtering and labels ok');
+
+let clock = 1000;
+const store = new Map();
+const recovery = createCoachRecovery({
+  now: () => clock,
+  read: key => store.get(key),
+  write: (key, value) => store.set(key, value),
+  remove: key => store.delete(key),
+  ttl: 600,
+});
+recovery.select({ origin: '청주공항', target: '김해공항', serviceKey: 'CJU-XFER' });
+recovery.beginTransfer(plan);
+assert.equal(recovery.status().transfer.status, 'planned');
+clock = 101;
+assert.equal(recovery.checkTransfer(clock, [
+  { bus: 'CJU-2', target: '김해공항', min: 3, available: true },
+]).transfer.status, 'rebooked');
+assert.equal(recovery.status().transfer.rebookedAs, 'CJU-2');
+assert.equal(recovery.boardTransfer('CJU-2'), true);
+assert.equal(recovery.advanceTransfer(), true);
+assert.equal(recovery.status().transfer.legIndex, 1);
+assert.equal(recovery.status().transfer.status, 'planned');
+const restored = createCoachRecovery({
+  now: () => clock,
+  read: key => store.get(key),
+  write: (key, value) => store.set(key, value),
+  remove: key => store.delete(key),
+  ttl: 600,
+});
+assert.equal(restored.status().transfer.legIndex, 1);
+assert.equal(restored.cancel('사용자 취소'), false);
+assert.equal(restored.status().transfer, null);
+
+console.log('coach transfer plan, due detection, replacement filtering, restore, advance and cancel ok');
