@@ -165,6 +165,29 @@ export function createBoundaryTourCore(routes,saved={}) {
       visited:progress.visited.slice(),missing:missing(route.id),next:upcoming,
       pending:pending&&{edge:pending.edge,reason:pending.reason,options:pending.options.map(option)}};
   }
+  // Reconcile an active run after another tab/device contributes a save. The
+  // union is applied to the live cursor immediately, so the map cannot point at
+  // a stop that was already visited elsewhere or resurrect a completed reward.
+  function reconcile() {
+    if (!route || !progress) return snapshot();
+    if (S.done[route.id]) {
+      route=progress=null; order=[]; cursor=0; pending=null;
+      return snapshot();
+    }
+    const merged=stateOf(S,route);
+    progress.visited=merged.visited;
+    progress.active={
+      direction:progress.active?.direction===-1?-1:1,
+      hub:progress.active?.hub || merged.active?.hub || route.stops[0].name,
+      detours:uniq([...(progress.active?.detours||[]),...(merged.active?.detours||[])])
+    };
+    order=build(progress.active.direction,progress.active.hub);
+    cursor=0;
+    while(cursor<order.length && progress.visited.includes(order[cursor].name)) cursor++;
+    pending=null;
+    persist();
+    return snapshot();
+  }
   function stop() { persist(); route=progress=null; order=[]; cursor=0; pending=null; }
   // A versioned hand-off record lets the map UI survive reloads and merge
   // progress from another device without exposing mutable internal objects.
@@ -196,6 +219,7 @@ export function createBoundaryTourCore(routes,saved={}) {
     return {id:r.id,done:!!S.done[id],visited,missing:S.done[id]?[]:names(r).filter(n=>!visited.includes(n)),active:S.routes[id]?.active?structuredClone(S.routes[id].active):null};
   }
   return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
-    merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
+    merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); reconcile(); return combined;},
+    reconcile,
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }
