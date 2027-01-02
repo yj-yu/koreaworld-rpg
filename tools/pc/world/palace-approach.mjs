@@ -36,7 +36,7 @@ function paving(blocks) {
 
 export async function fitApproach(id,obj,name) {
   const owners=palaces.filter(({row})=>row.asset===id);
-  if (owners.length!==1) throw Error('Ambiguous bridge host');
+  if (owners.length!==1) throw Error('Ambiguous palace host');
   const {row}=owners[0];
   const map=await openMap();
   try {
@@ -47,7 +47,7 @@ export async function fitApproach(id,obj,name) {
       if (Math.floor(x/size)!==row.tile[0] || Math.floor(z/size)!==row.tile[1])
         throw Error('Approach crossed tile');
       const y=sample(x,z);
-      if (!Number.isFinite(y)) throw Error('Missing ground at bridge');
+      if (!Number.isFinite(y)) throw Error('Missing ground at palace approach');
       return y;
     };
     let layout,origin;
@@ -58,7 +58,7 @@ export async function fitApproach(id,obj,name) {
     try { floors.update(new Set([row.tile.join(',')])); }
     finally { floors.close(); }
     obj.updateMatrixWorld(true);
-    if (!layout || layout.group.name!=='grounds-'+name) throw Error('Missing bridge layout');
+    if (!layout || layout.group.name!=='grounds-'+name) throw Error('Missing palace layout');
     const blocks=obj.getObjectByName('palace-join-'+name);
     const key=createHash('sha256').update(JSON.stringify(obj.children[0].matrixWorld.elements));
     if (name==='deoksu-bridge') {
@@ -66,9 +66,19 @@ export async function fitApproach(id,obj,name) {
       key.update(blocks.instanceMatrix.array).update(blocks.instanceColor.array);
     }
     const {group,buckets,pos,colors,labels,channel,trees,patch:{c,s}}=layout;
-    const plan=planChannel(layout,row,heightAt,origin);
-    const grounds={channel,axis:[c,s],trees:grove(layout,row.tile),cut:plan.cut,level:plan.level+origin.y};
-    key.update(JSON.stringify(plan.sides));
+    const gate=name==='daehanmun' || name==='donhwamun';
+    if (gate===!!channel) throw Error('Unexpected palace waterway');
+    const plan=gate ? null : planChannel(layout,row,heightAt,origin);
+    const grounds={trees:grove(layout,row.tile)};
+    if (plan) {
+      Object.assign(grounds,{channel,axis:[c,s],cut:plan.cut,level:plan.level+origin.y});
+      key.update(JSON.stringify(plan.sides));
+    }
+    if (name==='donhwamun') {
+      layout.terrace={yaw:row.ry,base:origin.hostY};
+      key.update(JSON.stringify(layout.terrace));
+      key.update(readFileSync(new URL('../../../public/palaces/terrace.js',import.meta.url)));
+    }
     key.update(JSON.stringify([group.matrixWorld.elements,buckets,pos,colors,labels,trees,grounds,canPaint()]));
     for (const path of ['./palace-approach.mjs','./palace-contact.mjs','./palace-stream.mjs',
                         './palace-channel.mjs','./landmark-stands.mjs',

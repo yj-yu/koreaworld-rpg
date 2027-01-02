@@ -17,13 +17,14 @@ export function palaceFloors(places,heightAt,exporter) {
     groundFill:site.groundFill,walkSlope:site.walkSlope,
     plat:site.plat?.map(p=>({...p}))
   }));
-  // Changgyeonggung uses a live entrance datum. The surrounding palace
+  // Changgyeonggung and Daehanmun have live entrance datums. Each palace
   // has its own separate, fixed frame. Refit when that tile is resident.
   const live=places.flatMap(({row},i)=>row.fixed ? [] :
     [{row,tile:row.tile.join(','),entry:entries[i]}]);
   const spans=places.flatMap(({row},i)=>{
     if (exporter && row.id!==exporter.owner) return [];
-    const spec=heritageSites[row.id]?.find(([name])=>name==='okcheongyo' || name.endsWith('-bridge'));
+    const spec=heritageSites[row.id]?.find(([name])=>
+      name==='okcheongyo' || name.endsWith('-bridge') || name==='daehanmun' || name==='donhwamun');
     return spec ? [{row,spec,tile:row.tile.join(','),entry:entries[i]}] : [];
   });
   const local=new T.Vector3();

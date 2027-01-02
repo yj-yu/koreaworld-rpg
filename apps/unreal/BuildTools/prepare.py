@@ -293,6 +293,31 @@ def check_bridge_grounds(slot, grounds, shell):
     return shell[:-len(names)]
 
 
+def check_gate_grounds(slot, grounds, parts):
+    ensure(isinstance(grounds, dict) and set(grounds) == {"trees", "names"}, "Unexpected gate grounds")
+    don = slot == "donhwamun"
+    kinds = {"zelk": 8} if don else {"zelk": 6, "gink": 6}
+    trees = grounds["trees"]
+    ensure(isinstance(trees, dict) and trees.keys() == kinds.keys(), "Unknown gate trees")
+    for key, n in kinds.items():
+        check_palace_trees(trees[key])
+        ensure(len(trees[key]) == n, "Incomplete gate planting")
+    roles = ["wall", "terrace" if don else "path"]
+    if len(parts) == 3:
+        roles.append("label")
+    names = ["palace-" + role + "-" + slot for role in roles]
+    ensure(grounds["names"] == names and len(parts) == len(names), "Incomplete gate approach")
+    for name, role, part in zip(names, roles, parts):
+        label = role == "label"
+        ensure(part.get("sourceNode") == name and part.get("material") == "prop" and part.get("twoSided") is True
+               and not ({"alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
+                         "vertexLight"} & part.keys())
+               and isinstance(part.get("maps", {}), dict)
+               and set(part.get("maps", {})) == ({"albedo"} if label else set())
+               and (part["indices"] == 6 if label else part["indices"] >= 3*1000), "Unexpected gate ground surface")
+    return []
+
+
 def check_palace_survey(group, variant):
     parts = variant["parts"]
     marked = [i for i, part in enumerate(parts) if "surveyPaint" in part]
@@ -316,15 +341,15 @@ def check_palace_survey(group, variant):
            and survey.get("base") == base["sourceHash"] and "KOGL Type 1" in variant.get("license", "")
            and "Korea Heritage Service" in variant.get("credit", ""), "Invalid palace survey")
     gate = slot in ("daehanmun", "donhwamun")
-    if gate:
-        ensure("grounds" not in survey, "Unexpected gate approach")
+    complete_gate = gate and "grounds" not in survey
     count, removed = survey.get("count"), survey.get("removed")
-    ensure(type(count) is int and count > 0 and (count == len(parts) if gate else count < len(parts))
+    ensure(type(count) is int and count > 0 and (count == len(parts) if complete_gate else count < len(parts))
            and marked == list(range(len(parts)-count, len(parts)))
            and type(removed) is int, "Invalid survey ranges")
     shell, art = parts[:-count], parts[-count:]
     if "grounds" in survey:
-        shell = check_bridge_grounds(slot, survey["grounds"], shell)
+        verify_grounds = check_gate_grounds if gate else check_bridge_grounds
+        shell = verify_grounds(slot, survey["grounds"], shell)
     if slot == "deoksu-bridge":
         # This site adds a bridge with a single batch of 70 approach slabs.
         # No original mesh should be cut or interchanged in this palace.

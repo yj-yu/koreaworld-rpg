@@ -8,7 +8,7 @@ namespace KoopChannelFinish
 // The existing granite supplies two bands of filtered stone relief.
 // Store height relative to the actual water plane on UV1, in metres.
 // World projection keeps the caustics continuous over every bed stone.
-inline bool Bind(UMaterial* M,UTexture2D* Granite)
+inline bool Bind(UMaterial* M,UTexture2D* Granite,bool bWaterline)
 {
     using namespace KoopMaterials;
     auto* Data=M->GetEditorOnlyData();
@@ -27,6 +27,13 @@ inline bool Bind(UMaterial* M,UTexture2D* Granite)
     Flat->Constant=FLinearColor(0,0,1);
     Data->Normal.Connect(0,Flat);
     KoopSurveyGranite::Bind(M,Granite,Wet,Snow);
+    // Raised paths and terrace steps share the same filtered mineral
+    // surface but have no water datum. Keep UV1 free for other uses.
+    if (!bWaterline)
+    {
+        M->PostEditChange();
+        return true;
+    }
     auto Custom=[&](const TCHAR* Name,const TCHAR* Code,int32 Y)
     {
         auto* E=Node<UMaterialExpressionCustom>(M,100,Y);

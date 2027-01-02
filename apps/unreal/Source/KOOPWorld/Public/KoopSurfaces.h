@@ -319,6 +319,20 @@ inline bool BridgeFace(const FJsonObject& Part,const TCHAR* Role)
         Name==Prefix+TEXT("deoksu-bridge");
 }
 
+// Only on the shared palace stone batches. Leave the signs, plaster,
+// trees, alt packages and painted surveys on their own finishes.
+inline bool PalacePaving(const FJsonObject& Part)
+{
+    FString Name;
+    if (!Part.TryGetStringField(TEXT("sourceNode"),Name) ||
+        !(Name==TEXT("palace-terrace-donhwamun") || Name==TEXT("palace-path-daehanmun") ||
+          Name==TEXT("palace-path-deoksu-bridge") || Name==TEXT("palace-path-changdeok-bridge") ||
+          Name==TEXT("palace-path-okcheongyo"))) return false;
+    return Part.GetStringField(TEXT("material"))==TEXT("prop") && Part.GetBoolField(TEXT("twoSided")) &&
+        !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("alpha")) &&
+        !Part.HasField(TEXT("bridgeSurface")) && !Part.HasField(TEXT("surveyPaint"));
+}
+
 inline bool PondWater(const FJsonObject& Part)
 {
     if (BridgeFace(Part,TEXT("stream"))) return true;
@@ -411,6 +425,11 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
         for (const TCHAR C:CastKey) if (!FChar::IsHexDigit(C)) return FString();
         constexpr uint64 Fit=KOOP_STAND_KEY;
         return FString::Printf(TEXT("_Supporters%08X%08X_"),uint32(Fit>>32u),uint32(Fit))+CastKey+Suffix();
+    }
+    if (PalacePaving(Part))
+    {
+        constexpr uint64 Stamp=KOOP_CHANNEL_KEY;
+        return FString::Printf(TEXT("_Paving%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (Part.HasField(TEXT("bridgeSurface")))
     {

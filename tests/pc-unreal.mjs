@@ -147,6 +147,7 @@ try {
   }
   {
     // A full KHS gate and its small original must use exactly one placement.
+    const {FLOOR,TURN}=await import('../public/palaces/terrace.js');
     const T=await import('three');
     const {placeHeritage,finish}=await import('../src/landmarks/palace-detail.js');
     const {locations}=await import('../tools/pc/world/landmarks.mjs');
@@ -166,6 +167,21 @@ try {
         assert.match(entry.license,/KOGL Type 1/);
         assert.match(entry.credit,/Korea Heritage Service/);
         const scene=doc.getRoot().listScenes()[0],parts=[];
+        if (scene.listChildren().some(n=>n.getName()==='palace-wall-'+name)) {
+          scene.traverse(n=>{
+            for (const prim of n.getMesh()?.listPrimitives()??[]) {
+              const role=n.getName();
+              if (role==='palace-terrace-donhwamun') {
+                const matrix=new T.Matrix4().fromArray(n.getWorldMatrix());
+                const y=matrix.elements[13]+site.row.y+site.row.yOff;
+                const a=Math.atan2(matrix.elements[8],matrix.elements[10])+site.row.ry;
+                assert.ok(Math.abs(y-FLOOR)<1e-5 && Math.abs(a-TURN)<1e-5);
+              }
+              parts.push({indices:prim.getIndices().getCount(),sourceNode:role});
+            }
+          });
+          return {tier,parts,sourceHash:entry.sha256};
+        }
         const frame=scene.listChildren()[0].getWorldMatrix();
         assert.ok(frame.every((v,i)=>Math.abs(v-model.matrixWorld.elements[i])<1e-7));
         scene.traverse(n=>{
@@ -185,10 +201,19 @@ try {
       });
       assert.deepEqual(variants,[detail,base]);
       assert.equal(detail.palaceSurvey.removed,removed);
-      assert.equal(detail.parts.length,count);
-      assert.equal(detail.parts.reduce((n,p)=>n+p.indices/3,0),triangles);
+      const art=detail.parts.slice(-count),court=detail.parts.slice(0,-count);
+      assert.equal(detail.palaceSurvey.count,count);
+      assert.equal(art.reduce((n,p)=>n+p.indices/3,0),triangles);
+      const {grounds}=detail.palaceSurvey,don=name==='donhwamun';
+      assert.deepEqual(Object.keys(grounds).sort(),['names','trees']);
+      assert.equal(grounds.trees.zelk.length,don?8:6);
+      assert.equal(grounds.trees.gink?.length??0,don?0:6);
+      assert.deepEqual(grounds.names,court.map(p=>p.sourceNode));
+      assert.deepEqual(grounds.names.slice(0,2),['palace-wall-'+name,don?'palace-terrace-donhwamun':'palace-path-daehanmun']);
+      assert.ok(court.length===2 || court.length===3 && court[2].indices===6 && court[2].sourceNode==='palace-label-'+name);
+      assert.ok(court[0].indices>20000 && court[1].indices>=3*(don?5260:1692));
       assert.equal(pages.size,images);
-      for (const part of detail.parts) {
+      for (const part of art) {
         const paint=part.surveyPaint;
         assert.equal(paint.name,part.paint);
         assert.equal(paint.gate,name);

@@ -720,6 +720,22 @@ class LocalTools(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     prepare.check_palace_survey(group, dict(detail, parts=[dict(part, **fields), small]))
 
+            trees = {"zelk": [[-2200, 5010, 4100, 10, -130]]*(8 if name == "donhwamun" else 6)}
+            if name == "daehanmun":
+                trees["gink"] = trees["zelk"][:]
+            names = ["palace-wall-" + name, "palace-" + ("terrace" if name == "donhwamun" else "path") + "-" + name]
+            grounds = dict(trees=trees, names=names)
+            court = [dict(material="prop", twoSided=True, sourceNode=key, indices=30000) for key in names]
+            ready = dict(detail, palaceSurvey=dict(survey, grounds=grounds), parts=court + detail["parts"])
+            prepare.check_palace_survey(group, ready)
+            for bad in (dict(grounds, trees=dict(trees, zelk=trees["zelk"][1:])),
+                        dict(grounds, cut=[0]*10), dict(grounds, names=names[::-1])):
+                with self.assertRaises(ValueError):
+                    prepare.check_palace_survey(group, dict(ready, palaceSurvey=dict(survey, grounds=bad)))
+            for wrong in (court[:-1], court[::-1], court + court, [dict(court[0], alpha="Blend"), court[1]]):
+                with self.assertRaises(ValueError):
+                    prepare.check_palace_survey(group, dict(ready, parts=wrong + detail["parts"]))
+
     def test_palace_bridges(self):
         for palace, name in (("changgyeonggung", "okcheongyo"), ("palace-changdeokgung", "changdeok-bridge"),
                              ("palace-deoksugung", "deoksu-bridge")):

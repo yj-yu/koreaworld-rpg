@@ -237,6 +237,13 @@
 [근접 모델](../../tools/pc/world/palace-survey.mjs)도 같은 `placeHeritage` 변환을 한 번 적용합니다.
 돈화문의 방문 회전은 배치가 담당합니다. 실측 피벗에 더하지 마세요. 문과 계단의 충돌은 원래 방문에 남깁니다.
 
+근접 부품 수는 실측 본체만 센 값입니다. [담과 보도](../../public/palaces/grounds.js)는 같은 배치에서 합쳐서 그립니다.
+대한문의 느티나무 6그루와 은행나무 6그루, 돈화문의 느티나무 8그루는 기존 수목 묶음을 사용합니다.
+[돈화문 월대](../../public/palaces/terrace.js)의 526개 석재는 길을 따르는 방향과 원래 높이로 놓습니다.
+기단 아래에 두 번째 건물이나 별도 충돌체를 두지 않습니다. 언리얼에서는 월대와 보도, 다리 진입로에
+기존 화강암 요철과 젖은 표면 반사를 적용합니다. 수로의 물자국은 마른 길에 적용하지 않습니다.
+원래 담과 식재, 돌의 크기는 게임용 추정입니다. 안내 글자는 한국어를 제대로 그릴 수 있을 때만 표시합니다.
+
 Cinematic에서 Nanite가 허용된 가까운 셀에 들어오면 두 모델 중 하나만 보입니다.
 PC 전용 `ultra`, 팀이 등록한 `detail`, 자동 실측 `detail`, 원본 `base` 순으로 확인합니다.
 돈화문의 외부 WebP 33개는 등록된 원본만 읽습니다. 그림을 바꾸면 이 단계의 입력 해시도 바뀝니다.
@@ -681,6 +688,13 @@ Keep the [Korea Heritage Service attribution and KOGL Type 1 terms](../../docs/S
 The [browser swap](../../public/palaces/delivery.js) replaces the entire light copy of each gate.
 The [close model](../../tools/pc/world/palace-survey.mjs) uses the same `placeHeritage` transform once.
 Placement owns the Donhwamun visit rotation. Leave gate and stair contact with the original visit.
+
+Survey counts exclude the [walls and paving](../../public/palaces/grounds.js) batched at each gate.
+Daehanmun uses six zelkovas and six ginkgos. Donhwamun uses eight zelkovas from the same tree library.
+All 526 [terrace blocks](../../public/palaces/terrace.js) follow the street's heading and original elevation.
+Keep one landmark and one set of walking surfaces. Unreal reuses the wet granite relief on the terrace,
+pavement and bridge approaches. Waterline caustics belong only to the channel lining.
+Wall and planting positions and stone sizes are visual estimates. Lettering is optional if Korean glyphs are unavailable.
 
 In a Cinematic near cell with Nanite, check that exactly one gate appears. An authored `ultra` takes priority,
 then an authored `detail`, a generated survey when that slot is free, and the original `base`.

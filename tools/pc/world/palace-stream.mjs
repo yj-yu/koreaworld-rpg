@@ -1,7 +1,8 @@
-// Cook the bridge surround from public/palaces/grounds.js. The measured
+// Cook the gate and bridge surrounds from public/palaces/grounds.js. The measured
 // deck remains separate. Each family uses one batch for the whole crossing.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FLOOR,TURN,terraceGeometry } from '../../../public/palaces/terrace.js';
 import { fittingGeometry } from '../../../public/palaces/grounds.js';
 import { readFileSync } from './build-inputs.mjs';
 import { append } from './landmark-stands.mjs';
@@ -12,7 +13,7 @@ import { treeTransforms } from './palace-ponds.mjs';
 export function grove({trees},tile) {
   const out={};
   for (const [key,mats] of Object.entries(trees)) {
-    if (!['pine','zelk'].includes(key)) throw Error('Unknown stream tree');
+    if (!['pine','zelk','gink'].includes(key)) throw Error('Unknown palace tree');
     out[key]=treeTransforms(mats,tile);
   }
   return out;
@@ -27,7 +28,7 @@ function instances(kind,rows) {
   const rgb=new Float32Array(verts*3),idx=new Uint32Array(rows.length*base.length);
   const v=new T.Vector3(),N=new T.Matrix3(),col=new T.Color();
   for (const [i,[matrix,tint]] of rows.entries()) {
-    if (!(matrix.determinant()>0)) throw Error('Degenerate bridge fitting');
+    if (!(matrix.determinant()>0)) throw Error('Degenerate palace fitting');
     col.setHex(tint);
     N.getNormalMatrix(matrix);
     for (let j=0;j<n;++j) {
@@ -81,11 +82,11 @@ async function lettering({text,vertical}) {
 export async function appendStream(doc,scene,name,layout,plan,survey) {
   const {group,buckets,labels}=layout;
   const items=[];
-  function put(kind,geometry,roughness,image) {
+  function put(kind,geometry,roughness,image,pose=group.matrixWorld) {
     const material=new T.MeshStandardMaterial({roughness,vertexColors:!image});
     const mesh=new T.Mesh(geometry,material);
     mesh.name='palace-'+kind+'-'+name;
-    mesh.applyMatrix4(group.matrixWorld);
+    mesh.applyMatrix4(pose);
     const node=append(doc,scene,mesh);
     const prim=node.getMesh().listPrimitives()[0];
     if (geometry.attributes.uv1) {
@@ -100,18 +101,29 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
     items.push(mesh.name);
     geometry.dispose();material.dispose();
   }
-  const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));
-  // The small rocks once rested on top of the shallow map boxes. Keep
-  // their plan positions but seat them just above the recessed water.
-  for (const [m] of buckets.arch) m.elements[13]=plan.level-.012;
+  if (plan) {
+    // The small rocks once rested on top of the shallow map boxes. Keep
+    // their plan positions but seat them just above the recessed water.
+    for (const [m] of buckets.arch) m.elements[13]=plan.level-.012;
+  }
   const solids=['block','round','arch'].filter(key=>buckets[key]).map(k=>instances(k,buckets[k]));
-  put('bank',mergeGeometries(solids),.82);
+  put(plan?'bank':'wall',mergeGeometries(solids),.82);
   for (const g of solids) g.dispose();
-  put('path',paving(layout),.94);
-  put('shrubs',instances('shrub',buckets.shrub),.82);
-  put('stream',water,.135);
-  put('lining',lining,.79);
-  if (labels.length>1) throw Error('Unexpected bridge signage');
+  if (layout.indices.length) put('path',paving(layout),.94);
+  if (buckets.shrub) put('shrubs',instances('shrub',buckets.shrub),.82);
+  if (plan) {
+    const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));
+    put('stream',water,.135);
+    put('lining',lining,.79);
+  }
+  if (layout.terrace) {
+    // The terrace is aligned with the street, not the gate model. Undo
+    // only the host yaw here. The shared placement restores it at load.
+    const {base,yaw}=layout.terrace;
+    const pose=new T.Matrix4().makeRotationY(TURN-yaw).setPosition(0,FLOOR-base,0);
+    put('terrace',terraceGeometry(T),.93,null,pose);
+  }
+  if (labels.length>1) throw Error('Unexpected palace signage');
   for (const label of labels) {
     const image=await lettering(label);
     if (!image) continue;

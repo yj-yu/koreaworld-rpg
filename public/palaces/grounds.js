@@ -50,7 +50,7 @@ export function paintLabel(board,text,vertical){
   else {ctx.fillText(text,256,105,460);ctx.font='32px sans-serif';ctx.fillText('Royal Palace',256,169);}
 }
 
-// A direct session and the Unreal cooker can consume the same bridge
+// A direct session and the Unreal cooker can consume the same palace
 // layout before instancing. Keep coordinates, random calls and solid
 // footprints identical without creating textures or canvas elements.
 export function surround(T,obj,name,source,surface,garden,collect){
@@ -382,7 +382,7 @@ export function surround(T,obj,name,source,surface,garden,collect){
   }
   const patch={x:ox,z:oz,r:104,items,paving,c,s};
   if(collect){
-    if(!channel)throw Error('Expected a bridge channel');
+    if(!channel&&(name==='okcheongyo'||name.endsWith('-bridge')))throw Error('Expected a bridge channel');
     collect({group,buckets,trees,labels,channel,pos,colors,uv,indices,patch});
     obstacles.set(obj,patch);
     return ()=>{obstacles.delete(obj);};

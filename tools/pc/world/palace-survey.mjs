@@ -189,7 +189,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
   const {decode,hashes}=sourceImages(bytes,survey,readSurvey);
   const model=new T.Group(),obj=placeHeritage(T,model,spec);
   let approach;
-  if (!gate && survey!=='gyeonghoeru') {
+  if (survey!=='gyeonghoeru') {
     const {fitApproach}=await import('./palace-approach.mjs');
     approach=await fitApproach(id,obj,survey);
   }
@@ -209,8 +209,8 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     const shell=await readModel(raw,id);
     const removed=cutPalace(shell,[slot],gate??host,!!gate);
     const grounds=await approach?.appendTo(shell,doc);
-    const court=gate?null:await parts(id,'detail',entry,'prop',null,shell);
-    if (grounds) {
+    const court=await parts(id,'detail',entry,'prop',null,shell);
+    if (grounds?.cut) {
       for (const field of ['stream','lining']) {
         const part=court.parts.find(p=>p.sourceNode==='palace-'+field+'-'+survey);
         if (!part) throw Error('Missing channel '+field);
@@ -222,7 +222,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     art.parts.forEach((p,i)=>{p.surveyPaint=slot.finishes[i];});
     // A stand-alone survey is a complete replacement. Never publish a
     // blank shell or keep both copies when part conversion fails.
-    detail={...(court??art),parts:court?[...court.parts,...art.parts]:art.parts,palaceSurvey:{
+    detail={...court,parts:[...court.parts,...art.parts],palaceSurvey:{
       name:survey,base:base.sourceHash,model:digest(bytes),removed,count:art.parts.length,...(grounds?{grounds}:{})
     }};
   }

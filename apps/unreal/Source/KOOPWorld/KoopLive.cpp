@@ -287,16 +287,18 @@ void AddGardenTrees(const FJsonLink& Group,TArray<FSiteInstances>& Displays)
     if (ReadGardenTrees(*Trees,Pines)) Displays.Add(MoveTemp(Pines));
 }
 template<class Visitor>
-void VisitBridgeTrees(const FJsonLink& Variant,Visitor Visit)
+void VisitPalaceTrees(const FJsonLink& Variant,Visitor Visit)
 {
     const FJsonLink *Survey=nullptr,*Grounds=nullptr,*Trees=nullptr;
     if (!Variant || !Variant->TryGetObjectField(TEXT("palaceSurvey"),Survey) || !Survey ||
         !(*Survey)->TryGetObjectField(TEXT("grounds"),Grounds) || !Grounds ||
         !(*Grounds)->TryGetObjectField(TEXT("trees"),Trees) || !Trees) return;
-    for (int32 Kind=0;Kind<2;++Kind)
+    constexpr const TCHAR* Species[]={TEXT("pine"),TEXT("zelk"),TEXT("gink")};
+    static_assert(UE_ARRAY_COUNT(Species)==UE_ARRAY_COUNT(TreeIDs));
+    for (int32 Kind=0;Kind<KoopTrees::Groups::Kinds;++Kind)
     {
         const FTreeRows* Rows=nullptr;
-        if ((*Trees)->TryGetArrayField(Kind ? TEXT("zelk") : TEXT("pine"),Rows) && Rows &&
+        if ((*Trees)->TryGetArrayField(Species[Kind],Rows) && Rows &&
             !Rows->IsEmpty() && Rows->Num()<=128) Visit(Kind,*Rows);
     }
 }
@@ -2079,7 +2081,7 @@ void FKoopLiveView::PrefetchProps()
         const auto* Patch=Set.Transforms.Num()==1 && !Set.bTree ? Upload->PatchFor(Set.Asset) : nullptr;
         const FJsonLink Candidate=IncludeGroup(Group,Set.Transforms.Num(),Patch);
         if (!Set.bTree && Set.Transforms.Num()==1)
-            VisitBridgeTrees(Candidate,[&](int32 Kind,const FTreeRows& Rows)
+            VisitPalaceTrees(Candidate,[&](int32 Kind,const FTreeRows& Rows)
             {
                 IncludeGroup(Catalog.FindRef(TreeIDs[Kind]),Rows.Num(),nullptr);
             });
@@ -2158,7 +2160,7 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
     // transforms, independent of the palace rotation. Keep the trees in
     // this upload so cancellation or fallback never leaves orphan props.
     if (Selected && bCinematic && !bBaseOnly)
-        VisitBridgeTrees(Selected,[&](int32 Kind,const FTreeRows& Rows)
+        VisitPalaceTrees(Selected,[&](int32 Kind,const FTreeRows& Rows)
         {
             FSiteInstances Trees;
             Trees.Asset=TreeIDs[Kind];
