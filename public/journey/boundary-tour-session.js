@@ -28,6 +28,10 @@ export function createBoundaryTourSession({routes, storage=defaultStorage(), key
     restore:record=>mutate(()=>core.restore(record)),
     revisit:id=>mutate(()=>core.revisit(id)),
     checkpoint:()=>core.checkpoint(),
+    // Pull a newer localStorage snapshot and merge it into the running map
+    // session. This is intentionally explicit so a background tab never
+    // moves the player's destination without an input event.
+    sync:()=>mutate(()=>core.merge(read())),
     routeRecord:id=>core.routeRecord(id),
     snapshot:()=>core.snapshot(),
     clear:()=>storage.removeItem(key),
