@@ -96,3 +96,23 @@ test('worker accepts turnPairs aliases used by regional construction feeds', asy
   assert.match(workerSource, /control\.turns \|\| control\.turnPairs/);
   assert.match(workerSource, /pair\.from \?\? pair\.in/);
 });
+
+
+test('status callback publishes live control lifecycle to the game surface', async () => {
+  const updates = [];
+  let now = Date.parse('2027-01-02T03:00:00Z');
+  const g = createRegionalGuidance({
+    now: () => now,
+    onStatus: snapshot => updates.push(snapshot),
+    graph: { tb: new Set() },
+    reroute: async () => ({ routeId: 'legal-detour' }),
+  });
+  g.publish({ id: 'market-work', label: '함평 오일장 교차로', start: '2027-01-02T02:00:00Z', end: '2027-01-02T04:00:00Z', turns: [[11, 12]] });
+  assert.deepEqual(g.snapshot().activeControlLabels, ['함평 오일장 교차로']);
+  assert.match(updates.at(-1).messageKo, /합법 우회/);
+  now = Date.parse('2027-01-02T05:00:00Z');
+  const expired = g.sync();
+  assert.equal(expired.activeControls.length, 0);
+  assert.equal(expired.messageKo, null);
+  assert.ok(updates.some(x => x.state.phase === 'restored'));
+});

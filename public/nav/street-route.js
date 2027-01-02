@@ -31,6 +31,12 @@ export function follow(G) {
   const guidance = createRegionalGuidance({
     graph: { tb: new Set() },
     storage: typeof localStorage !== 'undefined' ? localStorage : null,
+    onStatus: snapshot => {
+      // The map shell consumes this snapshot to repaint the phone and large-map
+      // status surfaces in the same tick as a route transition.
+      map.regionalGuidanceStatus = snapshot;
+      map.streetChanged?.();
+    },
     reroute: async context => {
       discard();
       // A reroute is an explicit user-visible transition. Clear the throttle
@@ -108,6 +114,7 @@ export function follow(G) {
   let rev = 0;
   const street = map.street = g => g && g === goal && api.way && st.mode !== 'fly' ? api.way : null;
   map.streetStatus = () => api?.status?.();
+  map.regionalGuidanceStatus = guidance.snapshot();
 
   const drives = p => st.mode === 'drive' || hypot(goal.x - p.x, goal.z - p.z) > ON_FOOT;
   const place = () => st.mode === 'drive' && st.car?.pos || st.pos;

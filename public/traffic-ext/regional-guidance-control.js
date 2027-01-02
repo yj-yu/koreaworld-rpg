@@ -34,7 +34,7 @@ const normalizeControl = control => {
   });
 };
 
-export function createRegionalGuidance({ graph = {}, now = () => Date.now(), reroute = () => null, storage = null } = {}) {
+export function createRegionalGuidance({ graph = {}, now = () => Date.now(), reroute = () => null, storage = null, onStatus = null } = {}) {
   const permanent = graph.tb || new Set();
   graph.tb = permanent;
   const works = new Map();
@@ -76,6 +76,10 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     return Number.isFinite(next) ? new Date(next).toISOString() : null;
   }
 
+  function emit(time = now()) {
+    try { onStatus?.(snapshot(time)); } catch { /* UI observers must not break routing. */ }
+  }
+
   function sync(time = now()) {
     const active = activeControls(time);
     const wasControlled = state.phase === 'rerouted' || state.phase === 'deviated' ||
@@ -85,8 +89,11 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.phase = 'restored';
       state.reason = 'control-cleared';
       state.lastDecision = { kind: 'restore', revision: state.revision };
+      persist();
     }
-    return snapshot(time);
+    const result = snapshot(time);
+    try { onStatus?.(result); } catch { /* UI observers must not break routing. */ }
+    return result;
   }
 
   function isBlocked(from, to, time = now()) {
@@ -147,7 +154,9 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   function publish(control) {
     works.set(control.id, normalizeControl(control));
     state.revision++;
-    return snapshot();
+    const result = snapshot();
+    try { onStatus?.(result); } catch { /* UI observers must not break routing. */ }
+    return result;
   }
 
   function remove(id) {
@@ -158,6 +167,10 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.phase = 'restored';
       state.reason = 'control-cleared';
       state.lastDecision = { kind: 'restore', revision: state.revision };
+    }
+    if (changed) {
+      const result = snapshot();
+      try { onStatus?.(result); } catch { /* UI observers must not break routing. */ }
     }
     return changed;
   }
@@ -170,6 +183,8 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     state.phase = 'restored';
     state.reason = 'control-cleared';
     state.lastDecision = { kind: 'restore', revision: state.revision };
+    const result = snapshot();
+    try { onStatus?.(result); } catch { /* UI observers must not break routing. */ }
     return true;
   }
 
@@ -198,6 +213,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.recovered = restored;
       state.phase = restored ? 'restored' : 'guiding';
       state.reason = restored ? 'control-cleared' : null;
+      emit(time);
       return { status: restored ? 'restored' : 'ok', ...decision, rerouted: false, restored };
     }
 
@@ -215,6 +231,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     state.recovered = !!route;
     state.phase = route ? 'rerouted' : 'closed';
     state.reason = route ? 'temporary-control' : 'no-legal-exit';
+    emit(time);
     return { status: route ? 'rerouted' : 'closed', ...decision, route, rerouted: !!route, restored: false };
   }
 
@@ -301,6 +318,13 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       controlIds: active.map(control => control.id),
       nextTransition: nextTransition(time),
       temporaryPairs: [...temporaryPairs(time)],
+      activeControlLabels: active.map(control => controlLabel(control)),
+      messageKo: active.length
+        ? `${controlLabel(active[0])}: 통제 중, 합법 우회 안내`
+        : state.phase === 'restored' ? '통제 해제: 기존 안내가 복구됨' : null,
+      messageEn: active.length
+        ? `${controlLabel(active[0])}: controlled, taking a legal detour`
+        : state.phase === 'restored' ? 'Control cleared: normal guidance restored' : null,
     };
   }
 
