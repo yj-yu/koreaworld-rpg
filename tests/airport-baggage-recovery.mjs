@@ -58,6 +58,11 @@ restored.accepted({
   delegateCode: 'D-99',
   delegateExpiresAt: 2000,
 });
+now = 2000;
+assert.equal(restored.claim('KO999999', {
+  recipient: 'delegate',
+  delegateCode: 'D-99',
+}).reason, 'delegate-expired', 'delegate code expires at the exact boundary');
 now = 3000;
 assert.equal(restored.claim('KO999999', {
   recipient: 'delegate',
