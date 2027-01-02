@@ -10,15 +10,6 @@ const panels = new WeakMap();
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
-// Keep the last same-route checkpoint after an intentional exit. A cleanup poll
-// can run with no active trip; that must not erase the durable reboard record.
-export function persistBusTripCheckpoint(store, trip, riding, reservation = null) {
-  if (!store || !trip || !riding) return false;
-  const state = store.capture?.(trip, riding, reservation);
-  if (!state) return false;
-  store.write?.(state);
-  return true;
-}
 
 // A first ride in Seoul shouldn't load the nationwide travel journal.
 // If the player later opens it, hand the same card to its existing poll.

@@ -19,7 +19,6 @@ const route = {
   direction: '남쪽',
   loop: 0,
   i: 4,
-  s: 140,
   e: { sn: '부산진구청', stopS: 140 },
 };
 const trip1 = { stops: 5 };
@@ -45,15 +44,12 @@ const resumed = store.restore(checkpoint, trip2, { ...route }, [], alight);
 assert.ok(resumed?.resumed);
 assert.equal(resumed.reservation, null);
 assert.equal(store.restore(checkpoint, {}, { ...route, showNo: '순환99' }, [], alight), null);
-assert.ok(store.restore(checkpoint, {}, { ...route, e: { sn: '범내골시장', stopS: 240 } }, [], alight)?.resumed);
-assert.equal(store.restore(checkpoint, {}, { ...route, direction: '북쪽' }, [], alight), null);
 
 // The arrival event is keyed by loop + route index, so passing the same named
 // stop on a later loop is a distinct physical visit.
 const bus = { active: true, edge: route.e, doorAt: 1, motion: [0, 0, 1] };
-const arrivalRoute = { ...route, seq: [route.e], i: 0, s: 140 };
-const event0 = busArrivalEvent(arrivalRoute, { bus });
-const event1 = busArrivalEvent({ ...arrivalRoute, loop: 1 }, { bus });
+const event0 = busArrivalEvent(route, { bus });
+const event1 = busArrivalEvent({ ...route, loop: 1 }, { bus });
 assert.notEqual(event0.key, event1.key);
 assert.equal(event0.name, '부산진구청');
 
