@@ -13,8 +13,8 @@ function time(entry, route) {
 
 export function screens(ui, state, actions) {
   const { btn, card, row, note, m, arr, esc, nm, match, dist, dir, P } = ui;
-  const { pack, planner, page, origin, selected, journey, ride } = state;
-  const { show, guide, choose, search, back, redraw, start, move } = actions;
+  const { pack, planner, page, origin, selected, journey, ride, recovery = [] } = state;
+  const { show, guide, choose, chooseRecovery, search, back, redraw, start, move } = actions;
   const place = s => nm(String(s.name));
   const label = s => esc(place(s));
   const stop = i => pack.stops[i];
@@ -136,7 +136,12 @@ export function screens(ui, state, actions) {
       const ended = journey.status === 'ended';
       const reason = state.extended ? (ended ? 'ended' : 'noExtended') : (ended ? 'endedShort' : 'failed');
       const more = state.extended ? '' : btn(t('extend'), actions.extend, 'g');
-      return card(label(dest), note(t(reason)) + more + fallback(dest) + btn(t('choose'), () => search(true)));
+      const alternatives = recovery.length
+        ? card('막차 대안', recovery.map((candidate, index) =>
+          btn(recoveryHint(candidate) + ' → ' + candidate.arrival, () => chooseRecovery(index), index === 0 ? 'g' : 'k')
+        ).join('') + note('현재 시간표에서 계산한 다음 가능한 연결입니다. 선택 후 승차 시각을 다시 확인하세요.'))
+        : '';
+      return card(label(dest), note(t(reason)) + more + fallback(dest) + btn(t('choose'), () => search(true))) + alternatives;
     }
     const first = journey.legs[0];
     if (!first) return card(t('done'), label(dest) + btn(t('change'), () => search(false)));

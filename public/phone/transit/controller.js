@@ -9,11 +9,12 @@ import { createRide, directLeg } from './ride.js';
 import { record } from './journal.js';
 import { screens } from './screens.js';
 import { t } from './labels.js';
+import { recoverConnections, recoveryHint } from './last-connections.js';
 
 const directory = 'data/regional-transit/';
 export function createRegional(ui) {
   const { G, P, toXZ, toast, sv, save, redraw } = ui;
-  const state = { screen: 'loading', page: 0 };
+  const state = { screen: 'loading', page: 0, recovery: [] };
   let request, release, service, disposed = false;
   const minute = () => clockMinute(G.clockH?.() ?? (Date.now() / 3600000 + 9));
   async function readArea(raw, id) {
@@ -49,7 +50,7 @@ export function createRegional(ui) {
     state.search = null;
     request = null;
     Object.assign(state, { pack: null, planner: null, ride: null, journey: null,
-      selected: null, boardLine: null, extended: false, transfer: false, origin: null, dest: null, leg: null,
+      selected: null, boardLine: null, extended: false, transfer: false, origin: null, dest: null, leg: null, recovery: [],
       originArea: null, targetArea: null, links: null, neighbors: null, footpath: null });
   }
   function home() {
@@ -260,6 +261,16 @@ export function createRegional(ui) {
       show('board');
     }
   }
+  function chooseRecovery(index) {
+    const candidate = state.recovery[index];
+    if (!candidate) return;
+    state.journey = candidate.journey;
+    state.plannedAt = candidate.startMinute;
+    state.recovery = [];
+    state.extended = true;
+    show('plan');
+  }
+
   function extend() {
     if (state.transfer && ticketChanged()) return home();
     state.extended = true;
@@ -278,12 +289,23 @@ export function createRegional(ui) {
     const context = departureContext(state, now);
     const engine = state.search;
     show('loading');
-    const journey = await engine.plan(context.from, state.dest, context.minute, context.options).catch(() => null);
+    let journey = await engine.plan(context.from, state.dest, context.minute, context.options).catch(() => null);
     if (engine !== state.search) return;
-    if (!journey) return show('error');
-    state.journey = journey;
+    state.recovery = [];
+    if (!journey || journey.status !== 'ok') {
+      const recover = await recoverConnections(
+        (startMinute, options) => engine.plan(context.from, state.dest, startMinute, {
+          ...options,
+          ...(state.transfer ? { transferArrival: state.arrival } : {})
+        }),
+        { now: context.minute, maxTransfers: 4, maxResults: 4 }
+      );
+      if (engine !== state.search) return;
+      state.recovery = recover;
+    }
+    state.journey = journey || { status: 'failed', legs: [] };
     if (!state.transfer) state.plannedAt = now;
-    else if (nextBoarding(journey)) beginTransfer(state, state.arrival);
+    else if (nextBoarding(state.journey)) beginTransfer(state, state.arrival);
     show('plan');
   }
   function direct(end) {
@@ -396,7 +418,7 @@ export function createRegional(ui) {
     state.beforeHistory = state.screen;
     show('history');
   }
-  const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, search, back, redraw, start, move, ring, exit, cancel,
+  const actions = { resume, forgetTransfer, neighbors, connect, viewHistory, interchange, show, guide: ui.guide, choose, chooseRecovery, search, back, redraw, start, move, ring, exit, cancel,
     boarding, minute, extend, replan, direct, reload, home, load };
   return {
     reload, back,
