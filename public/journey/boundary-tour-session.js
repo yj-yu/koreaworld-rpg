@@ -11,6 +11,8 @@ const defaultStorage = () => {
 export function createBoundaryTourSession({routes, storage=defaultStorage(), key='koreaworld.boundary-tour.v1', saved}={}) {
   let state=saved || read();
   const core=createBoundaryTourCore(routes,state);
+  const pending=core.pendingRoutes().find(r=>r.active) || core.pendingRoutes()[0];
+  if (pending) core.resumeSaved(pending.id);
   function write() { storage.setItem(key, JSON.stringify(state)); return state; }
   function read() {
     try { const parsed=JSON.parse(storage.getItem(key)||'{}'); return parsed && typeof parsed==='object' ? parsed : {}; }
@@ -29,6 +31,8 @@ export function createBoundaryTourSession({routes, storage=defaultStorage(), key
     revisit:id=>mutate(()=>core.revisit(id)),
     checkpoint:()=>core.checkpoint(),
     routeRecord:id=>core.routeRecord(id),
+    pendingRoutes:()=>core.pendingRoutes(),
+    resumeAt:(hub,direction)=>mutate(()=>core.resumeAt(hub,direction)),
     snapshot:()=>core.snapshot(),
     clear:()=>storage.removeItem(key),
     get saved(){ return state; },

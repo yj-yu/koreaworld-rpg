@@ -4003,7 +4003,11 @@ body.photo-mode #view-hint{display:none}`;
   function startBoundary(id, direction = 1) {
     if (tour.active || boundary.core.active) return null;
     const route = boundaryRoutes.find(r => r.id === id);
-    if (!route || !boundary.open(id, { direction, hub: direction === -1 ? route.stops.at(-1).name : route.stops[0].name })) return null;
+    if (!route) return null;
+    const savedRoute = boundary.routeRecord(id);
+    const resumed = savedRoute?.missing?.length ? boundary.resumeSaved(id) :
+      boundary.open(id, { direction, hub: direction === -1 ? route.stops.at(-1).name : route.stops[0].name });
+    if (!resumed) return null;
     boundarySelection = null;
     hookMini(); tourDest(); save();
     const nx = boundary.snapshot().next;
@@ -4111,7 +4115,11 @@ body.photo-mode #view-hint{display:none}`;
       return {
         got: false, title: `🧭 ${route.name || route.id} (${visited.size}/${route.stops.length})`,
         desc: route.stops.map(s => `${visited.has(s.name) ? '✅' : boundaryState.next?.stop?.name === s.name ? '➡️' : '⬜'} ${s.icon} <span>${s.name}</span>`).join(SEP),
-        btns: [['🧭 다음 거점 표시', () => tourDest()], [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary]],
+        btns: [
+          ['🧭 다음 거점 표시', () => tourDest()],
+          ...route.stops.filter(s => visited.has(s.name)).slice(0, 3).map(s => ['↩ ' + s.name + '에서 역방향 재개', () => { boundary.resumeAt(s.name, -1); tourDest(); save(); }]),
+          [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary],
+        ],
       };
     }
     if (tourSelection?.boundary) return boundaryPicker(x, z);

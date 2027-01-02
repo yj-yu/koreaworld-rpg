@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { createBoundaryTourSession } from '../public/journey/boundary-tour-session.js';
+const stop=(name,x)=>({name,x,z:0,kind:'l',icon:'📍'});
+const routes=[{id:'district:link:재개 A ↔ 재개 B',name:'재개 A ↔ 재개 B',stops:[stop('서',0),stop('중',200),stop('동',400),stop('북',600)]}];
+const bag=new Map(); const storage={getItem:k=>bag.get(k)||null,setItem:(k,v)=>bag.set(k,v),removeItem:k=>bag.delete(k)};
+const one=createBoundaryTourSession({routes,storage,key:'resume'});
+assert.ok(one.open(routes[0].id,{hub:'서',direction:1}));
+one.step(0,0,1); one.step(200,0,2); one.stop();
+const paused=one.routeRecord(routes[0].id); assert.deepEqual(paused.visited,['서','중']); assert.equal(paused.active.direction,1);
+const two=createBoundaryTourSession({routes,storage,key:'resume'});
+assert.equal(two.core.active.id,routes[0].id); assert.equal(two.snapshot().next.stop.name,'동');
+two.resumeAt('중',-1); assert.equal(two.snapshot().active.direction,-1); assert.equal(two.snapshot().next.stop.name,'서');
+two.step(0,0,3); two.stop();
+const three=createBoundaryTourSession({routes,storage,key:'resume'}); assert.equal(three.snapshot().active.direction,-1); assert.equal(three.snapshot().next.stop.name,'동');
+console.log('boundary-tour resume-on-reload and hub reverse preservation passed');

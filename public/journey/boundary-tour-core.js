@@ -95,12 +95,15 @@ export function createBoundaryTourCore(routes,saved={}) {
     }
     return missingOnly?out.filter(s=>!progress.visited.includes(s.name)):out;
   };
-  function open(id,{direction=1,hub,revisit=false}={}) {
+  function open(id,opts={}) {
     // A finished route is immutable: replaying it must never mint progress or rewards.
     if (S.done[id]) return null;
     route=byId(id); if (!route) return null;
-    progress=stateOf(S,route); const h=hub&&names(route).includes(hub)?hub:progress.active?.hub||route.stops[0].name;
-    progress.active={direction:direction===-1?-1:1,hub:h,detours:progress.active?.detours||[]};
+    progress=stateOf(S,route);
+    const direction=opts.direction===undefined ? (progress.active?.direction===-1?-1:1) : (opts.direction===-1?-1:1);
+    const hub=opts.hub, revisit=!!opts.revisit;
+    const h=hub&&names(route).includes(hub)?hub:progress.active?.hub||route.stops[0].name;
+    progress.active={direction,hub:h,detours:progress.active?.detours||[]};
     order=build(progress.active.direction,h,revisit); cursor=0; pending=null; persist(); return route;
   }
   function close(edge,reason,choices) {
@@ -195,7 +198,10 @@ export function createBoundaryTourCore(routes,saved={}) {
     const visited=stateOf(S,r).visited;
     return {id:r.id,done:!!S.done[id],visited,missing:S.done[id]?[]:names(r).filter(n=>!visited.includes(n)),active:S.routes[id]?.active?structuredClone(S.routes[id].active):null};
   }
-  return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,next,step,revisit,resumeAt,missing,stop,
+  function pendingRoutes() {
+    return Object.keys(S.routes).map(id=>routeRecord(id)).filter(r=>r && !r.done && r.missing.length);
+  }
+  return {byId,open,close,choose,cancelChoice,resumeSaved,snapshot,checkpoint,restore,routeRecord,pendingRoutes,next,step,revisit,resumeAt,missing,stop,
     merge(other){const combined=mergeBoundarySaves(saved,other); Object.assign(saved,combined); return combined;},
     get active(){return route},get saved(){return saved},get got(){return progress?progress.visited.slice():[]}};
 }
