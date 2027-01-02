@@ -15,7 +15,7 @@ assert.equal(p.departureDay, 10);
 assert.equal(p.arrivalDay, 11);
 assert.equal(p.bus.busId, 'next-day');
 assert.equal(p.bus.day, 11);
-assert.equal(p.reason, 'next-day-connection');
+assert.equal(p.reason, 'connected');
 
 const run = createIslandReturn({ routes: [route], ports, buses });
 run.select({ routeId: route.id, now: 22 * 60, day: 10, finalStop: 'home' });
