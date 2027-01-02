@@ -90,7 +90,7 @@ assert.equal(flow5Notice?.reason, 'belt-delay');
 assert.equal(recovery.acknowledgeNotice(flow5Notice?.id), true);
 assert.equal(recovery.pollNotices().items.some(item => item.tag === 'FLOW-5'), false);
 assert.equal(flow.revisit('FLOW-5').step, BAGGAGE_FLOW_STEPS.waiting);
-now += 45;
+now += BAGGAGE_DELAY_NOTICE_MS;
 assert.equal(flow.revisit('FLOW-5').step, BAGGAGE_FLOW_STEPS.choice);
 
 assert.equal(flow.begin({ tag: 'MISSING' }).step, BAGGAGE_FLOW_STEPS.blocked);
