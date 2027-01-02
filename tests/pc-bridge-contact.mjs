@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {bridgeFloor,heritageSites,placeHeritage} from '../src/landmarks/palace-detail.js';
+import {PONDS,world,deck as deckY} from '../public/palaces/pond-plan.js';
 import {connect} from '../public/palaces/grounds.js';
 import {landmarks} from '../tools/pc/world/landmarks.mjs';
 import {fineHeight} from '../src/chunk-decode.js';
@@ -87,7 +88,38 @@ try {
   assert.ok(Math.abs(ground.collider.surfaceAt(x,z)-deck)>.001,'unloaded deck');
   await ground.load(x,z);
   compareDeck();
+
+  // Okcheongyo and the palace backdrop have two different anchors.
+  // Sample each slope with the live height of the Honghwamun frame.
+  const gate=landmarks.find(r=>r.id==='changgyeonggung');
+  await ground.load(gate.x,gate.z);
+  const cy=ground.heightAt(gate.x,gate.z);
+  for (const [v,offset] of [[28,-.715],[39,-1.78],[51.5,-3.44]]) {
+    const x=gate.x+Math.sin(gate.ry)*v,z=gate.z+Math.cos(gate.ry)*v,y=cy+offset;
+    assert.ok(Math.abs(ground.surfaceAt(x,z,y,1.2)-Math.max(ground.heightAt(x,z),y))<.001,
+      'Okcheongyo approach at '+v);
+  }
+
+  // Compare the crowns and half spans against the source slopes. The
+  // stone crossings have two planes each, the wood arch has twelve.
+  for (const p of PONDS.filter(p=>p.bridges.length)) {
+    await ground.load(p.x,p.z);
+    for (const b of p.bridges) {
+      const n=b.stone ? 2 : 12;
+      const [ax,az]=world(p,b.a),[bx,bz]=world(p,b.b);
+      for (let i=0;i<n;++i) {
+        const t=(i+.5)/n,x=ax+(bx-ax)*t,z=az+(bz-az)*t;
+        const y=(deckY(p,b,i/n)+deckY(p,b,(i+1)/n))/2;
+        for (const surface of [ground,ground.collider]) {
+          assert.ok(Math.abs(surface.surfaceAt(x,z,y,1.2)-y)<1e-5,p.id+' span '+i);
+          assert.ok(surface.surfaceAt(x,z,y-1.4,1.2)<y-.1,'below '+p.id);
+        }
+      }
+    }
+    const [ix,iz]=world(p,[0,0]);
+    assert.ok(Math.abs(ground.surfaceAt(ix,iz)-p.islands[0].top)<1e-5,p.id+' island');
+  }
 } finally {
   ground.close();
 }
-console.log('PC contact matches the Mapo and Deoksugung bridge decks and surveyed paths');
+console.log('PC contact matches Mapo, the palace bridges, islands and surveyed paths');

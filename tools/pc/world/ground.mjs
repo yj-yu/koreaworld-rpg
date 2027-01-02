@@ -6,11 +6,18 @@ import { ChunkCollider, createDeckSampler, decodeSurfaceTile, initTerrainOvervie
 import { deckHeightAt as hanDeck } from '../../../src/han-geo.js';
 import { cgcFloorAt } from '../../../src/cheonggyecheon.js';
 import { manifest, openMap, validTile } from './terrain.mjs';
-import { landmarks } from './landmarks.mjs';
+import { locations } from './landmarks.mjs';
 import { localWorker } from './local-worker.mjs';
 
-const palace=landmarks.find(r=>r.id==='palace-deoksugung');
-const palaceTile=palace?.tile.join(',');
+// The palace survey includes terraces and islands across tile
+// boundaries. Index the browser's actual extents once per process.
+const palaces=locations.filter(({row:{id,fixed}})=>id==='changgyeonggung' ||
+  fixed && (id.startsWith('palace-') || id==='changdeokgung-donhwamun'));
+const precinct=new Set();
+for (const {row:{x,z,radius:r}} of palaces) {
+  for (let a=Math.floor((x-r)/S);a<=Math.floor((x+r)/S);++a)
+    for (let b=Math.floor((z-r)/S);b<=Math.floor((z+r)/S);++b) precinct.add(a+','+b);
+}
 
 // Run once per isolated game process. The web streamer has module-level
 // tile caches. A headless session holds a separate cache of decoded cells.
@@ -83,11 +90,14 @@ export async function openGround() {
           contacts=openLandmarks(north.sites).contacts(collider,north);
         }
         contacts?.(needed);
-        if (!needed.has(palaceTile)) foot=undefined;
-        else if (!foot) {
-          const {palaceContact}=await import('./palace-contact.mjs');
-          checkOpen();
-          foot=palaceContact(palace,heightAt);
+        if (![...needed].some(key=>precinct.has(key))) foot=undefined;
+        else {
+          if (!foot) {
+            const {palaceFloors}=await import('./palace-contact.mjs');
+            checkOpen();
+            foot=palaceFloors(palaces,observerHeight);
+          }
+          foot.update(needed);
         }
         revision++;
         centre=origin;
@@ -112,7 +122,7 @@ export async function openGround() {
     class SessionCollider extends ChunkCollider {
       surfaceAt(x,z,y=Infinity,step=1.6) {
         const base=super.surfaceAt(x,z,y,step);
-        return foot ? Math.max(base,foot(x,z,y+step)) : base;
+        return foot ? Math.max(base,foot.at(x,z,y,step)) : base;
       }
     }
     const collider=new SessionCollider(observerHeight);
@@ -125,12 +135,14 @@ export async function openGround() {
       }
       return map.korea.macroCoverAt(x,z);
     }
-    function surfaceAt(x,z,y=Infinity,step=2.8) {
+    function surfaceAt(x,z,y=Infinity,step=2.8,contact) {
       const ground=heightAt(x,z);
       const hit=pickY(ground,collider.roadAt(x,z,y+step,y),y);
       const road=pickY(hit,deckHeightAt(x,z,y,step),y);
       const base=Math.max(ground,pickY(road,hanDeck(x,z,y,step),y));
-      return foot ? Math.max(base,foot(x,z,y+step)) : base;
+      if (foot) return Math.max(base,foot.at(x,z,y,step,false,contact));
+      if (contact) contact.bankY=-Infinity;
+      return base;
     }
     const streamer={
       korea:map.korea,deckHeightAt,

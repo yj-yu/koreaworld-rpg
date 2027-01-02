@@ -225,6 +225,8 @@
 
 직접 실행에서는 [지면 모듈](../../tools/pc/world/ground.mjs)이 덕수궁 타일에 들어갈 때만 같은 연결 함수를 호출합니다. GLB와 렌더링용 메시 없이 석판의 변환 행렬만 계산합니다. 보행자와 시민의 발밑을 함께 확인하세요. 원본 지형 높이는 유지하고 타일을 벗어나면 석판 정보는 버립니다. `node tests/pc-bridge-contact.mjs`로 양쪽 진입로와 다리 한가운데를 대조합니다.
 
+[공통 보행면 계산](../../src/landmarks/platforms.js)은 [궁궐 원본](../../src/landmarks/palace-grounds.js)의 창덕궁 금천교 서쪽 경사, 돈화문 계단, 옥천교와 [연못 배치](../../public/palaces/pond-plan.js)의 제방, 섬, 다리를 읽습니다. 직접 실행도 같은 자료와 높이 제한을 적용합니다. 지형 경계를 가로지르는 궁궐은 중심점이 속한 타일 대신 원본의 전체 반경으로 판단합니다.
+
 언리얼에서 해태와 거북 조각, 난간을 가까이 보세요. [실측 석재 재질](Source/KOOPWorldEditor/KoopSurveyGranite.h)은 실측 노멀 맵 위에 성문과 공유하는 화강암 결을 입힙니다. 거리와 기울기에 따라 40 cm 주기의 잔결이 먼저 사라집니다. 한 픽셀이 2.15 cm 이상을 덮으면 125 cm 주기의 큰 결도 읽지 않습니다. 원본 색과 굴곡, 접촉 음영은 그대로 남습니다. 경회루의 하부 석주와 돌도 이 재질을 공유합니다. 붉은 목재 기둥과 덕수궁 모래는 제외합니다. 비에 젖으면 미세 굴곡을 줄이고, 눈이 쌓인 수평면에서는 덧입힌 결을 지웁니다. 구역 이동 전후에는 같은 석상이 제자리에 있는지, 이음매나 비스듬한 돌에서 빛이 튀는지 확인하세요.
 
 `node tests/palace-grounds.mjs`와 `npm run test:unreal`로 높이와 교체 범위를 확인하세요. 현장에서는 양쪽에서 걸어 들어가며 첫 석판과 상판 사이의 틈, 발 높이와 돌난간을 살핍니다. 멀어졌다 다시 돌아올 때 다리가 겹치거나 사라지는지도 확인하세요.
@@ -585,6 +587,10 @@ The [pavilion converter](../../tools/pc/world/palace-survey.mjs) fits each surve
 | [Geumcheongyo at Deoksugung](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891581027005252&order=1&type=1) | 56,064 | Retain the full palace shell and fit the original 70 approach slabs. |
 
 Keep the Deoksugung ground datum. The [source join](../../public/palaces/grounds.js) samples both banks across the deck and raises only a buried bridge. Preserve the step between the central stone strip and the sand at its edges. Read the walking height from each actual slab plane. The [Unreal converter](../../tools/pc/world/palace-approach.mjs) runs the same join on the rendered terrain and applies the shear to the vertices before export. A missing terrain sample retains the complete original palace.
+
+Direct play fits the same slab planes once when its [ground loader](../../tools/pc/world/ground.mjs) visits the Deoksugung tile. No second model, render mesh or material is needed. Both pedestrians and citizens use those planes while the raw elevation remains available. The loader drops the planes on departure.
+
+The [shared platform query](../../src/landmarks/platforms.js) reads the western approach to Geumcheongyo at Changdeokgung, the Donhwamun stairs, Okcheongyo and all [pond banks, islands and bridges](../../public/palaces/pond-plan.js). Keep the original radius for a palace spanning more than one tile. Run `node tests/pc-bridge-contact.mjs` to check walking height, clearance, departure and return.
 
 Inspect the guardians, turtle and balusters at arm's length in Unreal. The [stone material](Source/KOOPWorldEditor/KoopSurveyGranite.h) reorients the gate granite grain around the survey normal. The 40 cm repeat fades first. When a pixel spans 2.15 cm, the 125 cm layer also skips sampling. Keep the survey tint, normal and contact shading throughout. Share the grain on Gyeonghoeru’s lower stone columns and masonry. Skip the painted red posts and the sand at Deoksugung. Rain softens the relief and snow on horizontal faces masks the grain. Walk across the district boundary and back to check for sliding patterns or glints at seams and on oblique faces.
 
