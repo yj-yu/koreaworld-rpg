@@ -2338,7 +2338,7 @@ export async function createCityInteract(g) {
             const X = { ...J.fare.xfer, ...J.fare.xfer.region?.[regionSido(st.pos)] };
             const window = transferWindow({
               at: Date.now(), lastAlightedAt: Date.now(), localMinutes: X.min, nightMinutes: X.nightMin,
-              nightStart: X.night[0], nightEnd: X.night[1],
+              nightStart: X.night[0], nightEnd: X.night[1], hour: hourNow(),
             });
             const receipt = airportLedger.alight(leg.airport.key, {
               stop: leg.airport.destination, balance,

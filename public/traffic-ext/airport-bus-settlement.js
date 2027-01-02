@@ -9,8 +9,8 @@ const asWon = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
  * The airport coach is paid in full; this window is for the following local leg.
  */
 export function transferWindow({ at = Date.now(), lastAlightedAt = at, localMinutes = 30, nightMinutes = 60,
-  nightStart = 21, nightEnd = 7 } = {}) {
-  const h = new Date(at).getHours();
+  nightStart = 21, nightEnd = 7, hour = null } = {}) {
+  const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : new Date(at).getHours();
   const night = h >= nightStart || h < nightEnd;
   const minutes = night ? nightMinutes : localMinutes;
   const expiresAt = lastAlightedAt + Math.max(0, minutes) * 60000;
