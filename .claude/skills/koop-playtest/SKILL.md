@@ -11,6 +11,7 @@ description: Reproduce KO-OP gameplay bugs through player input and verify the e
 
 1. 먼저 플레이어가 겪는 증상을 한 문장으로 쓴다. 장소, 시작 상태, 입력, 기대하는 변화를 기록한다. 예를 들어 강에서 연습 물고기를 한 마리 잡으면 재미가 한 번 올라야 한다.
 2. 액티비티 등록과 진입은 `node tests/activity-entrances.mjs`로 확인한다. 모바일에서 활동을 선택한 뒤 상호작용 버튼이나 아이콘이 안 뜨면 Chromium을 준비하고 `node tests/activity-phone.mjs`로 재현한다. 후자는 강을 가정한 시험 장면이다. 배포 지도에서 낚시터가 보인다는 증거로 쓰지 않는다.
+   - 세로 화면에서 첫 가이드 건너뛰기가 안 눌리거나 첫 터치로 버스 대기가 시작되면 `node tests/activity-phone.mjs`로 버스 대기 줄을 함께 띄운다. `public/ui/messages.js`에서 접힌 줄의 높이와 단추 아래 9px까지 비운다. `#uc-skip`을 터치해 가이드를 닫고 `#bus-bar`의 대기 단추도 누른다.
 3. 입력 직전과 직후 값을 비교한다. 낚시 뒤 재미가 저장되지 않으면 `node tests/activity-phone.mjs`로 화면과 저장값을 함께 확인한다. `__game.life.state.n.fun`과 저장된 `seoulworld-rpg.life.v1`의 `n.fun`이 함께 80에서 95가 된다. 안내를 다시 열어도 보상이 중복되지 않아야 한다. 취소, 범위 이탈, 최대치 도달도 바뀐 경로에 맞춰 확인한다.
    - 식사라면 `node scripts/ci-tests.mjs only visit-gwangjang-order.mjs visit-tongin-refund.mjs`로 마지막 한 입을 집었을 때와 입에 닿았을 때를 구분한다. 통인시장에서 중간에 일어나면 집던 반찬이 도시락에 남아야 한다. `node tests/visit-pause.mjs`로 이탈과 연속 입력도 확인한다.
    - `node tests/visit-insadong-interrupt.mjs`로 간식을 들고 이동한 뒤 이전 동작이 새 방문에 보상을 주는지 본다. `node tests/visit-hanbok.mjs`에서는 결제, 옷 갈아입기, 반납 중 실제로 옷을 입은 순간에만 재미가 오른다.
@@ -20,7 +21,9 @@ description: Reproduce KO-OP gameplay bugs through player input and verify the e
 
 액티비티를 끝냈는데 재미가 오르지 않으면 `node scripts/ci-tests.mjs only visit-namsangol.mjs visit-ikseon-pay.mjs`로 판이 끝나는 순간을 확인한다. 제기차기는 3번으로 개인 기록 경험치를 받아도 재미는 그대로다. 10번과 12번을 연달아 성공하면 판마다 한 번씩 오른다. 인형 뽑기는 빈 집게, 첫 성공, 재성공 순으로 확인한다. 마지막 모금이 입에 닿기 직전에 일어나면 나가는 중에 보상이 생기지 않아야 한다.
 
-재미가 안 오른다는 제보를 받으면 먼저 장소 코드를 찾는다. `public/places/places.js`에서는 `node tests/places.mjs`로 `K.reward`에 넘긴 `fx`가 `public/data/life.json`의 `acts`에 있는지 확인한다. 지갑이나 자리를 바꾼 뒤에도 보상이 나오면 [방문자와 결제](../koop-visit-state/SKILL.md#한국어)를 따른다.
+장소가 겹치면 안내가 사라져요. `public/places/places.js`에서 여러 장소의 `near`가 같은 목록에 행동을 보탠다. `node tests/places.mjs`로 한 장소가 안내를 넣고 오류를 낼 때 거리와 옆 장소의 행동, 양쪽 발판이 남는지 본다. 오류가 사라진 다음 검사에서 이동 없이 두 안내가 모두 돌아와야 한다.
+
+“게임 재미 안 올라요”처럼 재미가 안 오른다는 제보가 오면 먼저 장소 코드를 찾는다. `public/places/places.js`에서는 `node tests/places.mjs`로 `K.reward`에 넘긴 `fx`가 `public/data/life.json`의 `acts`에 있는지 확인한다. 지갑이나 자리를 바꾼 뒤에도 보상이 나오면 [방문자와 결제](../koop-visit-state/SKILL.md#한국어)를 따른다.
 
 홍대 미끄럼틀에서 재미가 안 올라요. `node tests/places.mjs`로 착지 전에 일어설 때 0, 끝까지 탈 때 재미 15를 확인한다. `public/places/hongdae-play.js`와 버스킹의 `K.reward`를 볼 때는 효과 이름과 실제 수치를 함께 본다. `boost`는 커피 효과라서 재미가 오르지 않는다. 캡슐은 열기 전 퇴장, 재입장 후 두 번 누르기 순서로 동전 한 개와 보상 한 번을 확인한다.
 
@@ -66,6 +69,7 @@ UI를 바꿨으면 [디자인 원칙](../../../design-principle/ui-ux/README.en.
 
 1. Write one player-visible symptom. Pin the place, initial state, input and expected effect. A practice catch on the river should reward the player once.
 2. Check activity registration and entry with `node tests/activity-entrances.mjs`. If an interaction button or icon is missing after choosing a mobile activity, use `node tests/activity-phone.mjs` with Chromium installed. Its river is a fixture. Check placement separately in the streamed world.
+   - In portrait, if the first tap skips the guide or starts the bus wait unexpectedly, run `node tests/activity-phone.mjs` with the folded bus wait visible. In `public/ui/messages.js`, allow for the line height and the 9px touch area below its button. Tap `#uc-skip` to close only the guide, then tap the wait button in `#bus-bar`.
 3. Read the live and saved values on both sides of the input. If the HUD shows more fun after fishing but the gain disappears on reload, compare both values in `node tests/activity-phone.mjs`. After one catch, `__game.life.state.n.fun` and `n.fun` in `seoulworld-rpg.life.v1` both go from 80 to 95. Reopening the prompt must not pay again. Check cancellation, leaving range and the cap where relevant.
    - Run `node scripts/ci-tests.mjs only visit-gwangjang-order.mjs visit-tongin-refund.mjs` to distinguish lifting the last bite from eating it. Getting up before eating should leave the portion in the Tongin lunch box. Use `node tests/visit-pause.mjs` to check interruptions and duplicate input.
    - Run `node tests/visit-insadong-interrupt.mjs` to check that a snack from an earlier visit cannot reward the next one. In `node tests/visit-hanbok.mjs`, fun rises when the outfit appears. Check payment and return separately.
@@ -74,6 +78,8 @@ UI를 바꿨으면 [디자인 원칙](../../../design-principle/ui-ux/README.en.
 5. Close the menu and move again. Observe a frame after key or touch release. For persistent effects, open another session with the same test save. Keep personal saves untouched.
 
 Run `node scripts/ci-tests.mjs only visit-namsangol.mjs visit-ikseon-pay.mjs` to check the end of a round. A three-kick personal best earns XP alone. Ten kicks and then twelve each earn one fun boost. Try an empty claw, a win and a repeat win. Get up just before the last sip reaches the mouth and check that the exit animation cannot award it.
+
+If one broken place hides nearby prompts, run `node tests/places.mjs`. In `public/places/places.js`, several `near` handlers append to a shared list. Fail one after it appends. Keep the street action, the prompts from the other site and both solid surfaces. Fix the error in place and check that both prompts appear on the next scan.
 
 When fun stays flat, identify the place code first. For `public/places/places.js`, run `node tests/places.mjs` and check the `fx` passed to `K.reward` against `acts` in `public/data/life.json`. Follow [Visits and payments](../koop-visit-state/SKILL.md#english) if a reward follows a change of wallet or seat.
 

@@ -417,7 +417,6 @@ for (const reason of ['travel', 'citizen']) {
   assert.equal(st.seat(.05), false); assert.equal(pos.x, 300);
   assert.deepEqual(ends, [true, false]);
 }
-console.log('things-jump ok:', rows, 'rows,', n, 'places');
 
 // No ticket and no ride while the first terrain cells are loading. A
 // held tap on that status may not become a later paid action.
@@ -442,3 +441,57 @@ console.log('things-jump ok:', rows, 'rows,', n, 'places');
   pos.x += 2;
   assert.equal(other.select([]), undefined, 'walking away releases the loading hint');
 }
+
+// Both walks share the models. The destination chosen in the phone
+// and the views this visitor has seen determine which walk to suggest.
+{
+  const { goThing } = await import('../public/ui/things-to-do.js');
+  const { life } = await import('../public/visit/naksan-life.js');
+  const [title,,pins] = activities.find(([key]) => key === '벽화 찾기, 성곽길, 전망');
+  const pos = {x:0,y:0,z:0}, st = {mode:'walk',pos}, rewards = [];
+  let kept = {};
+  const g = {st, ensureSearch: async () => ({visit:q => g.teleport(q[3],q[4])}),
+    teleport(x,z,_,opt) { st.tpFrom = [pos.x,pos.z]; Object.assign(pos,{x,z}); opt?.onMove?.(); return true; }};
+  const openPark = () => life({G:()=>g, L:s=>s, hour:()=>12, kst:()=>new Date('2026-03-03T12:00Z'), onFoot:()=>true,
+    ground:()=>0, kept, say(){}, save(){}, fun(){}, reward:n=>rewards.push(n)}, {desks:{},seats:{}});
+  let site = openPark();
+  g.visit = {get:id=>id === 'naksan' ? site : null};
+  const choose = name => goThing(g, title, pins.find(([label]) => label === name));
+  const action = () => {
+    const out = [];
+    site.near(pos.x,pos.z,out);
+    for (const o of out) o.placeId = 'naksan';
+    return st.activityTrip.select(out);
+  };
+  async function look() {
+    const timer = globalThis.setTimeout;
+    let finish, pending;
+    try {
+      globalThis.setTimeout = f => { finish = f; };
+      pending = action().run();
+    } finally { globalThis.setTimeout = timer; }
+    assert.equal(action(), undefined, 'do not jump away during the look');
+    finish(); await pending;
+  }
+  const [hill, wall] = site.VIEWS;
+  assert.ok(await choose('낙산공원'));
+  assert.equal(action().x, hill.x);
+  assert.equal(action().label, '남산이 보이는 곳으로');
+  Object.assign(pos,{x:hill.x,z:hill.z});
+  assert.equal(action().label, hill.label);
+  await look();
+  assert.equal(action().label, hill.label, 'keep a second look available here');
+  assert.equal(st.activityTrip.waypoint.x, wall.x);
+  kept = JSON.parse(JSON.stringify(kept));
+  site = openPark();
+  assert.ok(await choose('낙산공원'));
+  assert.equal(action().label, '창신동이 보이는 곳으로');
+  await action().run();
+  assert.equal(action().label, wall.label);
+  await look(); await look();
+  assert.deepEqual(kept.views, ['namsan','changsin']);
+  assert.deepEqual(rewards, [10,10]);
+  assert.ok(await choose('이화벽화마을'));
+  assert.equal(action().label, '벽화 앞에서 사진 찍기');
+}
+console.log('things-jump ok:', rows, 'rows,', n, 'places');

@@ -41,8 +41,29 @@ export function exampleFiles(command) {
   return /^(?:tests|scripts)\/[\w./-]+\.[cm]?js$/.test(path) ? [path] : [];
 }
 
-function localSource(file) {
-  if (!statSync(file, { throwIfNoEntry: false })?.isFile()) return '';
+// Only a regular file marked skip-worktree may be absent on purpose.
+// Do not recover a user's deletion, follow a link or download a missing blob.
+let skipped;
+function sparseSource(path) {
+  if (!existsSync(root + '.git')) return '';
+  if (!skipped) {
+    skipped = new Map();
+    for (const entry of git('ls-files', '-stz', '--', 'tests/*.mjs', 'public/*.js')) {
+      const hit = /^S 100(?:644|755) ([a-f0-9]+) 0\t(.+)$/.exec(entry);
+      if (hit) skipped.set(hit[2], hit[1]);
+    }
+  }
+  const oid = skipped.get(path);
+  if (!oid) return '';
+  const blob = spawnSync('git', ['--no-lazy-fetch', 'cat-file', 'blob', oid], { cwd: root, encoding: 'utf8' });
+  return blob.status === 0 ? blob.stdout : '';
+}
+
+function localSource(path) {
+  const file = root + path;
+  const stat = statSync(file, { throwIfNoEntry: false });
+  if (!stat) return lstatSync(file, { throwIfNoEntry: false }) ? '' : sparseSource(path);
+  if (!stat.isFile()) return '';
   const local = realpathSync(file);
   if (!local.startsWith(root)) return '';
   return readFileSync(local, 'utf8');
@@ -56,7 +77,7 @@ function sourceHints(path, hints, helpers) {
   // A shared test procedure can cover many places. Match its name in the guide
   // without opening the helper, following its imports or running any of it.
   if (/^tests\/[\w.-]+\.mjs$/.test(path)) {
-    const source = localSource(root + path);
+    const source = localSource(path);
     if (usesVisitor(source)) hints.add('koop-visit-state');
     for (const [, file] of source.matchAll(/^[ \t]*import\b[^;'"]*\bfrom\s*['"]\.\/(helpers\/[\w-]+\.mjs)['"]/gm))
       helpers.add('tests/' + file);
@@ -65,8 +86,7 @@ function sourceHints(path, hints, helpers) {
   const place = path.startsWith('public/places/');
   const visit = path.startsWith('public/visit/');
   if (!place && hints.has('koop-visit-state') && (!visit || hints.has('koop-collision'))) return;
-  const file = root + path;
-  const source = localSource(file);
+  const source = localSource(path);
   if (usesVisitor(source))
     hints.add('koop-visit-state');
   if (visit && /\b(?:stage\.wall|solids|addExtra|removeExtra)\s*\(/.test(source)) hints.add('koop-collision');
@@ -123,10 +143,14 @@ export function suggest(files) {
 // A CI log can include a timestamp, a function name and the opening
 // brace of a Node assertion. Use the location only as an index into the
 // guide. Never read a file named by a pasted stack frame.
-function frameFile(query) {
+function reportedFile(query) {
   const frame = query.trim().replaceAll('\\', '/')
     .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s+/, '')
     .replace(/^at\s+(?:async\s+)?(?:[\w.$<>]+\s+\()?/, '');
+  // A CI measurement starts with the test name. Only return examples
+  // that explicitly name its file, as for a frame with a line number.
+  const tag = /^\[([a-z][a-z0-9-]+)\]\s+\S/.exec(frame)?.[1];
+  if (tag) return 'tests/' + tag + '.mjs';
   const match = /^(\S+\.[cm]?js):[1-9]\d*(?::[1-9]\d*)?\)?(?:\s+\{)?$/.exec(frame);
   if (!match) return;
   const path = match[1].replace(/^file:\/\/(?=\/)/, '').replace(/^\/(?=[A-Za-z]:\/)/, '').replace(/^\.\//, '');
@@ -145,20 +169,23 @@ export function findExamples(query) {
   // A report typed on a phone can omit spaces. Keep exact hits ahead of this fallback.
   const hits = literalExamples(query, cache, 3);
   if (!hits.length) {
-    const file = frameFile(query);
+    const file = reportedFile(query);
     if (file) hits.push(...literalExamples(file, cache, 3, { exactPath: true }));
   }
-  // A walking assertion ends with the local coordinates of the segment.
+  // Walking assertions end with coordinates. Budget failures end with measured > allowed.
   if (!hits.length) {
     const message = query.trim().replace(/^AssertionError \[ERR_ASSERTION\]:\s*/, '');
-    const label = message.replace(/\s+-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/, '');
+    const label = message.replace(/\s+-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/, '')
+      .replace(/^([a-z]+ [a-z ]+) \d+(?:\.\d+)? > \d+(?:\.\d+)?$/i, '$1');
     if (label !== query.trim()) hits.push(...literalExamples(label, cache, 3));
   }
   const joined = query.normalize().replace(/\s/g, '');
   if (!hits.length && /^[가-힣]{4,}$/.test(joined)) {
     hits.push(...literalExamples(joined, cache, 3, { compact: true }));
   }
-  const term = query.normalize().trim().toLowerCase();
+  // A flight report starts with a place and a numeric sample. Keep
+  // the place as a clue without admitting paths or URLs as prose.
+  const term = query.normalize().trim().toLowerCase().replace(/^([a-z]+): (?=(?:only )?\d)/, '$1 ');
   if (hits.length || !/\s/.test(term) || /[^\p{L}\p{N}\s.,?!'-]/u.test(term)) return hits;
   const clues = new Set(term.split(/[\s.,?!'-]+/).map(word =>
     word.replace(/^([가-힣]{2,}?)(?:뿐만|들도|들이|이랑|이나|에서|으로|하면|로|은|는|이|가|을|를|와|과|에|도|의|만)$/, '$1')

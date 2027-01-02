@@ -25,11 +25,16 @@ function curtain(colour) {
  *  furnish({ scene, root, zero, from, place }) -> {
  *    c: the walker { x, y?, z, yaw }, plan: what the minimap shows, room: what callers get besides the shell's own,
  *    walk(dt, ahead, right, camYaw, hurry), step(dt, crew), eye(look, eye, target) -> whether the walker is seen, light(camera, dt), crew(npc) -> people, dispose() }
+ *  canEnter?() checks the original offer until the room takes control.
  *  onStep(room, dt), near(room, out), onLeave(room, back)
  *  -> the room, or null */
-export async function enterRoom({ K, look, door, work, abandon, furnish, onStep, near, onLeave }) {
+export async function enterRoom({ K, look, door, work, abandon, furnish, canEnter, onStep, near, onLeave }) {
   const { THREE: T, L } = K, g = K.G(), s = g.st, { renderer, camera } = g, valid = visitor(K), from = { x: s.pos.x, y: s.pos.y, z: s.pos.z }, fade = curtain(look.colour);
-  const rest = ms => new Promise(done => setTimeout(done, ms)), arrived = () => valid() && K.onFoot() && !s.home && hypot(s.pos.x - from.x, s.pos.z - from.z) < 5;
+  const rest = ms => new Promise(done => setTimeout(done, ms));
+  // A few steps during the fade may still cross a door. A new day or a
+  // restored save can also invalidate a paid pass at the same coordinates.
+  const arrived = () => valid() && K.onFoot() && !s.home && hypot(s.pos.x - from.x, s.pos.z - from.z) < 5 &&
+    (!canEnter || canEnter());
   const giveUp = () => { abandon?.(); fade.remove(); return null; };
   let done = false;
   try {

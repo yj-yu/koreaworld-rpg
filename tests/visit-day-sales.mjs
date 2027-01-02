@@ -4,6 +4,8 @@ import { createGuide } from '../public/skywalks/guide.js';
 import { createRental, PRICE } from '../public/beaches/rental.js';
 import { frame, read } from '../public/beaches/places.js';
 import { surfSpot } from '../public/beaches/plan.js';
+import { BEAT } from '../public/beaches/waves.js';
+import { mountNearby } from '../public/ui/nearby.js';
 import { makeKit } from '../public/visit/kit.js';
 import { interruptVisitors } from '../public/lib/visitor.js';
 import { gameDay, nextGameDay, setGameDay } from '../public/lib/game-day.js';
@@ -389,6 +391,16 @@ try {
     prompts[0].run();
     assert.equal(rental.ride.mode, 'paddle', b.id + ' the first action still takes a wave');
     assert.equal(charges, 1, 'same-day pass starts another ride without paying');
+    if (b.id === 'songjiho') {
+      standOnWave(game, rental, water);
+      interruptVisitors(game.st);
+      frames(1);
+      pos.set(at.x, 0, at.z);
+      await ask().run(); frames(500);
+      prompts[0].run();
+      assert.equal(rental.ride.mode, 'wait', 'an earlier ride cannot paddle for a new one');
+      assert.equal(charges, 1);
+    }
     // Replay the last metre of a successful ride. Switch from a later
     // solo day to the real Korean date and back, restoring the saved visit.
     let awards = 0;
@@ -436,3 +448,50 @@ try {
   [globalThis.__game, globalThis.__god, Date.now] = before;
 }
 console.log('Daily board rental and bridge ticket charge once at the current counter');
+
+// Hold the real action button across one 150 ms city scan on a moving board.
+function standOnWave(game, rental, water) {
+  const { st } = game, seat = st.seat;
+  const offer = () => {
+    const out = [];
+    rental.near(st.pos.x, st.pos.z, out);
+    return out[0];
+  };
+  let beat = 0;
+  water.beatAt = () => beat;
+  const step = () => { beat += BEAT * .05; assert(seat(.05)); };
+  const paddling = offer();
+  for (let i = 0; i < 200 && rental.ride.mode === 'paddle'; i++) step();
+  assert.equal(rental.ride.mode, 'lift');
+  paddling.run();
+  assert.equal(rental.ride.mode, 'lift', 'a stale paddling prompt cannot stand up');
+  const interact = { current: offer() };
+  st.seat = () => true;
+  interact.current.run();
+  assert.equal(rental.ride.mode, 'lift', 'a replacement seat cancels the last ride control');
+  st.seat = seat;
+  const here = st.pos.x;
+  st.pos.x += 45;
+  interact.current.run();
+  assert.equal(rental.ride.mode, 'lift', 'a previous tap cannot follow a jump before the next frame');
+  st.pos.x = here;
+  const el = () => ({ classList: { toggle() {} }, style: { setProperty() {} }, dataset: {},
+    append() {}, matches: () => false, querySelector: () => ({}), setAttribute() {} });
+  const nodes = { 'use-action': el(), 'use-list': el(), 'use-more': el() }, button = nodes['use-action'];
+  const sign = { style: { display: 'block' }, childNodes: [{ textContent: interact.current.label }], click: () => interact.current.run() };
+  const before = [globalThis.window, globalThis.document];
+  try {
+    globalThis.window = { addEventListener() {} };
+    globalThis.document = { body: el(), createElement: el, addEventListener() {},
+      getElementById: k => nodes[k], querySelector: k => k === '.ci-prompt' ? sign : null };
+    const hud = mountNearby({ st, interact, map: {} });
+    button.onpointerdown({ button: 0 });
+    step(); step(); step();
+    const next = offer();
+    assert.equal(next.label, interact.current.label);
+    assert(Math.hypot(next.x - interact.current.x, next.z - interact.current.z) > .01);
+    interact.current = next;
+    hud.update(.15); button.onpointerup(); button.onclick({ detail: 1 });
+    assert.equal(rental.ride.mode, 'up', 'the same wave still accepts the tap after the scan');
+  } finally { [globalThis.window, globalThis.document] = before; }
+}

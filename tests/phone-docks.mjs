@@ -1,7 +1,7 @@
 // Chrome integration with real phone, transit data, wallet calls and bicycle geometry.
 // Run from the project root with node tests/phone-docks.mjs.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -16,12 +16,12 @@ const fixture = `<!doctype html><meta name="viewport" content="width=device-widt
   <style>body{margin:0}#ph{position:absolute;inset:0;container-type:inline-size}
   *{box-sizing:border-box}</style><div id="ph"></div>`;
 
-async function boot(pos) {
+async function boot({ pos, restore = false }) {
   const THREE = await import('/three.module.js');
   const { createPhone } = await import('/phone/phone.js');
   window.__god = { s:{ gift:true } };
   // Returning players have claimed the one-time refund for a first ride.
-  localStorage.setItem('seoulworld-rpg.phone.v1', JSON.stringify({ ach:['bike1'] }));
+  if (!restore) localStorage.setItem('seoulworld-rpg.phone.v1', JSON.stringify({ ach:['bike1'] }));
   const wallet = window.wallet = {
     state:{ won:3000 }, stats:() => ({}),
     addWon(amount) {
@@ -64,7 +64,7 @@ async function withPhone(browser, pos, verify) {
   try {
     await page.goto('http://localhost/');
     await page.clock.setFixedTime(initial);
-    await page.evaluate(boot, pos);
+    await page.evaluate(boot, { pos });
     await page.locator('[data-folder="0"]').click();
     await page.locator('[data-app="bike"]').waitFor();
     assert.ok(!hits.includes(seoul) && !hits.includes(regional));
@@ -144,6 +144,258 @@ async function roundTrip(page, hits) {
   assert.equal(await page.evaluate(() => __game.scene.children[0].visible), false);
 }
 
+// The car interaction owns the outer walking hook. It keeps calling its
+// delegate, even when reading st.onWalk no longer yields that delegate.
+async function wrappedWalk(page) {
+  await launch(page);
+  await rent(page).tap();
+  await giveBack(page).waitFor();
+  await page.evaluate(() => {
+    const { st, THREE, scene } = __game;
+    let other = st.onWalk, calls = 0;
+    const walk = avatar => { ++calls; other?.(avatar, true); };
+    Object.defineProperty(st, 'onWalk', {
+      configurable:true, get:() => walk, set:fn => { if (fn !== walk) other = fn; },
+    });
+    window.stepAfterRide = () => {
+      const avatar = new THREE.Group();
+      for (const key of ['la', 'ra', 'll', 'rl']) avatar.userData[key] = new THREE.Group();
+      st.onWalk(avatar);
+      return [calls, scene.children[0].visible, avatar.position.y, avatar.userData.ll.rotation.x];
+    };
+  });
+  const step = () => page.evaluate(() => stepAfterRide());
+  await page.getByRole('button', { name:'잠시 내리기', exact:true }).tap();
+  await page.getByRole('button', { name:'다시 타기', exact:true }).waitFor();
+  assert.deepEqual(await step(), [1, false, 0, 0], 'parked bicycle stays hidden when walking');
+  await page.getByRole('button', { name:'다시 타기', exact:true }).tap();
+  await page.getByRole('button', { name:'잠시 내리기', exact:true }).waitFor();
+  assert.deepEqual((await step()).slice(0, 3), [2, true, .12]);
+  await giveBack(page).tap();
+  await rent(page).waitFor();
+  assert.deepEqual(await step(), [3, false, 0, 0], 'returned bicycle stays hidden when walking');
+
+  // The street market places the avatar before the cyclist pose runs.
+  // Some counters have already taken payment when they call takeSeat.
+  await rent(page).tap();
+  await giveBack(page).waitFor();
+  const meal = await page.evaluate(async () => {
+    const { takeSeat } = await import('/visit/market-table.js');
+    const { makeKit } = await import('/visit/kit.js');
+    const { st, THREE, scene } = __game, body = new THREE.Group(), bike = scene.children[0];
+    const K = makeKit({ THREE, scene, place:{id:'market-noryangjin'} });
+    __game.getPerson = () => body;
+    __game.keys = new Set();
+    st.pos = new THREE.Vector3(st.pos.x, 0, st.pos.z);
+    const chair = dx => takeSeat({ x:st.pos.x + dx, y:0, z:st.pos.z, yaw:0, h:.46, table:.745 });
+    st.mode = 'drive';
+    const denied = !chair(1);
+    st.mode = 'walk';
+    const distant = chair(5.1);
+    distant?.(.05);
+    const kept = !st.seat && !!st.bike;
+    const setItem = Storage.prototype.setItem;
+    let writes = 0;
+    async function sit(full) {
+      if (!await K.pay(5000, K.onFoot)) throw Error('unpaid meal');
+      Storage.prototype.setItem = function(key, value) {
+        if (key === 'seoulworld-rpg.phone.v1') {
+          writes++;
+          if (full) throw new DOMException('Full', 'QuotaExceededError');
+        }
+        return setItem.call(this, key, value);
+      };
+      try {
+        const seat = chair(1.7);
+        for (let i = 0; i < 110; i++) { st.seat?.(.05); st.bikePose(body); }
+        const served = seat?.on && !bike.visible && st.pos.equals(body.position);
+        __game.keys.add('KeyW');
+        for (let i = 0; i < 15; i++) st.seat?.(.05);
+        __game.keys.clear();
+        return [served, !!st.seat, stepAfterRide()[1], wallet.state.won];
+      } finally { Storage.prototype.setItem = setItem; }
+    }
+    wallet.stats = () => wallet.state;
+    wallet.state.won = 12000;
+    const failed = await sit(true), parked = await sit(false);
+    K.clear();
+    return { denied, kept, failed, parked, writes };
+  });
+  assert.deepEqual(meal, { denied:true, kept:true, failed:[true,false,true,7000], parked:[true,false,false,2000], writes:2 });
+}
+
+async function restStop(page) {
+  const button = name => page.getByRole('button', { name, exact:true });
+  const pause = button('잠시 내리기'), resume = button('다시 타기');
+  const parked = { ...riding, riding:false, walkingHook:false };
+  const minutes = n => page.clock.setFixedTime(new Date(initial.getTime() + n * 60000));
+  await launch(page);
+  await rent(page).tap();
+  await pause.waitFor();
+  await minutes(61);
+  // The real till awaits the wallet before the departure check. Refusing
+  // storage here must not charge for a ride that cannot take the saddle.
+  const declined = await page.evaluate(async () => {
+    const { makeKit } = await import('/visit/kit.js');
+    const { createSite } = await import('/visit/east/site.js');
+    const { THREE, scene, st } = __game;
+    const K = makeKit({ THREE, scene, place:{ id:'zip' } });
+    const S = createSite(K, { at:[st.pos.x, st.pos.z] });
+    S.on = true; S.day = { n:1 };
+    const stats = wallet.stats, setItem = Storage.prototype.setItem;
+    let writes = 0, boarded = 0;
+    wallet.stats = () => wallet.state;
+    Storage.prototype.setItem = function(key, value) {
+      if (key !== 'seoulworld-rpg.phone.v1') return setItem.call(this, key, value);
+      writes++;
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+    try {
+      const board = fee => S.board(st.pos, 2, fee, () => true, () => ++boarded);
+      await board(wallet.state.won + 1);
+      const refused = writes;
+      await board(1000);
+      return [refused, writes, boarded, !!S.busy];
+    } finally {
+      Storage.prototype.setItem = setItem;
+      wallet.stats = stats;
+      K.clear();
+    }
+  });
+  assert.deepEqual(declined, [0, 1, 0, false]);
+  assert.deepEqual(await state(page), riding);
+  // A distant counter, or an offer that has expired, must not stop a rental.
+  const rejected = await page.evaluate(async () => {
+    const { createHands } = await import('/interact/hands.js');
+    const G = __game, { st, THREE } = G;
+    st.onGround = true;
+    st.pos = new THREE.Vector3(st.pos.x, 0, st.pos.z);
+    G.keys = new Set(); G.velVec = new THREE.Vector3();
+    G.hands = createHands({ ...G, G:() => G });
+    window.counter = st.pos.clone().add(new THREE.Vector3(0, .9, .52));
+    return [await G.hands.do('use_at', { x:0, z:0 }), await G.hands.do('use_at', counter, { valid:() => false })];
+  });
+  assert.deepEqual(rejected, [false, false]);
+  assert.deepEqual(await state(page), riding);
+  const contact = await page.evaluate(async () => {
+    phone.toggle(false);
+    const { st, hands, scene } = __game;
+    let taps = 0;
+    const job = hands.do('use_at', counter, { touch:() => ++taps });
+    for (let i = 0; i < 150 && st.seat; i++) st.seat(.05);
+    phone.toggle(true);
+    return [await job, taps, !!st.seat, scene.children[0].visible];
+  });
+  assert.deepEqual(contact, [true, 1, false, false]);
+  assert.deepEqual(await state(page), parked);
+  await minutes(181);
+  await reopen(page);
+  await resume.waitFor();
+  await page.getByText('61분', { exact:true }).waitFor();
+  await page.getByText('200원', { exact:true }).waitFor();
+  for (const [key, value] of [['seat', true], ['metro', true], ['swimP', { on:true }], ['swimP', { on:false, climb:.8 }], ['home', { active:true }]]) {
+    await page.evaluate(([k, v]) => { __game.st[k] = v; }, [key, value]);
+    await resume.tap();
+    assert.deepEqual(await state(page), parked);
+    await page.evaluate(k => { delete __game.st[k]; }, key);
+  }
+  await resume.tap();
+  assert.deepEqual(await state(page), riding);
+  // A failed ride must not steal the saddle. A successful one must release it
+  // even in the interval between a fall and the automatic remount.
+  await minutes(186);
+  const boarding = await page.evaluate(async () => {
+    const { startRide } = await import('/visit/east/ride.js');
+    const G = __game, { st } = G, S = { G:() => G }, place = () => {};
+    st.seat = () => true;
+    const denied = startRide(S, { place }) === null && st.bike;
+    st.seat = null;
+    st.dropBike(1, 0, 0);
+    const ride = startRide(S, { place });
+    for (let i = 0; i < 80; i++) st.seat(.05);
+    ride.stop();
+    return [denied, !st.seat, !!st.bike, !!st.onWalk];
+  });
+  assert.deepEqual(boarding, [true, true, false, false]);
+  await minutes(286);
+  await reopen(page);
+  await page.getByText('66분', { exact:true }).waitFor();
+  await page.getByText('400원', { exact:true }).waitFor();
+  // A clock correction while the pass is parked must not erase time ridden.
+  await minutes(126);
+  await resume.tap();
+  await pause.tap();
+  await page.getByText('66분', { exact:true }).waitFor();
+  assert.deepEqual(await state(page), parked);
+  // Parking and payment are independent. No fee or loss of the pass on refusal.
+  await page.evaluate(() => { wallet.state.won = 399; });
+  await giveBack(page).tap();
+  assert.deepEqual(await state(page), { ...parked, won:399 });
+  await page.evaluate(() => { wallet.state.won = 2000; });
+  await giveBack(page).tap();
+  assert.deepEqual(await state(page), { ...idle, won:1600 });
+  await rent(page).tap();
+  assert.deepEqual(await state(page), { ...riding, won:600 });
+}
+
+async function regionalTransfer(page) {
+  // Use two stops from the Geochang route and a fixed service day. The
+  // controller, trip planner and phone share a real pass for the whole test.
+  const id = 'geochang-transfer';
+  const raw = JSON.parse(readFileSync('public/data/regional-transit/kr-gyeongnam-geochang.json', 'utf8'));
+  const route = raw.routes.find(r => r.name === '71');
+  const stops = route.stops.slice(0, 2).map(i => raw.stops[i]);
+  const area = { id, name:raw.name, stops, routes:[{ ...route, stops:[0, 1], offsets:[0, 4] }] };
+  await page.route('**/data/korea-bus-stops.json', req => req.fulfill({ json:{ k:[] } }));
+  await page.route('**/data/regional-transit/index.json', req => req.fulfill({ json:{
+    regions:[{ id, name:area.name, bbox:[127, 35, 129, 36] }],
+  } }));
+  await page.route('**/data/regional-transit/' + id + '.json', req => req.fulfill({ json:area }));
+  const tap = label => page.getByText(label, { exact:true }).tap();
+  const app = name => page.evaluate(id => phone.go(id), name);
+  await launch(page);
+  await rent(page).tap();
+  await page.evaluate(start => {
+    const G = __game, o = G.manifest.origin;
+    G.traffic = {};
+    G.st.pos.x = (start.lon - o.lon) * o.kx;
+    G.st.pos.z = (o.lat - start.lat) * o.kz;
+  }, stops[0]);
+  await app('bus');
+  for (const label of ['지역 버스와 환승', area.name, stops[0].name, '목적지 찾기', stops[1].name]) await tap(label);
+  const board = page.getByRole('button', { name:'대기 후 승차', exact:true });
+  await board.waitFor();
+  assert.ok(await board.isDisabled(), 'cannot take a bus from the saddle');
+  await app('bike');
+  await tap('잠시 내리기');
+  await app('bus');
+  await board.tap();
+  await page.getByText('여행 취소', { exact:true }).waitFor();
+  await app('bike');
+  await tap('다시 타기');
+  assert.deepEqual(await state(page), { ...riding, riding:false, walkingHook:false });
+  await app('bus');
+  await tap('여행 취소');
+  await app('bike');
+  await tap('다시 타기');
+  assert.deepEqual(await state(page), riding);
+}
+
+async function offlinePass(page) {
+  await launch(page);
+  await rent(page).click();
+  await page.getByText('잠시 내리기', { exact:true }).tap();
+  await page.route('http://localhost' + regional, route => route.fulfill({ status:503, body:'' }));
+  await page.reload();
+  await page.evaluate(boot, { pos:townHall, restore:true });
+  await page.locator('[data-folder="0"]').click();
+  await launch(page);
+  await page.getByText('데이터를 못 불러왔어요', { exact:true }).waitFor();
+  assert.deepEqual(await state(page), { ...idle, saved:true });
+  await page.getByText('다시 타기', { exact:true }).tap();
+  assert.deepEqual(await state(page), { ...riding, won:3000 });
+}
+
 async function interrupted(page) {
   const url = 'http://localhost' + regional;
   let attempts = 0;
@@ -202,6 +454,10 @@ try {
     assert.equal(await rent(page).count(), 0);
   });
   await withPhone(browser, townHall, roundTrip);
+  await withPhone(browser, townHall, wrappedWalk);
+  await withPhone(browser, townHall, restStop);
+  await withPhone(browser, townHall, regionalTransfer);
+  await withPhone(browser, townHall, offlinePass);
   await withPhone(browser, townHall, interrupted);
   await withPhone(browser, gangjin, async (page, hits) => {
     await launch(page);

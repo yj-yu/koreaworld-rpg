@@ -197,7 +197,10 @@ export function createWork(K, work, tide = null, offerWater) {
   }
   /** First what happens now, then the figures one by one. */
   function read() {
-    const here = walk && made?.sign && K.onFoot() && !G().st.bike && boardDistance(G().st.pos) < 3;
+    const { pos, bike, activityTrip } = G().st;
+    const bySign = made?.sign && K.onFoot() && !bike && boardDistance(pos) < 3;
+    if (bySign && made.stamp && activityTrip?.id === K.place.id && activityTrip.close()) activityTrip.toStamp = true;
+    const here = walk && bySign;
     const reward = here && walk.finish();
     if (reward) return reward;
     const all = facts(work);
@@ -222,7 +225,14 @@ export function createWork(K, work, tide = null, offerWater) {
     get release() { return release; },
     destination() {
       if (!made?.sign || !K.onFoot()) return null;
-      // The board moves with the finer terrain. Stand in front of it, not inside the post.
+      // The board can still be read while the pin points to the booth.
+      // Both move as the finer terrain replaces the overview.
+      const trip = G().st.activityTrip;
+      if (made.stamp && trip?.toStamp && trip.id === K.place.id) {
+        const { x, z, yaw } = made.stamp, [mx, mz] = axis.mid;
+        return { x: mx + x + Math.sin(yaw), z: mz + z + Math.cos(yaw), r: 1.1,
+          label: K.L('자전거길 인증 도장 찍기'), via: '자전거길 인증센터로', suggestion: true };
+      }
       const { x, z, yaw } = made.sign, [mx, mz] = axis.mid;
       return { x: mx + x + Math.sin(yaw), z: mz + z + Math.cos(yaw), r: 2, label: K.L('안내판 읽기') };
     },

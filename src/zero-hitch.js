@@ -29,6 +29,7 @@ export const dropCpu = (g, ix) => { if (!g?.attributes) return g; for (const a o
 // 그림자가 아직 꺼져 있고 곧 켜질 수 있으면(폰) 켬,끔 두 변형을 모두 만든다. Shadows that are already on go off only with a switch to Low,
 // which prepares its own shaders (environment.js setQuality): the off variant is then not made (28 of 238 shaders on High at Gangnam, cloud).
 export let warmObj = () => Promise.resolve();
+const always = () => true;
 // 밤에만 보이는 메시(빛 웅덩이 등)도 낮에 미리 컴파일한다. 컴파일은 걸기만 하고 기다리지 않는다.
 const _wq = [];
 // How long a thing stays out of the picture while its shader is still being built. Asking an unfinished program for its uniforms
@@ -77,10 +78,12 @@ export function createZeroHitch({ renderer, scene, camera }) {
     order(o, programs); if (e || sm.never) return;
     sm.enabled = true; try { order(o, programs, true); } finally { sm.enabled = e; }
   };
-  const finish = programs => programs.size && new Promise(resolve => {
+  // The driver may still be building a program for another visitor. Only
+  // stop our own orders and readiness checks when this visit ends.
+  const finish = (programs, current) => programs.size && current() && new Promise(resolve => {
     const start = performance.now();
     const poll = () => {
-      if (!asyncOk || gl.isContextLost?.() || performance.now() - start >= 4000) return resolve();
+      if (!asyncOk || !current() || gl.isContextLost?.() || performance.now() - start >= 4000) return resolve();
       try {
         for (const p of programs) if (programReady(p)) programs.delete(p);
       } catch { return resolve(); }
@@ -89,19 +92,20 @@ export function createZeroHitch({ renderer, scene, camera }) {
     setTimeout(poll, 16);
   });
   // Writing one new shader takes 2 to 8 ms and a landmark has up to a dozen: 30 ms in one frame at Gwanghwamun. So a mesh at a time.
-  function* each(o, programs) {
+  function* each(o, programs, current) {
     const parts = [], lamps = [];
     o.traverse(c => { if (c.layers.mask && (c.isMesh || c.isPoints || c.isLine || c.isSprite)) parts.push(c); });
     o.traverseVisible(c => { if (c.isLight) lamps.push(c); });
-    for (const c of parts) { yield; if (!asyncOk) return; both({ isObject3D: true, traverse: cb => cb(c), traverseVisible: cb => lamps.forEach(cb) }, programs); }
+    for (const c of parts) { yield; if (!asyncOk || !current()) return; both({ isObject3D: true, traverse: cb => cb(c), traverseVisible: cb => lamps.forEach(cb) }, programs); }
   }
-  warmObj = async o => {
+  warmObj = async (o, current = always) => {
     try {
+      if (!current()) return;
       if (!skipOk || !gl?.fenceSync || !renderer.isWebGLRenderer) return void await renderer.compileAsync?.(o, camera, scene)?.catch?.(() => {});
       const programs = new Set();
       let n = 0; o.traverse(c => { n += !!c.isMesh; });
-      if (n < 2) both(seenBy(o), programs); else await work.run(each(o, programs));
-      await finish(programs);
+      if (n < 2) both(seenBy(o), programs); else await work.run(each(o, programs, current));
+      await finish(programs, current);
     } catch (e) { console.warn('landmark warmup failed', e); }
   };
   const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum();

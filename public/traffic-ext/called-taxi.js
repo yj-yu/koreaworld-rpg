@@ -166,12 +166,18 @@ export function createService(c) {
     j.driver = { o: new THREE.Group(), own: true }; loadCitizen(j.driver, 'called-taxi-' + (j.o.plate || ag.slot)); scene.add(j.driver.o); car.board(j.driver, 0, { drives: true, seated: true });
     j.state = 'waiting'; toast?.('🚕 택시가 도착했어요. 걸어가서 오른쪽 뒷문으로 타세요', 'must');
     // 3. 기다린다. 가까이 오면 문을 열 수 있다
+    // A fall clears st.bike briefly but keeps the automatic remount hook.
+    const cycling = () => !!(st.bike || st.parkBike);
     for (let t = 0; ;) {
       t += j.dt; if (gone(j)) return over(j, j.lost === 'far' ? 'left' : 'none');
       const by = near(j); if (t > WAIT && !by) { toast?.('🚕 기다리던 택시가 떠났어요', 'must'); return over(j, 'left'); }
-      if (by && !j.asked) { j.asked = true; card.show({ title: '택시가 기다리고 있어요', line: st.bike ? '자전거에서 먼저 내려 주세요' : '', button: '뒷문 열고 타기', onPress: st.bike ? null : () => { j.go = true; } }); }
-      else if (!by && j.asked) { j.asked = false; if (!st.stay) card.hide(); }
-      if (j.go) { j.go = false; if (by && !st.bike) { card.hide(); j.asked = false; if (yield* board(j)) break; } }
+      const bike = cycling();
+      if (by && j.asked?.bike !== bike) {
+        const prompt = j.asked = { bike };
+        card.show({ title: '택시가 기다리고 있어요', line: bike ? '자전거에서 먼저 내려 주세요' : '', button: '뒷문 열고 타기',
+          onPress: bike ? null : () => { if (j.asked === prompt && !cycling()) j.go = true; } });
+      } else if (!by && j.asked) { j.asked = null; if (!st.stay) card.hide(); }
+      if (j.go) { j.go = false; if (by && !bike) { card.hide(); j.asked = null; if (yield* board(j)) break; } }
       yield;
     }
     // 4. 달린다
@@ -246,6 +252,7 @@ export function createService(c) {
     },
     frame(dt) {
       const j = job; if (!j || !dt) return; j.dt = dt;
+      if (!j.rode && j.o.here && !j.o.here()) { over(j, 'left'); return; }
       if ((j.state === 'boarding' || j.state === 'leaving') && j.seat && !held(j)) { over(j, j.rode ? 'exit' : 'left'); return; } // 날아올랐거나 다른 일이 몸을 가져갔다
       try { j.tale.next(); } catch (e) { console.warn('[taxi]', e); over(j, j.rode ? 'skip' : 'none'); }
       if (j.end) return;

@@ -83,12 +83,13 @@ const PIECE = new Float64Array((PART + 1) * 3);
 
 // One attribute of all parts. Bytes and shorts of the file stay what they are when every part has the same kind, else floats.
 // turn: normals of a part that is turned or scaled unevenly.
-function* join(parts, name, size, nv, none, turn) {
+function* join(parts, arrays, name, size, nv, none, turn) {
   const all = parts.map(o => name === 'color' && !o.material.vertexColors ? null : o.geometry.attributes[name]), T = all.map(a => (a?.isInterleavedBufferAttribute ? a.data : a)?.array.constructor), one = all.find(Boolean);
   const raw = one.normalized && all.every((a, k) => !a || T[k] === one.array.constructor && a.normalized) && !turn;
   const Kind = raw ? one.array.constructor : Float32Array, full = raw ? 2 ** (8 * Kind.BYTES_PER_ELEMENT - (Kind.name[0] === 'I' ? 1 : 0)) - 1 : 1;
   // Byte vectors of three take four bytes on the card anyway.
   const n = raw && Kind.BYTES_PER_ELEMENT === 1 ? 4 : size, out = new Kind(nv * n);
+  arrays?.push(out);
   let j = 0;
   for (const [k, o] of parts.entries()) {
     const a = all[k], end = o.geometry.attributes.position.count, r = a && raw ? rowOf(a) : null, own = a ? Math.min(n, a.itemSize) : 0;
@@ -117,13 +118,14 @@ function* join(parts, name, size, nv, none, turn) {
   return new THREE.BufferAttribute(out, n, raw);
 }
 
-function* build(parts) {
+function* build(parts, arrays) {
   const m0 = (parts.find(o => o.material._em) || parts[0]).material, some = f => parts.some(o => f(o.geometry.attributes, o.material));
   const pic = (parts.find(o => o.material.map || o.material.emissiveMap) || parts[0]).material, wall = parts.find(o => o.castShadow || o.receiveShadow) || parts[0];
   const used = c => some((_, m) => [m.map, m.emissiveMap].some(t => t && (t.channel || 0) === c)), colours = some((_, m) => m.vertexColors);
   let nv = 0, ni = 0;
   for (const o of parts) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
   const P = new Float32Array(nv * 3), L = new Uint8Array(nv), I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  arrays?.push(P, L, I);
   const v = new THREE.Vector3(), U = { lmT: { value: new Float32Array(N * 9) }, lmTe: { value: new Float32Array(N * 9) }, lmP: { value: new Float32Array(N * 4) }, lmE: { value: new Float32Array(N * 3) } };
   // The far set of triangles comes first, the fine ones of all parts after it.
   const size = o => o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count, base = o => fine(o) ? o.userData.standardCount : size(o);
@@ -163,6 +165,7 @@ function* build(parts) {
   if (standard < ni) {
     const b = yield* boundsOf(P, nv, 3); grid = Math.max(...b.max.map((x, c) => x - b.min[c])) / 65534; mid = new THREE.Vector3(...b.center);
     const S = new Int16Array(nv * 4), [mx, my, mz] = b.center;
+    arrays?.push(S);
     yield;
     for (let i = 0; i < nv; i++) { S[i * 4] = Math.round((P[i * 3] - mx) / grid); S[i * 4 + 1] = Math.round((P[i * 3 + 1] - my) / grid); S[i * 4 + 2] = Math.round((P[i * 3 + 2] - mz) / grid); if ((i & PART) === PART) yield; }
     // The short grid owns the positions now. Release the private float copy before joining the other attributes.
@@ -171,10 +174,10 @@ function* build(parts) {
   } else g.setAttribute('position', new THREE.BufferAttribute(P, 3));
   // A part that is only moved or scaled evenly keeps the normals of its file.
   const turned = parts.some(({ matrix: { elements: e } }) => [1, 2, 4, 6, 8, 9].some(i => Math.abs(e[i]) > 1e-6 * Math.abs(e[0])) || e[0] <= 0 || Math.abs(e[5] / e[0] - 1) + Math.abs(e[10] / e[0] - 1) > 1e-5);
-  g.setAttribute('normal', yield* join(parts, 'normal', 3, nv, 0, turned && parts.map(o => new THREE.Matrix3().getNormalMatrix(o.matrix))));
-  if (used(0)) g.setAttribute('uv', yield* join(parts, 'uv', 2, nv, 0));
-  if (used(1)) g.setAttribute('uv1', yield* join(parts, 'uv1', 2, nv, 0));
-  if (colours) g.setAttribute('color', yield* join(parts, 'color', some((a, m) => m.vertexColors && a.color.itemSize > 3) ? 4 : 3, nv, 1));
+  g.setAttribute('normal', yield* join(parts, arrays, 'normal', 3, nv, 0, turned && parts.map(o => new THREE.Matrix3().getNormalMatrix(o.matrix))));
+  if (used(0)) g.setAttribute('uv', yield* join(parts, arrays, 'uv', 2, nv, 0));
+  if (used(1)) g.setAttribute('uv1', yield* join(parts, arrays, 'uv1', 2, nv, 0));
+  if (colours) g.setAttribute('color', yield* join(parts, arrays, 'color', some((a, m) => m.vertexColors && a.color.itemSize > 3) ? 4 : 3, nv, 1));
   g.setAttribute('lmI', new THREE.BufferAttribute(L, 1));
   g.setIndex(new THREE.BufferAttribute(I, 1));
   yield;
@@ -198,9 +201,20 @@ function* build(parts) {
 // group: the landmark's near group with the GLB meshes as direct children.
 // mats: the Set of materials the landmark manager drives (night glow, cutaway). Returns draws saved.
 export const mergeLandmarkGlb = (group, mats) => runAll(mergeSteps(group, mats));
+// Until publication we can return every new column, even if a merge
+// stopped inside an attribute. The source parts belong to the loader.
+// A browser without transfer has no reason to keep this list.
+export function pendingMerge(current) {
+  const arrays = ArrayBuffer.prototype.transfer ? [] : null;
+  return { current, arrays, discard() { if (arrays) for (const a of arrays) spent(a); } };
+}
+
 // The same a piece at a time after frames (src/frame-work.js), for a group nobody draws yet. In order, one model after the other.
-export const mergeLandmarkGlbSoft = (group, mats) => work.run(mergeSteps(group, mats));
-export function* mergeSteps(group, mats) {
+export function mergeLandmarkGlbSoft(group, mats, visit) {
+  const steps = mergeSteps(group, mats, visit?.arrays);
+  return work.run(visit ? { next: () => visit.current() ? steps.next() : steps.return() } : steps);
+}
+export function* mergeSteps(group, mats, arrays) {
   if (!mergeReady()) return 0;
   const sets = [];
   // Parts that decide something (a picture, shadows, a distance) come first, the others go where they fit.
@@ -210,19 +224,23 @@ export function* mergeSteps(group, mats) {
     if (s) { s.parts.push(q.o); s.tex ||= q.tex; s.shade ||= q.shade; s.near ||= q.near; } else sets.push({ ...q, parts: [q.o] });
   }
   let saved = 0;
-  for (const { parts } of sets) {
-    if (parts.length < 2) continue;
-    parts.sort((a, b) => group.children.indexOf(a) - group.children.indexOf(b)); // other modules know parts by number
-    const mesh = yield* build(parts);
-    group.add(mesh);
-    mats.add(mesh.material);
-    for (const o of parts) { o.removeFromParent(); o.geometry.dispose(); }
-    saved += parts.length - 1;
-  }
-  if (saved) {
-    const used = new Set();
-    group.traverse(o => { if (o.material) for (const m of [].concat(o.material)) used.add(m); });
-    for (const m of [...mats]) if (!used.has(m)) { mats.delete(m); m.dispose(); }
+  try {
+    for (const { parts } of sets) {
+      if (parts.length < 2) continue;
+      parts.sort((a, b) => group.children.indexOf(a) - group.children.indexOf(b)); // other modules know parts by number
+      const mesh = yield* build(parts, arrays);
+      group.add(mesh);
+      mats.add(mesh.material);
+      for (const o of parts) { o.removeFromParent(); o.geometry.dispose(); }
+      saved += parts.length - 1;
+    }
+  } finally {
+    // Some earlier pairs can be complete when a visit ends during the next.
+    if (saved) {
+      const used = new Set();
+      group.traverse(o => { if (o.material) for (const m of [].concat(o.material)) used.add(m); });
+      for (const m of [...mats]) if (!used.has(m)) { mats.delete(m); m.dispose(); }
+    }
   }
   return saved;
 }

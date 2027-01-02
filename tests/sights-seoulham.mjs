@@ -29,7 +29,7 @@ const game = globalThis.__game = {
 };
 let awards = 0;
 const ctx = { THREE, scene, G: () => game, P: pos, foot: true, hour: 12,
-  tr: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o?.[k]), say: s => said.push(s), cue() {}, keep() {},
+  tr: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o?.[k]), say(s, o) { said.push(this.tr(s, o)); }, cue() {}, keep() {},
   xp(n) { awards += n; }, save: () => store,
   async pay(n, _, __, valid) {
     await Promise.resolve(); // the shared wallet loads before it checks the offer
@@ -65,15 +65,39 @@ assert.equal(paid, 0);
 scene.userData.sights = { destination: id => id === 'seoulham' ? s.destination() : null };
 assert.equal(trip.select([{ kind: 'ride', d: 0, r: 4 }, ...list]), list[0]);
 assert.match(list[0].label, /3,000/);
+// A visitor arriving just before opening presses the information prompt
+// just after ten. It is not a purchase, even if the gate has since changed.
+ctx.hour = 9.999; s.poll(pos);
+const closed = []; s.near(pos.x, pos.z, closed);
+const info = { ...trip.select(closed) }; // sights snapshot each offer
+assert.match(info.label, /안내/);
+ctx.hour = 10.001;
+await info.run(info);
+assert.equal(paid, 0); assert.equal(awards, 0); assert.ok(!store.day);
+assert.match(said.pop(), /다시 누르면 3,000원이 결제/, 'quote the price, then wait for a new tap');
+s.poll(pos); list.length = 0; s.near(pos.x, pos.z, list);
+const offer = { ...trip.select(list) };
+assert.match(offer.label, /3,000/);
+citizen.age = 15;
+await offer.run(offer);
+assert.match(said.pop(), /2,000/, 'a different fare needs a new decision');
+assert.equal(paid, 0); assert.equal(awards, 0); assert.ok(!store.day);
+citizen.age = 5;
+await offer.run(offer);
+assert.match(said.pop(), /다시 누르면 무료/, 'do not ask for a payment for free admission');
+assert.equal(paid, 0); assert.equal(awards, 0); assert.ok(!store.day);
+citizen.age = 30;
+await info.run(info);
+assert.equal(paid, 0); assert.match(said.pop(), /3,000/, 'the old information offer is still informational');
 const before = pos.clone();
 for (const cancel of [
   () => { citizen.uuid = 'B'; }, () => { pos.x += 50; }, () => { ctx.hour = 18; },
-  () => { ctx.foot = false; }, () => { game.st.tpFrom = {}; },
+  () => { ctx.foot = false; }, () => { game.st.tpFrom = {}; }, () => { citizen.age = 15; },
 ]) {
   const pending = list[0].run();
   cancel(); await pending;
   assert.equal(paid, 0, String(cancel)); assert.equal(awards, 0); assert.ok(!store.day);
-  citizen.uuid = 'A'; pos.copy(before); ctx.foot = true; ctx.hour = 12;
+  citizen.uuid = 'A'; citizen.age = 30; pos.copy(before); ctx.foot = true; ctx.hour = 12;
 }
 assert.ok(await goThing(game, title, pin));
 trip = game.st.activityTrip;

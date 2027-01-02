@@ -34,6 +34,8 @@ description: Follow a KO-OP visit through payment, interrupted input, seat relea
 
 광장시장에서 마지막 한 입을 먹는 도중 시민이 바뀌면 `node tests/visit-gwangjang-order.mjs`로 확인한다. 음식이 입에 닿기 전엔 재미가 오르지 않는다. 같은 음식을 두 번 주문해 끝까지 먹으면 각각 한 번씩 오른다.
 
+자리를 바꾸면 이전 주문 중 받지 않은 음식만 취소한다. `node tests/shop-advice-run.mjs`에서 직원이 오는 도중 일어났다가 같은 의자와 다른 탁자에 앉아 본다. 이미 대기 중인 타이머가 나중에 울려도 식사와 영수증은 실제로 받은 음식과 일치해야 한다.
+
 새 경계 사례를 찾으면 입력과 응답 순서, 청구 횟수, 남는 표나 조작을 해당 테스트에 고정한다. 이 절차에 바뀐 판단 기준과 재현 명령을 두 언어로 남기고 [안내서](../../../docs/GAME-SKILLS.md#한국어)를 점검한다.
 
 놀이기구에서 외부 시점으로 전환한 다음 순간이동한다. 같은 시민이 계속 걷고 놀이기구가 지정한 거리도 그대로라면 이전 거리로 복귀한다. 새 시민, 새 카메라나 지하철의 시점은 유지한다. `node tests/ride-streaming.mjs`로 롯데월드와 에버랜드에서 늦은 시점 전환 입력까지 확인한다. 구현은 `public/rides/visit.js`에 있다.
@@ -66,5 +68,7 @@ If a Hwanseon ticket disappears or payment repeats, run `node tests/visit-day-sa
 If the wallet was charged for a cancelled taxi ride, use `node tests/arrival-cancel.mjs` to separate cancellation before a move from interruption after it. Expect zero charges before the move and one after it. Check cancelling and calling again with `node tests/called-taxi.mjs`.
 
 If players switch while eating the last bite at Gwangjang Market, run `node tests/visit-gwangjang-order.mjs`. Expect no fun before food reaches the mouth and one gain for each of two finished meals.
+
+When a diner changes seats, cancel only the undelivered part of the order. In `node tests/shop-advice-run.mjs`, stand up while the server is on the way, return to the same chair and then change tables. Even if an old timer fires, the meals and receipt must match the dishes actually served.
 
 For a new boundary case, keep the input order, response order, charge count and surviving ticket or controls in the relevant test. Record the new decision and reproducer here in both languages and check the [guide](../../../docs/GAME-SKILLS.md#english).

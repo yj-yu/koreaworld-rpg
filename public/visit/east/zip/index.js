@@ -107,12 +107,20 @@ export async function create(K) {
     if (back !== here || !here.current() || !near(here)) return;
     return S.act(async live => {
       back = null;
-      const { x, z } = spot.top;
+      const { x, z } = spot.top, returning = S.busy;
+      const valid = () => live() && here.current() && near(here);
       let moved = false;
       try {
-        moved = await G().teleport(x + cos(yaw), z - sin(yaw)) !== false;
+        moved = await G().teleport(x + cos(yaw), z - sin(yaw), false, {
+          beforeMove: valid,
+          // Loading the scenery can outlast arrival. The next ticket must
+          // work as soon as it appears, even with the old jump still pending.
+          // teleport has replaced tpFrom by now, so live() is already false.
+          // Only release this return, never the rider's next purchase.
+          onMove() { if (S.busy === returning) S.busy = null; },
+        }) !== false;
       } finally {
-        if (!moved && live() && here.current() && near(here)) {
+        if (!moved && valid()) {
           back = here;
           K.say('순간이동에 실패했어요. 다시 시도해 주세요.');
         }
@@ -124,7 +132,7 @@ export async function create(K) {
     if (!line) refit();
     if (!ok()) return about();
     const current = visitor(K);
-    return S.buy(spot.top, radius, R.PRICE, () => {
+    return S.board(spot.top, radius, R.PRICE, () => {
       if (ride) return false;
       refit();
       return ok();

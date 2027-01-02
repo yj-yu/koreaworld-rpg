@@ -87,7 +87,7 @@ export async function create(K) {
   function go(direct) {
     if (!near(direct)) return; if (how() !== 'on') return about(direct);
     const current = visitor(K), valid = () => current() && near(direct) && how() === 'on';
-    return S.buy(spot, radius, R.PRICE, valid, () => { if (valid()) launch(); });
+    return S.board(spot, radius, R.PRICE, valid, () => { if (valid()) launch(); });
   }
   function launch() {
     // pushed off from the head of the pontoon, the bow to where the water is open furthest, but never closer to the wind than a boat can sail

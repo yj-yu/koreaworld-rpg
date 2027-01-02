@@ -1,6 +1,7 @@
 // 실내 진입 중 취소, 이전 방문의 늦은 완료, 정상 출입을 실제 hall.js로 확인한다.
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { getEventListeners } from 'node:events';
 import { mock } from 'node:test';
 import * as THREE from 'three';
 
@@ -32,6 +33,48 @@ try {
     assert.ok(!hallNow() && !st.home && !st.seat); assert.equal(g.renderer.render, noop);
     assert.equal(g.camera.layers.mask, 1); assert.equal(st.camDist, 7); assert.equal(st.camPitch, .43);
   };
+  // The phone can switch back to the original citizen without teleporting.
+  // The event fires while the room still belongs to the outgoing one.
+  const events = new EventTarget(), listenerNames = ['addEventListener', 'removeEventListener'];
+  const descriptors = listenerNames.map(k => Object.getOwnPropertyDescriptor(globalThis, k));
+  const enter = () => openHall(K, { name: '관람석', build: () => ({ group: new THREE.Group(), start: { x: 2, z: 3 } }) });
+  try {
+    for (const k of listenerNames) globalThis[k] = events[k].bind(events);
+    const visiting = enter(); await advance(360);
+    const room = await visiting;
+    room.move(6, -5, 2);
+    assert.deepEqual(pos.toArray(), [11, 5, 1]);
+    events.dispatchEvent(new Event('koop:body-save'));
+    assert.equal(st.home, room, 'a save can still be cancelled');
+    events.dispatchEvent(new Event('koop:body'));
+    outside();
+    assert.deepEqual(pos.toArray(), [7, 3, 9], 'leave through the door before changing citizens');
+    assert.equal(getEventListeners(events, 'koop:body').length, 0);
+
+    const travel = enter(); await advance(360);
+    (await travel).move(6, -5, 2);
+    pos.set(101, 5, 18);
+    events.dispatchEvent(new Event('koop:body'));
+    outside();
+    assert.deepEqual(pos.toArray(), [101, 5, 18], 'an independent move wins over the door');
+
+    const takeover = enter(); await advance(360);
+    await takeover;
+    Object.assign(st, { seat: noop, camDist: 8.45, camPitch: .48, camYaw: .75 });
+    events.dispatchEvent(new Event('koop:body'));
+    assert.ok(!hallNow() && !st.home);
+    assert.equal(st.seat, noop);
+    assert.deepEqual([st.camDist, st.camPitch, st.camYaw], [8.45, .48, .75]);
+    Object.assign(st, { seat: null, camDist: 7, camPitch: .43 });
+    const interrupted = enter();
+    events.dispatchEvent(new Event('koop:body'));
+    outside();
+    await advance(360);
+    assert.equal(await interrupted, null);
+    assert.equal(getEventListeners(events, 'koop:body').length, 0);
+  } finally {
+    listenerNames.forEach((k, i) => descriptors[i] ? Object.defineProperty(globalThis, k, descriptors[i]) : delete globalThis[k]);
+  }
   const fading = open(); K.closed = true; await advance(360);
   assert.equal(await fading, null); assert.equal(builds, 0); assert.equal(await open(), null); outside();
   K.closed = false;
@@ -227,6 +270,14 @@ try {
     assert.deepEqual(hall.posed.at, { x: right[0], z: right[1], yaw: right[2] });
     hall.stand();
     assert.ok([hall.at.x, hall.at.z].every(Number.isFinite));
+    const again = seatOffer(right);
+    again.run(again);
+    // A pending stand-up normally steps half a metre into the aisle.
+    // An independent move has already placed us outside the room.
+    pos.set(101, 5, 18);
+    keys.dispatchEvent(new Event('koop:body'));
+    assert.equal(hall.closed, true);
+    assert.deepEqual(pos.toArray(), [101, 5, 18]);
     hall.exit();
 
 

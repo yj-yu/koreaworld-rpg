@@ -45,9 +45,13 @@ node scripts/game-skills.mjs --check
 
 저장소 루트에서 [공통 지침](../AGENTS.md)을 읽고 필요한 절차만 고른다. 파일을 직접 주거나 `--changed`로 현재 브랜치와 작업 중인 파일을 함께 본다. `origin/main`, 로컬 `main` 순으로 공통 이력을 찾고, 둘 다 없으면 작업 중인 파일만 표시한다. 이때 이미 커밋한 경로는 직접 지정한다. 공통 지침, 이 문서, `koop-` 스킬, 추천기나 `package.json`을 바꾸면 `--changed`가 문서 연결과 명령 경로도 점검한다. 파일을 옮기거나 지우면 문서에 예전 경로가 남았는지도 확인한다. 잘못된 예제가 있으면 경로를 출력하고 실패로 종료한다. 추천기는 로컬 파일만 읽고 문서 속 명령은 실행하지 않는다.
 
+일부 파일만 꺼낸 작업 공간에서도 `node scripts/game-skills.mjs tests/bupyeong-arts-center.mjs`로 보행 검사 절차를 찾을 수 있다. Git이 제외한 파일은 인덱스가 가리키는 로컬 사본에서 가져오기 구문을 읽는다. 직접 지운 파일은 되살리지 않는다. Git이 오프라인 조회를 지원하지 않거나 로컬에 사본이 없으면 실제 파일을 받은 뒤 다시 확인한다.
+
 코드를 열기 전에는 `node scripts/game-skills.mjs --find 난간`처럼 짧은 증상이나 장소명으로 시작해도 된다. 스킬마다 그 문구가 있는 줄을 최대 세 개 보여 준다. 명령이 있는 줄이 먼저 나온다. 한글 네 글자 이상으로 된 문구는 정확히 일치하는 줄이 없을 때 띄어쓰기를 무시하고 다시 찾는다. 문장 전체가 없으면 서로 다른 단서가 같은 줄에 두 개 이상 있어야 추천한다. 여러 문단에 흩어진 단어는 합치지 않는다. 절반 넘는 스킬에 나오는 단어는 빼고, 단서가 많이 겹치는 줄 중 검사 명령이 있는 줄을 먼저 보여 준다. 파일과 줄 번호를 열어 실행 조건을 확인한다. 본문에 재현 예를 고치면 다음 검색에 바로 반영된다.
 
 오류에 파일과 줄 번호가 보이면 `node scripts/game-skills.mjs --find 'tests/street-tops.mjs:70:43'`처럼 위치를 검색한다. Node가 출력한 `at file:///...` 한 줄도 쓸 수 있다. 줄 번호는 입력 형식의 예다. 명령이나 경로에 해당 파일을 직접 적은 예제를 보여 준다. 입력한 파일을 읽거나 실행하지 않는다. 예제가 없으면 `node scripts/game-skills.mjs --examples tests/street-tops.mjs`로 폴더나 불러온 모듈에 맞는 절차도 확인한다.
+
+성능 검사 로그 한 줄도 검색할 수 있다. 예를 들어 `node scripts/game-skills.mjs --find '[scene-cost] phone (low, dpr 1): draws 66/102/119/83'`는 해당 검사 파일을 직접 가리키는 절차를 찾는다. `phone draws 119 > 100`처럼 측정값이 바뀌는 문구는 앞쪽 항목을 찾는다. 새 사례를 넣을 때는 같은 지역에서 나온 다른 실패나 무관한 질문도 `tests/game-skills.mjs`에 함께 넣고 첫 결과에 실제 검사 명령이 있는지 본다.
 
 야간 보행 검사에서는 `node scripts/game-skills.mjs --find 'lost paving before 22.366,50.971'`처럼 좌표가 붙은 오류도 검색한다. 정확한 문구가 없으면 앞의 Node 오류 표시와 뒤의 좌표 한 쌍을 떼고 다시 찾는다. `tests/bupyeong-arts-center.mjs`처럼 `./helpers/civic-landmark.mjs`를 직접 불러오는 검사는 충돌 절차로 이어진다. 새 공통 검사도 해당 스킬에 `tests/helpers/` 아래의 파일 경로를 인라인 코드로 적으면 연결된다.
 
@@ -75,9 +79,13 @@ A new Codex session in the repository can discover the original guides in `.clau
 
 Read [the shared instructions](../AGENTS.md) at the repository root, then pick the relevant procedure. Pass paths directly or use `--changed` for the branch and working files. It looks for shared history with `origin/main`, then local `main`. If neither is available it reports only working changes. Pass committed paths explicitly in that case. When the shared instructions, this guide, a `koop-` skill, the helper or `package.json` changes, `--changed` also checks links and command paths. Moving or deleting a file triggers the same check for stale references. It reports broken examples and exits with a failure status. It reads local files and never executes a command from a skill.
 
+In a sparse checkout try `node scripts/game-skills.mjs tests/bupyeong-arts-center.mjs`. The helper can read imports from the local Git copy of a regular file omitted by the checkout. It leaves your deletions alone. If Git lacks `--no-lazy-fetch` or the object is missing, check out the source before relying on import hints.
+
 Before editing, try a symptom or place name such as `node scripts/game-skills.mjs --find "cave rails"`. This literal search shows up to three matching lines per skill and puts command examples first. For a phrase of four or more Hangul syllables, a miss also triggers a second pass without spaces. If there is still no match, two distinct clues must occur on the same line. Words in more than half the guides are ignored. Lines sharing the most clues come first, with runnable checks preferred on ties. Open the file at the indicated line and check the prerequisites. Changes to a reproduction example appear in the next search.
 
 For a failure with a line number, try `node scripts/game-skills.mjs --find 'tests/street-tops.mjs:70:43'`. A single Node frame starting with `at file:///...` also works. The numbers here illustrate the format. The search finds examples that name that file, including grouped test commands. It never opens or runs the supplied file. If no example names it, use `node scripts/game-skills.mjs --examples tests/street-tops.mjs` to include guides suggested by the directory or imports.
+
+Try a measurement line such as `node scripts/game-skills.mjs --find '[scene-cost] phone (low, dpr 1): draws 66/102/119/83'`. A tag leads to examples that cite that test. For a changing measurement like `phone draws 119 > 100`, the search retries with the label. When teaching a new case, include a different failure from that place or an unrelated question in `tests/game-skills.mjs`. Check the first result for the runnable test.
 
 For a nightly walking failure try `node scripts/game-skills.mjs --find 'lost paving before 22.366,50.971'`. If there is no exact match, the search retries without the Node assertion prefix and the trailing coordinate pair. A test like `tests/bupyeong-arts-center.mjs` that imports `./helpers/civic-landmark.mjs` directly leads to Collision. To cover a new shared test helper, name its file under `tests/helpers/` in inline code in the relevant skill.
 

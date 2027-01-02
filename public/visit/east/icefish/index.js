@@ -8,7 +8,7 @@ import { dateOf } from '../when.js';
 import { visitor } from '../../../lib/visitor.js';
 import { sound, heard } from '../sound.js';
 import { solidsOf } from '../../../traffic-ext/moving-solids.js';
-import { STOOL, SEAT_BACK, grip, holdRod, stool, rod, line } from './tackle.js';
+import { STOOL, SEAT_BACK, grip, holdRod, stool, rod, line, trout, onHook, LANDING, hookHeight, catchLevel } from './tackle.js';
 
 const FIELD = 0, ROD = 1, LINE = 2, FISH = 3, BUOY = 4, CHAIR = 5, CROWD = 6, { sin, cos, PI, hypot } = Math;
 
@@ -60,7 +60,7 @@ export function create(K) {
       }
       // The stool travels with the angler in the same skinned mesh.
       stool(T, CHAIR); rod(T, ROD); line(T, LINE);
-      T.skin(FISH, [[0, 0, .17, .008, .012, 0x7d8a80], [0, 0, .1, .022, .034, 0x8f9a86], [0, 0, 0, .028, .044, 0xb9bfae], [0, 0, -.1, .014, .024, 0x9aa38f], [0, 0, -.17, .006, .045, 0x7d8a80]], 7, false); for (let i = 0; i < 5; i++) T.box(FISH, 0x4d5a56, .026, .004, .1 - i * .05, .008, .034, .014);
+      trout(T, FISH);
       T.skin(BUOY, [[0, 0, 0, .001, .001, 0xe03a2a], [0, .02, 0, .02, .02, 0xe03a2a], [0, .05, 0, .015, .015, 0xffffff], [0, .06, 0, .001]], 6); yield;
       // anglers sit at every other hole, looking into it
       const L = !season ? [] : R.HOLES.filter((_, i) => i % 7 !== 3 && (i * 37) % 10 < 5).map(([x, z], i) => { const a = i * 2.1; return { x: X(x + sin(a) * .62), z: Z(z + cos(a) * .62), y: y0 + F.top, yaw: a + PI + .2 * sin(i * 3), k: (i * .618) % 1, sit: i % 5 !== 2 }; });
@@ -86,17 +86,31 @@ export function create(K) {
       const gy = seat.top + pose.height, sp = sin(pose.pitch), cp = cos(pose.pitch);
       S.R.put(ROD, hx - sin(a) * .5, gy, hz - cos(a) * .5, a, pose.pitch);
       const reach = .5 * cp + .34 * sp - .5, ty = gy + .34 * cp - .5 * sp;
-      const drop = ty - y + Math.min(.05, hole.lure);
+      // Lift the hook out of the hole over the last pull. Its position is
+      // shared by the live end of the line and the mouth of the trout.
+      const caught = hole.state === 'done';
+      let hook = y - Math.min(.05, hole.lure);
+      if (caught) {
+        flop += dt;
+        hook = seat.top + hookHeight(flop);
+      }
+      const drop = ty - hook;
       S.R.put(LINE, hx + sin(a) * reach, ty, hz + cos(a) * reach, a, Math.atan2(reach, drop), 0, hypot(reach, drop));
       if (hole.state === 'wait' || hole.state === 'sink' || hole.state === 'bite') {
         S.R.put(BUOY, hx, y - .03 - Math.abs(dive) + .06 * hole.lift, hz);
       } else S.R.hide(BUOY);
-      if (hole.state === 'pull' && hole.up >= R.PULL - 1 || hole.state === 'done') { flop += dt; S.R.put(FISH, hx, y + (hole.state === 'done' ? .32 : -.05), hz, seat.yaw + 1.2, -PI / 2 + .5 * sin(flop * 17), 0, hole.size / 34); } else S.R.hide(FISH);
+      if (caught || hole.state === 'pull' && hole.up >= R.PULL - 1) {
+        onHook(S.R, FISH, hx, hook, hz, a, hole.size, hole.t, caught ? flop : null);
+      } else S.R.hide(FISH);
     },
     offers(S, offer) {
       const p = S.P;
       if (S.ride) {
-        const here = hole, use = () => { if (here === hole) press(); };
+        // A queued tug cannot recast, and a delayed recast cannot strike the next bite.
+        const here = hole, cast = hole.state === 'done';
+        // While the tail is below the ice, keep rapid pulls on this seat.
+        if (cast && flop < LANDING) return offer(p.x, p.z, 1, '🐟', '산천어 올리는 중', () => {});
+        const use = () => { if (here === hole && cast === (hole.state === 'done')) press(); };
         if (hole.state === 'skim') return offer(p.x, p.z, 1, '🥄', '살얼음 걷어내기 ({n}번 남음)', use, { n: hole.left });
         if (hole.state === 'pull') return offer(p.x, p.z, 1, '🎣', '줄 당기기 ({n}번 남음)', use, { n: R.PULL - hole.up });
         return offer(p.x, p.z, 1, ...{ sink: ['🎣', '미끼가 내려가는 중'], wait: ['🎣', '1초마다 낚싯대 들기'],
@@ -140,7 +154,7 @@ export function create(K) {
   function press() {
     if (!seat?.current() || !S.ride) return;
     checkSession();
-    if (hole.state === 'done') return hole.again();
+    if (hole.state === 'done') { seat.gear.down = 0; return hole.again(); }
     const e = hole.press();
     if (e === 'wild' && !seat.hint) {
       seat.hint = true;
@@ -185,7 +199,7 @@ export function create(K) {
     const hx = X(q[0]), hz = Z(q[1]), a = facing(hx, hz, Math.atan2(hx - p.x, hz - p.z), anglers);
     const x = hx - sin(a) * SEAT_BACK, z = hz - cos(a) * SEAT_BACK;
     const bank = S.quick() ? { x: p.x, z: p.z, trip: G().st.activityTrip } : null;
-    const gear = { is: 'angler', lean: 0 }, pose = { height: grip(0), pitch: 0, poseRide(o) { if (S.ride?.act.arg === o.arg) holdRod(o); } };
+    const gear = { is: 'angler', lean: 0, down: 0 }, pose = { height: grip(0), pitch: 0, poseRide(o) { if (S.ride?.act.arg === o.arg) holdRod(o); } };
     hole = R.createHole();
     seat = { hole: q, yaw: a, pose, gear, top, trial, current, day: S.day.n };
     if (!startRide(S, {
@@ -212,10 +226,19 @@ export function create(K) {
     }
   }
   function told(e) {
+    if (e === 'catch') seat.gear.down = catchLevel(hole.size);
     if (e === 'skim' || e === 'clear') sound('slosh', .5); if (e === 'jig') sound('bubble', .25); if (e === 'pull') sound('slosh', .4); if (e === 'bite') { sound('chae', .6); sound('slosh', .5, .05); }
     if (e === 'ground') K.say('미끼가 바닥에 닿았습니다. 조금씩 들었다 놓으세요'); else if (e === 'lost') K.say('놓쳤습니다! 찌가 떨리면 바로 채세요'); else if (e === 'off') K.say('줄이 느슨해져 산천어가 빠져나갔습니다'); else if (e === 'hooked') K.say('물었습니다! 쉬지 말고 당기세요');
     else if (e === 'catch' && seat.trial) { K.fun?.(); flop = 0; sound('cheer', near * .6); K.say('🐟 연습에서 {n}cm 산천어를 낚았습니다!', { n: hole.size }); }
-    else if (e === 'catch') { const k = K.kept; flop = 0; feel.cheer = 1; sound('cheer', near * .6); k.fish = (k.fish || 0) + 1; k.best = Math.max(k.best || 0, hole.size); K.say(S.once('fish', 45) ? '🐟 {n}cm 산천어를 낚았습니다! 옆자리에서 박수가 나옵니다' : '🐟 {n}cm 산천어! 지금까지 {m}마리, 가장 큰 것은 {b}cm', { n: hole.size, m: k.fish, b: k.best }); }
+    else if (e === 'catch') {
+      const k = K.kept, previous = k.best || 0;
+      flop = 0; feel.cheer = 1; sound('cheer', near * .6);
+      k.fish = (k.fish || 0) + 1;
+      k.best = Math.max(previous, hole.size);
+      const first = S.once('fish', 45);
+      if (previous && k.best > previous) K.say('🐟 {n}cm 산천어! 내 최고 기록을 {d}cm 넘겼어요', { n: hole.size, d: k.best - previous });
+      else K.say(first ? '🐟 {n}cm 산천어를 낚았습니다! 옆자리에서 박수가 나옵니다' : '🐟 {n}cm 산천어! 지금까지 {m}마리, 가장 큰 것은 {b}cm', { n: hole.size, m: k.fish, b: k.best });
+    }
   }
   function pay(direct = false) {
     const quick = direct === true;
@@ -225,7 +248,7 @@ export function create(K) {
       K.save(); globalThis.__koopSfx?.cue?.('card_pay', .4);
       K.say('🎫 표를 샀습니다. {w}원은 화천에서 쓰는 상품권으로 돌려받았습니다', { w: R.BACK.toLocaleString() });
       if (quick) start(false);
-    });
+    }, quick);
   }
   function about() { const a = dateOf(R.nextFirst(S.day)), b = dateOf(a.n + 22); K.say('❄️ 얼음나라화천 산천어축제 {y}년 1월 {a}일~{b}일, 9시~18시, 밤낚시 21시까지. 얼음낚시 {w}원', { y: a.y, a: a.d, b: b.d, w: R.FEE.toLocaleString() }); }
   return S.expose({ field: F, gate: g, get hole() { return hole; }, freeHole: free });

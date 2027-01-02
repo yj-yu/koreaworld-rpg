@@ -179,6 +179,30 @@ await test('a landmark orders its shaders a mesh at a time, and the city is sear
   zh.dispose();
 });
 
+await test('leaving a landmark stops the next shader order and the wait for submitted programs', async () => {
+  const { renderer, zh } = rig({ gl: { fenceSync() {} } });
+  renderer.isWebGLRenderer = true;
+  let orders = 0, polls = 0, active = true;
+  const shared = { program: {}, isReady() { polls++; return true; } };
+  renderer.properties.get = () => ({ currentProgram: shared });
+  renderer.compile = () => { if (++orders === 1) active = false; return [{}]; };
+  const site = new THREE.Group().add(new THREE.Mesh(), new THREE.Mesh(), new THREE.Mesh());
+  try {
+    await warmObj(site, () => active);
+    assert.equal(orders, 1, 'stop between meshes');
+    assert.equal(polls, 0);
+    active = true;
+    const waiting = warmObj(site.children[0], () => active);
+    active = false;
+    await waiting;
+    assert.equal(orders, 2);
+    assert.equal(polls, 0, 'left before the first poll');
+    await warmObj(site, () => true);
+    assert.equal(orders, 5);
+    assert.equal(polls, 1, 'a new visit can finish the same program');
+  } finally { zh.dispose(); }
+});
+
 await test('car and prop batch checks share the frame budget without polling a busy GPU', () => {
   let busy = true, polls = 0, reads = 0, links = 0;
   const gl = { UNSIGNALED: 1, fenceSync: () => ({}), getSyncParameter: () => Number(busy), deleteSync() {},

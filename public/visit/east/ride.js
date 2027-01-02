@@ -7,13 +7,20 @@ const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft
  *  gear: what the other players of the channel see them ride, { is, lean, ... } (online/gear.js), changed by place() */
 export function startRide(S, { place, sit = .4, doing = 'hands_lap', arg = null, gear = null, free = .6, leave }) {
   const G = S.G(), st = G.st; if (st.seat || S.ride || st.mode !== 'walk') return null;
+  if (st.parkBike?.() === false) return null;
   const o = { x: st.pos.x, y: st.pos.y, z: st.pos.z, yaw: st.yaw }, act = { do: doing, side: 'R', still: true, over: false, fresh: true, sit, arg, gear }; let t = 0;
   const current = visitor(S);
   // A move to the same pin, or a change of citizen, may cover no metres.
   // Keep the distance check for moves which do not set a travel marker.
   const away = () => !current() || st.seat !== hold || st.mode !== 'walk' ||
     Math.hypot(st.pos.x - o.x, st.pos.z - o.z) > 40;
-  const ride = { o, act, get seated() { return st.seat === hold; }, stop() { if (S.ride === ride) finish(away()); } };
+  const ride = {
+    o, act,
+    get seated() { return st.seat === hold; },
+    // A prompt can outlive its rider for one scan, before hold() runs.
+    get active() { return S.ride === ride && !away(); },
+    stop() { if (S.ride === ride) finish(away()); },
+  };
   function finish(interrupted) {
     if (S.ride !== ride) return;
     S.ride = null;

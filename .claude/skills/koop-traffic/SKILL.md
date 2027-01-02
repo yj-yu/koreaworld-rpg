@@ -13,7 +13,9 @@ description: Reproduce KO-OP vehicle collisions, emergency dispatch loops and ch
 
 구급차가 길이 막혀 멈추거나 소방차나 견인차가 맞은편 차에 걸리면 `node tests/emergency-bypass.mjs`로 차체 사이의 간격도 확인한다.
 
-택시가 다른 차와 겹치면 `node tests/bullet-taxi.mjs`에서 같은 목적지와 차로를 먼저 찾는다. `public/traffic-ext/rush.js`의 앞차 예측과 실제 이동 뒤의 두 차체를 비교한다. `longest contact`에서 한 차와 연속으로 닿은 프레임, 짧게 여러 차와 닿은 프레임을 구분한다. 승차 전과 하차 뒤에는 일반 속도로 돌아가는지 확인한다.
+“택시가 안 와요”처럼 승차 전 길 막힘을 제보받으면 `node tests/bullet-taxi.mjs`의 `pickup blocked`부터 확인한다. 호출 위치와 목적지, 차의 상태, 운행 대수를 기록한다. 승차 전에 막힌 구간은 승차 후 속도와 접촉 횟수에서 뺀다. 다음 호출을 시험하기 전에 이전 배차를 취소한다.
+
+“택시가 겹쳐요”라는 제보처럼 택시를 타면 다른 차가 겹쳐 보이거나 앞차와 부딪혀 멈출 때는 `node tests/bullet-taxi.mjs`에서 같은 목적지와 차로를 먼저 찾는다. `public/traffic-ext/rush.js`의 앞차 예측과 실제 이동 뒤의 두 차체를 비교한다. `longest contact`에서 한 차와 연속으로 닿은 프레임, 짧게 여러 차와 닿은 프레임을 구분한다. 승차 전과 하차 뒤에는 일반 속도로 돌아가는지 확인한다.
 
 검사할 때마다 도로의 차가 줄어들면 `node tests/traffic-device-scale.mjs`로 기기 성능에 따른 교통량 조절을 점검한다. `public/traffic-ext/regional.js`에서 화면을 흉내 낸 Node 시험도 자동 조절을 켤 수 있다. 기준 주행에서는 기본 차량 비율과 실제 운행 대수를 기록한다. 교통량 조절 자체를 검사할 때는 느린 프레임과 회복을 모두 재생한다.
 
@@ -29,7 +31,9 @@ If the riot bus never arrives or officers stay aboard, use `node tests/riot-bus.
 
 If an ambulance gets stuck at a roadblock or a fire engine or tow truck meets oncoming traffic, check clearances with `node tests/emergency-bypass.mjs`.
 
-If a taxi clips through another car, start with the same destination and lane in `node tests/bullet-taxi.mjs`. Compare the predicted path in `public/traffic-ext/rush.js` with both vehicles after the step. Use `longest contact` to separate sustained contact with one car from brief contacts with several. Check ordinary driving on pickup and after release.
+If a taxi never arrives or gets stuck in traffic, look for `pickup blocked` in `node tests/bullet-taxi.mjs`. Record the pickup, destination, dispatch state and number of active cars. Exclude failed pickups from passenger speed and contact counts. Cancel the dispatch before trying another destination.
+
+If a taxi clips through another car or overlaps other cars after pickup, start with the same destination and lane in `node tests/bullet-taxi.mjs`. Compare the predicted path in `public/traffic-ext/rush.js` with both vehicles after the step. Use `longest contact` to separate sustained contact with one car from brief contacts with several. Check ordinary driving on pickup and after release.
 
 If traffic density drops during a test, run `node tests/traffic-device-scale.mjs`. A browser stub can activate adaptive traffic in `public/traffic-ext/regional.js` even in Node. Record the base fleet fraction and active car count for a reference drive. Replay slow frames and recovery when testing adaptation itself.
 

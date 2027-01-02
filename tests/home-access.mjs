@@ -12,6 +12,26 @@ const catalog = JSON.parse(readFileSync(new URL('../public/data/life-ui.json', i
 const ITEMS = Object.fromEntries(catalog.items.map(row => [row[0], row]));
 const { build, fabrics } = homeGeometry(THREE, ITEMS, () => new THREE.MeshBasicMaterial());
 
+// A street prompt can still be cached between opening the home and its first indoor scan.
+{
+  let room = {}, uses = 0;
+  const interact = { current: null, use() { uses++; return true; } };
+  const input = homeControls({ interact }, () => room);
+  assert(!input.useHere());
+  interact.current = { kind: 'taxi' };
+  assert(!input.useHere());
+  interact.current = { kind: 'home' }; // outside my home or a friend's
+  assert(!input.useHere());
+  interact.current = { kind: 'home', inRoom: true };
+  interact.open = true;
+  assert(!input.useHere());
+  interact.open = false;
+  assert(input.useHere());
+  room = null;
+  assert(!input.useHere());
+  assert.equal(uses, 1);
+}
+
 // Use the amount paid, including repeated purchases and a won that
 // cannot be divided evenly. A different body or host keeps their food.
 {
@@ -351,18 +371,70 @@ function sharedDinner(built) {
 }
 
 // Traverse the same collision boxes as keyboard and touch controls, starting at the actual spawn.
+// One stride along each bed, then stand still for five more proximity scans.
+function checkBedside(home, type) {
+  const [lx, lz, dx, dz] = type === 'studio' ? [.6, 2.1, 0, -1] :
+    type === 'apt84' ? [4.6, 3.08, -1, 0] : [-1.55, .7, -1, 0];
+  const c = { built: home, act: null, lx, lz }, input = homeControls({}, () => c);
+  const bed = home.spots.find(s => s.id === 'bed');
+  for (let i = 0; i < 9; i++) {
+    if (i > 0 && i <= 3) {
+      for (let j = 0; j < 9; j++) {
+        const x = c.lx + dx * 1.9 / 60, z = c.lz + dz * 1.9 / 60;
+        if (!homeHit(home, x, z)) { c.lx = x; c.lz = z; }
+      }
+    }
+    assert.equal(input.nearby(c)?.sp, bed, type + ' lost sleep on scan ' + i);
+  }
+  assert(Math.hypot(c.lx - bed.x, c.lz - bed.z) > bed.r, type + ' left the old radius');
+  assert(input.canUse(c, bed), type);
+  const guest = { x: c.lx + .15, z: c.lz };
+  c.fam = [guest];
+  assert.equal(input.nearby(c)?.sp.fam, guest, 'keep a conversation at the bedside');
+  assert(!input.canUse(c, bed), 'old tap must not override the conversation');
+  c.fam = [];
+  for (const sp of home.spots.filter(s => s.lie)) {
+    assert(home.solid.includes(sp.mattress));
+    const [x0, z0, x1, z1] = sp.mattress;
+    assert(x0 <= sp.lie.x && sp.lie.x <= x1 && z0 <= sp.lie.z && sp.lie.z <= z1);
+  }
+  const here = (x, z) => { c.lx = x; c.lz = z; return input.nearby(c)?.sp; };
+  if (type === 'apt59' || type === 'villa') {
+    assert.equal(here(-1.82, .56), bed);
+    const partition = [-2.2, .3, -2.08, .9];
+    c.built = { ...home, walls: [...home.walls, partition] };
+    assert(!homeHit(c.built, c.lx, c.lz));
+    assert(!input.canUse(c, bed), 'reach through a wall');
+    c.built = home;
+    assert.equal(here(-3.2, .05)?.id, 'wardrobe');
+  }
+  if (type === 'apt84') {
+    assert.notEqual(here(5.57, 3.6), bed, 'reach through the nightstand');
+    const wardrobe = here(3.6, 1.26);
+    assert.equal(wardrobe?.id, 'wardrobe');
+    assert(input.canUse(c, wardrobe));
+    // Six frames of walking at 60 Hz, before the next 150 ms scan.
+    for (let i = 0; i < 6; i++) {
+      c.lz -= 1.9 / 60;
+      assert(!homeHit(home, c.lx, c.lz));
+    }
+    assert.equal(input.nearby(c)?.sp, bed);
+    assert(!input.canUse(c, wardrobe), 'do not open the old wardrobe at the bedside');
+    assert(input.canUse(c, bed));
+  }
+  here(home.entry.x, home.entry.z);
+  assert(!input.canUse(c, bed), 'old bed action fired at the front door');
+}
+
 function reachable(home) {
   const { x, z } = home.entry;
   assert(!homeHit(home, x, z));
   const seen = new Set([0]), queue = [[0, 0]], remaining = new Set(home.spots);
+  const c = { built: home, act: null }, input = homeControls({}, () => c);
   for (const [i, j] of queue) {
-    const px = x + i / 20, pz = z + j / 20;
-    let best, distance = Infinity;
-    for (const spot of home.spots) {
-      const d = Math.hypot(px - spot.x, pz - spot.z);
-      if (d < spot.r && d < distance) { best = spot; distance = d; }
-    }
-    remaining.delete(best);
+    c.lx = x + i / 20;
+    c.lz = z + j / 20;
+    remaining.delete(input.nearby(c)?.sp);
     if (!remaining.size) break;
     for (const [u, v] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
       const key = u * 1024 + v;
@@ -526,6 +598,7 @@ for (const type of ['studio', 'villa', 'apt59', 'apt84']) {
     const seats = homeFamilySeats(home), bed = home.spots.find(s => s.id === 'bed');
     assert.equal(new Set(seats.slice(0, 3).map(s => s.seat.x + ',' + s.seat.z)).size, 3, type + ' missing family seats');
     assert(seats.every(s => !s.lie && Math.hypot(s.seat.x - bed.x, s.seat.z - bed.z) > bed.r), type + ' family blocks bed');
+    checkBedside(home, type);
     sharedDinner(home);
     checkFurniture(home, type, !!items.length);
     await checkFurnishings(home, type, !!items.length);

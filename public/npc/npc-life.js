@@ -10,6 +10,7 @@ import { SECONDS_PER_HOUR, hourSeconds, walkLate, walkHours } from './daily-life
 import { baseHeight, heightScale } from '../avatar/look.js';
 import { logSpend } from '../lib/spend-log.js';
 import { gameDay } from '../lib/game-day.js';
+import { cityRules } from '../lib/city-rules.js';
 import { createCountyLife } from './county-life.js';
 import { nextAtHome, homeDoor, familiarAtHome } from '../home/homebody.js';
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
@@ -362,7 +363,7 @@ body:is(.map-open,.ui-modal,.photo-mode,.held-in,.hm-in,.ci-inside) #npc-county-
   // 의지(will.js)는 처음 켤 때 한 번 준비한다: 가게 분류, 성격
   const ensureWill = n => wlP ||= Promise.all([
     import(U('npc/will.js')),
-    fetch(U('data/city-interact.json')).then(r => r.json()).catch(() => null),
+    cityRules().catch(() => null),
     import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => P.state(n)?.p?.b5).catch(() => null),
     Promise.resolve(g.ensureQuests?.()).then(q => { wallet = q; }, () => {}),
   ]).then(([m, cj, b5]) => m.createWill({ g, n, affinity,

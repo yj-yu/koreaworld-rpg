@@ -2,6 +2,7 @@
 //   index.html 권능 스크립트가 세상이 뜬 뒤 한 번 boot를 부른다. 새 타이머 없음: 메뉴의 2초 점검(ui/menu.js)이 tick을 부른다. 그리기 코드 없음.
 //   첫날에는 카드를 띄우지 않는다. 이야기 예고만 메뉴 한 줄과 소원을 이룬 뒤 알림 한 번으로 보인다.
 import { kday, gap, alive, nextStreak, streakWon, GO, WARP, STEP, TOP } from '../lib/streak.js';
+import { cityRules } from '../lib/city-rules.js';
 import { fill } from '../lib/josa-fill.js';
 import * as S from './story.js';
 import * as A from './lately.js';
@@ -273,7 +274,7 @@ let CI = null;
 // 가까운 맞는 가게: 실제 간판(signInfo) 이름을 가게 종류로 나누고 그 종류 메뉴에 맞는 활동이 있는지 본다 (god/wish.js pickT와 같은 규칙)
 async function shop(fx, far = 1500) {
   const g = G(), P = g.st.pos;
-  CI ||= await fetch(U('data/city-interact.json')).then(r => r.json()).then(j => ({ m: j.menu, re: j.shop.map(([k, r]) => [k, r && new RegExp(r, 'i')]) })).catch(() => null); if (!CI) return null;
+  CI ||= await cityRules().then(j => ({ m: j.menu, re: j.shop.map(([k, r]) => [k, r && new RegExp(r, 'i')]) })).catch(() => null); if (!CI) return null;
   const ok = new Set(Object.entries(CI.m).filter(([, m]) => Array.isArray(m) && m.some(r => fx.includes(r[2]))).map(([k]) => k)); let best = null, bd = far;
   for (const grp of g.streamer.root?.children || []) for (const o of grp.children) for (const sg of o.userData.signInfo || []) {
     const d = Math.hypot(sg[0] - P.x, sg[1] - P.z); if (d >= bd || sg[2] - (g.heightAt?.(sg[0], sg[1]) ?? P.y) > 7) continue;

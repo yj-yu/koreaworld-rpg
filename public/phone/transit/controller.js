@@ -400,6 +400,7 @@ export function createRegional(ui) {
     boarding, minute, extend, replan, direct, reload, home, load };
   return {
     reload, back,
+    get riding() { return !!state.ride; },
     dispose() {
       disposed = true;
       globalThis.removeEventListener?.('koop:gameday', onDay);

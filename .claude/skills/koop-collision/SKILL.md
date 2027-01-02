@@ -27,6 +27,8 @@ description: Diagnose KO-OP walking, jumping, landing, shelter clearance, handho
 
 그네 아래가 막히면 `public/visit/west/kit/stage.js`의 `stage.wall`에 가로대 아랫면 `low`가 있는지 본다. `node tests/visit-west-gwanghallu.mjs`로 아래 통과, 위 착지, 양옆 낙하를 나눠 확인한다. 장면을 나간 뒤에도 벽이 남으면 `public/visit/market-table.js`의 `solids`가 등록할 때의 충돌 관리자에서 한 번만 제거하는지 `node tests/visit-west-actions.mjs`로 확인한다.
 
+난간 위로 못 올라가면 `node tests/walking-bike-rail.mjs`에서 점프와 착지를 나눠 본다. 바닥에 있는 긴 대각선 난간 한가운데서 `footingAt`이 윗면을 반환하는지 확인한다. 유리 난간이 발을 받치지 못할 때도 부딪히는 옆면과 발이 닿는 윗면을 따로 잰다. 그 옆 빈 공간까지 발판이 되지 않도록 회전한 물체의 바깥 모서리도 찍는다.
+
 난간을 뚫고 지나가면 손으로 짚어 오르는 동작과 일반 점프를 따로 본다. `node tests/walking-bike-rail.mjs`에서 폭 8cm인 비스듬한 경계로 달려가며 점프한다. 일반 점프의 초기 속도 7m/s와 중력 20m/s²에서 발의 최고점은 1.225m다. 1.12m는 넘고 1.35m는 막혀야 한다. 떨어지는 중에는 땅에서 쓰는 26cm 턱 허용치를 더하지 않는다. 이동과 함께 검사해야 한 프레임에 반대편으로 넘어가는 오류를 잡을 수 있다.
 
 자동차 지붕이나 보닛을 뚫고 떨어지면 `node tests/carjack-parked.mjs`로 주차된 차에 착지한다. `src/walking.js`에서 중력 적용 전 발 높이와 땅에 닿기 직전의 속도를 `public/carjack/carjack.js`까지 따라간다. 한 프레임 안에 지붕과 도로를 모두 지나는 경우에도 지붕에서 한 번만 착지해야 한다. `node tests/car-climb.mjs`로 옆에서 부딪힐 때 차 위로 끌려가지 않는지, 차가 180도 경계를 지날 때 발과 시점이 함께 도는지 확인한다.
@@ -72,6 +74,8 @@ For an invisible wall under a platform, run `node tests/places.mjs`. In `public/
 On the Gyeongam rails, walk up to a bench and jump onto the seat. In `public/visit/west/gyeongam/build.js` use the same rotation, lateral offset and top height as the rendered track and tables. Run `node tests/visit-west-gyeongam.mjs` to cross both rails and check that the dalgona hand position clears the stools.
 
 If a swing blocks the path below it, check the underside `low` on `stage.wall` in `public/visit/west/kit/stage.js`. Run `node tests/visit-west-gwanghallu.mjs` for clearance, a landing from above and a fall beside the beam. If a wall survives a scene change, use `node tests/visit-west-actions.mjs` to check that `solids` in `public/visit/market-table.js` removes its boxes once from the original collider.
+
+When you cannot stand on a railing, separate the jump from the landing in `node tests/walking-bike-rail.mjs`. Probe `footingAt` at the middle of the long diagonal rail and check the height against its top. On a glass railing check side contact separately from support for the feet. Probe a corner outside the rotated solid to rule out an invisible platform.
 
 If someone passes through a railing, separate the handhold from an ordinary jump. In `node tests/walking-bike-rail.mjs`, sprint at an angled barrier 8 cm thick. A launch at 7 m/s with 20 m/s² gravity peaks at 1.225 m. Clear 1.12 m and stop at 1.35 m. Descending feet have no 26 cm ground step allowance. Check horizontal travel too, since the runner may cross the whole barrier in one frame.
 

@@ -426,7 +426,11 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   let skipping, kicking, playingYut, flyingKite;
   const skip = createSkips(core.saved), skBox = D.createElement('div');
   const thrower = createSkipThrow(G, began => {
-    if (skip.windStart === began) skip.cancel();
+    if (skip.windStart !== began) return;
+    skip.cancel();
+    // A hand or body can change between shore checks. Retire the old
+    // release button and its CSS clock before the next tap.
+    if (skOn) skDraw(Date.now());
   });
   skBox.id = 'journey-skip';
   const skcss = D.createElement('style');
@@ -522,7 +526,12 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       skMsgT = now + 3000;
       if (ev.rec) { toast?.(`🪨 ${skName(place)} 물수제비 새 기록: ${ev.n}번 +${SKIP_XP} XP`); try { reward?.(SKIP_XP, 0); } catch {} }
       save();
-    } else { skipping = playerHere(); skMsg = null; }
+    } else {
+      skipping = playerHere(); skMsg = null;
+      // A timed-out attempt may still show the identical bar. Restart
+      // its animation on this press, never on a routine shore check.
+      skSig = '';
+    }
     showSkip(true, true, now);
     thrower.press(lane.ray, ev, now, skBusy);
     return ev;

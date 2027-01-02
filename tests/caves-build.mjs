@@ -255,8 +255,43 @@ assert.equal(site.state, 'open');
 assert.match(offers()[0].label, /입장권/);
 await offers()[0].run();
 assert.equal(wallet.won, 4000);
-const go = offers()[0].run();
-await go; await wait(() => site.room);
+// Keep the same body and the same local position through the fade. The
+// admission can still belong to a different save or a gate we just left.
+const saved = globalThis.__god.s, fastTimer = globalThis.setTimeout;
+for (const change of ['save', 'walk', 'closed']) {
+  st.pos.x = gate.x + 4;
+  const before = elements.size;
+  let faded = false;
+  globalThis.setTimeout = (done, ms) => {
+    if (ms === 320) {
+      faded = true;
+      if (change === 'save') globalThis.__god.s = {};
+      else if (change === 'walk') st.pos.x += 2;
+      else g.clockH = () => 17.001;
+    }
+    return fastTimer(done, ms);
+  };
+  try { await offers()[0].run(); } finally { globalThis.setTimeout = fastTimer; }
+  assert(faded);
+  assert.equal(!!site.room, false, change + ' during admission');
+  assert(!st.seat && !st.home && renderer.render === render && elements.size === before);
+  assert.equal(wallet.won, 4000);
+  globalThis.__god.s = saved;
+  g.clockH = () => 12;
+  st.pos.x = gate.x;
+}
+// The 16:00 cutoff is for new arrivals. The 17:00 closing applies to everyone.
+g.clockH = () => 15.999;
+site.step(.6);
+assert.equal(site.state, 'open');
+globalThis.setTimeout = (done, ms) => {
+  if (ms === 320) g.clockH = () => 16.001;
+  return fastTimer(done, ms);
+};
+try { await offers()[0].run(); } finally { globalThis.setTimeout = fastTimer; }
+assert.equal(g.clockH(), 16.001);
+assert(site.room, 'admission started before last entry');
+g.clockH = () => 12;
 const { room } = site;
 assert(st.home.active && st.seat && renderer.render !== render && classes.has('hm-in'));
 assert(said.some(t => t.includes('15~17')), 'told how warm the cave is');

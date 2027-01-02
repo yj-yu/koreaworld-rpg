@@ -46,10 +46,15 @@ export function create(ctx) {
   const allowed = () => open && paid === today();
   function bar(force) { const shut = !allowed(); if (!gate || !force && gate.shut === shut) return; const r = solidsOf(); if (gate.body) { r?.remove(gate.body); bodies.splice(bodies.indexOf(gate.body), 1); } gate.shut = shut; gate.body = gate.put(frigateSolids(gate.shore, shut).way, null, gate.y, gate.way, gate.at); }
   let pending = false;
-  async function ticket() {
+  async function ticket(quote) {
     if (dead || pending) return;
-    const [h, d, m, dd] = now(), [a, b] = hours(d, m); if (closedOn(d, m, dd)) return ctx.say('⚓ 서울함공원은 월요일과 1월 1일에 쉬어요.'); if (!openAt(h, d, m, dd)) return ctx.say('⚓ 오늘 관람 시간은 {a}시부터 {b}시까지예요.', { a, b });
-    const won = fare(age()), day = today(), current = visitor(ctx);
+    const [h, d, m, dd] = now(), [a, b] = hours(d, m);
+    if (closedOn(d, m, dd)) return ctx.say('⚓ 서울함공원은 월요일과 1월 1일에 쉬어요.');
+    if (!openAt(h, d, m, dd)) return ctx.say('⚓ 오늘 관람 시간은 {a}시부터 {b}시까지예요.', { a, b });
+    const won = fare(age());
+    if (won !== quote) return won ? ctx.say('다시 누르면 {n}원이 결제돼요', { n: won.toLocaleString('en-US') })
+      : ctx.say('다시 누르면 무료로 입장해요');
+    const day = today(), current = visitor(ctx);
     // The wallet may load after the visitor has gone, or after closing.
     // Revalidate when the money moves and admit just one pending purchase.
     const valid = () => !dead && current() && ctx.foot && paid !== day && today() === day &&
@@ -66,12 +71,24 @@ export function create(ctx) {
   }
   const [x, z] = spot(FRIGATE, 3, QUAY[0]);
   const deck = { x, z, r: 2, walkOnly: true };
-  const desk = { kind: 'sight', placeId: 'seoulham', x: foot[0], z: foot[1], r: 4.5, icon: '⚓', run: ticket };
+  const desk = { kind: 'sight', placeId: 'seoulham', x: foot[0], z: foot[1], r: 4.5, icon: '⚓' };
+  let shown;
   paid = ctx.save('seoulham').day || ''; open = openAt(...now()); place();
   return {
     animate: true,
     destination: () => allowed() ? deck : desk,
-    near(x, z, list) { const d = hypot(x - foot[0], z - foot[1]); if (allowed() || !ctx.foot || d > desk.r) return; desk.d = d; const won = fare(age()); desk.label = ctx.tr(open ? '서울함 관람 ({n}원)' : '서울함 관람 안내', { n: won.toLocaleString('en-US') }); desk.name = ctx.tr('서울함공원'); list.push(desk); },
+    near(x, z, list) {
+      const d = hypot(x - foot[0], z - foot[1]);
+      if (allowed() || !ctx.foot || d > desk.r) return;
+      desk.d = d;
+      // The hand prompt may outlive the half-second opening-hours poll.
+      // An information button must never become consent to a paid ticket.
+      const won = fare(age()), quote = open ? won : null;
+      if (shown !== quote) { shown = quote; desk.run = () => ticket(quote); }
+      desk.label = ctx.tr(open ? '서울함 관람 ({n}원)' : '서울함 관람 안내', { n: won.toLocaleString('en-US') });
+      desk.name = ctx.tr('서울함공원');
+      list.push(desk);
+    },
     tick() {
       const P = ctx.G().st?.pos; if (P && mesh) { const d = hypot(P.x - ORG[0], P.z - ORG[1]); fine = d < (fine ? FINE + 20 : FINE); mesh.geometry.setDrawRange(...(fine ? run.full : run.coarse)); }
       if (mat) mat.userData.lit.value = litAt(ctx.G().env?.tod); },

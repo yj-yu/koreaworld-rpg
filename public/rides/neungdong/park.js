@@ -100,6 +100,9 @@ export async function createNeungdong(ctx) {
       Math.abs(st.pos.y - ground(x, z)) < 1.6
     );
   };
+  const counterLabel = (due) => due === null
+    ? tr('오늘 이용권 확인')
+    : tr('자유이용권 {n}원').replace('{n}', due.toLocaleString('ko-KR'));
   function near(x, z, out) {
     if (!site || !active || !alive()) return;
     park.near(x, z, out);
@@ -107,9 +110,6 @@ export async function createNeungdong(ctx) {
       const d = Math.hypot(x - at[0], z - at[1]);
       if (d >= 2.25 || !canBuy(at)) continue;
       const name = tr('서울어린이대공원 놀이동산');
-      const label = park.ticket.has()
-        ? tr('오늘 이용권 확인')
-        : tr('자유이용권 {n}원').replace('{n}', park.ticket.price().toLocaleString('ko-KR'));
       out.push({
         kind: 'ride',
         rideGate: true,
@@ -119,11 +119,10 @@ export async function createNeungdong(ctx) {
         r: 2.25,
         icon: '🎟️',
         name,
-        label,
-        run: park.ticket.offer(() => {
+        ...park.ticket.offer(tr, counterLabel, (valid) => {
           if (!canBuy(at)) return;
           if (park.ticket.has()) return g.toast?.(tr('오늘 이용권이 있어요. 놀이기구 입구에서 탑승하세요.'));
-          return park.ticket.buy(() => canBuy(at));
+          return park.ticket.buy(() => valid() && canBuy(at));
         }),
       });
     }

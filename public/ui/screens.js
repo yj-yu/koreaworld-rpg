@@ -276,7 +276,7 @@ export function screens(game, ic) {
       const layout = () => {
         const table = root.classList.contains('at-table');
         (table ? shell.querySelector('.npc-hdr-r') : shell.querySelector('.world-head')).append($('ni-close'));
-        (table ? shell.querySelector('.npc-pane .npc-bar') : foot).insertBefore($('ni-live'), table ? null : foot.querySelector('button:last-child'));
+        (table ? shell.querySelector('.npc-pane .npc-bar') : foot).insertBefore($('ni-live'), table ? $('ni-rel') : foot.querySelector('button:last-child'));
       };
       new MutationObserver(layout).observe(root,{ attributeFilter:['class'] });
       button(foot,'시민 정보', () => {

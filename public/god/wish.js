@@ -4,6 +4,7 @@
 // 번들 밖 모듈. vignette.js가 새로 깃들 때만 부른다. 소원이 있는 동안만 1초에 한 번 거리를 본다(그리기 코드 없음).
 // 글: public/data/god/wishes.json (놀이용 글)
 import { isRestDay } from '../lib/kr-holidays.js';
+import { cityRules } from '../lib/city-rules.js';
 import { noWork } from '../lib/kr-occupation.js';
 import { wishXp } from './levels.js';
 import { nextStreak } from '../lib/streak.js';
@@ -352,7 +353,7 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
     if (g.st.mode === 'drive' || g.st.mode === 'fly') g.setMode?.('walk'); // 차나 하늘에서 누르면 내려서 걷는다
     if (g.st.mode !== 'walk') return note(J.ui.autoWait);
     if (w.k === 'act' && !w.fx.includes('talk') && !me.ci) {
-      const cj = await fetch(U('data/city-interact.json')).then(r => r.json()).catch(() => null);
+      const cj = await cityRules().catch(() => null);
       if (cj) me.ci = { menu: cj.menu || {}, re: cj.shop.map(([k, re, icon, verb]) => [k, re && new RegExp(re, 'i'), icon, verb]) };
     }
     // 간판 글씨는 청크가 들어온 뒤 조금 늦게 생기므로 몇 초 다시 찾아본다

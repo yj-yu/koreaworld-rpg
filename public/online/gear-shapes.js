@@ -45,12 +45,15 @@ const KINDS = {
       B.rigged(R, 0, -q.x, -q.y, -q.z, e.yaw, hypot(e.vx, e.vz), a.lean, boom, 0, g.out * (Math.abs(boom) + 18) * PI / 180);
     } },
   // The line hangs straight into the hole in front of the stool, as under the player.
-  angler: { parts: 3, make: async T => { const B = await tackle(); B.stool(T, 0); B.rod(T, 1); B.line(T, 2); },
+  angler: { parts: 4, make: async T => { const B = await tackle(); B.stool(T, 0); B.rod(T, 1); B.line(T, 2); B.trout(T, 3); },
     put(R, e, a) {
-      const { SEAT_BACK, grip } = e.gear.poses, y = e.yaw, p = a.lean, h = grip(p), hand = SEAT_BACK - .5;
+      const { SEAT_BACK, grip, hookHeight, onHook } = e.gear.poses, y = e.yaw, p = a.lean, h = grip(p), hand = SEAT_BACK - .5;
       const tip = hand + .5 * cos(p) + .34 * sin(p), high = h + .34 * cos(p) - .5 * sin(p), off = SEAT_BACK - tip;
       R.put(0, 0, 0, 0, y); R.put(1, sin(y) * hand, h, cos(y) * hand, y, p);
-      R.put(2, sin(y) * tip, high, cos(y) * tip, y, -atan2(off, high), 0, hypot(off, high));
+      const g = e.gear, hook = g.cm ? hookHeight(g.lift) : 0, drop = high - hook;
+      R.put(2, sin(y) * tip, high, cos(y) * tip, y, -atan2(off, drop), 0, hypot(off, drop));
+      if (g.cm) onHook(R, 3, sin(y) * SEAT_BACK, hook, cos(y) * SEAT_BACK, y, g.cm, g.t, g.lift);
+      else R.hide(3);
     } },
   moonboat: { parts: 1, make: async T => (await moonBoat()).hull(T, 0, 1),
     put(R, e) { const { BACK, FLOOR } = e.gear.poses; R.put(0, sin(e.yaw) * BACK, -FLOOR, cos(e.yaw) * BACK, e.yaw); } },
@@ -68,7 +71,7 @@ export function createGear({ THREE, seen = () => {}, heightAt }) {
   return {
     off, KINDS,
     /** Before the body moves, give it the same stance as the one who sent the turn. */
-    step(e, dt, own) {
+    step(e, dt, own, now) {
       const is = e.act.gear, K = KINDS[is]; if (e.gear && e.gear.is !== is) off(e); if (!K) return;
       if (own) { if (e.gear) e.gear.R.mesh.visible = false; return; }
       let g = e.gear;
@@ -95,6 +98,15 @@ export function createGear({ THREE, seen = () => {}, heightAt }) {
         const boom = g.poses.boomFrom(a.down); if (Math.abs(boom) > 6) g.side = boom > 0 ? -1 : 1;
         g.out = (g.out || 0) + ((Math.abs(a.lean) > 1 ? 0 : g.side || 0) - (g.out || 0)) * Math.min(1, dt * 3);
       } else if (is === 'angler') {
+        // The size is a state, not an eased control. A recast clears it
+        // immediately. A late observer sees the already raised catch.
+        const cm = g.poses.lengthAt(e.act.arg?.down);
+        // A faraway rider is not drawn or stepped. Measure the gap
+        // between visible frames, not how often a standing peer sends.
+        const late = g.cm === undefined || now - g.drawAt >= g.poses.LANDING * 1000;
+        g.drawAt = now;
+        g.lift = !cm ? 0 : late ? g.poses.LANDING : (g.cm === cm ? g.lift : 0) + dt;
+        g.cm = cm;
         a.pitch = a.lean; a.height = g.poses.grip(a.lean);
         a.poseRide ??= o => { if (e.gearArg === o.arg) g.poses.holdRod(o); };
       } else if (is === 'moonboat') {

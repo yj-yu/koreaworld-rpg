@@ -433,6 +433,30 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     assert.deepEqual(recentSpend().map(r => r.slice(2)), [[c.name, 3800]]);
     store.clear();
   }
+  // An old timer can already be queued when a diner stands up. Even at
+  // the same chair, it cannot cancel or deliver the replacement order.
+  {
+    const due = [];
+    globalThis.setTimeout = (f, ms, ...args) => {
+      if (ms === 9000) due.push(f);
+      else fastTimer(f, ms, ...args);
+    };
+    await ci.run(c);
+    const again = async () => {
+      ci.run({kind:'seat', x:-.35, z:-2.75, y:0, yaw:Math.PI, seatHeight:.47});
+      await ci.run({...c, inRoom:true}); await pay(all('ci-row')[1]);
+    };
+    await again();
+    keys.add('KeyW'); st.seat(1/60); keys.clear();
+    assert.equal(ci.beforeBody(), undefined);
+    await again();
+    assert.equal(due.length, 2);
+    due[0](); due[1](); due[0]();
+    ci.exitRoom(); await ci.beforeBody();
+    assert.deepEqual(paid.splice(0), [-3800]);
+    assert.deepEqual(receipts.splice(0), [['food',['생크림 와플'],c.name]]);
+    store.clear(); globalThis.setTimeout = fastTimer;
+  }
   // 실제 직원이 있는 카페. 선불 직후 영수증만으로 자리를 기억하지 않고, 마실 때까지 앉아 있어야 한다.
   const cafe = { ...c, sk: 'cafe', name: '메가MGC커피', x: -2342.3, z: 9403, icon: '☕' };
   // Use the left chair nearest the entrance for this storefront's layout.
@@ -588,6 +612,58 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   assert.deepEqual(receipts.splice(0),[['food',['사과잼 와플'],c.name]]);
   assert.deepEqual(signals.splice(0), [['meal']]);
   assert.equal(JSON.parse(savedSeat).dining[0][4],'사과잼 와플');
+  // Stand during order taking, return to the same chair, then cross two
+  // tables as the waiter approaches. Only the final dish should arrive.
+  {
+    await ci.run(c);
+    const walk = (key,n) => {
+      keys.add(key);
+      for (let i=0; i<n; i++) { st.seat(.1); ci.update(.1); }
+      keys.clear(); st.seat(.05); ci.update(.2);
+    };
+    const request = async dish => {
+      assert.equal(ci.current?.kind,'seat');
+      ci.use(); st.seat(.05); ci.update(.2);
+      assert.ok(st.seat.netPose()); ci.use();
+      const row = all('ci-row').find(r=>r.children[0].textContent===dish);
+      await Promise.all([pay(row),pay(row)]);
+      assert.equal(ci.beforeBody(),false);
+    };
+    const waiter = () => ci.people().list.find(p=>p[2]==='server');
+    const until = async ready => {
+      for (let i=0; i<380 && !ready(); i++) {
+        st.seat(.2); if (!(i%5)) await new Promise(r=>setImmediate(r));
+      }
+      assert.ok(ready());
+    };
+    let eaten = 0;
+    const dispatch = globalThis.dispatchEvent;
+    globalThis.dispatchEvent = e => {
+      if (e.type==='koop:act' && e.detail.fx==='eat') eaten++;
+      return dispatch(e);
+    };
+    walk('KeyS',7); walk('KeyA',15);
+    await request('사과잼 와플'); st.seat(.05);
+    assert.equal(waiter()[3],'take');
+    walk('KeyD',1); walk('KeyA',1);
+    assert.equal(ci.beforeBody(),undefined,'the first chair has released its order');
+    await request('사과잼 와플');
+    await until(()=>waiter()[3]==='bring' && waiter()[4]==='walk');
+    walk('KeyD',15); walk('KeyW',10);
+    assert.notEqual(waiter()[3],'bring','the waiter leaves the old table');
+    await request('사과잼 와플');
+    walk('KeyD',10);
+    await request('생크림 와플');
+    await until(()=>eaten>0);
+    const a = ci.beforeBody(), b = ci.beforeBody();
+    ci.exitRoom(); ci.exitRoom();
+    assert.deepEqual(await Promise.all([a,b,ci.beforeBody()]),[true,true,true]);
+    globalThis.dispatchEvent = dispatch;
+    assert.equal(eaten,1);
+    assert.deepEqual(paid.splice(0),[-3800]);
+    assert.deepEqual(receipts.splice(0),[['food',['생크림 와플'],c.name]]);
+    assert.deepEqual(signals.splice(0),[['meal']]);
+  }
   G.life.state.dining[0][4] = '동지 팥죽';
   await ci.run(c);
   ci.run({kind:'seat',x:ox-3.25,z:oz+4.1,yaw:Math.PI,y,seatHeight:.47});

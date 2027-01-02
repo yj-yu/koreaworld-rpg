@@ -108,7 +108,7 @@ export async function create(K, id = R.HOME) {
       // If this trip ended just after payment, leave the ticket usable at the regular departure point.
       if (direct && direct() && ok()) { takeOff(direct); if (flight) return; }
       K.save(); sound('chae', .3); K.say('🪂 신청했습니다. 조종사가 장비를 채워 줍니다. 앞쪽 이륙장으로 가서 이륙하세요');
-    });
+    }, !!direct);
   }
 
   function takeOff(direct) {

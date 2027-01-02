@@ -197,8 +197,8 @@ const staticConsumers = {
   'cableways/ropeways.json': ['public/cableways/index.js'],
   'cableways/rail-bikes.json': ['public/cableways/rails/index.js'],
   'regional-docks.json': ['public/phone/phone.js'],
-  // 휴대폰 지하철 앱이 나이 요금표(fare.age)를 읽는다. 번들 밖 public/interact/city-interact.js(E 키 도시 상호작용)도 같은 파일을 읽지만 검사 대상 소스 밖
-  'city-interact.json': ['public/phone/phone.js'],
+  // The phone, nearby shops and residents share the same city menu and age fares.
+  'city-interact.json': ['public/lib/city-rules.js'],
   // 휴대폰 택시 앱의 시계외 할증(lib/taxi-out.js)이 시군구 중심점을 읽는다
   'gov/korea-gov.json': ['public/phone/phone.js'],
   'arch-shaders.json': ['src/arch-instancing.js'],
@@ -312,7 +312,7 @@ const staticConsumers = {
   'forest-street-trees.json': ['public/props-ext/stream-trees.js'],
   'sailgu-street-trees.json': ['public/props-ext/stream-trees.js'],
 };
-const sources = ['public/journey/market-directory.js',
+const sources = ['public/journey/market-directory.js', 'public/lib/city-rules.js',
   'public/cableways/index.js', 'public/cableways/rails/index.js', 'public/caves/index.js',
   ...files('src', /\.(?:js|mjs)$/), 'public/carjack/parts.js', 'public/props-ext/stream-trees.js', 'public/props-ext/estate-gates.js', 'public/props-ext/bus-depots.js', 'public/app-ext/korea-stream.js', 'public/structs/deck-survey/page.js', 'public/app-ext/regional-atlas.js', 'public/app-ext/large-map.js', 'public/phone/phone.js', 'public/npc/npc.js', 'public/avatar/avatar.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/park-planting.js', 'public/props-ext/power-lines.js', 'public/props-ext/timetable/store.js', 'public/props-ext/small-stations/data.js', 'public/traffic-ext/freight.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/props-ext/market-gates-seoul.js', 'public/props-ext/small-parks-seoul.js', 'public/props-ext/myeongdong-street.js', 'public/quests/quests.js', 'public/racing/cup.js', 'public/racing/racing.js', 'public/hanriver/han-water.js', 'public/structs/road-structs.js', 'public/airports/timetable.js', 'public/skywalks/index.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
@@ -324,9 +324,10 @@ for (const [, source] of sources) {
   // A build may read a packed copy (scripts/pack-chunks-v2.mjs): the source file is the contract.
   for (const [, name, file] of source.matchAll(/\bconst\s+(\w+)\s*=\s*(?:import\.meta\.env\?\.PROD\s*\?\s*['"][^'"]+['"]\s*:\s*)?['"]data\/([^'"]+\.json)['"]/g)) urls.set(name, file);
 }
+// A loader may first resolve a URL to key its in-flight request cache.
 const observed = new Map();
 for (const [path, source] of sources) {
-  const calls = /\b(?:fetch|ask|getJ|assetUrl|fetchWorkerJson|readTable)\s*\(\s*(?:(?:new\s+URL|assetUrl)\(\s*)?(?:['"`](?:\.\.\/)*data\/([^'"`]+\.json)['"`]|(\w+)\b)/g;
+  const calls = /\b(?:fetch|ask|getJ|assetUrl|fetchWorkerJson|readTable|new\s+URL)\s*\(\s*(?:(?:new\s+URL|assetUrl)\(\s*)?(?:['"`](?:\.\.\/)*data\/([^'"`]+\.json)['"`]|(\w+)\b)/g;
   for (const [, direct, symbol] of source.matchAll(calls)) {
     const file = direct || urls.get(symbol);
     if (!file) continue;

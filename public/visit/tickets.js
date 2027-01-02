@@ -88,8 +88,14 @@ export function create(K) {
   }
 
   // ---- the card: a page of the booklet or a ticket, for a few seconds
-  function showCard(w, h, draw, { torn = false, label = '', s = 5 } = {}) {
+  // The receipt is feedback. The next step of this same visit can be
+  // offered immediately, while a stamp book still keeps the hand free.
+  let receipt;
+  const reviewing = () => card && !(receipt && close?.id === receipt.id &&
+    G().st.activityTrip?.id === 'tickets' && G().st.activityTrip.name === NAMES[receipt.id]);
+  function showCard(w, h, draw, { torn = false, label = '', s = 5, palace } = {}) {
     if (dead) return; if (!D.getElementById('vt-css')) { const c = D.createElement('style'); c.id = 'vt-css'; c.textContent = CSS; D.head.append(c); }
+    receipt = palace && {id:palace, x:P().x, z:P().z};
     card?.remove(); const k = min(1, (innerWidth - 24) / w, innerHeight * .46 / h), W = w * k, H = h * k, [x, y] = freeSpot(W, H, fixedBoxes()), r = min(2, devicePixelRatio || 1);
     card = D.createElement('div'); card.id = 'vt-page'; card.setAttribute('role', 'status'); card.setAttribute('aria-label', label); card.style.cssText = `left:${x | 0}px;top:${y | 0}px;width:${W | 0}px;height:${H | 0}px`;
     const page = D.createElement('div'); page.className = 'p'; card.append(page);
@@ -101,7 +107,7 @@ export function create(K) {
   }
   const words = p => ({ title: K.L(C.PAGES[p].name), names: C.PAGES[p].of.map(id => K.L(NAMES[id])), done: K.L('완성'), of: K.L('도장 수첩') });
   const showPage = (p, s) => showCard(330, 262, ctx => drawPage(ctx, C.PAGES[p], K.kept.stamps || {}, K.kept.full?.[C.PAGES[p].id], words(p)), { s, label: K.L('도장 수첩') + ', ' + K.L(C.PAGES[p].name) });
-  const showTicket = (id, o) => { const st = state(id), f = fare(st), how = o.how || C.holds(K.kept, id, today()); showCard(300, 128, ctx => drawTicket(ctx, id, { name: K.L(NAMES[id]), won: how === 'combi' ? K.L('통합관람권') : how === 'pass' ? K.L('한 달 관람권') : f.won ? K.L('{w}원', { w: st.won.toLocaleString() }) : K.L('무료'), day: today(), kind: K.L('입장권') }), { ...o, label: K.L('입장권') + ', ' + K.L(NAMES[id]) }); };
+  const showTicket = (id, o) => { const st = state(id), f = fare(st), how = o.how || C.holds(K.kept, id, today()); showCard(300, 128, ctx => drawTicket(ctx, id, { name: K.L(NAMES[id]), won: how === 'combi' ? K.L('통합관람권') : how === 'pass' ? K.L('한 달 관람권') : f.won ? K.L('{w}원', { w: st.won.toLocaleString() }) : K.L('무료'), day: today(), kind: K.L('입장권') }), { ...o, palace: id, label: K.L('입장권') + ', ' + K.L(NAMES[id]) }); };
 
   // ---- booths: two windows of each, in the frame that frontages.js uses
   function windowsOf(p) {
@@ -113,14 +119,14 @@ export function create(K) {
   function clerk(w, text, s = 6) { for (const q of palaces) for (const o of q.windows || []) if (o !== w && o.voice.el) { o.voice.el.remove(); o.voice.el = null; } speak(w.voice, text, s); }
   const reach = (w, o) => { const h = G().hands; return h?.do ? h.do('use_at', w.hand, { stand: { x: w.stand.x, z: w.stand.z }, facing: { x: w.hand.x, z: w.hand.z }, hand: 'pinch', palm: [-.4, -.8, .1], hold: .5, ...o }) : Promise.resolve(o.touch?.()).then(() => true); };
   const one = f => async () => { if (busy || dead) return; busy = true; try { await f(); } catch (e) { console.warn('[tickets]', e); } busy = false; };
-  const buy = (w, offer) => one(async () => {
-    if (windowLabel(w) !== offer || !K.onFoot() || hypot(P().x - w.x, P().z - w.z) > 1.5) return;
+  const buy = (w, offer, current = checkVisitor(K)) => one(async () => {
+    if (!current() || windowLabel(w) !== offer || !K.onFoot() || hypot(P().x - w.x, P().z - w.z) > 1.5) return;
     const id = w.p.id, s = state(id), f = fare(s), k = K.kept, day = today();
     if (!w.combi && !s.canEnter) { if (await reach(w, { sound: 'kiosk_tap', gain: .2 })) clerk(w, shutWords(s), 7); return; }
     if (s.phase === 'after' || s.phase === 'before') { clerk(w, nextWords(s)); return; }
     // The hand can be interrupted between touching the reader and withdrawing.
     // Confirm a paid admission even when there is no longer a window to show it at.
-    const current = checkVisitor(K), valid = () => current() && today() === day && k === K.kept;
+    const valid = () => current() && today() === day && k === K.kept;
     // The hand reaches the card reader after the tap. Honour only this window and the fare shown.
     const offered = () => valid() && windowLabel(w) === offer && hypot(P().x - w.x, P().z - w.z) <= 1.5;
     let paid;
@@ -139,47 +145,92 @@ export function create(K) {
     if (!ok) { clerk(w, K.L('돈이 조금 모자라요.') + ' ' + K.L('한복을 입으면 무료예요.')); return; }
     clerk(w, w.combi ? K.L('네 궁궐과 종묘를 여섯 달 안에 한 번씩 볼 수 있어요.') : f.why ? K.L(WHY[f.why]) : K.L('문에서 표를 보여 주세요. {t}까지 볼 수 있어요.', { t: C.clock(s.close) }), 7); showTicket(id, { s: 3.2, how: w.combi ? 'combi' : f.won ? 'day' : '' });
   });
-  function windowLabel(w) {
+  function windowLabel(w, paper = true) {
     const s = state(w.p.id), f = fare(s), k = K.kept, day = today(), shown = k.shown?.[w.p.id] === day;
     if (w.combi) return !C.combiLeft(k, day).length && s.phase !== 'shut' && s.phase !== 'after' && s.phase !== 'before' ? K.L('통합관람권 사기 {w}원', { w: C.COMBINED.won.toLocaleString() }) : '';
     if (!s.canEnter) return K.L('매표소에 물어보기'); if (shown || C.holds(k, w.p.id, day)) return '';
-    return f.won ? K.L('입장권 사기 {w}원', { w: f.won.toLocaleString() }) : K.L('무료 입장권 받기');
+    return f.won ? K.L('입장권 사기 {w}원', { w: f.won.toLocaleString() }) : paper ? K.L('무료 입장권 받기') : '';
   }
 
   // ---- the gate
   const into = p => [sin(p.in), cos(p.in)], postOf = p => { const [a, b] = into(p); return { x: p.x - a * 1.2 + b * p.post, z: p.z - b * 1.2 - a * p.post }; };
-  function staffStep(p, d, dt) {
-    if (p && d < STAFF && !p.person && K.onFoot()) {
-      const me = p.person = { p, home: postOf(p), A: null, go: 0, goT: 0 }, m = new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1, cold = m > 10 || m < 4, f = p.id.length % 2;
-      K.person({ id: 'palace-gate-' + p.id, age: 34 + p.id.length, body: f ? 'f' : 'm', outfit: { wear: ['slacks #23262c', cold ? 'puffer #27364a' : 'shirt #dfe6ea'], shoes: 'sneakers #1d1e21' }, x: me.home.x, z: me.home.z, yaw: p.in + PI })
-        .then(A => { if (me.off || dead) A?.leave(); else if (A) { me.A = A; me.home.yaw = A.yaw; } }).catch(() => {});
+  const staffDelays = [2, 6]; // seconds on foot near this gate, no background timers
+  function releaseStaff(p) {
+    const me = p.person;
+    if (!me) return;
+    p.person = null;
+    me.A?.el?.remove();
+    if (me.A) me.A.leave(); else me.leave?.(); // the kit can cancel a pending body
+  }
+  async function loadStaff(me) {
+    me.wait = Infinity;
+    const { p, home } = me, m = new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1, cold = m > 10 || m < 4, f = p.id.length % 2;
+    let A;
+    try {
+      A = await K.person({ id: 'palace-gate-' + p.id, age: 34 + p.id.length, body: f ? 'f' : 'm', outfit: { wear: ['slacks #23262c', cold ? 'puffer #27364a' : 'shirt #dfe6ea'], shoes: 'sneakers #1d1e21' }, x: home.x, z: home.z, yaw: p.in + PI }, me);
+    } catch { me.leave?.(); }
+    if (dead || p.person !== me) {
+      if (A && A.leave !== me.leave) A.leave();
+      return;
     }
-    for (const q of palaces) { const me = q.person; if (!me) continue; if (q !== p || d > STAFF * 1.35) { me.off = true; me.A?.el?.remove(); me.A?.leave(); q.person = null; continue; } if (me.A) walk(me, dt); }
+    if (!A) {
+      me.leave = null;
+      me.wait = staffDelays[me.retries++] ?? Infinity;
+      return;
+    }
+    me.A = A;
+    home.yaw = A.yaw;
+  }
+  function staffStep(p, d, dt) {
+    if (p && d < STAFF && !p.person?.A && K.onFoot()) {
+      const me = p.person ||= { p, home: postOf(p), A: null, goT: 0, wait: 0, retries: 0 };
+      if ((me.wait -= dt) <= 0) loadStaff(me);
+    }
+    for (const q of palaces) { const me = q.person; if (!me) continue; if (q !== p || d > STAFF * 1.35) releaseStaff(q); else if (me.A) walk(me, dt); }
   }
   function walk(me, dt) {          // stands at the post, or takes a few steps after somebody and goes back
     const A = me.A, at = P(), to = me.goT > 0 ? at : me.home, dx = to.x - A.x, dz = to.z - A.z, d = hypot(dx, dz), far = hypot(A.x - me.home.x, A.z - me.home.z); me.goT -= dt;
     let v = 0, yaw = A.yaw; if (me.goT > 0) { yaw = atan2(dx, dz); if (d > 1.9 && far < 5) v = 1.5; } else if (d > .15) { yaw = atan2(dx, dz); v = min(1.1, d * 2); } else { const e = hypot(at.x - A.x, at.z - A.z); yaw = e < 4.5 ? atan2(at.x - A.x, at.z - A.z) : me.home.yaw; }
     const w = atan2(sin(yaw - A.yaw), cos(yaw - A.yaw)); A.yaw += w * min(1, dt * 6); if (v) { A.x += sin(yaw) * v * dt; A.z += cos(yaw) * v * dt; A.y = K.ground(A.x, A.z, A.y); } A.step(dt, v); bubble(A, dt);
   }
-  const can = p => { const s = state(p.id), f = fare(s), how = C.holds(K.kept, p.id, today()); return { s, f, how: how || (f.won ? '' : 'free') }; };
+  const can = p => {
+    const s = state(p.id), f = fare(s);
+    // A free visit leaves this palace available on the combined ticket.
+    return { s, f, how: f.won ? C.holds(K.kept, p.id, today()) : 'free' };
+  };
   function gateLabel(p) {
     const { s, f, how } = can(p); if (K.kept.shown?.[p.id] === today() && s.canEnter) return ''; if (!s.canEnter) return K.L('오늘 여는지 묻기');
     return how === 'free' ? K.L(f.why === 'hanbok' ? '한복 입고 들어가기' : f.why === 'young' || f.why === 'old' ? '신분증 보여 주기' : '무료로 들어가기') : how ? K.L('표 보여 주기') : K.L('입장하는 법 묻기');
   }
-  const gate = p => one(async () => {
-    const A = p.person?.A, current = checkVisitor(K), day = today(), k = K.kept;
-    if (!A || !K.onFoot() || !gateLabel(p) || hypot(P().x - A.x, P().z - A.z) > 2.9) return;
-    const { s, f, how } = can(p); A.d?.acts?.start('nod', { side: 'R' });
-    if (!s.canEnter) { speak(A, shutWords(s), 7); return; }
-    if (!how) { speak(A, K.L('어른은 {w}원이에요. 매표소에서 표를 끊어 오세요.', { w: s.won.toLocaleString() }) + ' ' + K.L('한복을 입으면 무료예요.'), 7); return; }
-    let hit = false; const front = () => ({ x: A.x + sin(A.yaw) * .42, y: A.y + 1.12, z: A.z + cos(A.yaw) * .42 }), h = G().hands;
-    const done = () => { hit = true; A.d?.acts?.start('take', { side: 'R' }); cue('note', .35); };
-    if (h?.do) await h.do('use_at', front, { away: .55, facing: { x: A.x, z: A.z }, hand: 'pinch', palm: [-.5, -.7, .2], hold: .6, touch: done }); else done(); if (!hit || dead) return;
-    if (!current() || today() !== day || k !== K.kept || !state(p.id).canEnter || how !== can(p).how) return;
-    const got = C.show(k, p.id, day, how === 'free'); if (!got || got === 'again') return;
-    K.save(); if (got !== 'free') showTicket(p.id, { torn: true, s: 2.6, how: got }); K.reward(15);
-    speak(A, (got === 'free' ? K.L(WHY[f.why]) : K.L('확인했습니다. 즐거운 관람 되세요!')) + (s.guided ? ' ' + K.L('오늘은 안내원과 함께 걷는 날이에요.') : ' ' + K.L('{t}까지 보실 수 있어요.', { t: C.clock(s.close) })), 6);
-  });
+  function gate(me, offer) {
+    const { p } = me, current = checkVisitor(K), day = today(), k = K.kept;
+    const here = () => {
+      const point = me.A || me.home;
+      return current() && p.person === me && today() === day && k === K.kept &&
+        hypot(P().x - point.x, P().z - point.z) <= 2.9;
+    };
+    return one(async () => {
+      if (!here() || !K.onFoot() || gateLabel(p) !== offer) return;
+      // The post accepts the same ticket while its attendant is loading.
+      const A = me.A, { s, f, how } = can(p);
+      const tell = (text, seconds) => A ? speak(A, text, seconds) : K.say(text);
+      A?.d?.acts?.start('nod', { side: 'R' });
+      if (!s.canEnter) return tell(shutWords(s), 7);
+      if (!how) return tell(K.L('어른은 {w}원이에요. 매표소에서 표를 끊어 오세요.', { w: s.won.toLocaleString() }) + ' ' + K.L('한복을 입으면 무료예요.'), 7);
+      const h = G().hands;
+      if (A && h?.do) {
+        let hit = false;
+        const front = () => ({ x: A.x + sin(A.yaw) * .42, y: A.y + 1.12, z: A.z + cos(A.yaw) * .42 });
+        await h.do('use_at', front, { away: .55, facing: { x: A.x, z: A.z }, hand: 'pinch', palm: [-.5, -.7, .2], hold: .6,
+          touch() { hit = true; A.d?.acts?.start('take', { side: 'R' }); cue('note', .35); } });
+        if (!hit) return;
+      } else cue('note', .35);
+      if (dead || !here() || !state(p.id).canEnter || how !== can(p).how) return;
+      const got = C.show(k, p.id, day, how === 'free'); if (!got || got === 'again') return;
+      K.save(); if (got !== 'free') showTicket(p.id, { torn: true, s: 2.6, how: got }); K.reward(15);
+      tell((got === 'free' ? K.L(WHY[f.why]) : K.L('확인했습니다. 즐거운 관람 되세요!')) + (s.guided ? ' ' + K.L('오늘은 안내원과 함께 걷는 날이에요.') : ' ' + K.L('{t}까지 보실 수 있어요.', { t: C.clock(s.close) })), 6);
+    });
+  }
   /** walked in without showing anything: a call, a few steps, and a word on how it really is */
   function crossed(p) {
     const now = performance.now(); if (now - saidT < 60000) return; const { s, how } = can(p); if (s.canEnter && K.kept.shown?.[p.id] === today()) return; saidT = now;
@@ -294,11 +345,13 @@ export function create(K) {
   // Travelling only changes position. The player's next press operates the nearby object.
   function destination() {
     const trip = G().st.activityTrip, p = close;
-    if (dead || busy || card || !p || trip?.id !== 'tickets' || trip.name !== NAMES[p.id] || !K.onFoot()) return null;
+    if (dead || busy || reviewing() || !p || trip?.id !== 'tickets' || trip.name !== NAMES[p.id] || !K.onFoot()) return null;
     const point = (x, z, r, action, place) => ({ x, z, r, label: hypot(P().x - x, P().z - z) <= r ? action : place });
     const w = windowsOf(p)[0];
     if (!w) return null;
-    const label = windowLabel(w);
+    // The gate can verify free entry directly. Keep paper tickets for
+    // walk-ups, and the window's closing advice for everyone.
+    const label = windowLabel(w, !G().teleport);
     if (label) return point(w.x, w.z, 1.35, label, K.L('매표소'));
     const gateAction = gateLabel(p);
     if (gateAction) {
@@ -313,13 +366,25 @@ export function create(K) {
 
   // ---- E key and frame
   function near(x, z, out) {
+    if (dead) return;
+    // Continuing the guided visit puts the last ticket away. A stamp
+    // book or a walk-in ticket still blocks new actions while open.
+    if (card && !reviewing() && hypot(x - receipt.x, z - receipt.z) > 1.5) {
+      card.remove();
+      card = null;
+    }
     if (busy || card || !K.onFoot()) return; const y = P().y;          // no offer under an open page
     if (desk?.mesh) { const s = desk, q = local(s, 0, 0, .6), d = hypot(x - q.x, z - q.z); if (d < 1.5 && abs(y - s.H) < 1.2) { const has = K.kept.stamps?.[s.id]; out.push({ kind: 'visit', s, x: q.x, z: q.z, d, r: 1.4, low: -1, icon: has ? '📖' : '🔖', label: K.L(has ? '도장 수첩 보기' : '기념 도장 찍기'), run: deskAction(s, q, has) }); } }
     const p = close; if (!p) return;
     for (const w of windowsOf(p)) { const d = hypot(x - w.x, z - w.z); if (d > 1.5 || abs(y - w.y) > 1.6) continue; const label = windowLabel(w); if (label) out.push({ kind: 'visit', s: w, x: w.x, z: w.z, d, r: 1.35, low: -1, icon: w.combi ? '🎫' : '🎟️', label, run: buy(w, label) }); }
-    const A = p.person?.A; if (A) { const d = hypot(x - A.x, z - A.z), label = d < 3 && gateLabel(p); if (label) out.push({ kind: 'visit', s: p.person, x: A.x, z: A.z, d, r: 2.9, low: -1, icon: '🎟️', label, run: gate(p) }); }
+    const me = p.person, point = me?.A || me?.home;
+    if (point) {
+      const d = hypot(x - point.x, z - point.z), label = d < 3 && gateLabel(p);
+      if (label) out.push({ kind: 'visit', s: me, x: point.x, z: point.z, d, r: 2.9, low: -1, icon: '🎟️', label, run: gate(me, label) });
+    }
   }
   function step(dt) {
+    if (dead) return;
     const at = P(); if (cardT > 0 && (cardT -= dt) <= 0 && card) { const c = card; c.classList.add('off'); setTimeout(() => { c.remove(); if (card === c) card = null; }, 360); }
     if ((clockT -= dt) <= 0) {
       clockT = .3; let bd = 1e9, pd = 1e9, b = null; close = null; for (const s of desks) { const d = hypot((s.X ?? s.x) - at.x, (s.Z ?? s.z) - at.z); if (d < bd) { bd = d; b = s; } if (s.mesh) { s.mesh.visible = d < 60; s.mesh.castShadow = d < 12; } }          // a chest of 1.4 m: beyond that a few pixels
@@ -334,7 +399,8 @@ export function create(K) {
     } else if (last) { last = null; staffStep(null, 1e9, dt); }
   }
   return {
+    get busy() { return !dead && (busy || !!reviewing()); },
     near, step, destination, desks, palaces, state, showPage, showTicket, show: { get card() { return card; } }, get booth() { return booth; },          // the rest is for tests and pictures
-    dispose() { dead = true; card?.remove(); if (desk) unbuild(desk); for (const p of palaces) { p.person && (p.person.off = true); p.person?.A?.el?.remove(); for (const w of p.windows || []) w.voice.el?.remove(); } if (booth?.box) coll()?.removeExtra?.([booth.box]); K.clear(); D.getElementById('vt-css')?.remove(); },
+    dispose() { dead = true; card?.remove(); if (desk) unbuild(desk); for (const p of palaces) { releaseStaff(p); for (const w of p.windows || []) w.voice.el?.remove(); } if (booth?.box) coll()?.removeExtra?.([booth.box]); K.clear(); D.getElementById('vt-css')?.remove(); },
   };
 }

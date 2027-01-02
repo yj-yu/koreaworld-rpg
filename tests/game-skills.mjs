@@ -6,6 +6,7 @@ import { check, languageIssues, exampleFiles, pathExamples, findExamples, sugges
 
 // A pointer to a focused check must name the exact path, even in a group of tests.
 for (const [path, test] of [
+  ['public/ui/messages.js', 'ui:verify'],
   ['public\\mobile\\mobile.js', 'mobile-gestures.mjs'],
   ['public/app-ext/first-files.js', 'first-files-return.mjs'],
   ['public/carjack/carjack.js', 'carjack-parked.mjs'],
@@ -47,6 +48,7 @@ assert.deepEqual(findExamples('난간 난간을'), [], 'repeated clues count onc
 // the reproduction, even when another skill also mentions the destination.
 for (const [skill, test, ko, en] of [
   ['playtest', 'activity-phone', '환선굴 입구에서 E를 눌러도 안내가 안 떠요', 'At Hwanseon Cave I see no entrance prompt'],
+  ['playtest', 'places.mjs', '장소가 겹치면 안내가 사라져요', 'One broken place hides nearby prompts'],
   ['visit-state', 'visit-day-sales', '환선굴에서 입장권이 사라져 돈을 두 번 냈어요', 'Hwanseon ticket payment happened twice'],
   ['collision', 'caves-build', '환선굴에서 점프하면 난간 아래로 떨어져요', 'I slid off a railing inside Hwanseon Cave'],
   ['traffic', 'riot-bus.mjs --crossings', '기동대 버스가 교차로에서 우회만 반복해요', 'The riot bus keeps taking detours at a crossing'],
@@ -55,6 +57,9 @@ for (const [skill, test, ko, en] of [
   ['traffic', 'traffic-device-scale.mjs', '검사할 때마다 도로의 차가 줄어들어요', 'Traffic density drops during a test'],
   ['visit-state', 'arrival-cancel', '택시 취소했는데 요금이 빠져요', 'My wallet was charged for a cancelled taxi'],
   ['playtest', 'activity-phone', '낚시로 오른 재미가 저장이 안 돼요', 'The HUD showed fun after fishing but I lost it on reload'],
+  ['game-input', 'ui:verify -- --vp sport', '가로모드에서 버튼이 가려짐', 'Bus buttons overlap Punch in landscape'],
+  ['playtest', 'activity-phone', '버스 대기 중 가이드 건너뛰기가 안 눌려요', 'The guide skips the first bus tap'],
+  ['game-input', 'ui:verify', '가로 화면에서 버스 단추가 주먹과 겹쳐요', 'Bus buttons overlap Punch in landscape'],
   ['game-input', 'mobile-gestures', '휴대폰에서 손가락을 떼면 카메라가 돌아요', 'Phone camera flips when I lift the other finger'],
   ['north-scenes', 'check_places.py', '평양에서 검색한 위치에 건물이 안 보여요', 'Pyongyang search pin is on the wrong building'],
   ['webgl-performance', 'webgpu-hooks.mjs --target --frames', 'WebGPU 유리 반사', 'WebGPU hooks for glass reflections'],
@@ -66,6 +71,14 @@ for (const [skill, test, ko, en] of [
     assert.equal(first?.file, '.claude/skills/koop-' + skill + '/SKILL.md', report);
     assert.ok(first.example && first.text.includes(test), report + ' -> ' + first.text);
   }
+}
+// Separate a blocked pickup from contact during a paid ride.
+for (const [step, ...reports] of [
+  ['pickup blocked', '택시가 안 와요', '택시가 막힘', 'The taxi is stuck in traffic'],
+  ['longest contact', '택시가 겹쳐요', '택시 타면 차가 겹쳐', '택시를 타고 가면 다른 차가 겹쳐', 'Our taxi overlaps other cars'],
+]) for (const report of reports) {
+  const hit = findExamples(report)[0];
+  assert.ok(hit?.text.includes('node tests/bullet-taxi.mjs') && hit.text.includes(step), report);
 }
 for (const unrelated of ['give me the phone number for this place', 'what time is the next train', 'What time is the taxi due',
   'is this a good place to buy a ticket', '게임 만들 때 쓰는 자료 추천'])
@@ -94,6 +107,25 @@ for (const other of [
   'file:///tmp/../tests/street-tops.mjs:7:1', 'https://example.org/tests/street-tops.mjs:7:1',
   'at file:///tmp/node_modules/other/tests/street-tops.mjs:2:1', 'tests/unknown-street-tops.mjs:4:3',
 ]) assert.deepEqual(findExamples(other), [], other);
+
+// Follow the name of a measured check, even if a CI runner prepends a timestamp.
+// Distinguish a run with too few tiles from a draw count over budget.
+for (const [test, ...reports] of [
+  ['walking-bike-rail', '난간 위로 못 올라가', 'I cannot stand on a railing'],
+  ['flight-waste', '2026-12-31T12:34:56.123Z [flight-waste] Gangnam: 8 MB waited for the clean up',
+    'Pyongyang: only 7 tiles came in 20 s, the flight did not run', 'Gangnam: 2.14 MB a tile waits for the clean up, at most 1.8'],
+  ['scene-cost', '[scene-cost] phone (low, dpr 1): draws 66/102/119/83 (ceiling 100)', 'phone draws 119 > 100',
+    'desktop draws 153 > 150', '휴대폰 드로콜이 초과됐어요'],
+  ['view-cull', 'at file:///tmp/game/public/props-ext/view-cull.js:35:19', 'ArrayBuffer transfer on toCells'],
+]) {
+  for (const report of reports) {
+    const [first] = findExamples(report);
+    assert.ok(first?.example && first.text.includes('node tests/' + test + '.mjs'), report + ' -> ' + first?.text);
+  }
+}
+for (const text of ['[../flight-waste] unexpected', '[scene-cost-old] phone', 'a 2 > 1', 'phone draws 2 > *',
+  'how to book a flight to Seoul', '임시로 난간 근처에서 사진 찍자'])
+  assert.deepEqual(findExamples(text), [], text);
 
 // A nightly failure names the end of a segment, not the frame that failed.
 for (const report of ['보도', 'lost paving before', 'lost paving before -21.192310004124103,101.7884868437907',
@@ -142,7 +174,7 @@ for (const test of ['visit-ikseon-pay.mjs', 'visit-namsangol.mjs'])
 assert.deepEqual(suggest(['src/ui/exploration.css']), ['koop-playtest']);
 for (const file of ['public/caves/walk.js', 'public/caves/trail.js', 'tests/caves-build.mjs'])
   assert.deepEqual(suggest([file]), ['koop-collision']);
-assert.deepEqual(suggest(['tests/activity-phone.mjs']), ['koop-playtest', 'koop-collision']);
+assert.deepEqual(suggest(['tests/activity-phone.mjs']), ['koop-playtest', 'koop-collision', 'koop-game-input']);
 for (const report of ['도장대 위에 못 올라가', '한복 걸이 위에 못 올라가'])
   assert.ok(findExamples(report)[0]?.text.includes('node tests/journey-visit.mjs'), report);
 assert.ok(findExamples('드론쇼 안내판')[0]?.text.includes('node tests/visit-east.mjs'));
@@ -175,7 +207,7 @@ assert.deepEqual(suggest(['public/places/bongeunsa-yard.js']), ['koop-playtest',
 assert.deepEqual(suggest(['public/places/haebangchon-art.js', 'public/places/nonexistent.js']), []);
 assert.deepEqual(suggest(['public/places/haebangchon-stairs.js', 'public/places/haebangchon-market.js']),
   ['koop-playtest', 'koop-visit-state', 'koop-collision']);
-for (const phrase of ['재미가 안 오른다', '재미가 안오른다', '재미가안오른다', '홍대 미끄럼틀 재미가 안 올라요', '홍대 인형뽑기', 'Hongdae claw machine']) {
+for (const phrase of ['재미가 안 오른다', '재미가 안오른다', '재미가안오른다', '게임 재미 안올라요', '홍대 미끄럼틀 재미가 안 올라요', '홍대 인형뽑기', 'Hongdae claw machine']) {
   const [first] = findExamples(phrase);
   assert.ok(first?.file.includes('koop-playtest') && first.text.includes('places.mjs'), phrase);
 }

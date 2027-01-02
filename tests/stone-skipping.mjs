@@ -240,6 +240,49 @@ assert.equal(card.title, '🏆 물수제비 (최고 10번)'); assert.equal(card.
   T += 6100; cd.skipNow(); step(6100); clean();
   cd.skipNow(); G.st.mode = 'drive'; cd.checkSkip(px, pz); clean(); assert.equal(G.st.doing, null);
   G.st.mode = 'walk';
+  // Releasing must use the bar that started with this attempt. A frame
+  // can cancel the previous grip before the next 500 ms shore check.
+  {
+    let html = box.innerHTML, barAt;
+    Object.defineProperty(box, 'innerHTML', {
+      get: () => html,
+      set(s) { html = s; if (s.includes('class="bar"')) barAt = T; },
+    });
+    const press = touch => touch ? box.on.click({ target: { closest: () => true } }) : key();
+    const saved = () => JSON.parse([...mem.values()].find(v => v.includes('"skips"'))).skips;
+    Math.random = () => 0;
+    G.npc = { life:{ n:{ uuid:'first' } } };
+    for (const touch of [false, true]) for (const cause of ['move','body','timeout']) {
+      document.body.classList.contains = name => touch && name === 'mb-touch';
+      const n = throws();
+      cd.checkSkip(px, pz); press(touch); step(170);
+      if (cause === 'timeout') T += WIND_MAX_S * 1000 + 130; // no frame while hidden
+      else {
+        if (cause === 'move') G.velVec.x = 1;
+        else { G.npc.life.n = { uuid:'next' + T }; G.getPerson = () => new THREE.Group(); }
+        step(70); clean();
+        assert.equal(cd.skip.windStart, null);
+        assert.ok(!html.includes('class="bar"'), 'cancelled hand still says release');
+        G.velVec.x = 0; G.getPerson = person;
+        T += 60;
+      }
+      press(touch);
+      assert.equal(throws(), n);
+      assert.equal(barAt, T, 'fresh wind must restart even an identical CSS bar');
+      step(200); cd.checkSkip(px, pz);
+      assert.equal(barAt, T - 200, 'polling must not restart the bar');
+      step(400); press(touch);
+      assert.ok(html.includes('10번 튀었어요!'));
+      const restored = createSkips({ skips:saved() });
+      assert.equal(restored.windStart, null);
+      assert.equal(restored.throws, n + 1);
+      assert.equal(paid.length, 1, 'repeating the record is not a new record');
+      step(220); step(4300); clean();
+    }
+    delete G.npc;
+    document.body.classList.contains = oldContains;
+    Math.random = R0;
+  }
   // A target that moves forward does not mean the pebble actually leaves
   // along the hand's tangent. Check the last centimetres on the real rigs.
   const { personDouble, rigs } = await import('./helpers/person-double.mjs');

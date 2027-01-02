@@ -260,7 +260,10 @@ export function panel(match,actions){
     else if(e.code==='KeyK'){roster.click();}
     else if(e.code==='KeyV'&&!match.role&&!page&&!e.repeat)zoom.click();
     else if(e.code==='KeyB'&&!e.repeat){stats.click();}
-    else if(page&&e.target.closest?.('#kbo-view'))return;
+    else if(page&&e.target.closest?.('#kbo-view')){
+      // Keep native button and select keys, but do not walk behind the panel.
+      e.stopImmediatePropagation();return;
+    }
     else if(!page&&pad.input(e)){}
     else if(!page&&e.code==='Space'&&!e.repeat)hit();
     else if(!page&&e.code==='KeyZ')actions.cycle();

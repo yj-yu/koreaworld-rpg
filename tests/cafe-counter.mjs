@@ -30,6 +30,7 @@ function element() {
 }
 const baseURI = new URL('../public/',import.meta.url).href;
 const J = JSON.parse(fs.readFileSync(new URL('data/city-interact.json',baseURI)));
+Object.freeze(J.shelf); // A shop may arrange its stock without changing shared city rules.
 J.crowd.cafe = [[0,24,0]]; // Leave the same chair available on the next visit.
 const citizens = Array.from({length:50}, (_,i) => ({
   uuid:'c'+i, displayName:'Guest '+i, age:30, sex:i%2?'남자':'여자', plan:[],
@@ -338,7 +339,7 @@ assert.equal(st.hands,null,'looking around did not restart the outdoor timer');
 // wallet is opening. A fresh till action can still buy that notebook.
 {
   const store = {...shop,sk:'stat',name:'모퉁이문구',icon:'✏️'};
-  const si = J.display.stat.indexOf('공책'), [item,price] = J.shelf.stat[si][1][0];
+  const si = J.display.stat.indexOf('공책'), [item,price] = J.menu.stat.find(([name])=>name===J.display.stat[si]);
   const balance = won, featured = () => city.floor.spots.filter(s => s[1] > 1).map(s => s[4]);
   await enter(store);
   assert.deepEqual(featured(),[]);
@@ -419,7 +420,7 @@ assert.equal(st.hands,null,'looking around did not restart the outdoor timer');
 // even if the label describes something normally served over a counter.
 {
   const store = {...shop,sk:'mart',name:'동네마트',icon:'🛒'};
-  const si = J.display.mart.indexOf('우유 1L'), [item,price] = J.shelf.mart[si][1][0];
+  const si = J.display.mart.indexOf('우유 1L'), [item,price] = J.menu.mart.find(([name])=>name===J.display.mart[si]);
   const balance = won, start = messages.length, later = [], timeout = globalThis.setTimeout;
   await enter(store);
   try {

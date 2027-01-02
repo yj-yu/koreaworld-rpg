@@ -194,6 +194,11 @@ for (const l of D.lines) { const W = await visit('cable-' + l.id, load1(l.id), .
   assert.equal(W.offers().length, 1); W.offers()[0].run();
   const choose = list.find(([label]) => label.includes(rideToIsland.label))[2];
   W.P.T = W.P.cycle().phases.find(f => f.at === 1 && f.dir === -1).t0;
+  // Joining the boarding queue must not cost a day ticket when parking fails.
+  st.parkBike = () => false;
+  await choose();
+  assert.equal(W.won, won); assert.ok(!W.P.tickets.now && !W.P.waiting && !st.seat);
+  delete st.parkBike;
   await Promise.all([choose(), choose()]);
   assert.equal(won - W.won, 12000); assert.equal(W.P.me.start, 1); assert.equal(W.P.me.goal, 0);
   assert.ok(st.seat && !W.P.destination() && !W.P.tickets.now);

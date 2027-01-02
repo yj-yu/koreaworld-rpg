@@ -96,7 +96,7 @@ export function create(K, line) {
     K.say(why === 'rest' ? '🚲 {name}: 오늘은 쉬는 날입니다' : why === 'wind' || why === 'bolt' ? '💨 {name}: 날씨 때문에 잠시 멈췄습니다' : why ? '🚲 {name}: 지금은 닫혀 있습니다. {a}부터 {b}까지 엽니다' : h ? '🚲 {name}: {from}에서 {to}까지 {km}km. 시간표의 다음 출발은 {t}입니다' : round ? '🚲 {name}: {from}에서 {to}까지 갔다가 돌아오는 {km}km. {a}부터 {b}까지 엽니다' : '🚲 {name}: {from}에서 {to}까지 {km}km. 오늘 시간표의 출발은 모두 끝났습니다', o);
   }
   function start() {
-    return S.buy(spots[0], 5, line.fare, () => !me && distance(a) < 150 && !closed(), () => {
+    return S.board(spots[0], 5, line.fare, () => !me && distance(a) < 150 && !closed(), () => {
       sound('chae', .3); for (const o of others) if (o.s < START + 40) o.s += 80; go();
     });
   }

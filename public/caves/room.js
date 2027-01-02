@@ -25,7 +25,7 @@ export function planOf(R, k, O) {
   return { O: { ...O }, act: null, built: { ext, walls, solid: [], spots: [{ id: 'door', x: dx, z: dz }] } };
 }
 
-/** ctx: { K, cave, low, asleep, onStep(c, dt), near(c, out), onLeave(c, back) } -> the room, or null when the visitor has gone elsewhere */
+/** ctx: { K, cave, low, asleep, canEnter?, onStep(c, dt), near(c, out), onLeave(c, back) } -> the room, or null when the visitor has gone elsewhere */
 export async function enterCave({ K, cave, low, asleep, ...calls }) {
   const { THREE: T } = K, { st: s } = K.G(), R = planRoute(cave), body = new T.Group(), material = caveMaterial(T), pieces = createPieces(T, R, body, material, { low, asleep }), c = createWalker(R);
   const drop = () => { pieces.dispose(); material.dispose(); };

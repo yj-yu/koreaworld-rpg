@@ -50,16 +50,23 @@ export function booth(S) {
 /** Prompt of a booth. at: its place in the world */
 export function offerStamp(K, id, at, x, z, out) {
   const far = Math.hypot(x - at.x, z - at.z);
-  if (far > 2.6) return;
+  const reach = 2.6;
+  if (far > reach) return;
+  // Walk up to a dam's booth and the stamp takes precedence over the jump
+  // back to the sign. Keep the roadside water game and the board unchanged.
+  const { st } = K.G(), trip = st.activityTrip;
+  const quick = !!trip && trip.id === K.place.id && trip.close();
   const has = records().stamps?.[id];
   out.push({
-    kind: 'visit', x: at.x, z: at.z, d: far, r: 2.6, low: -2, icon: '🚲', label: K.L(has ? '자전거길 도장 보기' : '자전거길 인증 도장 찍기'),
+    kind: 'visit', x: at.x, z: at.z, d: far, r: reach, quick, low: -2, icon: '🚲', label: K.L(has ? '자전거길 도장 보기' : '자전거길 인증 도장 찍기'),
     run() {
+      if (!K.onFoot() || quick && !trip.close() || Math.hypot(st.pos.x - at.x, st.pos.z - at.z) > reach) return;
       const day = K.kst().toISOString().slice(0, 10);
       const { first, route, of, all, total } = press(records(), id, day);
       K.save();
       const [, name, road] = centreOf(id);
       if (!first) return K.say('{name} 도장은 {day}에 찍었어요. {road} {n}/{m}', { name: K.L(name), day: records().stamps[id], road: K.L(road), n: route, m: of });
+      K.fun();
       K.reward(route === of ? 120 : 30);
       K.say(route === of ? '{name} 도장을 찍었어요. {road}에서 갈 수 있는 곳을 모두 돌았어요' : '{name} 도장을 찍었어요. {road} {n}/{m}, 모두 {a}/{t}', { name: K.L(name), road: K.L(road), n: route, m: of, a: all, t: total });
     },

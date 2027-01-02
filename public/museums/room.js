@@ -38,10 +38,10 @@ export function hallView(T, P, made, { labels, sound, crew, s, name, materials =
   };
 }
 
-/** ctx: { K, museum, at (the door outside), low, onStep(room, dt), near(room, out), onLeave(room, back) } -> the room, or null when the visitor has gone elsewhere */
+/** ctx: { K, museum, at (the door outside), low, canEnter?, onStep(room, dt), near(room, out), onLeave(room, back) } -> the room, or null when the visitor has gone elsewhere */
 export async function enterMuseum({ K, museum, at, low, ...calls }) {
   const valid = visitor(K), { THREE: T } = K, { st: s } = K.G(), layout = await museum.interior?.();
-  if (!valid() || !K.onFoot() || Math.hypot(s.pos.x - at.x, s.pos.z - at.z) > 6) return null;
+  if (!valid() || !K.onFoot() || Math.hypot(s.pos.x - at.x, s.pos.z - at.z) > 6 || (calls.canEnter && !calls.canEnter())) return null;
   const P = layout ? layout.plan(museum) : planMuseum(museum), job = stepper((layout?.fit || fitOut)(P, createSink));
   return enterRoom({
     K, ...calls, work: job.work, door: { ...at, kind: 'museum', id: museum.id },

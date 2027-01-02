@@ -280,7 +280,7 @@ const { acts } = JSON.parse(src('../data/life.json'));
   const { registerHooks } = await import('node:module');
   const baseURI = 'https://places.invalid/', site = { id: 'visit-test', lat: 37.5665, lon: 126.978, r: 100 };
   const hooks = registerHooks({ load(url, ctx, next) {
-    if (url !== baseURI + 'places/visit-test.js') return next(url, ctx);
+    if (url !== baseURI + 'places/visit-test.js' && url !== baseURI + 'places/visit-next.js') return next(url, ctx);
     return { format: 'module', shortCircuit: true, source: 'export function create(K) { return K.g.build(K); }' };
   } });
   const wait = () => new Promise(setImmediate), frames = [], walls = new Set(), old = SITES.slice();
@@ -554,6 +554,40 @@ const { acts } = JSON.parse(src('../data/life.json'));
     game.st.metro = null;
     provider.near(0, 0, []); await wait(); check(1);
     look(181, 0); check(0);
+    // A site can cover the same block as a second place. A failed scan
+    // must not leave half a menu or stop the next place from being heard.
+    {
+      const nextSite = { ...site, id: 'visit-next' };
+      SITES.push(nextSite);
+      let broken = true, reports = 0;
+      console.warn = (tag, id, err) => {
+        assert.equal(id, site.id);
+        assert.equal(err.message, '미완성 안내');
+        reports++;
+      };
+      game.build = K => {
+        add(K);
+        const prompt = { x: K.p.x, z: K.p.z, r: 2, label: K.site.id };
+        return { near(x, z, out) {
+          K.prompt(out, prompt);
+          if (broken && K.site.id === site.id) throw Error('미완성 안내');
+        } };
+      };
+      look(0, 0); await wait(); check(2);
+      const scan = () => {
+        const out = [{ label: 'street' }];
+        provider.near(0, 0, out);
+        return out.map(c => c.label);
+      };
+      assert.deepEqual(scan(), ['street', nextSite.id]);
+      assert.deepEqual(scan(), ['street', nextSite.id]);
+      assert.equal(reports, 1, 'report once per visit');
+      check(2);
+      broken = false;
+      assert.deepEqual(scan(), ['street', site.id, nextSite.id], 'the next scan can recover in place');
+      look(181, 0); check(0);
+      SITES.pop();
+    }
     // 생성에 실패해도 이탈 전까지 매번 다시 만들거나 프레임을 돌리지 않는다.
     console.warn = (tag, id, err) => { assert.equal(err.message, '검사용 중단'); warnings++; };
     game.build = K => { tries++; add(K); throw Error('검사용 중단'); };

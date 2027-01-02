@@ -25,7 +25,7 @@ export async function create(K) {
     delete p.trim; p.acc = {};
     return { gear: { outfit: { wear: ['leggings #16222b', 'track-top #164251'], shoes: 'ankle-boots #141c21' } } };
   } };
-  let line = 0, sea = null, me = null, spot = null, landing = null, told = 0, pose = '';
+  let line = 0, sea = null, me = null, spot = null, landing = null, carried = null, told = 0, pose = '';
   /** the place of (u, v) in the world, and (u, v) of a place */
   const world = (u, v) => [F.x + F.ox * u - F.oz * v, F.z + F.oz * u + F.ox * v], uv = (x, z) => [(x - F.x) * F.ox + (z - F.z) * F.oz, -(x - F.x) * F.oz + (z - F.z) * F.ox];
   const wet = (x, z) => G().coverAt(x, z) === 3;
@@ -66,12 +66,19 @@ export async function create(K) {
       if (!ready()) return;
       // Only one button reaches E or a tap. Never put advice ahead of the actual action.
       if (rented() && atShore()) {
-        if (open()) offer(S.P.x, S.P.z, 3, '🌊', launch, enter);
-        else offer(S.P.x, S.P.z, 3, '🏄', info, about);
+        if (!open()) return offer(S.P.x, S.P.z, 3, '🏄', info, about);
+        // A tap can span two scans while the surfer is still walking. Keep
+        // the same board only until a ride, a new day, a teleport or a change of renter.
+        if (!carried || carried.day !== S.day.n || !carried.current()) carried = { day: S.day.n, current: visitor(K) };
+        const pass = carried;
+        const action = offer(S.P.x, S.P.z, 3, '🌊', launch, () => {
+          if (pass === carried && pass.day === S.day.n && pass.current()) return enter();
+        });
+        if (action) action.s = pass;
       } else if (!open()) offer(spot.x, spot.z, rackRadius, '🏄', info, about);
       else if (!rented()) offer(spot.x, spot.z, rackRadius, '🎫', borrow, rent, price);
     },
-    leave() { me = null; sea = null; spot = null; landing = null; },
+    leave() { me = null; sea = null; spot = null; landing = carried = null; },
   });
   const swell = () => {
     const live = G().weather?.liveData;
@@ -141,7 +148,7 @@ export async function create(K) {
       rememberDay(K.kept, 'rent', S.day.n); K.save(); sound('chae', .3);
       if (direct && S.quick()) return enter();
       K.say('🏄 보드와 슈트를 빌렸습니다. 물가로 가서 바다로 들어가세요');
-    });
+    }, direct);
   }
 
   const moved = o => { const p = G().st.pos; return hypot(p.x - o.x, p.z - o.z) > 60; }, say = (text, slots, gap = 0) => { if (S.t - told < gap) return; told = S.t; K.say(text, slots); };
@@ -225,7 +232,7 @@ export async function create(K) {
         if (m.mode === 'out') K.say(m.best ? '🏄 물가로 나왔습니다. 오늘 가장 긴 파도타기 {far}m. 보드는 오늘 하루 다시 쓸 수 있습니다' : '🏄 물가로 나왔습니다. 보드는 오늘 하루 다시 쓸 수 있습니다', { far: round(m.best?.far || 0) });
       },
     });
-    if (!r) return; landing = null; me = m; pose = ''; r.act.off = true; G().st.costume ||= suit; sound('slosh', .4);
+    if (!r) return; landing = carried = null; me = m; pose = ''; r.act.off = true; G().st.costume ||= suit; sound('slosh', .4);
     K.say(S.touch ? '🌊 스틱을 위로 미세요. 서퍼들까지 저어 가세요. 해변에 닿으면 내려요.'
       : '🌊 W를 길게 누르세요. 서퍼들까지 저어 가세요. 해변에 닿으면 내려요.');
   }

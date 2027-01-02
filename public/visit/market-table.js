@@ -196,6 +196,9 @@ export function takeSeat(spot, { back = .46, up = null, ready = null } = {}) {
   const end = () => { if (st.seat === ctl) st.seat = null; if (!ctl.over) { ctl.over = true; up?.(); } return false; };
   function ctl(dt = 1 / 60) {
     if (ctl.over || st.mode !== 'walk' || hypot(P.x - spot.x, P.z - spot.z) > 5) return end(); if (last && hypot(P.x - last[0], P.z - last[1]) > 1) return end();          // carried off by something else
+    // First in-range tick only. A counter may already have charged for
+    // this meal, so a failed parking save must not revoke the seat.
+    if (!last) st.parkBike?.();
     const key = MOVE.some(k => g.keys?.has(k)); age += dt; let v = 0;
     if (key && phase === 'walk' && age > .15) return end(); if (key && phase !== 'walk') phase = 'leave';
     if (phase === 'walk') {

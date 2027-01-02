@@ -141,7 +141,7 @@ function spoonShape(T,chop) {
   return g;
 }
 
-export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N, room, O, name, kind, sk, J, hourNow, T, fmt, THREE, LAYER, low, dayMul = 1, shop, admission }) {
+export function shopPeople({ online, diners, arrivalTime, now = Date.now, occupied, G, N, room, O, name, kind, sk, J, hourNow, T, fmt, THREE, LAYER, low, dayMul = 1, shop, admission }) {
   const C = J.crowd || {}, curve = C[sk] || C[kind] || C.def || [[0, 24, 0.3]], stayR = (C.stay || {})[sk] || (C.stay || {})[kind] || [120, 300];
   const ageW = (C.age || {})[sk] || (C.age || {})[kind];
   const party = (C.party || {})[sk] || (C.party || {})[kind] || [1];
@@ -221,8 +221,9 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
   const door = room.door, inDoor = [door[0], door[1] - 0.3];
   // 좌석을 배정하는 손님과 같은 장부. 탭 직전 들어온 일행, 일어났다가 다시 앉은 경우를 구별한다.
   // A chair of a friend playing together (online/place.js) is taken too, and their table is left to them and the player.
-  const mate = s => !!seatedAt(s.x, s.z), ours = t => friends().length > 0 && t.some(s => s === mine?.seat || mate(s));
-  const taken = (x, z) => !!seatedAt(x, z) || seats.some(s => s.who && hypot(s.x - x, s.z - z) < 0.2) || P.some(p => p.mode !== 'sit' && hypot(p.x - x, p.z - z) < 0.35);
+  const busySeat = (x, z) => !!seatedAt(x, z, undefined, online);
+  const mate = s => busySeat(s.x, s.z), ours = t => friends(online).length > 0 && t.some(s => s === mine?.seat || mate(s));
+  const taken = (x, z) => busySeat(x, z) || seats.some(s => s.who && hypot(s.x - x, s.z - z) < 0.2) || P.some(p => p.mode !== 'sit' && hypot(p.x - x, p.z - z) < 0.35);
   const owner = N.life, sv = G.life?.state, world = G.manifest?.worldId;
   const key = me && sv && (kind === 'cafe' || kind === 'rest') && Number.isFinite(shop?.x) && Number.isFinite(shop?.z)
     ? JSON.stringify([world, me, sk, round(shop.x * 10), round(shop.z * 10), name]) : null;
@@ -252,7 +253,7 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
       }
     }
   }
-  let familiar = last && rememberedSeat(), mine;
+  let familiar = last && rememberedSeat(), mine, porder = null;
   const previous = familiar;
   // One venue per address, even for two branches of the same cafe.
   // Like the indoor crowd, stays are in shortened seconds. During an
@@ -319,11 +320,21 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
       for (const [id] of g.people) if (!used.has(id)) { returning.set(id, null); used.add(id); }
     }
   }
-  const shared = peer && visits.find(r => r.length === 8 && r[5] === peer.uuid && Number.isInteger(r[7]));
+  // The receipt belongs to this pair at this shop. The chairs can be
+  // occupied on a later visit without changing what they ate together.
+  const shared = peer && visits.find(r => r.length === 8 && r[5] === peer.uuid &&
+    Number.isInteger(r[6]) && Number.isInteger(r[7]) && r[6] !== r[7] && seats[r[6]] && seats[r[7]]);
   let guest, repeat = false;
   const together = s => guest && tableOf(s) === tableOf(guest.seat) && N.canContact?.(guest.c.uuid) !== false;
   function stand() {
     if (!mine) return;
+    // Only interrupt work on this order. During cooking the server may
+    // be serving a different party. Invalidate any outstanding route too.
+    if (porder?.stage === 'taking' || porder?.stage === 'bringing') {
+      server.goT = server.pts = server.then = server.after = null;
+      server.mode = 'stand'; server.st = 'work'; server.wait = 0;
+    }
+    porder = null;
     mine.seat.who = null; mine = null;
     if (guest) { guest.q.table = null; guest.recallAt = -Infinity; }
   }
@@ -347,7 +358,7 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
       guest = null; foodDirty = true;
     } else if (guest) {
       if (!guest.table && repeat && seat.i === shared[7]) guest.recallAt = clock;
-      guest.q.table = guest.table ||= {again:repeat,last:repeat && shared[4]};
+      guest.q.table = guest.table ||= {again:repeat,last:typeof shared?.[4] === 'string' && shared[4]};
       guest.toward = max(-.62,min(.62,ang(atan2(seat.x-guest.x,seat.z-guest.z) - guest.seat.yaw)));
     }
     return true;
@@ -673,17 +684,23 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
   reTarget();
   if (lastRoom) resume();
   // One ordinary customer slot and one empty table.
-  if (peer && target < seats.length && seated() < cap) {
+  function findPair() {
     const empty = [...groups.values()].filter(t => t.length >= 2 && t.every(s => !taken(s.x,s.z)));
     const distance = s => hypot(s.x-door[0],s.z-door[1]);
     const pair = shared && seats[shared[7]];
     const seat = [pair, familiar].find(s => s && empty.includes(tableOf(s))) ||
       empty.flat().sort((a,b) => distance(a) - distance(b))[0];
-    if (seat && N.takeCompanion(shop,false,admission)?.uuid === peer.uuid) {
-      const sides = tableOf(seat).filter(s => s !== seat);
-      const prior = seat === pair && sides.find(s => s.i === shared[6]);
-      const s = prior || sides.sort((a,b) => hypot(a.x-seat.x,a.z-seat.z) - hypot(b.x-seat.x,b.z-seat.z))[0];
-      repeat = !!prior; familiar = seat;
+    if (!seat) return;
+    const sides = tableOf(seat).filter(s => s !== seat);
+    const prior = seat === pair && sides.find(s => s.i === shared[6]);
+    const other = prior || sides.sort((a,b) => hypot(a.x-seat.x,a.z-seat.z) - hypot(b.x-seat.x,b.z-seat.z))[0];
+    return { seat, other, again:!!prior };
+  }
+  if (peer && target < seats.length && seated() < cap) {
+    const pair = findPair();
+    if (pair && N.takeCompanion(shop,false,admission)?.uuid === peer.uuid) {
+      repeat = pair.again; familiar = pair.seat;
+      const s = pair.other;
       guest = s.who = add(peer, {x:s.x,z:s.z,yaw:s.yaw,role:'cust',mode:'sit',st:'company',p:{seat:s,recallAt:-Infinity,bitePhase:0,focus:0}});
     }
   }
@@ -841,7 +858,6 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
     else go(p, pay[0], pay[1], settle);
   }
   // 플레이어 주문: 직원이 자리로 와서 받고(take), 조리(cook) 뒤 가져온다(bring). 직원이 없는 가게면 false (부른 쪽이 잠시 뒤 처리)
-  let porder = null;
   function orderFor(x, z, cb) {
     if (!server) return false;
     let best = seats[0], bd = 1e9; for (const s of seats) { const d = hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } }
@@ -916,7 +932,23 @@ export function shopPeople({ diners, arrivalTime, now = Date.now, occupied, G, N
     people.forEach((p, i) => { const q = to[i]; q.who = p; p.seat = q; p.x = q.x; p.z = q.z; p.yaw = q.yaw; p.glance = 0; if (p.grp) p.grp.tb = to; }); foodDirty = true;
   }
   function update(dt, lx, lz) {
-    if ((lookT -= dt) <= 0) { lookT = .5; if (friends().length) for (const s of seats) if (s.who && s.who !== true && mate(s)) makeWay(s); }
+    if ((lookT -= dt) <= 0) {
+      lookT = .5;
+      if (friends(online).length) {
+        // The room can finish loading after someone else has sat down.
+        // Move the invitation, never a meal or the player.
+        if (guest && familiar && !mine && !guest.table && !guest.q.held && (mate(familiar) || mate(guest.seat))) {
+          const pair = findPair();
+          if (pair) {
+            guest.seat.who = null;
+            const s = pair.other;
+            s.who = guest; guest.seat = s; guest.x = s.x; guest.z = s.z; guest.yaw = s.yaw;
+            familiar = pair.seat; repeat = pair.again;
+          }
+        }
+        for (const s of seats) if (s.who && s.who !== true && mate(s)) makeWay(s);
+      }
+    }
     if (dresser) dressing(dresser); own ??= pairUp(); if (own.p && dresser?.p !== own.p && own.p.mode === 'stand') dressing({ ...own, working: sin(clock * .5) > -.6 });
     clock += dt; crew.update(dt, lx, lz); if (said) { const on = clock < said.end; said.p.q.murmur = on ? '.' : ''; if (!on) said = null; }
     if (porder?.stage === 'cook' && (porder.t -= dt) <= 0) porder.stage = 'ready';

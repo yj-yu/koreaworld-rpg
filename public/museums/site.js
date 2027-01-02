@@ -1,36 +1,47 @@
 // One museum while the player is near its door: the board with the hours, the way in, what a visitor can read inside, and closing time. Entry is free.
+import { visitor } from '../lib/visitor.js';
 import { makeKit } from '../visit/kit.js';
 import { pause } from '../visit/pause.js';
-import { createDay } from '../visit/east/when.js';
+import { createVisitDay } from '../visit/visit-day.js';
 import { createPorch } from './porch.js';
 import { hoursOn, stateOf } from './rules.js';
 import { boardLines, closedText, deskLines, hallLines, pieceLines } from './text.js';
 import { createYard } from './yard.js';
 const { hypot } = Math;
-const TICK = .5, READ = 2600, WARN = 1 / 6; // seconds between two looks at the clock; ms for a line; hours before closing time
+const REACH = 6, TICK = .5, READ = 2600, WARN = 1 / 6; // seconds between two looks at the clock; ms for a line; hours before closing time
 
 export function createSite({ THREE, scene }, museum) {
-  const K = makeKit({ THREE, scene, place: { id: 'museum-' + museum.id } }), { gate: at } = museum, clock = createDay(), built = [at.portal && createPorch(K, at), createYard(K, museum.yard || [])].filter(Boolean);
+  const K = makeKit({ THREE, scene, place: { id: 'museum-' + museum.id } }), { gate: at } = museum, clock = createVisitDay(), built = [at.portal && createPorch(K, at), createYard(K, museum.yard || [])].filter(Boolean);
   let day, state, left = 0, room = null, entering = false, reading = null, warned = false, dead = false;
   function look() { day = clock.step(K.hour(), Date.now()); state = stateOf(museum, day); }
   look();
   const hours = () => hoursOn(museum, day);
 
   /** a new reading takes the place of the one before */
-  async function read(lines) {
+  async function read(lines, valid) {
     const mine = reading = {};
-    for (const [text, slots] of lines) { if (K.signal.aborted || reading !== mine) return; K.say(text, slots); await pause(K.signal, READ); }
+    for (const [text, slots] of lines) { if (K.signal.aborted || reading !== mine || valid && !valid()) return; K.say(text, slots); await pause(K.signal, READ); }
   }
-  async function enter() {
-    if (room || entering || dead || !K.onFoot()) return;
-    look();
-    if (state !== 'open') return;
+  function atGate() {
+    const same = visitor(K), trip = K.G().st.activityTrip, date = day.n;
+    return () => {
+      if (dead || !same() || !K.onFoot()) return false;
+      look();
+      const { pos, activityTrip } = K.G().st;
+      // Keep the admission granted before last entry, but never past closing.
+      return (state === 'open' || (entering && state === 'late')) &&
+        date === day.n && trip === activityTrip && hypot(at.x - pos.x, at.z - pos.z) <= REACH;
+    };
+  }
+  async function enter(here = atGate()) {
+    if (room || entering || !here()) return;
+    reading = null;
     entering = true;
     try {
       const { enterMuseum } = await import('./room.js');
-      if (dead) return;
+      if (!here()) return;
       const g = K.G(), low = !!g.mobile?.lowSpecActive || g.env?.quality === 'low';
-      room = await enterMuseum({ K, museum, at, low, onStep, near: inside, onLeave });
+      room = await enterMuseum({ K, museum, at, low, canEnter: here, onStep, near: inside, onLeave });
       if (dead) room?.leave(true);
       if (!room || room.over) { room = null; return; }
       warned = false;
@@ -80,11 +91,15 @@ export function createSite({ THREE, scene }, museum) {
     near(x, z, out) {
       if (room || entering || !K.onFoot()) return;
       for (const q of museum.yard || []) { const far = hypot(q.x - x, q.z - z); if (far < q.reach) out.push({ kind: 'visit', x: q.x, z: q.z, d: far, r: q.reach, low: -4, icon: '🔍', label: K.L('{name} 살펴보기', { name: K.L(q.ko) }), run: () => read(pieceLines(q, K.L)) }); }
-      const d = hypot(at.x - x, at.z - z), r = 6, name = { name: K.L(museum.ko) };
+      const d = hypot(at.x - x, at.z - z), r = REACH, name = { name: K.L(museum.ko) };
       if (d > r) return;
-      const add = (k, icon, label, run) => out.push({ kind: 'visit', x: at.x, z: at.z, d: d + k, r: r + k, low: -4, icon, label: K.L(label, name), run });
-      if (state === 'open') add(0, '🏛️', '{name} 들어가기 (무료)', enter); else add(0, '🚧', '{name}: 닫힌 까닭 보기', () => K.say(...closedText(state, hours())));
-      add(.1, '🪧', '{name} 이용 안내 보기', () => read(boardLines(museum, hours(), K.L)));
+      const board = { name: museum.ko, label: K.L('{name} 이용 안내 보기', name),
+        run: valid => read(boardLines(museum, hours(), K.L), valid) };
+      const add = (icon, label, run) => out.push({ kind: 'visit', x: at.x, z: at.z, d, r, low: -4, icon, label: K.L(label, name), run, board });
+      if (state === 'open') {
+        const here = atGate();
+        add('🏛️', '{name} 들어가기 (무료)', () => enter(here));
+      } else add('🚧', '{name}: 닫힌 까닭 보기', () => K.say(...closedText(state, hours())));
     },
     dispose() { dead = true; room?.leave(true); for (const b of built) b.dispose(); K.clear(); },
   };

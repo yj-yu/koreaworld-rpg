@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { placesToStop, createService, WAIT, SEARCH } from '../public/traffic-ext/called-taxi.js';
 import { stopsNear, KINDS } from '../public/traffic-ext/dispatch.js';
+import { card } from '../public/life/carried.js';
 import { repaint } from '../public/traffic-ext/patrol-cabin.js';
 
 const line = (x0, z0, x1, z1, o = {}) => { const L = Math.hypot(x1 - x0, z1 - z0), dx0 = (x1 - x0) / L, dz0 = (z1 - z0) / L; return { x0, z0, L, w: 10, c: 2, stopS: -1, dx0, dz0, dx1: dx0, dz1: dz0, ...o }; };
@@ -49,6 +50,53 @@ function world({ road = true, model = false } = {}) {
 }
 { // 치울 때도 한 번
   const w = world(); await w.go(2); w.S.dispose(); w.S.dispose(); assert.deepEqual(w.ends, [['left', 0]]); assert.equal(w.st.stay, null);
+}
+{ // Stay at the same rear door while parking and remounting a shared bike.
+  const w = world(), calls = [], show = card.show;
+  const model = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 4.7));
+  body.name = 'body'; model.add(body);
+  model.userData.seats = [[.4, .5, .3], [-.4, .5, .3], [.4, .5, -.8], [-.4, .5, -.8]];
+  globalThis.__game.fleet = { model: () => model, specs: { sedan_mid: { height: 1.5 } } };
+  card.show = prompt => calls.push(prompt);
+  try {
+    await w.go(.1);
+    w.runs[0].o.onStop(w.runs[0]);
+    await w.go(2);
+    assert.equal(w.job.state, 'waiting');
+    const [x, z] = w.job.car.at(...w.job.car.stand(3));
+    w.st.pos.set(x, 0, z);
+    w.st.bike = true;
+    await w.go(1);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].onPress, null);
+    w.st.bike = false;
+    await w.go(1);
+    assert.equal(calls.length, 2, 'dismount updates the prompt once without walking away');
+    const first = calls[1].onPress;
+    w.st.bike = true; first(); w.st.bike = false;
+    await w.go(.1);
+    assert.equal(w.job.state, 'waiting', 'do not queue a press while cycling');
+    first(); w.st.bike = true; // Changed after pressing, before the next frame.
+    await w.go(1);
+    assert.equal(w.job.state, 'waiting');
+    assert.equal(calls.length, 3);
+    assert.equal(calls[2].onPress, null);
+    w.st.parkBike = () => true;
+    w.st.bike = false; // A fall has not released the saddle.
+    await w.go(1);
+    assert.equal(calls.length, 3);
+    w.st.parkBike = null;
+    await w.go(1);
+    first();
+    await w.go(.1);
+    assert.equal(w.job.state, 'waiting', 'ignore an earlier boarding button');
+    assert.equal(calls.length, 4);
+    calls[3].onPress();
+    await w.go(.1);
+    assert.equal(w.job.state, 'boarding');
+    assert.equal(w.st.stay, w.job);
+    assert.deepEqual(w.ends, []);
+  } finally { card.show = show; w.S.dispose(); }
 }
 assert.ok(WAIT >= 120, '걸어갈 시간');
 

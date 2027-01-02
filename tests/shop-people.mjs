@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
+import { open as openRoom, lend, roomId } from '../public/online/place.js';
 import { shopEntry, serviceMenu, pastChairs } from '../public/interact/city-interact.js';
 
 const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : t[k] ?? (() => {})), set: (t, k, v) => ((t[k] = v), true) });
@@ -301,10 +302,10 @@ for (const sk of ['cafe','food']) {
   assert.equal(friend.activity,sk==='cafe'?'cafe_break':'lunch_local');
   assert.equal(friend.table.again,false);
   const table = friend.table; assert.ok(!table.last && !table.served);
-  function watch(v,q,frames=48) {
+  function watch(v,q,frames=48,at=s) {
     let nods=0, down=false, turn=0, lean=0;
     for (let i=0;i<frames;i++) {
-      v.sp.update(.05,...s);
+      v.sp.update(.05,...at);
       assert.equal(q.tableYaw,q.yaw);
       if (q.nod>.1 && !down) nods++;
       down=q.nod>.1;
@@ -402,7 +403,7 @@ for (const sk of ['cafe','food']) {
   close(packed);
   // The same regular comes back alone, changes chairs and orders something
   // else. Keep their friend's memory separate from the new menu shortcut.
-  const evening = (at=shop) => open(sk,21.8,name,{G,N,shop:at,low:true,dayMul:0});
+  const evening = (at=shop, online) => open(sk,21.8,name,{G,N,shop:at,online,low:true,dayMul:0});
   function finish(v,dish) {
     const receipt=v.sp.ticket(dish);
     order.forEach(receipt);
@@ -437,6 +438,59 @@ for (const sk of ['cafe','food']) {
   close(separate);
   N.canContact=contact;
   N.takeCompanion=()=>peer;
+  // Another player has taken the old chair. The table is different,
+  // but the friend knows what we ate together, not my last solo order.
+  let priorChair = s;
+  const online = {id:roomId('shop'+sk,name,shop.x,shop.z), at:{x:shop.x,z:shop.z}};
+  let moved, leave;
+  try {
+    // Staff and regulars get seats before the loading screen opens
+    // this room to the network. The other player is already inside.
+    lend(p => p.id === online.id && p.at.x === shop.x && p.at.z === shop.z
+      ? [{x:priorChair[0], z:priorChair[1], sit:true}] : []);
+    const elsewhere = evening(shop,{...online, id:'elsewhere'});
+    assert.equal(elsewhere.sp.seatLabel(...s),J.t.sitWith);
+    close(elsewhere);
+    const claimed = evening(shop,online);
+    assert.ok(claimed.sp.taken(...s) && !claimed.sp.sit(...s));
+    assert.notEqual(claimed.sp.seatLabel(...s),J.t.sitWith);
+    close(claimed);
+    // While shaders load, a peer can sit in either half of the pair.
+    for (const old of [s,companion]) {
+      priorChair = [500,500];
+      const waiting = evening(shop,online);
+      assert.equal(waiting.sp.seatLabel(...s),J.t.sitWith);
+      const seatsBefore = admitted;
+      priorChair = old;
+      const done = openRoom(online);
+      try {
+        for (let i=0;i<12;i++) waiting.sp.update(.05,0,0);
+        assert.notEqual(waiting.sp.seatLabel(...s),J.t.sitWith,'room changed during loading');
+        const free = waiting.room.seats.find(p => waiting.sp.seatLabel(...p) === J.t.sitWith);
+        assert.ok(free && waiting.sp.sit(...free) && waiting.sp.tableTalk(true));
+        assert.equal(admitted,seatsBefore,'still the same invitation');
+      } finally { close(waiting); done(); }
+    }
+    priorChair = companion;
+    moved = evening(shop,online);
+    assert.notEqual(moved.sp.seatLabel(...s),J.t.sitWith,'the other player was seated first');
+    leave = openRoom(online);
+    const next = moved.room.seats.find(p => moved.sp.seatLabel(...p) === J.t.sitWith);
+    assert.ok(next && moved.sp.taken(...priorChair) && moved.sp.sit(...next));
+    const friendHere = N.guests.find(q => q.npc === peer);
+    assert.ok(!friendHere.table.again, 'no claim to the same seat');
+    assert.equal(moved.sp.usual(), usual);
+    assert.equal(friendHere.table.last,'오늘의 메뉴');
+    const nods = () => watch(moved,friendHere,48,next).nods;
+    assert.equal(nods(),0);
+    moved.sp.ticket('오늘의 메뉴')('served');
+    assert.equal(nods(),1,'one nod on recognizing the dish');
+    moved.sp.ticket('오늘의 메뉴')('served');
+    assert.equal(nods(),0,'no second nod for a refill');
+  } finally {
+    if (moved) close(moved);
+    lend(null); leave?.();
+  }
   const reunion=evening();
   assert.equal(reunion.sp.seatLabel(...s),J.t.sitWith);
   assert.ok(reunion.sp.sit(...s));

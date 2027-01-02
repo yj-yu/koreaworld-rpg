@@ -33,6 +33,7 @@ export function create(K) {
     }
     return true;
   }
+  let ashore = null;
   // The paid ride starts within docking range. Ignore boarding taps
   // carried over to the next prompt, without delaying a forced stop.
   const canLand = boat => boat && mine === boat && boat.left <= R.HIRE - .75;
@@ -80,7 +81,7 @@ export function create(K) {
         else if (boat.left < R.HIRE - 5) offer(p.x, p.z, 1, '🌙', '나루로 돌아가기', land);
         return;
       }
-      if (!dock) return;
+      if (!dock || S.settling) return;
       offer(dock.x, dock.z, 4, '🌙', label(), boarding(false), fare);
       offer(...far(dock.u + 3), 3, '🌙', '월영교 시간표 보기', times);
     },
@@ -106,11 +107,13 @@ export function create(K) {
   const label = () => open() ? '달빛 배 타기 {w}원' : '월영교 시간표 보기';
   const away = () => K.say('🌙 지금은 나루에서 안전하게 출발할 수 없습니다');
   const closed = () => K.say(rough() ? '🌙 비나 눈이 오거나 바람이 강하면 달빛 배는 쉽니다' : '🌙 달빛 배는 평일 12~23시, 토요일 11~24시, 일요일 10~23시에 탑니다');
-  S.direct?.(offer => offer('🌙', label(), boarding(true), fare));
-  S.guide?.(() => dock && { x: dock.x, z: dock.z, r: 4, label: K.L(label(), fare) });
+  S.direct?.(offer => { if (!S.settling) offer('🌙', label(), boarding(true), fare); });
+  S.guide?.(() => dock && !S.settling ? { x: dock.x, z: dock.z, r: 4, label: K.L(label(), fare) } : null);
   function boarding(quick) {
     const current = onVisit(K), trip = G().st.activityTrip, pier = dock, day = S.day.n, quoted = open();
-    const here = () => current() && S.on && day === S.day.n && pier === dock && K.onFoot() && !S.ride &&
+    // A boarding offer shown before a completed hire stays spent after the pause.
+    const previous = ashore;
+    const here = () => previous === ashore && !S.settling && current() && S.on && day === S.day.n && pier === dock && K.onFoot() && !S.ride &&
       (quick ? trip === G().st.activityTrip && S.quick() : hypot(S.P.x - pier.x, S.P.z - pier.z) < 4);
     return () => {
       if (!here()) return;
@@ -119,28 +122,41 @@ export function create(K) {
       return hire(here, quick);
     };
   }
-  function hire(here, quick) { return S.act(async live => {
+  async function hire(here, quick) {
+    if (S.busy) return;
     const x = dock.wx + sin(dock.yaw) * 3, z = dock.wz + cos(dock.yaw) * 3;
     const safe = () => free(x, z) && free(x + sin(dock.yaw) * 1.7, z + cos(dock.yaw) * 1.7) && S.free(...far(dock.u + 1.5));
-    const valid = () => live() && here() && open() && safe();
     if (!safe()) return away();
-    if (!await K.pay(R.PRICE, valid)) {
-      if (live() && here()) {
-        if (!open()) return closed();
-        if (!safe()) return away();
-        K.say('가진 돈이 모자랍니다');
-      }
-      return;
-    }
-    if (!live() || !here()) return;
+    await S.board(dock, 4, R.PRICE, () => here() && open() && safe(), () => {
+      if (here()) launch(x, z, quick);
+    });
+    // A shift in the weather or at the pier can cancel the order while
+    // the wallet loads. Report it only to the visitor who is still here.
+    if (!here()) return;
+    if (!open()) return closed();
+    if (!safe()) away();
+  }
+  function launch(x, z, quick) {
     globalThis.__koopSfx?.cue?.('card_pay', .4); const b = mine = Object.assign(R.createBoat(x, z, dock.yaw), { left: R.HIRE }), look = new THREE.Vector3(); let warned = false;
-    const ride = startRide(S, { sit: BENCH, gear: { is: 'moonboat' }, arg: { poseRide: fitPassenger(a => S.ride?.act.arg === a) }, free: Infinity, leave(o) { mine = null; const [x, z] = far(dock.u + 1.5); o.x = x; o.z = z; S.P.set(x, S.ground(x, z), z); }, place(dt, o) {
-      G().camera.getWorldDirection(look); const k = G().keys, slow = k?.has('KeyS') || k?.has('ArrowDown'); b.left -= dt; if (b.step(dt, Math.atan2(look.x, look.z), slow ? 0 : 1.5, free) === 'bump') { sound('slosh', .5); K.say('물이 얕거나 다리 기둥이 가깝습니다. 다른 쪽을 보세요'); }
-      o.x = b.x - sin(b.yaw) * BACK; o.z = b.z - cos(b.yaw) * BACK; o.y = y0 + FLOOR + bob(S, 9); o.yaw = b.yaw; if (b.left < 25 && !warned) { warned = true; K.say('🌙 곧 돌려줄 시간입니다. 배가 나루로 돌아갑니다'); } return b.left > 0; } });
+    const ride = startRide(S, { sit: BENCH, gear: { is: 'moonboat' }, arg: { poseRide: fitPassenger(a => S.ride?.act.arg === a) }, free: Infinity,
+      leave(o, interrupted) {
+        mine = null;
+        if (interrupted) return;
+        // The same button at the landing would otherwise buy the next 150 seconds.
+        ashore = { until: S.t + .75, current: onVisit(K) };
+        const [x, z] = far(dock.u + 1.5); o.x = x; o.z = z; S.P.set(x, S.ground(x, z), z);
+      },
+      place(dt, o) {
+        G().camera.getWorldDirection(look); const k = G().keys, slow = k?.has('KeyS') || k?.has('ArrowDown'); b.left -= dt; if (b.step(dt, Math.atan2(look.x, look.z), slow ? 0 : 1.5, free) === 'bump') { sound('slosh', .5); K.say('물이 얕거나 다리 기둥이 가깝습니다. 다른 쪽을 보세요'); }
+        o.x = b.x - sin(b.yaw) * BACK; o.z = b.z - cos(b.yaw) * BACK; o.y = y0 + FLOOR + bob(S, 9); o.yaw = b.yaw; if (b.left < 25 && !warned) { warned = true; K.say('🌙 곧 돌려줄 시간입니다. 배가 나루로 돌아갑니다'); } return b.left > 0;
+      },
+    });
     if (!ride) { mine = null; return; } if (quick) G().st.camYaw = dock.yaw + PI; ride.act.off = true; K.say(S.once('boat', 40) ? '🌙 배는 바라보는 쪽으로 천천히 갑니다. 다리 아래로도 지나가 보세요' : '🌙 배는 바라보는 쪽으로 갑니다');
-  }); }
+  }
   function times() { const n = nextOf(R.LIGHT, S.day); if (n) K.say('🌙 다음 미디어아트는 {m}월 {d}일 {w}요일 {t}, 분수는 4월부터 10월까지 12시, 14시, 18시, 20시', { m: n.date.m, d: n.date.d, w: K.L(DOW[n.date.dow]), t: clock(n.row.from) }); }
-  return S.expose({ light, jets, fleet, get dock() { return dock; }, get mine() { return mine; } });
+  return S.expose({ light, jets, fleet, get dock() { return dock; }, get mine() { return mine; },
+    get settling() { return !!ashore && S.t < ashore.until && ashore.current(); },
+  });
 }
 /** a moon in its first days: thick in the middle, horns up. size: metres from the middle to a horn */
 const crescent = (size, thick, c = 0xffe08a) => Array.from({ length: 11 }, (_, i) => { const a = (i / 10 - .5) * 3.9, k = Math.cos((i / 10 - .5) * PI) * thick + .006; return [sin(a) * size, -cos(a) * size, 0, k, k, c]; });

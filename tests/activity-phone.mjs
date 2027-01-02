@@ -145,7 +145,14 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
     await press(action);
     await page.evaluate(() => step(5));
   }
-  assert.deepEqual((await snapshot()).slice(2), ['done', 100000, true]);
+  const lifting = await snapshot();
+  assert.deepEqual(lifting.slice(2), ['done', 100000, true]);
+  assert.match(lifting[1], lang === 'ko' ? /올리는 중/ : /Landing the trout/);
+  await press(action); // queued last pull while the fish is still in the hole
+  await page.evaluate(() => step(7));
+  const ready = await snapshot();
+  assert.deepEqual(ready.slice(2), ['done', 100000, true]);
+  assert.match(ready[1], lang === 'ko' ? /다시 미끼/ : /lure down again/);
   await press(action);
   await page.evaluate(() => step(7));
   assert.deepEqual((await snapshot()).slice(2), ['sink', 100000, true]);
@@ -217,6 +224,30 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
       await page.evaluate(() => step(8));
       assert.equal((await snapshot())[1], '환선굴에 들어가기');
     }
+    // The first arrow must remain visible above the hand button on small phones.
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(async () => {
+      const { LINE } = await import('/visit/namsangol.js');
+      const g = __game;
+      g.streamer.isChunkLoaded = g.coll.hasRoad = () => true;
+      await g.teleport(LINE.x, LINE.z + .28);
+      step(12);
+    });
+    await page.waitForFunction(() => !!__game.visit.get('namsangol'));
+    await page.evaluate(() => {
+      __game.visit.live.get('namsangol').kit.kst = () => new Date('2027-07-03T12:00:00Z');
+      step(15);
+    });
+    assert.match(await action.textContent(), /투호 던지기/);
+    await press(action);
+    await page.waitForFunction(() => { step(8); return !!document.querySelector('.ng-m'); });
+    await page.evaluate(() => step(6));
+    const meter = await page.locator('.ng-m').boundingBox(), hand = await action.boundingBox();
+    assert.match(await action.textContent(), /화살 놓기/);
+    assert.ok(meter.y >= 0 && meter.y + meter.height + 6 <= hand.y, 'tuho aim and release must not overlap');
+    await page.evaluate(() => { __game.visit.get('namsangol').stop(); step(4); });
+    await page.setViewportSize(viewport);
   }
   if (!capture) {
     // A place may only be named on a destination button, not in the title.
@@ -260,6 +291,28 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
     // The beginner walkthrough should never ask someone on a surfboard
     // to walk. Travel and the follow camera must not complete its steps.
     await page.waitForFunction(() => !document.body.classList.contains('ui-modal') && __game.st.activityTrip.close());
+    // The menu registers its capture listener first. Escape must still go
+    // to the active game, including the scorecard inside the game.
+    if (!touch) {
+      await page.evaluate(async () => {
+        const [{ panel }, { Match }] = await Promise.all([
+          import('/grounds/kbo/panel.js'), import('/grounds/kbo/session.js')
+        ]);
+        const game = panel(new Match({ id: 'jamsil-baseball' }, 0, 1), {
+          close() { game.toggle(false); game.dispose(); }
+        });
+        game.show(true);
+        game.toggle(true);
+      });
+      const screen = page.locator('#kbo-view .kb-screen'), book = screen.locator('.kb-dialog');
+      await page.keyboard.press('b');
+      assert.ok(await book.isVisible());
+      await page.keyboard.press('Escape');
+      assert.ok(await screen.isVisible() && !await book.isVisible());
+      await page.keyboard.press('Escape');
+      assert.equal(await screen.count(), 0);
+      assert.equal(await page.evaluate(() => __game.ui.isOpen), false);
+    }
     await page.evaluate(() => __game.ui.startGuide());
     const coach = page.locator('#ui-coach.open');
     await coach.waitFor({ state: 'attached' });
@@ -320,6 +373,38 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
     assert.equal(await page.locator('#uc-n').textContent(), '1/3');
     await page.evaluate(() => { __game.st.pos.x += 4; });
     await page.waitForFunction(() => document.getElementById('uc-n').textContent === '2/3');
+    if (touch) {
+      // A folded bus wait used to intercept Skip during the first walk.
+      await page.evaluate(async () => {
+        const { installMessages } = await import('/ui/messages.js');
+        installMessages();
+        document.body.style.setProperty('--follow-y', 'calc(var(--hud-top) + 64px)');
+        const follow = document.createElement('button');
+        follow.id = 'npc-life-btn';
+        const bar = document.createElement('div');
+        bar.id = 'bus-bar';
+        bar.dataset.fold = '1';
+        bar.style.position = 'fixed';
+        bar.innerHTML = '<span>서울역버스환승센터<small>7016번 버스 약 4분 뒤 도착</small></span><div><button class="go">버스가 오면 타기</button></div>';
+        bar.querySelector('button').onclick = () => { bar.hidden = true; };
+        document.body.append(follow, bar);
+      });
+      const wait = page.locator('#bus-bar');
+      await page.waitForFunction(() => document.body.style.getPropertyValue('--line-h'));
+      const line = await wait.boundingBox(), guide = await coach.boundingBox();
+      assert.ok(line && guide && line.y + line.height + 9 <= guide.y, 'leave the bus button touch area above the guide');
+      await coach.locator('#uc-skip').tap();
+      assert.equal(await coach.isVisible(), false);
+      const phone = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 568 });
+      const board = wait.locator('button');
+      const left = await board.evaluate(el =>
+        el.getBoundingClientRect().left + parseFloat(getComputedStyle(el, '::after').left));
+      assert.ok(left >= 0, 'keep the entire wait button on the narrow screen');
+      await board.tap();
+      assert.equal(await wait.isVisible(), false);
+      await page.setViewportSize(phone);
+    }
     // On a quiet beach the folded heading is the only sign of the game.
     // Use a clean shoreline so that an earlier tour cannot supply any cards.
     await page.goto(url);

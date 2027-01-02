@@ -18,3 +18,9 @@ export function visitor(ctx) {
   const st = ctx.st ?? ctx.G().st, from = st.tpFrom, trip = trips.get(st), owns = samePlayer(ctx);
   return () => !ctx.signal?.aborted && !st.metro && trips.get(st) === trip && owns() && (ctx.st ?? ctx.G().st) === st && st.tpFrom === from;
 }
+
+// A walk-up ticket has no activityTrip. Both the city scan and the
+// action picker must still guard the gap after accepting its offer.
+export function visitOffer(c) {
+  return !!(c && (c.activity || c.placeId || c.board || c.kind === 'ride' || c.rideGate));
+}

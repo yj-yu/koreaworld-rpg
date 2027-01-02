@@ -1,3 +1,5 @@
+import { visitor } from '../lib/visitor.js';
+
 // The threshold follows all six bays of the landing, including terrain corrections.
 // Keep the outdoor model solid for traffic, flights and visitors still loading the hall.
 export function threshold(site, p) {
@@ -11,29 +13,32 @@ export function threshold(site, p) {
     if (u < ax || u > bx) continue;
     const z = az + ((bz - az) * (u - ax)) / (bx - ax);
     if (z - v < 0 || z - v > 2.65) return;
-    return { x: p.x, z: site.z + z, depth: z - v };
+    return { x: p.x, z: site.z + z, depth: z - v, bay: i };
   }
 }
 
 export function create(K) {
-  const { g } = K;
-  let pending = false,
+  const { g } = K, context = { G: () => g };
+  let pending,
     ready = true,
+    prompt,
     hall;
   const gate = () => !K.closed && K.onFoot() && !g.st.bike && threshold(g.landmarks?.get?.('gocheok-dome'), K.p);
-  async function enter() {
-    if (pending || !gate()) return;
-    pending = true;
+  async function enter(bay) {
+    if (pending || gate()?.bay !== bay) return;
     ready = false;
-    const from = g.st.tpFrom;
+    const current = visitor(context), trip = g.st.activityTrip;
+    const canEnter = () => current() && g.st.activityTrip === trip && gate()?.bay === bay;
+    pending = canEnter;
     try {
       const [{ openHall }, { buildDome }, { inside }] = await Promise.all([
         import('./hall.js'), import('./gocheok-hall.js'), import('../grounds/kbo/visit.js'),
       ]);
-      if (!gate() || from !== g.st.tpFrom) return;
+      if (!canEnter()) return;
       g.hands?.react?.('open_door', { seconds: 0.8 });
       await openHall(K, {
         name: '고척스카이돔',
+        canEnter,
         build: (T, opts) => buildDome(T, opts, () => hall, g.st),
         onEnter(h) {
           hall = h;
@@ -46,22 +51,29 @@ export function create(K) {
       });
     } catch (e) {
       console.warn('[places] gocheok', e);
-      if (!K.closed) K.toast('문이 열리지 않아요. 잠시 뒤에 다시 와 주세요');
+      if (canEnter()) K.toast('문이 열리지 않아요. 잠시 뒤에 다시 와 주세요');
     } finally {
-      pending = false;
+      pending = null;
     }
   }
   return {
+    get busy() { return !!pending?.(); },
     near(x, z, out) {
       const door = gate();
-      if (door && !pending) K.prompt(out, { ...door, r: 2.7, icon: '⚾', label: '고척스카이돔 들어가기', run: enter });
+      if (!door || pending) { prompt = null; return; }
+      // A tap may span two scans. Keep its target while the same bay is in reach.
+      if (prompt?.bay !== door.bay || !prompt.current()) {
+        const { bay } = door, current = visitor(context);
+        prompt = { r: 2.7, icon: '⚾', label: '고척스카이돔 들어가기', current, run: () => current() && enter(bay) };
+      }
+      K.prompt(out, Object.assign(prompt, door));
     },
     tick() {
       if (pending || hall || K.p.z > K.z - 88) return;
       const door = gate();
       if (!door || door.depth > 1.4) ready = true;
       // Hold forward to walk in. Standing still after exiting cannot reopen the door.
-      else if (ready && door.depth < 0.8 && g.velVec?.z > 0.25) enter();
+      else if (ready && door.depth < 0.8 && g.velVec?.z > 0.25) enter(door.bay);
     },
     dispose() {
       hall?.exit(true, true);

@@ -1,10 +1,13 @@
 // Validate the outdoor actions independently of WebGL and OS touch synthesis.
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
+import { createSeat } from '../public/rides/everland/seat.js';
 import { arrive } from '../public/ui/activity-arrival.js';
 import { createSite } from '../public/visit/east/site.js';
 import { startRide } from '../public/visit/east/ride.js';
-import { interruptVisitors } from '../public/lib/visitor.js';
+import { interruptVisitors, visitor } from '../public/lib/visitor.js';
 import { mountNearby, nearbyActions } from '../public/ui/nearby.js';
 
 const calls = [], station = { labelName: 'Central' }, pos = new Vector3();
@@ -70,7 +73,7 @@ assert.deepEqual(read().map(a => a.id), ['npc']);
 // Hold a finger down across a re-scan of the same counter, or press
 // F just as a free practice session changes to a paid opening.
 {
-  const el = () => ({ classList: { toggle() {} }, style: { setProperty() {} }, dataset: {},
+  const el = () => ({ classList: { toggle() {}, contains: () => false }, style: { setProperty() {} }, dataset: {},
     append() {}, matches: () => false, querySelector: () => ({}), setAttribute() {} });
   const nodes = { 'use-action': el(), 'use-list': el(), 'use-more': el() };
   const button = nodes['use-action'], sign = { ...city, style: { display: 'block' } };
@@ -116,6 +119,32 @@ assert.deepEqual(read().map(a => a.id), ['npc']);
   assert.equal(pulls, 1, 'the next fishing prompt still works');
   seat.stop();
   assert.equal(hud.use(), false, 'vehicle shortcut returns on foot');
+  // A park ride owns F, but unlike a boat it cannot be left by map.
+  const cycle = { on: false, left: 10 };
+  g.keys = new Set();
+  const ride = createSeat({
+    THREE: { Vector3, Quaternion }, g: () => g, say() {}, pose() {}, now: () => cycle,
+    park: { LENGTH: { train: 30 }, seats: { train: [0] }, isWay: () => true },
+    ticket: { has: () => true, rider: () => visitor({ G: () => g }) }, riders: { taken: () => false }, gateOf: { train: pos },
+    seat: () => ({ p: pos.clone(), q: new Quaternion() }),
+  });
+  sign.style.display = 'block';
+  offer(false); hud.update(.16); button.onpointerdown({ button: 0 });
+  await ride.board('train');
+  button.onpointerup(); button.onclick({ detail: 1 });
+  assert.equal(paid, 1, 'a ticket tap released after boarding cannot charge again');
+  clear();
+  assert.ok(st.seat && !st.seat.jump && hud.use(), 'a second F while waiting cannot call the car');
+  g.keys.add('KeyW');
+  assert.equal(st.seat(), false, 'moving before departure still gets off');
+  g.keys.clear();
+  assert.equal(hud.use(), false);
+  await ride.board('train');
+  cycle.on = true;
+  st.airView.next();
+  assert.ok(st.seat() && hud.use(), 'F in the outside view cannot interrupt a moving ride');
+  ride.leave();
+  assert.equal(hud.use(), false, 'a released park seat no longer holds F');
   // E clears the current offer immediately. While the wallet is loading a
   // second press must not switch to a car or the next person in the scan.
   const site = createSite({ G: () => g, place: { id: 'zip' }, onFoot: () => true }, { at: [pos.x, pos.z] });
@@ -191,5 +220,107 @@ assert.deepEqual(read().map(a => a.id), ['npc']);
   g.visit.settling = false;
   clear(); hud.update(.16);
   assert.equal(hud.use(), false, 'ordinary F is restored ashore');
+  // Route F through the actual shortcut, not just hud.use(): a vehicle
+  // beside the door can otherwise intercept the displayed action.
+  {
+    const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+    const handlers = main.slice(main.indexOf('const kH = ['), main.indexOf('const keyActions ='));
+    const toggle = main.slice(main.indexOf('function toggleCar('), main.indexOf('const syncP ='));
+    const keyMap = JSON.parse(readFileSync(new URL('../data/shaders/streamer-shaders/index.json', import.meta.url), 'utf8')).ui.kMap;
+    const log = [], coll = {}, car = { motion: [0,0,0,0,2.5,0,0] };
+    const take = () => { log.push(st.mode === 'drive' ? 'exit' : 'car'); return true; };
+    const R = { fleet: {}, cj: { nearCar: car, nearest: () => car, f: take } };
+    g.cj = R.cj;
+    g.streamer = { collider: coll };
+    const press = runInNewContext(toggle + handlers + '\nkH[' + keyMap.indexOf('KeyF') + ']', {
+      R, coll, st, exploration: { useNearby: hud.use }, triggerActionG() {}, phoneT() {},
+      setMode() {}, streamer: {}, fleet: { board() { log.push('summon'); } },
+    });
+    nodes['cj-prompt'] = { style: { display: 'block' }, childNodes: [{ textContent: 'F  Car' }], click: take };
+    sign.style.display = 'block';
+    sign.childNodes = [{ textContent: 'Home' }];
+    sign.click = () => log.push('door');
+    g.interact.current = { kind: 'home', label: 'Home', d: 1 };
+    press();
+    assert.deepEqual(log, [], 'first F after a scan shows the home instead of calling the car');
+    hud.update(.2);
+    assert.equal(button.title, 'Home');
+    press();
+    button.onpointerdown({ button: 0 }); button.onpointerup(); button.onclick({ detail: 1 });
+    assert.deepEqual(log, ['door', 'door'], 'F and tap both enter the home, even beside a parked bike');
+    // The neighbours can have the same name and live on the same block.
+    g.interact.current.homeId = 'hm-a';
+    hud.update(.2);
+    button.onpointerdown({ button: 0 });
+    g.interact.current = { ...g.interact.current, homeId: 'hm-b' };
+    hud.update(.2);
+    button.onpointerup(); button.onclick({ detail: 1 });
+    assert.equal(log.length, 2, 'a held tap is never transferred to a different home');
+    button.onpointerdown({ button: 0 });
+    g.interact.current = { ...g.interact.current };
+    hud.update(.2);
+    button.onpointerup(); button.onclick({ detail: 1 });
+    assert.equal(log.pop(), 'door', 'a new scan of the same address keeps the tap');
+    g.interact.current.d = 9;
+    hud.update(.2);
+    assert.equal(button.title, 'Car');
+    press();
+    assert.equal(log.pop(), 'car');
+    // Walking up without an app pin, the 150 ms city scan can publish a
+    // ticket before the 100 ms action button catches up. F must neither
+    // take the old car nor purchase the unseen offer on that first press.
+    for (const offer of [{kind:'ride'}, {kind:'gate', rideGate:true}, {kind:'place', placeId:'gate'}, {kind:'visit', board:{}}]) {
+      clear();
+      hud.update(.2);
+      assert.equal(button.title, 'Car');
+      sign.style.display = 'block';
+      sign.childNodes = [{ textContent: 'Ticket' }];
+      g.interact.current = { ...offer, label:'Ticket', d:1, x:0, z:0 };
+      press();
+      assert.equal(log.length, 2, offer.kind + ': old car and unseen price are off limits');
+      assert.equal(button.title, 'Ticket');
+      press();
+      assert.equal(log.pop(), 'door');
+      clear();
+      sign.style.display = nodes['cj-prompt'].style.display = 'none';
+      hud.update(.1);
+      sign.style.display = 'block';
+      g.interact.current = { ...offer, label:'Ticket', d:1, x:0, z:0 };
+      assert.ok(hud.use(), offer.kind + ': a scan between keypresses cannot summon a car');
+      assert.equal(log.length, 2);
+      nodes['cj-prompt'].style.display = 'block';
+    }
+    clear();
+    hud.update(.2);
+    R.cj.nearest = () => ({ ...car });
+    press(); // the vehicle changed before the next prompt scan
+    R.cj.nearest = () => car;
+    for (const veil of ['.ui-modal', '.ui-quiet', '.photo-mode']) {
+      document.body.matches = selector => selector.includes(veil);
+      press();
+    }
+    document.body.matches = () => false;
+    assert.equal(log.length, 2, 'a stale or covered offer cannot board a different car');
+    coll.airport = { inside: true, cabin: () => station };
+    g.toggleCar = () => log.push('airport');
+    press();
+    assert.equal(log.pop(), 'airport');
+    coll.airport = null;
+    hud.update(.2);
+    st.seat = { reservesKey: true };
+    press();
+    st.seat = null;
+    assert.equal(log.length, 2, 'a newly reserved seat takes precedence over a stale vehicle offer');
+    st.mode = 'drive';
+    press();
+    assert.equal(log.pop(), 'exit');
+    st.mode = 'walk';
+    clear();
+    R.cj.nearCar = null;
+    R.cj.f = () => false;
+    hud.update(.2);
+    press();
+    assert.equal(log.pop(), 'summon', 'the ordinary vehicle shortcut remains available on an empty street');
+  }
 }
 console.log('[PASS] Nearby actions, station options, priority and delayed activation');

@@ -61,7 +61,7 @@ export class Controls {
     return {elapsed,at:this.result.race.at+clamp(elapsed-2,-2,1.6)*.25,done:elapsed>=3.6};
   }
   get frameTime(){const r=this.replay;return r&&!r.done?r.at:this.time;}
-  get hasControl(){return this.canMove||this.running||this.diving;}
+  get hasControl(){return this.canMove||this.running||this.diving||this.canChallenge;}
   changePlayer(role,actor=this.role){
     if(!Number.isInteger(role)||role<1||role>20||this.s.over||this.pitch||this.online&&
        (!actor||sideOf(actor)!==sideOf(role)||this.owners.has(role)&&role!==actor))return false;

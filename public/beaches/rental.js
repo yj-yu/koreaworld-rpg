@@ -173,10 +173,6 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide,
     return true;
   }
 
-  const press = () => {
-    const what = r?.press(water);
-    if (what) globalThis.__koopSfx?.cue?.('step_run', .2);
-  };
   const LABEL = { out: ['🏄', '파도 밖으로 나가는 중'], wait: ['🌊', '뒤에서 오는 파도에 저어 나가기'], paddle: ['🌊', '힘껏 젓는 중'], lift: ['❗', '지금 일어서기'], up: ['🏄', '왼쪽 오른쪽으로 기울여 균형 잡기'], fall: ['💦', '보드로 돌아가는 중'], home: ['🏖️', '모래로 돌아가는 중'] };
 
   return {
@@ -188,7 +184,14 @@ export function createRental({ K, b, env, place, piece, water, now, board, hide,
         if (d < reach) out.push({ kind: 'visit', x: px, z: pz, d, r: reach, low: -2, icon, label: K.L(label, slots), run });
       };
       if (r) {
-        offer(x, z, 1, ...LABEL[r.mode], press);
+        // The crest moves under a held finger. Follow the seat, never the next wave or rider.
+        const seat = S.ride, { mode, n } = r, [icon, label] = LABEL[mode];
+        out.push({ kind: 'visit', x, z, d: 0, r: 1, low: -2, s: seat, icon, label: K.L(label),
+          run() {
+            if (!seat?.active || r?.mode !== mode || r.n !== n) return;
+            if (r.press(water)) globalThis.__koopSfx?.cue?.('step_run', .2);
+          },
+        });
         return;
       }
       if (!racks.length || !K.onFoot()) return;

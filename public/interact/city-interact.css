@@ -165,9 +165,19 @@ body:has(.ci-panel:not(:empty)) .ci-tag:not(.ci-say) { visibility: hidden; }
     backdrop-filter: none;
   }
   body.ci-inside:has(#npc-drawer.open.at-table) :is(#mb-top, #mini, #npc-life-btn, #npc-life, #god-wish) { visibility: hidden; }
-  body.ci-inside #npc-drawer.open.at-table .npc-id { flex-wrap: nowrap; gap: 4px; }
-  body.ci-inside #npc-drawer.open.at-table .npc-id :is(h2, .meta) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  body.ci-inside #npc-drawer.open.at-table .npc-id h2 { flex-shrink: 0; max-width: 55%; }
+  /* Keep the name with the neighbourhood and the relationship with
+     the current activity, even after the phone installs its world header. */
+  body.ci-inside #npc-drawer.at-table .npc-id {
+    display: grid; width: 100%; grid-template-columns: minmax(0,3fr) minmax(0,2fr);
+    gap: 2px 6px; line-height: 1.25;
+  }
+  #npc-drawer.at-table .npc-id :is(#ni-name,#ni-meta,#ni-arch,#ni-act) {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; box-sizing: border-box;
+  }
+  #npc-drawer.at-table .npc-id #ni-name { font-size: 16px; }
+  #npc-drawer.at-table .npc-id #ni-meta { grid-area: 2/1; font-size: 12px; }
+  #npc-drawer.at-table .npc-id #ni-arch { grid-area: 1/2; justify-self: end; }
+  #npc-drawer.at-table .npc-id #ni-act { grid-area: 2/2; justify-self: end; font-size: 12px; }
   body.ci-inside #npc-drawer.open.at-table .npc-shell { width: min(560px, 100%); height: var(--talk-h); }
   body.ci-inside #npc-drawer.open.at-table .npc-hdr { gap: 3px; padding: 6px 10px; flex-wrap: wrap; }
   body.ci-inside #npc-drawer.open.at-table .npc-hdr-r { width: 100%; }
@@ -181,19 +191,20 @@ body:has(.ci-panel:not(:empty)) .ci-tag:not(.ci-say) { visibility: hidden; }
     position: relative; --tone: 36%; flex-wrap: nowrap; gap: 4px; flex: none; align-items: stretch;
   }
   body.ci-inside #npc-drawer.open.at-table .npc-bar #ni-reg {
-    position: absolute; inset: 5px 0 auto auto; box-sizing: border-box; width: var(--tone);
-    padding: 0 8px; display: block; overflow: hidden; text-overflow: ellipsis;
-    border: 0; background: none; line-height: 12px; pointer-events: none;
+    position: absolute; inset: 3px 0 auto auto; box-sizing: border-box; width: var(--tone);
+    padding: 0 15px 0 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow: hidden; text-wrap: balance; line-height: 12px; font-size: 11px;
+    border: 0; background: none; pointer-events: none;
   }
   body.ci-inside #npc-drawer.open.at-table .npc-pane:first-child .npc-bar :is(select, button) {
     box-sizing: border-box; min-height: 40px; min-width: 0; padding-inline: 5px;
   }
   body.ci-inside #npc-drawer.open.at-table .npc-pane:first-child .npc-bar button {
     flex: 1 1 0; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; text-align: center;
-    line-height: 1.12; padding-block: 2px; border-radius: 10px;
+    font-size: 13px; line-height: 1.12; padding-block: 2px; border-radius: 10px;
   }
   body.ci-inside #npc-drawer.open.at-table .npc-bar #ni-rel {
-    flex: 0 0 var(--tone); text-overflow: ellipsis; padding-block: 17px 1px;
+    flex: 0 0 var(--tone); text-overflow: ellipsis; padding-block: 26px 1px; min-height: 46px;
   }
   body.ci-inside #npc-drawer.open.at-table :focus-visible { outline: 2px solid #7dd3fc; outline-offset: -3px; }
 }

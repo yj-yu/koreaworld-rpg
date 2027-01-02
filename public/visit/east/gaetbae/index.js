@@ -60,7 +60,7 @@ export function create(K) {
       if ((debt || canSell(k)) && Math.hypot(S.P.x - x, S.P.z - z) < r) {
         const current = onVisit(K), day = S.day.n;
         const here = () => current() && day === S.day.n && K.onFoot() && !onDeck() && Math.hypot(S.P.x - x, S.P.z - z) < r;
-        offer(x, z, r, '🎫', debt ? '뱃삯 {w}원 내기' : '갯배 표 사기 {w}원', payment(debt, here), fare);
+        offer(x, z, r, '🎫', debt ? debtLabel(k) : '갯배 표 사기 {w}원', payment(debt, here), fare);
       }
       offer(e.x + R.SIGN.x, e.z + R.SIGN.z, 2, '⛴️', '갯배 안내 보기', about);
     },
@@ -68,6 +68,9 @@ export function create(K) {
   });
 
   const fare = { w: R.FARE };
+  const debtLabel = (k, previous) => k.owed > 1
+    ? K.L('미납 뱃삯 {n}건 중 1건 내기 ({w}원)', { n: k.owed, ...fare })
+    : previous ? '이전 뱃삯 {w}원 내기' : '뱃삯 {w}원 내기';
   let fareRevision = 0;
   const running = () => R.running(S.day.m, S.day.h) && G().weather?.mode !== 'storm';
   // A tap to settle the outward fare must not also buy the return.
@@ -89,7 +92,7 @@ export function create(K) {
       // Loading the quay while passing through town is not a claim.
       if (!aboard && !atFare() && !S.quick()) return { book, key, data };
       if (book.ticket) data.ticket = 1;
-      if (book.owed) data.owed = 1;
+      if (book.owed) data.owed = book.owed;
       delete book.ticket; delete book.owed;
       book.fares = { [key]: data };
       K.save();
@@ -119,8 +122,8 @@ export function create(K) {
     const { x, z, r, label } = a;
     return { x, z, r, label: K.L(label, fare) };
   });
-  // The market side takes no money. Pay on arrival at the village, then
-  // deliberately buy a separate ticket if making the return crossing.
+  // New crossings from the market are paid on arrival. A map jump back
+  // to the market must settle the previous crossing before a new one.
   function action(quick) {
     const afloat = onDeck(), side = S.P.x < e.x ? -1 : 1, day = S.day.n, k = passenger().data;
     const x = afloat ? S.P.x : e.x + side * 21.5, z = afloat ? S.P.z : e.z, r = afloat ? 1 : 3.5;
@@ -129,10 +132,33 @@ export function create(K) {
       (quick ? trip === G().st.activityTrip && S.quick() : afloat || Math.hypot(S.P.x - x, S.P.z - z) < r);
     const choice = (icon, label, run) => ({ x, z, r, icon, label, run: () => { if (here() && !S.busy) return run(); } });
     if (afloat && !raft.side) return choice('🪝', '쇠줄 당기기', () => { if (!raft.side && raft.way === way) pull(); });
-    if (side === 1 && k.owed) return choice('🎫', '뱃삯 {w}원 내기', payment(true, () => here() && (afloat ? raft.side === 1 : S.P.x >= e.x)));
+    if (k.owed) {
+      const sameBank = () => here() && (afloat ? raft.side === side : (S.P.x < e.x) === (side < 0));
+      return choice('🎫', debtLabel(k, side < 0), payment(true, sameBank));
+    }
     if (!running()) return choice('⛴️', '갯배 안내 보기', about);
-    if (raft.side !== side || !deck) return choice('⛴️', '갯배 기다리기', wait);
-    const ready = () => here() && raft.side === side && running() && deck;
+    if (raft.side !== side || !deck) {
+      // A jump can leave the ferry on the other bank. Only a local
+      // visitor actually at the ramp can skip the empty part of the trip.
+      const dock = deck, leg = raft.done;
+      const canWait = () => dock && deck === dock && !aboard && !onDeck() && running() &&
+        G().online?.hour == null && !k.owed && raft.done === leg && raft.side !== side &&
+        Math.hypot(S.P.x - x, S.P.z - z) < r &&
+        (raft.way !== side || R.END - side * raft.x > 1.5);
+      if (!canWait()) return choice('⛴️', '갯배 기다리기', wait);
+      return choice('⏩', '갯배 대기 건너뛰기', () => {
+        if (!canWait()) return;
+        // Advance only this raft, at most two legs. Leave the last
+        // 1.5 m to the regular step, including docking, sound and boarding.
+        for (let i = 0; i < 600; i++) {
+          if (raft.side) raft.side = 0;
+          raft.step(.25, 2);
+          if (raft.way === side && R.END - side * raft.x <= 1.5) break;
+        }
+        wait();
+      });
+    }
+    const ready = () => here() && !k.owed && raft.side === side && running() && deck;
     if (side === 1 && !k.ticket) return canSell(k) ? choice('🎫', '갯배 표 사기 {w}원', payment(false, ready, !afloat)) : null;
     if (afloat) return choice('🪝', '쇠줄 당기기', () => { if (ready() && (side < 0 || k.ticket)) pull(); });
     return choice('⛴️', side < 0 ? '갯배 타기 (도착 후 {w}원)' : '갯배 타기', () => {
@@ -161,7 +187,11 @@ export function create(K) {
     const p = S.P, on = aboard; sound('iron', heard(p, e.x + raft.x, e.z)); sound('slosh', heard(p, e.x + raft.x, e.z), .1); if (!on) return;
     const rider = passenger(), k = rider.data;
     fareRevision++;
-    const { strokes, good } = raft.done; if (raft.side === 1) { if (k.ticket) delete k.ticket; else k.owed = 1; } else delete k.ticket;
+    const { strokes, good } = raft.done;
+    // A passenger can still step onto a moving deck. Keep each crossing
+    // outstanding, but never charge more than the one advertised fare.
+    if (raft.side === 1 && !k.ticket) k.owed = (k.owed || 0) + 1;
+    else delete k.ticket;
     if (strokes < 4) K.say(raft.side === 1 ? '⛴️ 아바이마을에 닿았습니다. 뱃삯은 내려서 냅니다' : '⛴️ 중앙동에 닿았습니다');
     else { const first = S.once('cross', 25), even = good / strokes > .7; K.say(even ? '⛴️ {n}번 당겨서 건넜습니다. 박자가 고르니 배가 미끄러지듯 나갑니다' : '⛴️ {n}번 당겨서 건넜습니다. 조금 더 고르게 당기면 가볍습니다', { n: strokes }); if (first) G().hands?.react?.('stretch', { seconds: 2 }); }
     saveFare(rider);
@@ -185,8 +215,10 @@ export function create(K) {
       // K.pay validates immediately before debit. A late departure cancels
       // boarding, never the paid ticket or the settlement.
       fareRevision++;
-      if (debt) { delete k.owed; returnAfter.set(k, S.t + .75); }
-      else k.ticket = 1;
+      if (debt) {
+        if (k.owed > 1) k.owed--; else delete k.owed;
+        returnAfter.set(k, S.t + .75);
+      } else k.ticket = 1;
       saveFare(rider);
       if (!present()) return;
       globalThis.__koopSfx?.cue?.('card_pay', .4);
@@ -198,7 +230,7 @@ export function create(K) {
   function about() { if (G().weather?.mode === 'storm') return K.say('⛴️ 강풍으로 갯배 운항을 쉽니다'); const [a, b] = R.hours(S.day.m); K.say(running() ? '⛴️ 갯배 {a}~{b}, 어른 {w}원, 아이 300원. 배는 탄 사람들이 직접 당깁니다' : '⛴️ 지금은 쉽니다. 운항 시간 {a}~{b}', { a: clock(a), b: clock(b), w: R.FARE }); }
   function atFare() {
     const x = S.P.x - e.x, z = S.P.z - e.z;
-    return Math.hypot(x - R.BOOTH.x, z - R.BOOTH.z) < 3.2 || Math.hypot(x - 21.5, z) < 3.5;
+    return Math.hypot(x - R.BOOTH.x, z - R.BOOTH.z) < 3.2 || Math.hypot(Math.abs(x) - 21.5, z) < 3.5;
   }
   return S.expose({
     raft, get aboard() { return aboard; },
