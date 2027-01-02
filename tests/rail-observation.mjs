@@ -65,10 +65,11 @@ test('실제 9코스 철도 자료와 51개 이상 역을 관찰 자료로 연�
   assert.ok(o.stations.length >= 51);
   const origin = o.routes[0].stops[0].name;
   const first = o.visit(origin, 100);
-  assert.equal(first.pending.length, 3);
+  const originClues = o.allClues.filter(clue => clue.station.name === origin).length;
+  assert.equal(first.pending.length, originClues);
   assert.equal(o.observe(first.pending[0].id, 101).newlyCollected, true);
   assert.equal(o.observe(first.pending[0].id, 102).duplicate, true);
-  assert.equal(o.missed(origin).clues.length, 2);
+  assert.equal(o.missed(origin).clues.length, originClues - 1);
   const route = o.routeProgress(o.routes[0].id);
   assert.equal(route.visited, 1);
   assert.equal(route.clues, 1);
@@ -90,3 +91,4 @@ test('실제 역 도장 저장을 관찰 재진입 상태로 가져온다', () =
 });
 
 console.log('[PASS] rail observation: visit → clue → revisit → destination → badge/save');
+

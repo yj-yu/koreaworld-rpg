@@ -153,7 +153,7 @@ export function createRailObservations(data, saved = {}) {
     const found = clues.filter(c => state.clues[c.id]).length;
     return { id: route.id, name: route.name, stops: stops.length, visited, clues: found, totalClues: clues.length, complete: visited === stops.length && found === clues.length, badge: state.badges[route.id]?.name || null };
   };
-  const catalogue = () => routes.map(routeProgress);
+  const catalogue = () => routes.map(route => routeProgress(route.id));
   const stationReport = name => {
     const station = byName.get(clean(name));
     if (!station) throw Error('알 수 없는 역입니다');
@@ -168,3 +168,4 @@ export function createRailObservations(data, saved = {}) {
 }
 
 export { BADGE_NAMES, CLUE_KINDS, ROUTE_BADGES };
+
