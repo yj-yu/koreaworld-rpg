@@ -146,8 +146,12 @@ struct FSurveyPaint
         const auto& Paint=Part.GetObjectField(TEXT("surveyPaint"));
         FString Name;
         const TArray<TSharedPtr<FJsonValue>>* List=nullptr;
-        if (!Paint->TryGetStringField(TEXT("name"),Name) || !Name.StartsWith(TEXT("MI_KHL_")) ||
-            Name.Len()<=7 || Name.Len()>96 || !Paint->TryGetArrayField(TEXT("tint"),List) ||
+        FString Bridge;
+        const bool bBridge=Paint->TryGetStringField(TEXT("bridge"),Bridge) &&
+            (Bridge==TEXT("changdeok-bridge") || Bridge==TEXT("deoksu-bridge") || Bridge==TEXT("okcheongyo"));
+        if (!Paint->TryGetStringField(TEXT("name"),Name) || (Paint->HasField(TEXT("bridge")) && !bBridge) ||
+            !(bBridge ? Name.StartsWith(TEXT("MI_")) : Name.StartsWith(TEXT("MI_KHL_"))) ||
+            Name.Len()<=(bBridge ? 3 : 7) || Name.Len()>96 || !Paint->TryGetArrayField(TEXT("tint"),List) ||
             !List || List->Num()!=3) return false;
         for (int32 I=0;I<3;++I)
         {
@@ -157,7 +161,8 @@ struct FSurveyPaint
                 !FMath::IsFinite(X) || X<0. || X>4.) return false;
             Gains[I]=float(X);
         }
-        if (Name.Contains(TEXT("Giwa")) || Name.Contains(TEXT("Roof0"))) Kind=EKind::Giwa;
+        if (bBridge) Kind=EKind::Stone;
+        else if (Name.Contains(TEXT("Giwa")) || Name.Contains(TEXT("Roof0"))) Kind=EKind::Giwa;
         else if (Name.Contains(TEXT("Stone")) || Name.Contains(TEXT("KHL_Pillar")) ||
                  Name.Contains(TEXT("KHL_Stair")) || Name.Contains(TEXT("KHL_Land"))) Kind=EKind::Stone;
         else if (Name.Contains(TEXT("Redpillar")) || Name.Contains(TEXT("Rafter")) ||

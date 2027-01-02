@@ -695,6 +695,32 @@ class LocalTools(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare.check_palace_survey(group, {k: v for k, v in detail.items() if k != "palaceSurvey"})
 
+    def test_palace_bridges(self):
+        for palace, name in (("changgyeonggung", "okcheongyo"), ("palace-changdeokgung", "changdeok-bridge"),
+                             ("palace-deoksugung", "deoksu-bridge")):
+            base = dict(tier="base", sourceHash="c"*64, parts=[dict(hash="a"*64, indices=30)])
+            insert = name == "deoksu-bridge"
+            shell = base["parts"] + [dict(sourceNode="palace-join-" + name, indices=70*36)] if insert else [dict(indices=18)]
+            survey = dict(name=name, base=base["sourceHash"], model="f"*64, removed=0 if insert else 4, count=1)
+            paint = dict(name="MI_Weir", bridge=name, tint=[1.34, 1, 1.7])
+            maps = dict(albedo={}, normal={}, orm={}, ao={})
+            part = dict(hash="b"*64, material="prop", twoSided=True, surveyPaint=paint, maps=maps, indices=6)
+            detail = dict(tier="detail", license="KOGL Type 1", credit="Korea Heritage Service",
+                          palaceSurvey=survey, parts=shell + [part])
+            group = dict(id="models/heroes/" + palace, category="prop", variants=[detail, base])
+            prepare.check_palace_survey(group, detail)
+            with self.assertRaises(ValueError):
+                prepare.check_palace_survey(dict(group, id="models/heroes/palace-gyeongbokgung"), detail)
+            for bad in (dict(surveyPaint=dict(paint, bridge=None)), dict(surveyPaint=dict(paint, name="MI_KHL_Giwa")),
+                        dict(maps=dict(maps, glow={})), dict(maps=dict(albedo={})), dict(alpha="Blend")):
+                with self.assertRaises(ValueError):
+                    prepare.check_palace_survey(group, dict(detail, parts=shell + [dict(part, **bad)]))
+            if insert:
+                for bad in ([shell[0]], [dict(shell[0], hash="d"*64), shell[1]],
+                            [shell[0], dict(shell[1], indices=69*36)]):
+                    with self.assertRaises(ValueError):
+                        prepare.check_palace_survey(group, dict(detail, parts=bad + [part]))
+
     def test_tower_light(self):
         folder = self.path / "Textures"
         folder.mkdir()

@@ -254,10 +254,10 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         await addYardFinish(yards.get(id),generated.get(id),variants,parts,cache);
       } catch (error) { console.warn('Keeping the outdoor base model',id,error.message); }
     }
-    if (id==='models/heroes/palace-gyeongbokgung') {
+    if (id.startsWith('models/heroes/')) {
       try {
         const {addSurvey}=await import('./world/palace-survey.mjs');
-        await addSurvey(variants,()=>read(assets.base),parts,cache);
+        await addSurvey(id,variants,()=>read(assets.base),parts,cache);
       } catch (error) { console.warn('Keeping the original palace',id,error.message); }
     }
     if (id==='exhibits/taebong/0') {

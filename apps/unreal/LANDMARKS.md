@@ -211,6 +211,20 @@
 
 [국가유산청 디지털 국가유산 경복궁 경회루](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) 자료를 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do)에 따라 게임에 맞게 변환했습니다. 배치와 날씨에 따른 표면 변화는 추정입니다. [출처 목록](../../docs/SEOUL-PALACE-WALKS.md)과 내보낸 모델의 `credit`, `license`를 함께 유지합니다.
 
+### 궁궐 실측 다리
+
+[경회루와 같은 변환기](../../tools/pc/world/palace-survey.mjs)가 시네마틱 근거리에서만 기존 궁궐의 한 자리를 교체합니다. 상위 제작본이 있으면 그 모델을 먼저 씁니다. 원본과 교체본을 따로 배치하지 마세요. 국가유산청 디지털 국가유산 모델을 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do)에 따라 게임에 맞게 변환했습니다. [출처와 가공 이력](../../docs/SEOUL-PALACE-WALKS.md)을 유지합니다. 배치, 지면 맞춤과 색 보정은 게임용 추정입니다.
+
+| 다리 | 실측 모델 삼각형 | 원본 처리 |
+| --- | ---: | --- |
+| [창덕궁 금천교](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891666075069077&order=1&type=1) | 65,728 | 기존 1,216개를 제외하고 경사와 회전을 이어받습니다. |
+| [창경궁 옥천교](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891610969029048&order=1&type=1) | 97,490 | 기존 747개를 제외하고 원본 축척과 기울기를 유지합니다. |
+| [덕수궁 금천교](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891581027005252&order=1&type=1) | 56,064 | 기존 궁궐을 유지하고 진입로 양쪽에 원본 석판 70장을 맞춥니다. |
+
+덕수궁의 기준 높이는 그대로 둡니다. [원본 지면 연결 함수](../../public/palaces/grounds.js)는 양쪽 제방을 가로질러 높이를 재고 상판이 흙에 묻힐 때만 다리를 올립니다. 중앙 석재 띠와 모래 가장자리의 단차를 유지합니다. 걷는 높이도 같은 석판의 기울기에서 읽습니다. [언리얼 변환](../../tools/pc/world/palace-approach.mjs)은 실제 지형과 같은 함수를 사용합니다. 비스듬한 석판은 정점에 변환을 적용해 전단을 보존합니다. 땅을 읽지 못하면 궁궐 원본 전체를 남깁니다.
+
+`node tests/palace-grounds.mjs`와 `npm run test:unreal`로 높이와 교체 범위를 확인하세요. 현장에서는 양쪽에서 걸어 들어가며 첫 석판과 상판 사이의 틈, 발 높이와 돌난간을 살핍니다. 멀어졌다 다시 돌아올 때 다리가 겹치거나 사라지는지도 확인하세요.
+
 ### 궁궐과 종묘의 연못
 
 [연못 변환기](../../tools/pc/world/palace-ponds.mjs)는 선택한 궁궐과 종묘에 한해 브라우저의 [배치표](../../public/palaces/pond-plan.js)와 [생성기](../../public/palaces/ponds.js)를 오프라인 페인트 페이지에서 실행합니다. 바닥과 난간을 직접 복제하지 마세요. 현재 10곳에 34,248개 삼각형, 화강석 지도 한 장과 소나무 24그루를 씁니다. 경회루, 향원정, 춘당지는 원래 지형의 물을 이용합니다. 창덕궁 후원의 네 곳과 덕수궁 한 곳, 종묘 두 곳은 생성기가 제공하는 수면을 씁니다.
@@ -547,6 +561,20 @@ The [survey converter](../../tools/pc/world/palace-survey.mjs) uses the browser'
 An authored `detail` occupies the slot, and an authored `ultra` still comes first. The generated pavilion requires Cinematic with Nanite in a `Streets` cell. Both asynchronous requests and placement select the original palace (three meshes and four maps) in `Vista` and `District`, reserving the survey tier (36 meshes and 64 maps) for the close ring. The old cell remains visible while the replacement loads. Only the close ring requests the gate timber, stone and tile relief, Jongmyo terraces and pond finishes. Keep distant Namsan and Jamsil lights. Base-only runs and failed conversions retain the whole original palace. The [finish](Source/KOOPWorldEditor/KoopSurveyFinish.h) keeps linear colour gains separate from vertex shading so bright paint survives quantization. Compare the wet roof, snow on stone and shaded brackets from the north and from the tablet to the south. Check light through the door paper at dusk and after returning.
 
 Adapted from the [Korea Heritage Service, Digital Heritage Service, Gyeonghoeru](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13984207324387057553&order=1&type=1) under [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do). Placement and weathering are estimates. Retain the [source list](../../docs/SEOUL-PALACE-WALKS.md) and the exported `credit` and `license`.
+
+### Surveyed palace bridges
+
+The [pavilion converter](../../tools/pc/world/palace-survey.mjs) fits each survey in the existing palace slot in Cinematic at street range. Keep authored tiers first and place the complete model once. Adapted for play from the Korea Heritage Service, Digital Heritage Service, under [KOGL Type 1](https://www.kogl.or.kr/info/licenseType1.do). Retain the [source and processing notes](../../docs/SEOUL-PALACE-WALKS.md). Placement, ground fitting and colour corrections are estimates.
+
+| Bridge | Survey triangles | Source transition |
+| --- | ---: | --- |
+| [Geumcheongyo at Changdeokgung](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891666075069077&order=1&type=1) | 65,728 | Omit 1,216 original triangles and keep the slope and turn. |
+| [Okcheongyo at Changgyeonggung](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891610969029048&order=1&type=1) | 97,490 | Omit 747 original triangles and keep the scale and pitch. |
+| [Geumcheongyo at Deoksugung](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891581027005252&order=1&type=1) | 56,064 | Retain the full palace shell and fit the original 70 approach slabs. |
+
+Keep the Deoksugung ground datum. The [source join](../../public/palaces/grounds.js) samples both banks across the deck and raises only a buried bridge. Preserve the step between the central stone strip and the sand at its edges. Read the walking height from each actual slab plane. The [Unreal converter](../../tools/pc/world/palace-approach.mjs) runs the same join on the rendered terrain and applies the shear to the vertices before export. A missing terrain sample retains the complete original palace.
+
+Run `node tests/palace-grounds.mjs` and `npm run test:unreal` to check height and replacement. Walk both directions and inspect the first joint, foot clearance and rails. Leave and return to the district to check for a gap or a second bridge.
 
 ### Palace and shrine ponds
 

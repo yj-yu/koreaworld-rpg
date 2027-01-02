@@ -124,7 +124,7 @@ try {
       }
       return {tier,parts,sourceHash:entry.sha256};
     };
-    const detail=await addSurvey(variants,()=>raw,pack,cold);
+    const detail=await addSurvey(id,variants,()=>raw,pack,cold);
     const hall=detail.parts.filter(p=>p.surveyPaint);
     const triangles=ps=>ps.reduce((n,p)=>n+p.indices,0)/3;
     assert.deepEqual(variants,[ultra,detail,base]);
@@ -136,14 +136,85 @@ try {
     assert.ok(hall.some(p=>p.surveyPaint.tint[0]>1.5));
     assert.equal(hall.filter(p=>p.mat.includes('Doorpaper')).length,1);
     const warm={get:(key,tier,entry)=>entry.sha256===detail.sourceHash?detail:undefined};
-    assert.equal(await addSurvey([base],unexpected,unexpected,warm),detail);
+    assert.equal(await addSurvey(id,[base],unexpected,unexpected,warm),detail);
     const explicit={tier:'detail',package:'/Game/KOOP/Art/Palace'};
     const authored=[ultra,explicit,base];
-    await addSurvey(authored,unexpected,unexpected,cold,unexpected);
+    await addSurvey(id,authored,unexpected,unexpected,cold,unexpected);
     assert.deepEqual(authored,[ultra,explicit,base]);
     const original=[base];
-    await assert.rejects(addSurvey(original,unexpected,unexpected,warm,()=>Buffer.alloc(24)));
+    await assert.rejects(addSurvey(id,original,unexpected,unexpected,warm,()=>Buffer.alloc(24)));
     assert.deepEqual(original,[base]);
+  }
+  {
+    // Match the reference placement, including the tilted Okcheongyo
+    // deck, Changdeokgung approach and the live Deoksugung join.
+    const T=await import('three');
+    const {placeHeritage}=await import('../src/landmarks/palace-detail.js');
+    const {connect}=await import('../public/palaces/grounds.js');
+    const rows=[
+      ['changgyeonggung','okcheongyo',747,97490,5],
+      ['palace-changdeokgung','changdeok-bridge',1216,65728,12],
+      ['palace-deoksugung','deoksu-bridge',0,56064,4]
+    ];
+    for (const [host,name,removed,triangles,count] of rows) {
+      const id='models/heroes/'+host;
+      const raw=readFileSync(join(root,'public',id+'.glb'));
+      const base={tier:'base',sourceHash:createHash('sha256').update(raw).digest('hex')};
+      const variants=[base],deck=new T.Group();
+      const spec=heritageSites[host].find(([key])=>key===name);
+      const obj=placeHeritage(T,deck,spec);
+      if (name==='deoksu-bridge') {
+        // Re-evaluate the game terrain with its walking sampler. The
+        // exporter fits against the independently triangulated mesh.
+        const {locations}=await import('../tools/pc/world/landmarks.mjs');
+        const {openMap}=await import('../tools/pc/world/terrain.mjs');
+        const {sampleTerrainTile,decodeSurfaceTile}=await import('../src/streamer.js');
+        const {row}=locations.find(({row})=>row.id===host);
+        const map=await openMap();
+        try {
+          const terrain=decodeSurfaceTile(await map.ground(...row.tile));
+          const group=new T.Group();
+          group.position.set(row.x,row.y+row.yOff,row.z);
+          group.rotation.y=row.ry;
+          group.add(obj);
+          connect(T,obj,name,(x,z)=>sampleTerrainTile(terrain,x,z));
+          group.remove(obj);
+        } finally { map.restore(); }
+      }
+      obj.updateMatrixWorld(true);
+      let inserts=0,frame;
+      const pack=(asset,tier,entry,kind,input,doc)=>{
+        assert.deepEqual([asset,tier,kind],[id,'detail','prop']);
+        const scene=doc.getRoot().listScenes()[0],parts=[];
+        scene.traverse(n=>{
+          for (const prim of n.getMesh()?.listPrimitives()??[]) {
+            const mat=prim.getMaterial();
+            if (n.getName()==='palace-join-'+name) {
+              assert.equal(prim.getIndices().getCount(),70*36);
+              for (const k of ['POSITION','NORMAL','COLOR_0'])
+                assert.ok(prim.getAttribute(k).getArray().every(Number.isFinite));
+              ++inserts;
+            }
+            parts.push({indices:prim.getIndices().getCount(),paint:mat.getName(),two:mat.getDoubleSided()});
+          }
+        });
+        frame=scene.listChildren()[0].getWorldMatrix();
+        return {tier,parts,sourceHash:entry.sha256};
+      };
+      const art=await addSurvey(id,variants,()=>raw,pack,{get(){}});
+      assert.deepEqual(variants,[art,base]);
+      assert.equal(art.palaceSurvey.removed,removed);
+      assert.equal(inserts,Number(name==='deoksu-bridge'));
+      assert.ok(frame.every((v,i)=>Math.abs(v-deck.matrixWorld.elements[i])<(i===13 ? .001 : 1e-7)));
+      const bridge=art.parts.filter(p=>p.surveyPaint);
+      assert.equal(bridge.length,count);
+      assert.equal(bridge.reduce((n,p)=>n+p.indices/3,0),triangles);
+      assert.ok(bridge.every(p=>p.two && p.paint===p.surveyPaint.name && p.surveyPaint.bridge===name));
+      assert.ok(bridge.every(p=>p.surveyPaint.tint[0]>1));
+      const bad=[base];
+      await assert.rejects(addSurvey(id,bad,()=>raw,pack,{get(){}},()=>{throw Error('Missing survey');}),/Missing survey/);
+      assert.deepEqual(bad,[base]);
+    }
   }
   const shore = { place:'seoul', origin:[318,30,410], direction:[0,0,-1],
     spacing:.25, surface:Array(209).fill(30), period:1.2, limit:6, maximum:12 };

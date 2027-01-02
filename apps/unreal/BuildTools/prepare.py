@@ -244,32 +244,53 @@ def check_palace_survey(group, variant):
         return
     survey = variant.get("palaceSurvey")
     base = group["variants"][-1]
-    ensure(group.get("id") == "models/heroes/palace-gyeongbokgung" and group.get("category") == "prop"
+    slots = {"models/heroes/palace-gyeongbokgung": "gyeonghoeru",
+             "models/heroes/palace-changdeokgung": "changdeok-bridge",
+             "models/heroes/changgyeonggung": "okcheongyo",
+             "models/heroes/palace-deoksugung": "deoksu-bridge"}
+    slot = slots.get(group.get("id"))
+    ensure(slot and group.get("category") == "prop"
            and variant["tier"] == "detail" and not ({"package", "baseHash"} & variant.keys())
-           and base["tier"] == "base" and isinstance(survey, dict) and survey.get("name") == "gyeonghoeru"
+           and base["tier"] == "base" and isinstance(survey, dict) and survey.get("name") == slot
            and isinstance(survey.get("model"), str) and re.fullmatch("[a-f0-9]{64}", survey["model"])
            and survey.get("base") == base["sourceHash"] and "KOGL Type 1" in variant.get("license", "")
            and "Korea Heritage Service" in variant.get("credit", ""), "Invalid palace survey")
     count, removed = survey.get("count"), survey.get("removed")
     ensure(type(count) is int and 0 < count < len(parts) and marked == list(range(len(parts)-count, len(parts)))
-           and type(removed) is int and removed > 0
-           and sum(p["indices"] for p in parts[:-count]) + 3*removed == sum(p["indices"] for p in base["parts"]),
-           "Incomplete Gyeonghoeru replacement")
-    hall = parts[-count:]
-    ensure(len({p["hash"] for p in hall}) == count, "Duplicated survey geometry")
-    for part in hall:
+           and type(removed) is int, "Invalid survey ranges")
+    shell, art = parts[:-count], parts[-count:]
+    if slot == "deoksu-bridge":
+        # This site adds a bridge with a single batch of 70 approach slabs.
+        # No original mesh should be cut or interchanged in this palace.
+        ensure(removed == 0 and len(shell) == len(base["parts"]) + 1
+               and all(a["hash"] == b["hash"] for a, b in zip(shell, base["parts"]))
+               and shell[-1].get("sourceNode") == "palace-join-deoksu-bridge"
+               and shell[-1]["indices"] == 70*36, "Incomplete Deoksugung approach")
+    else:
+        ensure(removed > 0 and sum(p["indices"] for p in shell) + 3*removed ==
+               sum(p["indices"] for p in base["parts"]), "Incomplete survey cut")
+    ensure(len({p["hash"] for p in art}) == count, "Duplicated survey geometry")
+    bridge = slot != "gyeonghoeru"
+    for part in art:
         paint, maps = part["surveyPaint"], part.get("maps")
         ensure(isinstance(paint, dict) and isinstance(paint.get("name"), str)
-               and re.fullmatch(r"MI_KHL_[A-Za-z0-9_]{1,89}", paint["name"])
-               and isinstance(paint.get("tint"), list) and len(paint["tint"]) == 3
+               and isinstance(maps, dict) and "albedo" in maps, "Missing survey paint")
+        if bridge:
+            ensure(paint.get("bridge") == slot and re.fullmatch(r"MI_(?!KHL_)[A-Za-z0-9_]{1,93}", paint["name"])
+                   and {"normal", "orm"} <= maps.keys() <= {"albedo", "normal", "orm", "ao"}
+                   and "alpha" not in part, "Invalid palace bridge surface")
+        else:
+            ensure("bridge" not in paint and re.fullmatch(r"MI_KHL_[A-Za-z0-9_]{1,89}", paint["name"])
+                   and set(maps) <= {"albedo", "normal", "glow"}
+                   and maps.get("glow", maps["albedo"]) == maps["albedo"]
+                   and part.get("alpha") == ("Blend" if "Doorpaper" in paint["name"] else None),
+                   "Invalid Gyeonghoeru surface")
+        ensure(isinstance(paint.get("tint"), list) and len(paint["tint"]) == 3
                and all(type(v) in (float, int) and 0 <= v <= 4 for v in paint["tint"])
                and part.get("material") == "prop" and part.get("twoSided") is True
-               and isinstance(maps, dict) and "albedo" in maps and set(maps) <= {"albedo", "normal", "glow"}
-               and maps.get("glow", maps["albedo"]) == maps["albedo"]
-               and part.get("alpha") == ("Blend" if "Doorpaper" in paint["name"] else None)
                and not ({"palaceSurface", "shrineBounce", "lampRamp", "vertexLight", "seatPlan",
                          "paneGrid", "yardSlot", "officeBands", "lobby", "lettering"} & part.keys()),
-               "Invalid Gyeonghoeru surface")
+               "Invalid survey material")
 
 
 def check_palace_ink(directory, model, variant, textures):
