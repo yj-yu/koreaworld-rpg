@@ -28,3 +28,10 @@ The test covers reservation, inventory deduction, partial delivery, reassignment
 ## Settlement panel follow-up
 
 The panel keeps a fully delivered lot visible as **인도 완료·정산 대기 / Delivered·due** until the player presses **대금 정산 / Settle**. The summary card shows reserved remainder, unsettled delivered quantity and amount, cumulative settlement, and cash. This prevents an automatic settlement from hiding the payment step after a return visit; settlement remains idempotent and the ledger is available through `listLedger()`.
+
+
+## Weekly-plan reconciliation
+
+When the county radio publishes a new weekly schedule, `createFieldShipment` now reconciles the saved book instead of replacing its market list. `public/economy/shipment-plan-sync.js` keeps retired market cards closed for historical receipts, moves open reservations to a live market with enough capacity, and returns only the undelivered remainder when no target can accept it. The UI reports the automatic reallocation or inventory return.
+
+Verification: `node tests/shipment-plan-sync.mjs` and `node tests/field-shipment-plan-sync-run.mjs`. The browser flow opens the phone panel, reserves and partially delivers, replaces the weekly plan, revisits the panel, settles the remaining four crates, and asserts the saved cash, market, status and inventory.

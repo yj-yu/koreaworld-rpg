@@ -4,6 +4,7 @@
  * handoff and the small phone panel so it can be opened from the game shell.
  */
 import { createProduceShipmentBook, restoreProduceShipmentBook, normalizeFieldPlan, STATUS } from './produce-shipment.js';
+import { reconcileShipmentPlan } from './shipment-plan-sync.js';
 
 const SAVE_KEY = 'seoulworld-rpg.field-shipment.v1';
 const PLAN_KEY = 'seoulworld-rpg.field-plan.v1';
@@ -42,14 +43,15 @@ function style() {
 }
 
 export function createFieldShipment({ toast = () => {}, inventory = null } = {}) {
-  let plan = planFrom(), book = null, panel = null, selectedMarket = '';
+  let plan = planFrom(), book = null, panel = null, selectedMarket = '', planChanges = [];
   const seedInventory = () => inventory || globalThis.__game?.fieldInventory || read('seoulworld-rpg.field-inventory.v1', defaultInventory);
   const save = () => write(SAVE_KEY, book.serialize());
   const rebuildForPlan = nextPlan => {
     const old = book?.state;
     if (old) {
-      const next = { ...old, markets: normalizeFieldPlan(nextPlan) };
-      book = restoreProduceShipmentBook(next);
+      const result = reconcileShipmentPlan(book, nextPlan);
+      book = result.book;
+      planChanges = result.changes;
     } else book = createProduceShipmentBook({ plan: nextPlan, inventory: seedInventory(), cash: 0 });
     plan = nextPlan; selectedMarket = book.listMarketDays().some(x => x.id === selectedMarket) ? selectedMarket : (book.listMarketDays()[0]?.id || ''); write(PLAN_KEY, nextPlan); save(); render();
   };
@@ -70,7 +72,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     const open = shipments.filter(x => x.status !== STATUS.CANCELLED && x.status !== STATUS.SETTLED);
     panel.innerHTML = '<button class="close" data-action="close" aria-label="닫기">×</button>' +
       '<h2>오일장 농산물 출하</h2><div class="sub">장날별 예약·부분 인도·재배정·정산을 한 번에 관리합니다. 잔액 ' + won(summary.cash) + '</div>' +
-      '<div class="card"><strong>재고·정산 요약 / Stock & settlement</strong><br><span class="muted">예약 잔여 ' + summary.reservedQuantity + ' · 정산 대기 ' + summary.deliveredUnsettledQuantity + '개 (' + won(summary.deliveredUnsettledAmount) + ') · 누적 정산 ' + won(summary.settledAmount) + '</span>' + (summary.deliveredUnsettledQuantity ? '<br><button class="secondary" data-action="settle-all">정산 대기 일괄 정산 / Settle all due</button>' : '') + (marketReport ? '<br><span class="muted">선택 장날 ' + esc(marketReport.label) + ' · 예약 ' + marketReport.reservedQuantity + ' · 인도 ' + marketReport.deliveredQuantity + ' · 미정산 ' + won(marketReport.dueAmount) + '</span>' : '') + (conservation.length ? '<br><span class="muted">재고 보존 / Conserved: ' + conservation.map(x => esc(x.cropId) + ' ' + x.conserved + x.unit).join(' · ') + '</span>' : '') + '</div>' +
+      '<div class="card"><strong>재고·정산 요약 / Stock & settlement</strong><br><span class="muted">예약 잔여 ' + summary.reservedQuantity + ' · 정산 대기 ' + summary.deliveredUnsettledQuantity + '개 (' + won(summary.deliveredUnsettledAmount) + ') · 누적 정산 ' + won(summary.settledAmount) + '</span>' + (planChanges.length ? '<br><span class="muted">주간 계획 갱신 / Plan update: ' + planChanges.map(x => x.kind === 'reassigned' ? '재배정 ' + esc(x.from) + '→' + esc(x.to) : '취소·재고 반환 ' + esc(x.marketId)).join(' · ') + '</span>' : '') + (summary.deliveredUnsettledQuantity ? '<br><button class="secondary" data-action="settle-all">정산 대기 일괄 정산 / Settle all due</button>' : '') + (marketReport ? '<br><span class="muted">선택 장날 ' + esc(marketReport.label) + ' · 예약 ' + marketReport.reservedQuantity + ' · 인도 ' + marketReport.deliveredQuantity + ' · 미정산 ' + won(marketReport.dueAmount) + '</span>' : '') + (conservation.length ? '<br><span class="muted">재고 보존 / Conserved: ' + conservation.map(x => esc(x.cropId) + ' ' + x.conserved + x.unit).join(' · ') + '</span>' : '') + '</div>' +
       '<div class="row"><select data-field="market" aria-label="장날 선택">' + marketOptions() + '</select></div>' +
       '<div class="row"><select data-field="crop" aria-label="품목">' + inv.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + ' · 잔여 ' + x.available + x.unit + '</option>').join('') + '</select>' +
       '<input data-field="qty" inputmode="numeric" type="number" min="1" value="1" aria-label="수량"><button data-action="reserve">예약</button></div>' +
