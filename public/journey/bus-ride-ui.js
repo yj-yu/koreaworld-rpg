@@ -71,7 +71,7 @@ export function ridePanel(G, toast) {
     body.mb-land #journey-bus.route-line {left:calc(var(--edge-x,12px) + 30vw + 6px); max-width:calc(70vw - 186px); top:calc(var(--edge-y,12px) + 48px); bottom:auto}
   `;
   D.head?.appendChild?.(bcss); D.body?.appendChild?.(busBox);
-  let busView, busSeat, drop, picks = 0;
+  let busView, busSeat, drop, picks = 0, changeMode = false;
   const alight = createBusAlightReservation();
   const rideState = createBusTripStateStore();
   let observedTrip = null;
@@ -79,6 +79,7 @@ export function ridePanel(G, toast) {
     const t = trip || trafficNow()?.busTrip;
     alight.cancel(t);
     drop = null;
+    changeMode = false;
     if (t) rideState.write(rideState.capture(t, trafficNow()?.riding, null));
   };
   const reserveDrop = (trip, stop) => {
@@ -161,6 +162,7 @@ export function ridePanel(G, toast) {
     }
     const passenger = rd && G?.npc?.busSeat;
     if (drop && traffic?.busTrip) drop = alight.current(traffic.busTrip) || drop;
+    if (!drop) changeMode = false;
     // Once the helper has left, only an already chosen stop can survive.
     const seat = passenger?.left && (!drop || passenger !== busSeat) ? null : passenger;
     const reminder = !!seat?.left;
@@ -216,11 +218,11 @@ export function ridePanel(G, toast) {
       }
       return checkBus(x,z,now);
     }
-    picks = help && !reminder && !drop ? (local ? 1 : stops.length) : 0;
+    picks = help && !reminder && (!drop || changeMode) ? (local ? 1 : stops.length) : 0;
     // Keep focus and a touch already in progress across distance updates.
     // The route can change underneath identical stop names.
     if (busView?.ride === ride && busSeat === seat && busView.drop === drop &&
-        busView.status === status && busView.reminder === reminder && busView.picks === picks && busView.stops.length === stops.length &&
+        busView.status === status && busView.reminder === reminder && busView.picks === picks && busView.changeMode === changeMode && busView.stops.length === stops.length &&
         stops.every((s,i) => {
           const old = busView.stops[i];
           return old.name === s.name && old.edge === s.edge && old.at === s.at && old.raw === s.raw;
@@ -244,7 +246,7 @@ export function ridePanel(G, toast) {
             ? '<b>하차 알림</b> ' + (status === 'near' ? '<span class="soon">곧 내릴 곳이에요.</span>' : '<span>승객이 먼저 내렸어요.</span>')
             : '<b>' + esc(seat.name) + '</b> ' + (status === 'near' ? '<span class="soon">곧 내려요. 짐 챙기세요!</span>' : '<span>도착하면 알려 드릴게요.</span>')}</div>
           <button type="button" data-drop-action="cancel"><b>${esc(drop.name)}</b><span>자동 하차 취소</span><kbd>Shift+B</kbd></button>
-          <button class="stop change-drop" type="button" data-drop-action="change"><span>다른 정류장으로 변경</span></button>`
+          <button class="stop change-drop" type="button" data-drop-action="change"><span>${changeMode ? '변경할 정류장을 고르는 중' : '다른 정류장으로 변경'}</span></button>`
       : `<div class="thanks"><b>${esc(seat.name)}</b> ${picks ? '<span>고마워요. 내릴 곳 챙겨 드릴게요.</span>' : '<span>고마워요. 잠깐 눈 좀 붙일게요.</span>'}</div>`;
     const localPick = local && picks ? '<button class="stop" type="button"><span>다음 정류장에서 자동 하차</span><kbd>Shift+1</kbd></button>' : '';
     const html = local ? `<b>${esc(c.title)}</b>` + extra + localPick :
@@ -253,7 +255,7 @@ export function ridePanel(G, toast) {
       + `<div class="st">${esc(c.stamp)}</div>` + extra;
     busSeat = seat;
     busBox.innerHTML = html; lineIcons(busBox);
-    busView = { ride, drop, status, reminder, picks, stops, distances:busBox.querySelectorAll?.('.destinations small') };
+    busView = { ride, drop, status, reminder, picks, changeMode, stops, distances:busBox.querySelectorAll?.('.destinations small') };
     if (seat?.offer) busBox.querySelector('button').onclick = () => {
       if (seat !== busSeat || !seat.offer()) toast?.('지금은 자리를 양보할 수 없어요.');
       refresh();
@@ -264,7 +266,8 @@ export function ridePanel(G, toast) {
         refresh();
       };
       busBox.querySelector('[data-drop-action="change"]').onclick = () => {
-        if (seat === busSeat) clearDrop(seat.ride);
+        if (seat !== busSeat || !drop) return;
+        changeMode = !changeMode;
         refresh();
       };
     }
@@ -280,8 +283,11 @@ export function ridePanel(G, toast) {
         const r = traffic.riding;
         // A stale tap must never select a new stop in the same row.
         const state = dropState(stops[i],r,traffic.busTrip,nextStops(r,undefined,true));
-        if (!seat.left && seat === G.npc?.busSeat && seat.ride === traffic.busTrip && !drop && picks &&
-            (state === 'waiting' || state === 'near')) reserveDrop(traffic.busTrip, stops[i]);
+        if (!seat.left && seat === G.npc?.busSeat && seat.ride === traffic.busTrip && picks &&
+            (!drop || changeMode) && (state === 'waiting' || state === 'near')) {
+          reserveDrop(traffic.busTrip, stops[i]);
+          changeMode = false;
+        }
         else toast?.('정류장이 바뀌어 자동 하차를 취소했어요.');
         refresh();
       };
