@@ -1,9 +1,10 @@
 // 지방 철도 여행 카드,철도 여행자 도장 판정 (DOM 없음, node 테스트 가능)
-// data: rail-data.js 의 RAIL_DATA(역, 노선, 초 단위 누적 추정 시간), toXZ(lat, lon) → [x, z], saved: 도장 저장 객체(.rail 을 씀)
+// data: rail-data.js 의 RAIL_DATA(역, 노선, 초 단위 누적 시간), toXZ(lat, lon) → [x, z], saved: 도장 저장 객체(.rail 을 씀)
 // trip: 직행 또는 환승 한 번. 역 밖에서는 40 km 안의 직행 출발역을 우선한다.
-// stamp(x, z): 역 250 m 안에 처음 오면 그 역 도장, 노선 완성, 전체 완성
+// stamp(x, z): 역 250 m 안에 처음 오면 역 도장을 기록하고, 방문 이벤트도 매번 관찰 여행에 전달한다.
 import { planRailTrip } from './rail-route.js';
 import { eachRailPoint } from './rail-points.js';
+import { createRailObservations } from './rail-observation-core.js';
 export const ARRIVE_R = 800, STAMP_R = 250, JUMP_M = 15e3, FROM_MAX = 40e3;
 
 // Only station signs beyond the journey exit radius. These are station centres
@@ -31,7 +32,18 @@ export function atRailStation(station, position) {
   return false;
 }
 
+function makeObservationData(data, stations) {
+  // The first nine authored corridors are the KW19 course set. Keep the
+  // observation graph aligned with the live rail graph, not a second station list.
+  return {
+    version: 1,
+    stations: stations.map(s => [s.name, 0, 0]),
+    lines: data.lines.slice(0, 9).map(([id, name, stops]) => [id, name, stops]),
+  };
+}
+
 export function createRailCore(data, toXZ, saved) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw Error('Rail save must be an object');
   if (!saved.rail || typeof saved.rail !== 'object' || Array.isArray(saved.rail)) saved.rail = {};
   const S = saved.rail;
   const stations = new Array(data.stations.length);
@@ -44,8 +56,20 @@ export function createRailCore(data, toXZ, saved) {
   // Most regional stops have just one service. Compact the append buffers
   // once the network is linked, preserving station and service order.
   for (const station of stations) station.lines = station.lines.slice();
-  // Sorted references keep the twice-per-second stamp poll local even as
-  // the network grows. Preserve the original order for saved station IDs.
+  // The observation graph intentionally follows the same nine course lines
+  // used by the field-observation panel. It is created once per game session;
+  // stamp() only updates the small saved snapshot, so the per-frame poll stays cheap.
+  let observation;
+  try {
+    observation = createRailObservations(makeObservationData(data, stations), saved.railObservation);
+    saved.railObservation = observation.saved;
+  } catch (error) {
+    // A malformed optional observation save must never disable rail travel.
+    console.warn('Rail observation disabled', error);
+  }
+
+  // Sorted references keep the twice-per-second stamp poll local even as the
+  // network grows. Preserve the original order for saved station IDs.
   const byX = stations.slice();
   for (const point of platformStamps) {
     const station = stations.find(s => matchesExit(s, point));
@@ -96,8 +120,6 @@ export function createRailCore(data, toXZ, saved) {
     return boarding && planRailTrip(boarding, b, data);
   }
 
-  // Check reachability without building cards or a persistent reverse index.
-  // Only the winning origin needs timing and interchange selection.
   function connects(a, b) {
     for (const left of a.lines) for (const stop of left.st) {
       if (stop.lines.length < 2) continue;
@@ -113,21 +135,47 @@ export function createRailCore(data, toXZ, saved) {
   }
   const lineProgress = l => tally(l.st);
   const progress = () => tally(stations);
+
+  function observeArrival(station, now) {
+    if (!observation) return null;
+    try {
+      const visit = observation.visit(station.name, now);
+      saved.railObservation = observation.saved;
+      return {
+        station: station.name,
+        first: visit.first,
+        revisit: visit.revisit,
+        pending: visit.pending.length,
+        destinations: visit.destinations,
+        progress: visit.progress,
+      };
+    } catch (error) {
+      console.warn('Rail observation visit failed', error);
+      return null;
+    }
+  }
+
   function stamp(x, z, now = Date.now()) {
-    const ev = { stamped: [], lines: [], complete: false };
+    const ev = { stamped: [], visited: [], lines: [], complete: false };
+    const seen = new Set();
     for (let i = lowerBound(x - STAMP_R); i < byX.length && byX[i].x < x + STAMP_R; i++) {
       const point = byX[i], s = point.station || point;
-      if (d2(point, x, z) < STAMP_R ** 2 && !S[s.name]) {
-        S[s.name] = now || 1;
-        ev.stamped.push(s);
+      if (d2(point, x, z) < STAMP_R ** 2 && !seen.has(s.name)) {
+        seen.add(s.name);
+        if (!S[s.name]) {
+          S[s.name] = now || 1;
+          ev.stamped.push(s);
+        }
+        const visit = observeArrival(s, now || 1);
+        if (visit) ev.visited.push(visit);
       }
     }
-    if (!ev.stamped.length) return ev;
+    if (!ev.stamped.length && !ev.visited.length) return ev;
     for (const l of lines) if (ev.stamped.some(s => s.lines.includes(l)) && lineProgress(l).got === l.st.length) ev.lines.push(l);
     ev.complete = progress().got === stations.length;
     return ev;
   }
-  // 이 노선에서 아직 도장 없는 역 중 (x, z)에 가장 가까운 곳
+
   function nextOnLine(l, x, z) {
     let best = null, min = Infinity;
     for (const s of l.st) {
@@ -140,5 +188,10 @@ export function createRailCore(data, toXZ, saved) {
     return best;
   }
 
-  return { stations, lines, trip, stamp, progress, lineProgress, nextOnLine, get saved() { return S; } };
+  return {
+    stations, lines, trip, stamp, progress, lineProgress, nextOnLine,
+    observationProgress: () => observation?.progress() || null,
+    get saved() { return S; },
+    get observationSaved() { return observation?.saved || saved.railObservation; },
+  };
 }
