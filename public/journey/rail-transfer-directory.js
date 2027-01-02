@@ -3,6 +3,7 @@ import { element,button,select,tr,openDirectory,navigation } from './directory-c
 import { planTransfer,duration } from './rail-transfer-core.js';
 import { replanIndex,nextTarget,readPlan,savePlan } from './rail-transfer-pin.js';
 import { stationPicker,chooseStation,displayStation } from './rail-transfer-picker.js';
+import { planNightAlternatives,missedTrain,restoreNightPlan,saveNightPlan } from './rail-night-planner.js';
 
 const time = seconds=>duration(seconds,window.__i18n?.on);
 function segment(root,leg,index,total,target) {
@@ -117,9 +118,51 @@ function mount(view,options,rail) {
     },end ? ()=>restore() : from ? ()=>choose(false) : null);
   }
   let active, cursor=0, visibleTarget, stored;
+  let nightResult = null;
   function restore() {
     if (active) show(active,cursor);
   }
+  function clockLabel(minutes) {
+    const day = minutes >= 1440 ? ' (+1일)' : '';
+    const h = String(Math.floor(minutes / 60) % 24).padStart(2,'0');
+    const m = String(Math.floor(minutes % 60)).padStart(2,'0');
+    return h + ':' + m + day;
+  }
+  function openNightOptions(route) {
+    const hour = Number(globalThis.__game?.hour ?? options.hour ?? new Date().getHours());
+    const minute = Number(options.minute ?? new Date().getMinutes());
+    const now = ((hour % 24 + 24) % 24) * 60 + minute;
+    const routes = [route];
+    const alternate = planTransfer(rail,start,end,!fast);
+    if (alternate && alternate !== route &&
+        JSON.stringify(alternate.legs.map(leg=>[leg.line.id,leg.to.name])) !== JSON.stringify(route.legs.map(leg=>[leg.line.id,leg.to.name]))) routes.push(alternate);
+    nightResult = planNightAlternatives(routes,now,{weekday:options.weekday,buffer:options.transferBuffer,access:options.stationAccess});
+    const box = element('article',body);
+    element('strong',box,tr('막차 연결 대안'));
+    element('small',box,tr('환승 여유시간')+' '+((nightResult.best?.buffer ?? 8))+'분 / '+tr('역 접근')+' '+((nightResult.best?.access ?? 30))+'분');
+    if (nightResult.viable.length) {
+      for (const candidate of nightResult.viable.slice(0,3)) {
+        const label = candidate.route === route ? tr('현재 경로') : tr('환승 적은 경로');
+        const choose = button(box,label+' · '+clockLabel(candidate.legs[0].departure)+' → '+clockLabel(candidate.ready),()=>{
+          nightResult.best=candidate;
+          saveNightPlan(nightResult);
+          box.querySelectorAll('button').forEach(b=>{ b.disabled=true; });
+          element('small',box,tr('막차 일정이 저장되었습니다.')+' '+clockLabel(candidate.legs[0].departure));
+        });
+        choose.className='rail-night-option';
+      }
+      const restored = restoreNightPlan();
+      if (restored && restored.route?.start===route.start.name && restored.route?.end===route.end.name) {
+        element('small',box,tr('저장한 막차 일정을 복원했습니다.')+' '+clockLabel(restored.next?.departure ?? now));
+      }
+    } else {
+      const failure = missedTrain({ ...nightResult.best, now, schedule: undefined });
+      element('small',box,tr('이 경로는 다음 연결을 놓쳤습니다.')+' '+(failure?.station || ''));
+      if (failure?.next) element('small',box,tr('대체 출발')+' '+clockLabel(failure.next.departure));
+      if (nightResult.missed.length > 1) element('small',box,tr('다른 경로 대안')+' '+nightResult.missed.length);
+    }
+  }
+
   function plan() {
     endpoints();
     if (!end) {
@@ -168,6 +211,8 @@ function mount(view,options,rail) {
     if (!saved) element('small',target,tr('이 탭에 경로를 저장하지 못했습니다.'));
     else element('small',target,tr('이 탭에 경로가 저장되었습니다.'));
     onwardButton(target,view,options,route.end);
+    const late = button(target,tr('막차 연결 대안 보기'),()=>openNightOptions(route));
+    late.className='rail-night-open';
     route.legs.forEach((leg,i)=>segment(body,leg,i,route.legs.length,cursor));
   }
   endpoints();
