@@ -15,6 +15,9 @@ const { origin } = data('chunks/manifest.json');
 export const locations=[...resolveSites(data('data/landmarks-meta.json'),WORLD_STATIC,origin),...yardRows(origin)];
 if (new Set(locations.map(s=>s.row.id)).size!==locations.length) throw Error('Duplicate landmark or outdoor place');
 export const landmarks=locations.map(entry=>entry.row);
+// Match the exact hosts of the original garden, bridge and stair plans.
+export const palaces=locations.filter(({row:{id,fixed}})=>id==='changgyeonggung' ||
+  fixed && (id.startsWith('palace-') || id==='changdeokgung-donhwamun'));
 const byTile = new Map();
 const byPark = new Map(parks.map(site=>[site.id,site]));
 for (const row of landmarks) {

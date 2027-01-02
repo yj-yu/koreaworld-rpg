@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {bridgeFloor,heritageSites,placeHeritage} from '../src/landmarks/palace-detail.js';
 import {PONDS,world,deck as deckY} from '../public/palaces/pond-plan.js';
-import {connect} from '../public/palaces/grounds.js';
+import {connect,pavingHeight,avoidPalaceProps} from '../public/palaces/grounds.js';
 import {landmarks} from '../tools/pc/world/landmarks.mjs';
 import {fineHeight} from '../src/chunk-decode.js';
 import {openGround} from '../tools/pc/world/ground.mjs';
@@ -67,7 +67,8 @@ try {
     for (const u of [-12.42,-8.97,-5,-3.501,-3,0,1.7,3.6,6.83,11,12.4]) {
       for (const v of [-2.65,-1.8,-1.7,0,1.31,2.19,3]) {
         const {x,z}=at(u,v);
-        const y=bridgeFloor(bridge,local,x,z,Infinity),bed=ground.heightAt(x,z);
+        const y=Math.max(bridgeFloor(bridge,local,x,z,Infinity),pavingHeight(x,z,Infinity));
+        const bed=ground.heightAt(x,z);
         assert.ok(y>bed,`burying the walkway at ${u},${v}`);
         for (const surface of [ground,ground.collider]) {
           assert.ok(Math.abs(surface.surfaceAt(x,z,y,.9)-y)<1e-6,'direct contact at '+[u,v]);
@@ -75,16 +76,35 @@ try {
         }
       }
     }
-    for (const [u,v] of [[0,3.04],[-12.47,0],[12.47,2]]) {
+    for (const [u,v] of [[0,3.04],[-19.61,0],[19.61,2]]) {
       const {x,z}=at(u,v);
       assert.equal(bridgeFloor(bridge,local,x,z,Infinity),-Infinity);
       assert.equal(ground.surfaceAt(x,z),ground.heightAt(x,z));
     }
   }
   compareDeck();
+  // Step off the last joint onto the adjoining paving in both directions.
+  const rim=at(14,0),marker=at(3.5,4.225);
+  marker.y=ground.heightAt(marker.x,marker.z);
+  const obstacle=marker.clone();
+  avoidPalaceProps(obstacle);
+  assert.ok(marker.distanceTo(obstacle)>.3,'guard the channel');
+  assert.ok(Number.isFinite(pavingHeight(rim.x,rim.z,Infinity)));
+  for (const sign of [-1,1]) for (const lane of [-2.4,0,2.4]) {
+    let prev;
+    for (let i=120;i<=200;++i) {
+      const p=at(sign*i*.1,lane),h=ground.surfaceAt(p.x,p.z);
+      if (prev!=null) assert.ok(Math.abs(prev-h)<.035,'approach joint at '+[i,sign,lane]);
+      prev=h;
+    }
+  }
   const {x,z}=at(0,0),deck=ground.surfaceAt(x,z);
   await ground.load(...point(0));
   assert.ok(!ground.ready(x,z));
+  assert.equal(pavingHeight(rim.x,rim.z,Infinity),-Infinity);
+  const away=marker.clone();
+  avoidPalaceProps(away);
+  assert.ok(away.equals(marker),'discard channel obstacles on departure');
   assert.ok(Math.abs(ground.collider.surfaceAt(x,z)-deck)>.001,'unloaded deck');
   await ground.load(x,z);
   compareDeck();
@@ -96,7 +116,7 @@ try {
   const cy=ground.heightAt(gate.x,gate.z);
   for (const [v,offset] of [[28,-.715],[39,-1.78],[51.5,-3.44]]) {
     const x=gate.x+Math.sin(gate.ry)*v,z=gate.z+Math.cos(gate.ry)*v,y=cy+offset;
-    assert.ok(Math.abs(ground.surfaceAt(x,z,y,1.2)-Math.max(ground.heightAt(x,z),y))<.001,
+    assert.ok(Math.abs(ground.surfaceAt(x,z,y,1.2)-Math.max(ground.heightAt(x,z),y,pavingHeight(x,z,y+1.2)))<.001,
       'Okcheongyo approach at '+v);
   }
 

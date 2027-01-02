@@ -223,6 +223,8 @@
 
 덕수궁의 기준 높이는 그대로 둡니다. [원본 지면 연결 함수](../../public/palaces/grounds.js)는 양쪽 제방을 가로질러 높이를 재고 상판이 흙에 묻힐 때만 다리를 올립니다. 중앙 석재 띠와 모래 가장자리의 단차를 유지합니다. 걷는 높이도 같은 석판의 기울기에서 읽습니다. [언리얼 변환](../../tools/pc/world/palace-approach.mjs)은 실제 지형과 같은 함수를 사용합니다. 비스듬한 석판은 정점에 변환을 적용해 전단을 보존합니다. 땅을 읽지 못하면 궁궐 원본 전체를 남깁니다.
 
+[수로와 주변 시설](../../public/palaces/grounds.js)은 다리의 원본 배치를 한 번만 계산합니다. 직접 실행 시에는 텍스처를 만들지 않고 같은 보도와 수로 가장자리, 나무, 낮은 난간을 보행에 반영합니다. 덕수궁 진입로는 상판 바깥 두 줄에 걸쳐 마당으로 이어집니다. `node tests/palace-grounds.mjs`에서 나무 위치, 각 구조물의 행렬, 바닥 정점과 표시 문구를 원본과 대조합니다.
+
 직접 실행에서는 [지면 모듈](../../tools/pc/world/ground.mjs)이 덕수궁 타일에 들어갈 때만 같은 연결 함수를 호출합니다. GLB와 렌더링용 메시 없이 석판의 변환 행렬만 계산합니다. 보행자와 시민의 발밑을 함께 확인하세요. 원본 지형 높이는 유지하고 타일을 벗어나면 석판 정보는 버립니다. `node tests/pc-bridge-contact.mjs`로 양쪽 진입로와 다리 한가운데를 대조합니다.
 
 [공통 보행면 계산](../../src/landmarks/platforms.js)은 [궁궐 원본](../../src/landmarks/palace-grounds.js)의 창덕궁 금천교 서쪽 경사, 돈화문 계단, 옥천교와 [연못 배치](../../public/palaces/pond-plan.js)의 제방, 섬, 다리를 읽습니다. 직접 실행도 같은 자료와 높이 제한을 적용합니다. 지형 경계를 가로지르는 궁궐은 중심점이 속한 타일 대신 원본의 전체 반경으로 판단합니다.
@@ -605,6 +607,8 @@ The [pavilion converter](../../tools/pc/world/palace-survey.mjs) fits each surve
 | [Geumcheongyo at Deoksugung](https://digital.khs.go.kr/heritage/catalogDetail.do?id=13999891581027005252&order=1&type=1) | 56,064 | Retain the full palace shell and fit the original 70 approach slabs. |
 
 Keep the Deoksugung ground datum. The [source join](../../public/palaces/grounds.js) samples both banks across the deck and raises only a buried bridge. Preserve the step between the central stone strip and the sand at its edges. Read the walking height from each actual slab plane. The [Unreal converter](../../tools/pc/world/palace-approach.mjs) runs the same join on the rendered terrain and applies the shear to the vertices before export. A missing terrain sample retains the complete original palace.
+
+Read [bridge landscaping](../../public/palaces/grounds.js) before the renderer creates its textures. Direct play uses the same paving and avoids the channel edges, trees and low rails. The two outer courses meet the Deoksugung path without a second step. `node tests/palace-grounds.mjs` compares the tree transforms, each furniture matrix, paving vertices and sign text to the rendered groups.
 
 Direct play fits the same slab planes once when its [ground loader](../../tools/pc/world/ground.mjs) visits the Deoksugung tile. No second model, render mesh or material is needed. Both pedestrians and citizens use those planes while the raw elevation remains available. The loader drops the planes on departure.
 

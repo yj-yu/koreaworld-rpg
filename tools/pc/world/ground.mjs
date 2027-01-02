@@ -6,13 +6,11 @@ import { ChunkCollider, createDeckSampler, decodeSurfaceTile, initTerrainOvervie
 import { deckHeightAt as hanDeck } from '../../../src/han-geo.js';
 import { cgcFloorAt } from '../../../src/cheonggyecheon.js';
 import { manifest, openMap, validTile } from './terrain.mjs';
-import { locations } from './landmarks.mjs';
+import { palaces } from './landmarks.mjs';
 import { localWorker } from './local-worker.mjs';
 
 // The palace survey includes terraces and islands across tile
 // boundaries. Index the browser's actual extents once per process.
-const palaces=locations.filter(({row:{id,fixed}})=>id==='changgyeonggung' ||
-  fixed && (id.startsWith('palace-') || id==='changdeokgung-donhwamun'));
 const precinct=new Set();
 for (const {row:{x,z,radius:r}} of palaces) {
   for (let a=Math.floor((x-r)/S);a<=Math.floor((x+r)/S);++a)
@@ -31,6 +29,7 @@ export async function openGround() {
     if (closed) return;
     closed = true;
     contacts?.();
+    foot?.close();
     contacts=foot=undefined;
     map.restore();
     for (const [key,value] of Object.entries(previous)) {
@@ -90,8 +89,10 @@ export async function openGround() {
           contacts=openLandmarks(north.sites).contacts(collider,north);
         }
         contacts?.(needed);
-        if (![...needed].some(key=>precinct.has(key))) foot=undefined;
-        else {
+        if (![...needed].some(key=>precinct.has(key))) {
+          foot?.close();
+          foot=undefined;
+        } else {
           if (!foot) {
             const {palaceFloors}=await import('./palace-contact.mjs');
             checkOpen();

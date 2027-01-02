@@ -37,7 +37,24 @@ const front={donhwamun:-Math.PI/2,heungnyemun:Math.PI,injeongmun:-Math.PI/2,'deo
 export function approachYaw(w,name){
   return Math.atan2(w[8],w[10])+(front[name]||0);
 }
-export function surround(T,obj,name,source,surface,garden){
+export function fittingGeometry(T,key){
+  return key==='block'||key==='brook'?new T.BoxGeometry():key==='round'?new T.CylinderGeometry(.5,.5,1,32):
+    key==='shrub'?new T.SphereGeometry(.5,8,6):new T.SphereGeometry(.5,12,8);
+}
+
+export function paintLabel(board,text,vertical){
+  board.width=vertical?160:512;board.height=vertical?768:230;
+  const ctx=board.getContext('2d');ctx.fillStyle='#343733';ctx.fillRect(0,0,board.width,board.height);
+  ctx.fillStyle='#f2ecda';ctx.textAlign='center';ctx.font='bold 64px serif';
+  if(vertical)Array.from(text).forEach((ch,i)=>ctx.fillText(ch,80,225+i*107));
+  else {ctx.fillText(text,256,105,460);ctx.font='32px sans-serif';ctx.fillText('Royal Palace',256,169);}
+}
+
+// A direct session and the Unreal cooker can consume the same bridge
+// layout before instancing. Keep coordinates, random calls and solid
+// footprints identical without creating textures or canvas elements.
+export function surround(T,obj,name,source,surface,garden,collect){
+  const labels=collect?[]:null;
   obj.updateWorldMatrix(true,false);
   const w=obj.matrixWorld.elements,ox=w[12],oz=w[14],oy=w[13];
   const yaw=approachYaw(w,name),c=Math.cos(yaw),s=Math.sin(yaw);
@@ -83,15 +100,16 @@ export function surround(T,obj,name,source,surface,garden){
       if(!samples.has(k))samples.set(k,H(a,b));
       return samples.get(k);
     }
+    const top=(a,b)=>level(a,b)+(typeof lift==='function'?lift(b):lift);
     const h=new Float32Array((nx+1)*(nz+1));
-    for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++)h[i*(nz+1)+j]=level(x-w/2+dx*i,z-d/2+dz*j)+oy+lift;
+    for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++)h[i*(nz+1)+j]=top(x-w/2+dx*i,z-d/2+dz*j)+oy;
     paving.push({x0:x-w/2,z0:z-d/2,du:dx,dv:dz,nx,nz,h});
     for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
       const u=x-w/2+dx*i,v=z-d/2+dz*j,n=pos.length/3;
       col.setHex(color).multiplyScalar(joint ? .83+rand()*.26:.97+rand()*.055);
       for(const [l,t] of [[0,0],[0,1],[1,1],[1,0]]){
         const a=u+l*dx,b=v+t*dz;
-        pos.push(a+(l?-.5:.5)*joint,level(a,b)+lift,b+(t?-.5:.5)*joint);
+        pos.push(a+(l?-.5:.5)*joint,top(a,b),b+(t?-.5:.5)*joint);
         colors.push(col.r,col.g,col.b);uv.push(a*.52,b*.52);
       }
       indices.push(n,n+1,n+2,n,n+2,n+3);
@@ -115,14 +133,16 @@ export function surround(T,obj,name,source,surface,garden){
   function label(x,z,text,vertical=false){
     const y=H(x,z),h=vertical?2.48:1.22,d=vertical ? .54:1.32;
     box(x,y+h/2,z,d,h,.24,0x3b3830);
-    const board=document.createElement('canvas');board.width=vertical?160:512;board.height=vertical?768:230;
-    const ctx=board.getContext('2d');ctx.fillStyle='#343733';ctx.fillRect(0,0,board.width,board.height);
-    ctx.fillStyle='#f2ecda';ctx.textAlign='center';ctx.font='bold 64px serif';
-    if(vertical)Array.from(text).forEach((ch,i)=>ctx.fillText(ch,80,225+i*107));
-    else {ctx.fillText(text,256,105,460);ctx.font='32px sans-serif';ctx.fillText('Royal Palace',256,169);}
+    const glyph=[x,y+(vertical?h/2:.86),z+.124,d,vertical?h:.66];
+    if(labels){
+      labels.push({glyph,text,vertical});
+      solid(x,z,d*.46);
+      return;
+    }
+    const board=document.createElement('canvas');paintLabel(board,text,vertical);
     const map=new T.CanvasTexture(board);map.colorSpace=T.SRGBColorSpace;
-    const mesh=new T.Mesh(new T.PlaneGeometry(d,vertical?h:.66),new T.MeshStandardMaterial({map}));
-    mesh.position.set(x,y+(vertical?h/2:.86),z+.124);group.add(mesh);solid(x,z,d*.46);
+    const mesh=new T.Mesh(new T.PlaneGeometry(glyph[3],glyph[4]),new T.MeshStandardMaterial({map}));
+    mesh.position.fromArray(glyph);group.add(mesh);solid(x,z,d*.46);
   }
   function court(start,end){
     const len=end-start,mid=(start+end)/2;
@@ -342,8 +362,15 @@ export function surround(T,obj,name,source,surface,garden){
   if(name==='okcheongyo'||name.endsWith('-bridge')){
     const deok=name==='deoksu-bridge',cd=name==='changdeok-bridge';
     waterway(cd?7.2:deok?3.7:4.55,cd?5.4:deok?3.5:5.9);
-    if(!cd)for(const a of both)pave(0,a*16,5.9,7.2,6,8,stone,.115);
-    if(cd)for(const a of both)pave(0,a*15,6,15,6,18,stone,.118);
+    // The joint stones already lift the deck above the ground. Ease the
+    // next two courses into the path instead of adding a second step.
+    const mid=cd?15:16,run=cd?15:7.2,lift=cd ? .118 : .115;
+    const ramp=b=>{
+      const end=run*.5-Math.abs(Math.abs(b)-mid);
+      const lip=deok&&Math.abs(b)<mid ? .002 : .012;
+      return lip+(lift-lip)*Math.max(0,Math.min(1,end/1.7));
+    };
+    for(const a of both)pave(0,a*mid,cd?6:5.9,run,6,cd?18:8,stone,ramp);
     if(name==='okcheongyo'){
       for(const a of both)wall(a*18,-28,19);
       label(-6,-24,'명정문');
@@ -352,6 +379,13 @@ export function surround(T,obj,name,source,surface,garden){
       grove([[-6,17,13],[7,19,14,'pine'],[-7,24,12],[6,27,14],[-6,33,13],[8,34,11]]);
       lamp(5.6,15);label(4.5,16,'금천교');rail(-5,13,9,2.6,true);
     }
+  }
+  const patch={x:ox,z:oz,r:104,items,paving,c,s};
+  if(collect){
+    if(!channel)throw Error('Expected a bridge channel');
+    collect({group,buckets,trees,labels,channel,pos,colors,uv,indices,patch});
+    obstacles.set(obj,patch);
+    return ()=>{obstacles.delete(obj);};
   }
   if(pos.length){
     const geo=new T.BufferGeometry();
@@ -371,8 +405,7 @@ export function surround(T,obj,name,source,surface,garden){
     floor.receiveShadow=true;group.add(floor);
   }
   for(const [key,rows] of Object.entries(buckets)){
-    const geo=key==='block'||key==='brook'?new T.BoxGeometry():key==='round'?new T.CylinderGeometry(.5,.5,1,32):
-      key==='shrub'?new T.SphereGeometry(.5,8,6):new T.SphereGeometry(.5,12,8);
+    const geo=fittingGeometry(T,key);
     const water=key==='brook';
     const material=new T.MeshStandardMaterial({roughness:water ? .26:.82});
     // Ray/plane intersection below the terrain cap. The near arch, masonry
@@ -434,7 +467,7 @@ export function surround(T,obj,name,source,surface,garden){
   for(const [kind,mats] of Object.entries(trees)){
     if(source?.addTrees)cleanup.push(source.addTrees(kind,new Float32Array(mats),[ox,oy+6,oz,118]));
   }
-  obstacles.set(obj,{x:ox,z:oz,r:104,items,paving,c,s});
+  obstacles.set(obj,patch);
   return ()=>{obstacles.delete(obj);for(const free of cleanup)free();};
 }
 
