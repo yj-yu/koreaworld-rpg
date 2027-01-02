@@ -59,3 +59,26 @@ test('playthrough API keeps selection, boarding reason and recovery contract tog
   assert.equal(resumed.routePlan().active, false);
   assert.equal(resumed.boardingDecision().requiresSelection, true);
 });
+
+
+test('revisit status exposes the saved walk and last-bus outcome without changing selection', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 1280, layout: { closure: { start: 300, end: 1290 } } });
+  service.selectReplacement('hampyeong-market-east');
+  const before = service.state.selectedReplacement;
+  const status = service.journeyStatus({ arrivalMinute: 1280 });
+  assert.equal(status.canRevisit, true);
+  assert.equal(status.selectedReplacement.id, 'hampyeong-market-east');
+  assert.equal(status.walking.minutes, 3);
+  assert.equal(status.connection.connected, true);
+  assert.equal(service.state.selectedReplacement, before);
+});
+
+test('revisit status becomes a normal-route handoff after the market closure', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 1289, layout: { closure: { start: 300, end: 1290 } } });
+  service.selectReplacement('hampyeong-market-east');
+  service.tick({ day: 12, minute: 1290 });
+  const status = service.journeyStatus({ arrivalMinute: 1290 });
+  assert.equal(status.canRevisit, false);
+  assert.equal(status.selectedReplacement, null);
+  assert.equal(status.requiresSelection, true);
+});

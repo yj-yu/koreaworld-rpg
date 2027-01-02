@@ -84,6 +84,14 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
   root.setAttribute('aria-label', '함평 장날 임시 정류장');
   root.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:1200;width:min(360px,calc(100vw - 28px));max-height:min(72vh,520px);overflow:auto;padding:14px;border:1px solid #f2b84b;border-radius:16px;background:rgba(20,24,31,.96);color:#f7f7f2;box-shadow:0 12px 40px #0008;font:14px/1.45 system-ui,sans-serif;display:none';
   doc.body.append(root);
+  const revisit = doc.createElement('button');
+  revisit.id = 'kw02-market-day-revisit';
+  revisit.dataset.testid = 'kw02-market-day-revisit';
+  revisit.type = 'button';
+  revisit.setAttribute('aria-label', '함평 장날 안내 다시 열기');
+  revisit.textContent = '함평 장날 안내 다시 열기';
+  revisit.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:1200;display:none;min-height:44px;padding:10px 14px;border:1px solid #f2b84b;border-radius:12px;background:#172554;color:#fff;font:14px/1.3 system-ui,sans-serif;box-shadow:0 8px 24px #0008;touch-action:manipulation;';
+  doc.body.append(revisit);
 
   const nearby = () => {
     if (q().get('kw02') === '1') return true;
@@ -100,12 +108,13 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       return '<button type="button" data-testid="kw02-stop-' + esc(stop.id) + '" data-stop="' + esc(stop.id) + '" aria-pressed="' + selected + '" style="display:block;width:100%;margin:7px 0;padding:10px;text-align:left;border:1px solid ' + (selected ? '#ffd166' : '#526070') + ';border-radius:10px;background:' + (selected ? '#513d12' : '#1f2937') + ';color:#fff;' + buttonStyle + '">' + esc(stop.name) + '<br><small>' + stop.walkM + 'm · 약 ' + stop.walkMinutes + '분 보행</small></button>';
     }).join('');
     const connection = summary.connection;
+    const journey = service.journeyStatus({ arrivalMinute: c.minute });
     root.innerHTML = '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>함평 오일장 버스</strong><button type="button" data-testid="kw02-close" data-close aria-label="닫기" style="border:0;background:transparent;color:#cbd5e1;font-size:20px">×</button></div>' +
       '<p style="margin:8px 0;color:#ffd166">' + esc(c.date.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })) + ' · ' + esc(summary.label) + ' · ' + fmtTime(c.minute) + '</p>' +
       (c.active ? '<p style="margin:8px 0">함평시장·터미널 승강장이 닫혔습니다. 아래 임시 정류장을 고르고 걸어가세요.</p><div>' + rows + '</div>' :
         '<p style="margin:8px 0">' + (c.market ? '장날이지만 현재 시간에는 정상 노선입니다.' : '오늘은 장날이 아니므로 평소 노선으로 운행합니다.') + '</p>') +
       (summary.selected ? '<div style="padding:9px;border-radius:10px;background:#172554">선택 완료 · 보행 약 ' + summary.walkMinutes + '분<br><button type="button" data-testid="kw02-walk" data-walk style="margin-top:7px;padding:8px 10px;border:0;border-radius:8px;background:#60a5fa;color:#082f49;' + buttonStyle + '">보행 안내 표시</button><button type="button" data-testid="kw02-cancel" data-cancel style="margin:7px 0 0 6px;padding:8px 10px;border:1px solid #64748b;border-radius:8px;background:#0f172a;color:#e2e8f0;' + buttonStyle + '">선택 취소</button>' +
-        (connection ? '<br><small style="display:inline-block;margin-top:7px">' + (connection.connected ? '막차 연결 가능 · ' + fmtTime(connection.lastBusMinute) : '막차를 놓칩니다 · 다음 장날 운행을 이용하세요') + '</small>' : '') + '</div>' : '') +
+        (connection ? '<br><small data-testid="kw02-connection" style="display:inline-block;margin-top:7px">' + (connection.connected ? '막차 연결 가능 · ' + fmtTime(connection.lastBusMinute) : '막차를 놓칩니다 · 다음 장날 운행을 이용하세요') + '</small>' : '') + '</div>' : '') +
       '<small style="display:block;margin-top:10px;color:#94a3b8">장날 종료 후 자동으로 정상 노선으로 복귀합니다. 선택과 보상은 하루 한 번만 저장됩니다.</small>';
     root.querySelector('[data-close]')?.addEventListener('click', close);
     root.querySelectorAll('[data-stop]').forEach(button => button.addEventListener('click', () => {
@@ -125,15 +134,22 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     });
   };
   let dismissed = false, lastMinute = '';
-  const close = () => { dismissed = true; root.style.display = 'none'; };
+  const close = () => {
+    dismissed = true;
+    root.style.display = 'none';
+    revisit.style.display = 'block';
+  };
   const open = () => {
     dismissed = false;
+    revisit.style.display = 'none';
     render();
     root.style.display = 'block';
   };
+  revisit.addEventListener('click', open);
   const update = () => {
     if (!nearby()) {
       root.style.display = 'none';
+      revisit.style.display = 'none';
       lastMinute = '';
       dismissed = false;
       return;
@@ -145,12 +161,13 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
     service.tick(clock);
     if (!clock.active) {
       root.style.display = 'none';
+      revisit.style.display = 'none';
       dismissed = false;
       persist();
     } else if (!dismissed) open();
   };
-  game.hampyeongMarketDay = { service, open, close, snapshot: service.snapshot };
+  game.hampyeongMarketDay = { service, open, close, reopen: open, journeyStatus: service.journeyStatus, snapshot: service.snapshot };
   update();
   const timer = setInterval(update, 2000);
-  return { service, open, dispose() { clearInterval(timer); root.remove(); delete game.hampyeongMarketDay; } };
+  return { service, open, dispose() { clearInterval(timer); root.remove(); revisit.remove(); delete game.hampyeongMarketDay; } };
 }

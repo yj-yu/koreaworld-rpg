@@ -198,6 +198,12 @@ export function createHampyeongMarketDay(options = {}) {
     return { awarded: true, token, reward: { ...reward } };
   }
 
+  function journeyStatus({ arrivalMinute = state.minute } = {}) {
+    const selected = state.selectedReplacement ? replacements().find(stop => stop.id === state.selectedReplacement) || null : null;
+    const connection = selected ? boardingDecision({ arrivalMinute, from: selected.id }) : boardingDecision({ arrivalMinute, from: null });
+    return { phase: state.phase, selectedReplacement: selected ? { ...selected } : null, requiresSelection: !selected, walking: selected ? walkingTransfer(selected.id, layout.routeId) : { available: false, distanceM: 0, minutes: 0 }, connection, canRevisit: active() };
+  }
+
   function snapshot() {
     return {
       version: state.version, routeId: state.routeId, day: state.day, minute: state.minute,
@@ -230,7 +236,7 @@ export function createHampyeongMarketDay(options = {}) {
 
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
+    walkingTransfer, lastBusConnection, boardingDecision, journeyStatus, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };
