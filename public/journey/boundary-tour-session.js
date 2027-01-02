@@ -17,6 +17,11 @@ export function createBoundaryTourSession({routes, storage=defaultStorage(), key
     catch { return {}; }
   }
   function mutate(fn) { const result=fn(); write(); return result; }
+  const activeEntry = Object.entries(state.boundary?.routes || {}).find(([, row]) => row?.active);
+  if (activeEntry) {
+    const [id, row] = activeEntry;
+    core.resumeSaved(id, { direction: row.active.direction, hub: row.active.hub });
+  }
   return {
     core,
     open:(id,opts)=>mutate(()=>core.open(id,opts)),
