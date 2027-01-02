@@ -55,6 +55,15 @@ export function replacementWorldTarget(game, stop) {
   };
 }
 
+export function replacementNavigation(game, service, id) {
+  const selected = service?.replacements?.().find(row => row.id === id);
+  const target = replacementWorldTarget(game, selected);
+  if (!selected || !target || typeof game?.safeTeleport !== 'function') {
+    return { ok: false, reason: 'unavailable', stop: selected || null, target: null };
+  }
+  return { ok: true, reason: 'ready', stop: selected, target };
+}
+
 export function marketClock(now = localClock()) {
   const market = MARKET_DAYS.includes(now.day);
   const minute = now.minute;
@@ -136,14 +145,14 @@ export function mountHampyeongMarketDay({ game, documentRef = document } = {}) {
       render();
     });
     const navigateToSelected = () => {
-      const selected = service.replacements().find(row => row.id === service.state.selectedReplacement);
-      const target = replacementWorldTarget(game, selected);
-      if (!selected || !target || typeof game.safeTeleport !== 'function') {
+      const navigation = replacementNavigation(game, service, service.state.selectedReplacement);
+      if (!navigation.ok) {
         game.toast?.('임시 정류장 위치를 아직 불러오지 못했어요. 잠시 후 다시 시도하세요.', 'tip');
         return false;
       }
       persist();
-      return game.safeTeleport(target.x, target.z, selected.name, target.lat, target.lon, { search: true });
+      const { stop, target } = navigation;
+      return game.safeTeleport(target.x, target.z, stop.name, target.lat, target.lon, { search: true });
     };
     root.querySelector('[data-go]')?.addEventListener('click', navigateToSelected);
     root.querySelector('[data-walk]')?.addEventListener('click', () => {

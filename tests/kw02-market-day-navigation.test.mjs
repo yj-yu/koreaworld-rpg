@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { marketClock, replacementWorldTarget } from '../public/app-ext/hampyeong-market-day.js';
+import { marketClock, replacementWorldTarget, replacementNavigation } from '../public/app-ext/hampyeong-market-day.js';
 import { createHampyeongMarketDay } from '../public/traffic-ext/hampyeong-market-day.js';
 
 const origin = { lat: 35.060, lon: 126.500, kx: 91000, kz: 111000 };
@@ -49,4 +49,30 @@ test('late arrival exposes a deterministic next-service fallback instead of boar
   const decision = service.boardingDecision({ arrivalMinute: 1288 });
   assert.equal(decision.canBoard, false);
   assert.equal(decision.fallback, 'next-service-day');
+});
+
+test('navigation adapter returns a ready action only when the game can move', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 360 });
+  service.selectReplacement('hampyeong-market-east');
+  let moved = null;
+  const playable = {
+    ...game,
+    safeTeleport: (...args) => { moved = args; return true; }
+  };
+  const ready = replacementNavigation(playable, service, 'hampyeong-market-east');
+  assert.equal(ready.ok, true);
+  playable.safeTeleport(ready.target.x, ready.target.z, ready.stop.name, ready.target.lat, ready.target.lon);
+  assert.equal(moved[2], '함평시장 동쪽 임시정류장');
+  assert.equal(moved[0], ready.target.x);
+  assert.equal(moved[1], ready.target.z);
+  assert.equal(replacementNavigation(game, service, 'hampyeong-market-east').reason, 'unavailable');
+});
+
+test('unknown or cancelled stops never trigger a teleport', () => {
+  const service = createHampyeongMarketDay({ day: 12, minute: 360 });
+  const playable = { ...game, safeTeleport() { throw new Error('must not move'); } };
+  assert.equal(replacementNavigation(playable, service, 'missing-stop').ok, false);
+  service.selectReplacement('hampyeong-market-east');
+  service.cancelSelection();
+  assert.equal(replacementNavigation(playable, service, service.state.selectedReplacement).ok, false);
 });
