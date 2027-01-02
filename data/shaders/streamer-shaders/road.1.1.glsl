@@ -548,14 +548,15 @@ if(rdDet>.04&&rdDet<.1&&vRdUv.y< -16.){
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026),.75*age.seam);
   diffuseColor.rgb*=1.-.72*age.crack;
 }
-// Cycle path on a river bank (.25 more than a footpath, road-structs.js): dark asphalt, a yellow centre line in 3 m dashes and white lines
-// along both edges. Colours and widths follow the usual Han River cycle path, the dash is an estimate. Over .4: a one-way path, 2.1 m wide, without the centre line.
+// Cycle path on a river bank (.25 more than a footpath, river-path-colours.js): asphalt, a solid yellow centre line and white lines along both
+// edges, as road views of 2025 and 2026 show. A tone with more blue than red: red bands across, 1.5 m of every 3. Over .4: a one-way path, 2.1 m wide, without the centre line.
 if(rdDet>.25&&rdDet<.5){
   float across=abs(vRdUv.x)*5.,along=vRdUv.y*5.,soft=max(rdAx,.012),wear=.62+.3*S(.25,.6,mac)+.08*grit;
-  float centre=(1.-S(.05,.05+soft,across))*S(0.,.06,abs(fract(along/6.)-.5)-.25)*step(rdDet,.4);
+  float centre=(1.-S(.05,.05+soft,across))*step(rdDet,.4);
   float rim=1.-S(.05,.05+soft,abs(across-(rdDet>.4?.86:1.36)));
   float thin=min(1.,.1/soft);
-  diffuseColor.rgb*=vec3(.8,.82,.85);
+  float band=step(vColor.r+.008,vColor.b)*mix(S(0.,max(rdFw,.05),abs(fract(along/3.)-.5)*3.-.75),.5,S(.6,1.5,rdFw));
+  diffuseColor.rgb*=mix(vec3(1.),vec3(2.5,.78,.55),band);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.41,.03),centre*wear*thin);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.56,.54),rim*wear*thin);
 }

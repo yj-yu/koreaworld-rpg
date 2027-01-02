@@ -14,6 +14,7 @@ import { createPack, NEAR, REACH } from './river-pack.js';
 import { createFleetMesh } from './fleet-mesh.js';
 import { buildPlatforms, placed, platforms } from './bus-platforms.js';
 import { viewRuns } from '../lib/view-runs.js';
+import { joints, poolFull } from './pool-season.js';
 import { berth, boatAt, createFleet, KIND, links, routes, STEEP } from './boat-routes.js';
 const { hypot, sin, atan2, min, max } = Math;
 
@@ -263,13 +264,16 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
   };
   function buildPools(pools) {
     if (!pools?.length) return;
-    const W = { p: [], i: [] }, rim = lin(0xd9dcd6), rimSide = lin(0xa9aca6), tile = lin(0x5fb7d4);
+    const W = { p: [], i: [] }, rim = lin(0xd9dcd6), rimSide = lin(0xa9aca6), tile = lin(0x5fb7d4), dry = lin(0x8fb0b8), joint = lin(0x73929b);
     const waters = [];
-    for (const { p, y } of pools) {
+    for (const { p, y, id } of pools) {
       // 물면: 데크보다 0.06 m 위(지형 위에 얹음), 테두리: 바깥으로 0.8 m, 0.2 m 높이
-      const R = mk(), o = W.p.length / 3, P = p.map(([x, z]) => [x, z]);
-      for (const [x, z] of P) W.p.push(x, y + 0.06, z);
-      for (const t of earcut(P)) W.i.push(o + t);
+      const R = mk(), P = p.map(([x, z]) => [x, z]), wet = poolFull(id), F = wet ? W : R, o = F.p.length / 3;
+      for (const [x, z] of P) { F.p.push(x, y + 0.06, z); if (!wet) { R.n.push(0, 1, 0); R.c.push(...dry); } }
+      const T = earcut(P); for (let k = 0; k < T.length; k += 3) { // the empty floor is seen from above only, turn it up
+        const [A, B, C] = [P[T[k]], P[T[k + 1]], P[T[k + 2]]], up = (B[1] - A[1]) * (C[0] - A[0]) > (B[0] - A[0]) * (C[1] - A[1]);
+        F.i.push(o + T[k], o + T[k + (up ? 1 : 2)], o + T[k + (up ? 2 : 1)]);
+      }
       let a2 = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
       const sg = a2 > 0 ? -1 : 1;
       for (let i = 0; i < P.length; i++) {
@@ -281,8 +285,12 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
         quad(R, [A[0] + nx, y1, A[1] + nz], [A[0] + nx, y0 - 0.3, A[1] + nz], [B[0] + nx, y0 - 0.3, B[1] + nz], [B[0] + nx, y1, B[1] + nz], rimSide);
       }
       pack.add({ x: P[0][0], z: P[0][1], reach: 1500, G: { ...R, s: R.p.flatMap((_, k) => k % 3 ? [] : [.85, 0]) } }); // the rims go with the piers, no draw of their own
-      waters.push([W.p.length, W.i.length]);
+      if (wet) { waters.push([W.p.length, W.i.length]); continue; }
+      const J = mk(); for (const [a, b] of joints(P)) { const l = hypot(b[0] - a[0], b[1] - a[1]), u = (b[1] - a[1]) / l * .03, v = (b[0] - a[0]) / l * .03, at = (q, k) => [q[0] + u * k, y + .07, q[1] - v * k]; quad(J, at(a, 1), at(a, -1), at(b, -1), at(b, 1), joint); }
+      if (J.p.length) pack.add({ x: P[0][0], z: P[0][1], reach: 140, G: { ...J, s: J.p.flatMap((_, k) => k % 3 ? [] : [.9, 0]) } });
     }
+    api.pools = { count: pools.length, full: waters.length, water: null };
+    if (!waters.length) return; // out of season: no water to draw
     const wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(W.p, 3));
     wg.setAttribute('normal', new THREE.Float32BufferAttribute(W.p.map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
@@ -291,7 +299,7 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
     const wm = new THREE.Mesh(wg, wMat);
     wm.name = 'hangang-pools-water';
     place(wm, waters);
-    api.pools = { count: pools.length, water: wm };
+    api.pools.water = wm;
   }
 
   // 정점색 지오메트리 모음

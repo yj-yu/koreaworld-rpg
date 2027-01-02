@@ -96,7 +96,8 @@ test('interrupted port and rural modules recover once while the map is alive', a
   assert.deepEqual(early.scene.created, []);
   assert.equal(timers.size, 0);
 
-  await t.test('pool and pier meshes leave even with no boat service', async () => {
+  await t.test('pool and pier meshes leave even with no boat service', async s => {
+    s.mock.method(Date, 'now', () => Date.UTC(2026, 6, 15)); // the pools are full in July only
     // The pools arrive before the navigation file. A second scene gets
     // a pier but no sailings. Both own everything they added to the river.
     const pools = [-150, 150].map(x => ({ p: [[x,0],[x+10,0],[x+10,10],[x,10]], y: 4 }));

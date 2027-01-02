@@ -51,6 +51,14 @@ export const estates = {
   'trinione-estate': [1700, () => import('../nature/trinione-estate.js'), [37.50045, 126.98852]],
 };
 
+// Rows along the cycle paths of the river parks: a rose walk and its poplars, the blocks at Ichon, poplars at Banpo. First number: half the length of
+// the stretch and 200 m more than its sites are drawn from.
+const row = (group, R) => () => import('../nature/river-rows.js').then(m => m.rows(group, R));
+export const rowsBeside = {
+  'rows-rose': [700, row('rose', 65), [37.5506, 127.12167]], 'rows-trees': [1250, row('trees', 650), [37.5506, 127.12158]],
+  'rows-ichon': [830, row('ichon', 160), [37.51604, 126.97586]], 'rows-banpo': [870, row('banpo', 650), [37.50649, 126.98877]],
+};
+
 // One shared file for the courts, plazas, parking and riverside furniture.
 // Follow the bends of the river one 500 m tile column at a time.
 // Starting at x = -15500, pairs give southward z limits in hundreds of
@@ -76,7 +84,7 @@ export function nearBank({ x, z }, margin = 0) {
 
 // catalog: id -> [R, load, anchor], where the anchor is a key of PARKS or [x, z] in metres of the world
 export function followParks(scene, env, attach, failed, refresh, catalog = scenery) {
-  const parks = Object.entries(catalog === scenery ? { ...scenery, ...estates } : catalog).map(([id, [R, load, anchor = id]]) => ({ id, anchor, R, load, visit: null, retry: 0 }));
+  const parks = Object.entries(catalog === scenery ? { ...scenery, ...estates, ...rowsBeside } : catalog).map(([id, [R, load, anchor = id]]) => ({ id, anchor, R, load, visit: null, retry: 0 }));
   if (catalog === scenery) parks.push({ id: 'han-park', load: () => import('../nature/han-park.js'), retry: 0, bank: true });
   const inside = (p, pos, margin) => p.bank ? nearBank(pos, margin) : (pos.x - p.x) ** 2 + (pos.z - p.z) ** 2 <= (p.R + margin) ** 2;
   function leave(p) {
