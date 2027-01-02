@@ -6,6 +6,7 @@ import { SHUT, hubOf, upcoming, nextDomestic, flight as flightOf } from './hub-f
 import { baggageTag, createBaggageRecovery } from './baggage-recovery.js';
 import { baggageHandoffTarget, canClaimAtScene, createBaggageRecoveryFlow } from './baggage-recovery-flow.js';
 import { local } from './layout.js';
+import { baggageHandoffPoint } from './baggage-handoff.js';
 const { abs, max, min, hypot, atan2, sin, cos, round, ceil, floor } = Math;
 const turns = [[.77, .64, .77], [.77, -.64, .77], [.26, .97, .5], [.26, -.97, .5]];
 const PAD = .32, CELL = 3, tr = s => globalThis.__i18n?.tr?.(s) ?? s;
@@ -339,18 +340,28 @@ export function hubs(field, api) {
         say(toast, '수하물 실물이 있는 인수 지점에서 다시 확인하세요.', 'must');
         return;
       }
+      const requestedLocation = choice.newLocation || choice.location || screen.location;
+      const fallbackPoint = Array.isArray(bag?.at) ? bag.at : [d, k];
+      const requestedPoint = baggageHandoffPoint(
+        requestedLocation,
+        api.view(on),
+        fallbackPoint,
+      );
       const result = baggageFlow.submitDesk(desk.token, choice.action, {
         ...choice,
         now: api.time.now(),
-        // The selected desk is the authoritative physical handoff point.
-        handoffAt: [d, k],
+        // Store the selected location's real in-hall point, not the player's
+        // current click position. This is what next() and save/re-entry use.
+        handoffAt: requestedPoint || [d, k],
       });
       persistBaggage();
       if (result.action === 'move' && result.location && result.step !== 'blocked') {
         // Moving the handoff is a real transfer: place the same object at the
         // desk so the next claim still requires physical proximity and identity.
         if (bag && S.bag === bag && result.location !== 'arrival-belt') {
-          bag.at = result.record?.handoffAt ? [...result.record.handoffAt] : [d, k];
+          bag.at = result.record?.handoffAt
+            ? [...result.record.handoffAt]
+            : (requestedPoint || [d, k]);
           bag.near = true;
           bag.t = 28;
         }
