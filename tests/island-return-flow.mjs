@@ -44,11 +44,11 @@ assert.equal(s.rewardGranted, false);
 
 s = restored.resume();
 assert.equal(s.status, RETURN_STATUS.PORT_WALK);
-s = restored.reachStop(1920);
+s = restored.reachStop(1620);
 assert.equal(s.status, RETURN_STATUS.BUS_WAIT);
-s = restored.boardBus(1920);
+s = restored.boardBus(1620);
 assert.equal(s.status, RETURN_STATUS.BUS_RIDE);
-s = restored.complete(1950);
+s = restored.complete(1650);
 assert.equal(s.status, RETURN_STATUS.COMPLETE);
 assert.equal(s.rewardGranted, true);
 s = restored.restore(restored.save());
