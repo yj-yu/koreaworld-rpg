@@ -23,6 +23,7 @@ import grades from './grades.js';
 import { GIRDER, PANEL as TRUSS, raiseSeaDeck, seaPiers, underSeaDeck } from './sea-decks.js';
 import { fitPavement } from './pavement.js';
 import { trimPaths } from './bank-paths.js';
+import { cyclePieces, walkPieces } from './river-path-colours.js';
 import { crossesRoad, fitOverpass } from './overpasses/fit.js';
 import { railSection } from './overpasses/rails.js';
 import * as steelwork from './footbridge-detail.js';
@@ -105,7 +106,6 @@ const VETO = await veto;
 // street (class 4 or lower) of this chunk and none lies in forest cover, it comes back cut into pieces: paved pieces
 // (.p: colour and the last arguments of the worker's ribbon()) and the stretches where it crosses a street carriageway, which keep the plain ribbon so zebras and road
 // paint stay on top (alley mouths stay paved: Seoul pavements run on across them). Otherwise false.
-const ASPHALT = [.233, .223, .214]; // the lightest street tone of worker-tables.js in linear colour
 const ROYAL = [[.43, .4, .35], 1, 0, 0, 1, -60];
 let PAVED;
 function besideRoad(P, at, dist, dy, fitted, estate) {
@@ -279,7 +279,9 @@ export function mk(I, b, h) {
     const cycleWidth = P => cycle.size && cycle.get(P.find(p => cycle.has(p)));
     const walks = (P, dy, u) => u ? u === 2 ? [] : [Object.assign(P, { p: ROYAL })] : besideRoad(P, nearby, dist, dy, forks?.marks?.station?.corridor, estate.has(P[0]));
     f.fw = ways && nearby ? (P, dy, u) => {
-      if (!u && cycleWidth(P)) return [Object.assign(P, { p: [ASPHALT, cycleWidth(P) < 2.5 ? .42 : .25 + cycleWidth(P) / 50] })];
+      // Red stretches and red bands (river-path-colours.js). A path on a structure keeps its points, its heights go by them.
+      if (!u && cycleWidth(P)) return cyclePieces(P, cycleWidth(P), dy);
+      if (!u && dy?.[0] == null) { const red = walkPieces(P, 2.6); if (red) return red; }
       // Seoul Station east square. The building apron and granite ground
       // already cover these three walking links. A second, softer footpath
       // at a slightly different height broke through them in triangles.

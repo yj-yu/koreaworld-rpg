@@ -51,6 +51,14 @@ export const estates = {
   'trinione-estate': [1700, () => import('../nature/trinione-estate.js'), [37.50045, 126.98852]],
 };
 
+// Rows along the cycle paths of the river parks: a rose walk and its poplars, the blocks at Ichon, poplars at Banpo. First number: half the length of
+// the stretch and 200 m more than its sites are drawn from.
+const row = (group, R) => () => import('../nature/river-rows.js').then(m => m.rows(group, R));
+export const rowsBeside = {
+  'rows-rose': [700, row('rose', 65), [37.5506, 127.12167]], 'rows-trees': [1250, row('trees', 650), [37.5506, 127.12158]],
+  'rows-ichon': [830, row('ichon', 160), [37.51604, 126.97586]], 'rows-banpo': [870, row('banpo', 650), [37.50649, 126.98877]],
+};
+
 // One shared file for the courts, plazas, parking and riverside furniture.
 // Follow the bends of the river one 500 m tile column at a time.
 // Starting at x = -15500, pairs give southward z limits in hundreds of
@@ -58,11 +66,11 @@ export const estates = {
 // tests/park-range.mjs derives the limits from the real site footprints.
 const banks = [
   -39,-25,-39,-19,-34,-16,-28,-13,-34,-11,-34,-9,-18,-9,0,0,0,0,-14,-5,
-  -14,-1,-13,4,-11,20,-7,22,-2,26,1,29,4,34,9,38,12,39,18,41,
+  -14,-1,-13,4,-11,20,-7,22,-2,26,1,29,5,34,9,38,12,39,18,40,
   31,41,31,44,33,48,35,54,32,57,32,59,32,59,37,56,45,59,48,61,
   49,61,52,71,52,71,52,71,53,69,48,67,42,63,36,58,32,51,32,45,
   32,40,28,36,28,38,28,39,30,42,32,56,34,57,36,57,36,59,38,59,
-  39,59,44,57,38,56,29,52,20,45,6,38,0,33,-3,23,-4,9,-4,4,
+  39,59,44,57,38,56,29,52,20,45,6,38,0,33,-3,23,-4,8,-4,5,
 ];
 export function nearBank({ x, z }, margin = 0) {
   const first = Math.max(0, Math.floor((x - margin) / 500) + 31);
@@ -76,7 +84,7 @@ export function nearBank({ x, z }, margin = 0) {
 
 // catalog: id -> [R, load, anchor], where the anchor is a key of PARKS or [x, z] in metres of the world
 export function followParks(scene, env, attach, failed, refresh, catalog = scenery) {
-  const parks = Object.entries(catalog === scenery ? { ...scenery, ...estates } : catalog).map(([id, [R, load, anchor = id]]) => ({ id, anchor, R, load, visit: null, retry: 0 }));
+  const parks = Object.entries(catalog === scenery ? { ...scenery, ...estates, ...rowsBeside } : catalog).map(([id, [R, load, anchor = id]]) => ({ id, anchor, R, load, visit: null, retry: 0 }));
   if (catalog === scenery) parks.push({ id: 'han-park', load: () => import('../nature/han-park.js'), retry: 0, bank: true });
   const inside = (p, pos, margin) => p.bank ? nearBank(pos, margin) : (pos.x - p.x) ** 2 + (pos.z - p.z) ** 2 <= (p.R + margin) ** 2;
   function leave(p) {
