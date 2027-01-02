@@ -83,3 +83,29 @@ test('handoff resident remains in the final schedule branch', () => {
 });
 
 console.log('[PASS] county life schedule handoff, restore, branches and reward guard');
+
+// Legacy save migration keeps an old schedule playable and prevents duplicate rewards.
+{
+  const storage = new Map();
+  const fakeLife = {
+    current: () => ({ stage: 'idle' }),
+    start: () => true,
+    lastResult: () => ({ outcome: 'family-branch', branchPath: 'family-table' }),
+  };
+  storage.set('koreaworld.county-life-schedule.v1', JSON.stringify({
+    version: 1, stage: 'complete', day: 42, step: 3, county: '고창',
+    completed: [{ day: 42, step: 0, role: 'family', delegated: false }],
+    rewarded: ['42:고창'], outcome: 'family-branch', branchPath: 'family-table',
+  }));
+  const adapter = { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) };
+  const rewards = [];
+  const schedule = createCountyLifeSchedule({ life: fakeLife, data: [], g: { reward: value => rewards.push(value) }, storage: adapter, now: () => 42 * 86400000 });
+  assert.equal(schedule.restore(), true, 'legacy save restores');
+  const restored = schedule.current();
+  assert.deepEqual(restored.handoffTrail, [], 'legacy handoff trail migrates');
+  assert.deepEqual(restored.branchTrail, [], 'legacy branch trail migrates');
+  schedule.start({ county: { name: '고창' }, startDay: 42, role: 'family' });
+  assert.equal(schedule.current().revisit, true, 'same-day legacy revisit is preserved');
+  assert.equal(rewards.length, 0, 'legacy rewarded key blocks duplicate reward');
+  console.log('PASS legacy save migration and reward guard');
+}
