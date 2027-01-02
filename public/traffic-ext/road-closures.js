@@ -97,15 +97,18 @@ export function createRoadClosureController({ now = () => 0 } = {}) {
         version: 1,
         revision,
         closures: [...closures.values()].map(s => ({ ...s })),
-        turnBans: [...turnBans.values()].map(s => ({ ...s, from: s.id.split('>')[0], to: s.id.split('>')[1] })),
+        turnBans: [...turnBans.values()].map(s => ({ ...s, fromEdge: s.id.split('>')[0], toEdge: s.id.split('>')[1] })),
       };
     },
     restore(state) {
       if (!state || state.version !== 1) return false;
       closures.clear(); turnBans.clear();
       for (const row of state.closures || []) if (row?.id != null) closures.set(keyOf(row.id), { ...row });
-      for (const row of state.turnBans || []) if (row?.from != null && row?.to != null)
-        turnBans.set(keyOf(row.from) + '>' + keyOf(row.to), { ...row });
+      for (const row of state.turnBans || []) {
+        const fromEdge = row?.fromEdge ?? (typeof row?.from === 'string' ? row.from : null);
+        const toEdge = row?.toEdge ?? (typeof row?.to === 'string' ? row.to : null);
+        if (fromEdge != null && toEdge != null) turnBans.set(keyOf(fromEdge) + '>' + keyOf(toEdge), { ...row });
+      }
       revision = Number.isFinite(state.revision) ? state.revision : revision + 1;
       lastState = '';
       return true;
