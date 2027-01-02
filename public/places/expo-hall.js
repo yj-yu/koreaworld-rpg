@@ -176,6 +176,7 @@ export async function enterExpo(K, site, entry, onExit, valid) {
   try {
     return await openHall(K, {
       guards: true,
+      canEnter: valid,
       name,
       build: (T, o) => buildExpo(T, o, site, fair?.plan(T, K, A, { ...o, pavilion: true }), () => hall, entry),
       onEnter(h) {

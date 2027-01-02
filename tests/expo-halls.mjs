@@ -12,9 +12,9 @@ const { origin } = read('chunks/manifest.json'),
   { jumpSpots } = read('data/world-static.json');
 const catalog = read('data/landmarks-meta.json');
 const context = new Proxy({}, { get: (o, k) => o[k] ?? (() => ({ width: 100, addColorStop() {} })) });
-globalThis.document = { createElement: () => ({ getContext: () => context }) };
+globalThis.document = { createElement: () => ({ getContext: () => context }), getElementById: () => ({ style: {} }) };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
-const { buildExpo } = await import('../public/places/expo-hall.js');
+const { buildExpo, enterExpo } = await import('../public/places/expo-hall.js');
 const { plan: makers } = await import('../public/places/coex-hall-fair.js');
 
 // The landmark and the detailed pavement can finish in either order.
@@ -90,12 +90,18 @@ for (const [name, doors] of [
   const [title, , places] = THINGS.flatMap((g) => g[1]).find(([t]) => t.startsWith(name + ' 전시장'));
   assert.equal(places.length, doors.length);
   for (const [i, d] of doors.entries()) {
-    const st = { mode: 'walk', pos: { x: 0, z: 0 } };
+    let saved = false, pauses = 0, opened = 0;
+    const park = () => {
+      if (!saved) return false;
+      pauses++; st.bike = false; st.parkBike = null;
+      return true;
+    };
+    const st = { mode: 'walk', pos: { x: 0, z: 0 }, bike: true, parkBike: park };
     const g = {
       st,
       ensureSearch: async () => ({
         visit([, , , x, z]) {
-          st.pos = { x, z };
+          st.pos = { x, y: 0, z };
         },
       }),
     };
@@ -104,7 +110,66 @@ for (const [name, doors] of [
       dz = st.pos.z - d.z;
     assert.ok(Math.hypot(dx, dz) < 8 && dx * Math.sin(d.yaw) + dz * Math.cos(d.yaw) > 2);
     assert.ok(Math.abs(st.camYaw - d.yaw) < 1e-5);
+    const id = name === '코엑스' ? 'coex-hall' : i ? 'kintex-2' : 'kintex';
+    const K = {
+      g, p: st.pos, ground: () => 0, onFoot: () => true, hour: () => 9,
+      prompt(out, q) {
+        const d = Math.hypot(st.pos.x - q.x, st.pos.z - q.z);
+        if (d < q.r && (!q.ok || q.ok())) out.push({ ...q, d, kind: 'place', placeId: id });
+      },
+    };
+    const visit = id === 'coex-hall' ? coex(K) : center(K, i === 1);
+    const scan = () => {
+      const out = ['shop', 'subway', 'visit', 'place'].map(kind =>
+        ({ kind, d: 0, r: 3, label: name, placeId: 'other' }));
+      visit.near(st.pos.x, st.pos.z, out);
+      const offer = st.activityTrip.select(out);
+      assert.equal(offer?.placeId, id);
+      return offer;
+    };
+    const old = scan();
+    assert.equal(old.label, '자전거 세우고 입장');
+    st.parkBike = null;
+    const missing = [];
+    visit.near(st.pos.x, st.pos.z, missing);
+    assert.equal(missing.length, 0, 'a missing park action must not bypass the rental');
+    st.parkBike = park;
+    await old.run();
+    assert.ok(st.bike, 'failed save kept the rider outside');
+    saved = true;
+    st.parkBike = () => park();
+    await old.run();
+    assert.equal(pauses, 0, 'a stale button parked a later ride');
+    Object.assign(st.pos, { x: d.x, z: d.z });
+    g.velVec = { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) };
+    visit.tick(.1);
+    assert.equal(pauses, 0, 'cycling past a door must not pause the rental');
+    Object.assign(st.pos, { x: d.x + dx, z: d.z + dz });
+    // Interrupt just after the real door responds, before creating a room.
+    g.hands = { react() { opened++; st.tpFrom = {}; } };
+    const rider = scan();
+    await Promise.all([rider.run(), rider.run()]);
+    assert.deepEqual([pauses, opened], [1, 1]);
+    const out = [];
+    visit.near(st.pos.x, st.pos.z, out);
+    assert.match(out[0]?.label, /들어가기/);
+    visit.dispose();
   }
+}
+
+// Recheck the same entrance after the curtain, before building the room.
+{
+  const st = { mode: 'walk', pos: { x: 0, y: 0, z: 0 } };
+  const K = {
+    g: { st },
+    cue() { st.bike = true; },
+    hour() {
+      assert.ok(!st.bike, 'resumed a ride while the entrance was fading');
+      return 9;
+    },
+  };
+  assert.equal(await enterExpo(K, 'k1', '3', () => {}, () => !st.bike), null);
+  assert.ok(st.bike);
 }
 
 for (const n of [1, 2]) {
