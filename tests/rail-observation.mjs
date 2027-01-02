@@ -58,3 +58,33 @@ test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
 });
 
 console.log('[PASS] rail observation: visit → clue → revisit → destination → badge/save');
+
+
+test('미방문 역에서 목적지를 선택할 수 없고 방문 후 여행 로그가 저장된다', () => {
+  const o = createRailObservations(data);
+  assert.throws(() => o.chooseDestination('서울', 'a:대전'), /먼저 출발역/);
+  const first = o.visit('서울');
+  const chosen = o.chooseDestination('서울', first.destinations[0].id);
+  assert.equal(chosen.from, '서울');
+  assert.equal(o.journal().length, 1);
+  const restored = createRailObservations(data, o.saved);
+  assert.equal(restored.journal()[0].to, chosen.station);
+});
+
+test('재방문과 세 갈림길 선택은 서로 다른 배지를 기록한다', () => {
+  const o = createRailObservations(data);
+  const first = o.visit('서울');
+  o.visit('서울');
+  for (let i = 0; i < 3; i += 1) o.chooseDestination('서울', first.destinations[i % first.destinations.length].id);
+  assert.equal(o.saved.badges.revisit.name, '다시 걷는 여행자');
+  assert.equal(o.saved.badges.pathfinder.name, '갈림길의 안내자');
+  assert.equal(o.progress().fieldBadges, 2);
+});
+
+test('배지 도감은 미획득 항목도 잠금 상태로 노출한다', () => {
+  const o = createRailObservations(data);
+  const catalog = o.badgeCatalog();
+  assert.ok(catalog.some(b => b.earned === false));
+  o.visit('서울');
+  assert.ok(catalog.every(b => Object.hasOwn(b, 'earned')));
+});
