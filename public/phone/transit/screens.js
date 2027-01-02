@@ -25,6 +25,22 @@ export function screens(ui, state, actions) {
   const line = r => [r.areaName && nm(r.areaName), String(r.name), r.orderEstimated ? '(' + t('preview') + ' ' + t('estimate') + ')' : '', ['up','down','loop'].includes(r.direction) ? t(r.direction) : '',
     ['rural','village','branch'].includes(r.kind) ? t(r.kind) + (r.kindEstimated ? ' (' + t('estimate') + ')' : '') : ''].filter(Boolean).join(' ');
   const taxi = () => btn(t('taxi'), ui.taxi, 'k');
+  const settlementCard = () => {
+    const s = state.settlement?.snapshot?.();
+    if (!s) return '';
+    const transfer = s.transfer
+      ? note(t('transferValid') + (s.transferTo ? ' · ' + esc(s.transferTo) : ''))
+      : '';
+    const active = s.active
+      ? arr(t('charged'), Number(s.active.charged).toLocaleString() + '원')
+      : '';
+    const recent = s.ledger?.slice(0, 3).map(e =>
+      m((e.status === 'canceled' ? t('fareCanceled') : t('fareCompleted')) + ' ' +
+        Number(e.charged || e.paid || 0).toLocaleString() + '원')).join('') || '';
+    return card(t('wallet'), arr(t('balance'), Number(s.balance).toLocaleString() + '원') +
+      active + transfer + (recent ? '<details><summary>' + t('fareHistory') +
+      '</summary>' + recent + '</details>' : ''));
+  };
   const fallback = s => guideTo(s) + taxi();
 
   function home() {
@@ -32,7 +48,7 @@ export function screens(ui, state, actions) {
     const resume = saved ? card(t('continue'), arr(label(saved.from), '→ ' + label(saved.target)) +
       btn(t('resume'), actions.resume, 'g') +
       btn(t('cancelPlan'), () => { actions.forgetTransfer(); redraw(); }, 'k')) : '';
-    return resume + card(t('near'), state.local.map(([s, d]) =>
+    return settlementCard() + resume + card(t('near'), state.local.map(([s, d]) =>
       row('🚏', place(s), s.boardArea ? t('departures') : esc([s.ref, s.routes].filter(Boolean).join(' / ')) || t('guide'),
         dist(d), () => s.boardArea ? actions.load(s.boardArea, s) : guide(s))).join('')
       + (!state.local.length ? note(t('missing')) : '') + btn(t('refresh'), actions.reload, 'k'))
@@ -136,7 +152,7 @@ export function screens(ui, state, actions) {
       const ended = journey.status === 'ended';
       const reason = state.extended ? (ended ? 'ended' : 'noExtended') : (ended ? 'endedShort' : 'failed');
       const more = state.extended ? '' : btn(t('extend'), actions.extend, 'g');
-      return card(label(dest), note(t(reason)) + more + fallback(dest) + btn(t('choose'), () => search(true)));
+      return settlementCard() + card(label(dest), note(t(reason)) + more + fallback(dest) + btn(t('choose'), () => search(true)));
     }
     const first = journey.legs[0];
     if (!first) return card(t('done'), label(dest) + btn(t('change'), () => search(false)));
@@ -167,7 +183,7 @@ export function screens(ui, state, actions) {
   }
 
   function riding() {
-    return card(esc(line(pack.routes[state.leg.route])), arr(label(ride.current), clock(ride.minute))
+    return settlementCard() + card(esc(line(pack.routes[state.leg.route])), arr(label(ride.current), clock(ride.minute))
       + arr(t('exit'), label(ride.target)) + arr(t('stops'), ride.remaining)
       + '<progress style="width:100%" max="' + (state.leg.end - state.leg.start) + '" value="' +
         (state.leg.end - state.leg.start - ride.remaining) + '"></progress>')
