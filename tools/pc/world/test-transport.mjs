@@ -2,6 +2,7 @@
 // service. Only the optional paint canvas is stubbed in this Node test.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readInput } from '../editor-input.mjs';
 import { readFileSync,writeFileSync,existsSync,rmSync,mkdtempSync,mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -284,7 +285,7 @@ try {
     for (const [i,style] of catalogue.entries()) for (const slot of ['albedo','glow']) {
       const img=style.maps[slot];
       names.add(img.name);
-      const raw=readFileSync(join(dir,'Textures',img.name+'.kwt'));
+      const raw=readInput(join(dir,'Textures',img.name+'.kwt'));
       assert.equal(createHash('sha256').update(raw).digest('hex'),img.hash);
       assert.equal(raw.readUInt32LE(4),512);
       assert.equal(raw.readUInt32LE(8),512);

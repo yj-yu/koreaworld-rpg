@@ -31,7 +31,7 @@ def build(output, root=ROOT, *, mac=False):
         # Keep the engine probe usable offline before any game download.
         helpers = (CHECKOUT, "apps/unreal/KOOPWorld.uproject",
                    "apps/unreal/BuildTools/prepare.py", "apps/unreal/BuildTools/review.py",
-                   "apps/unreal/BuildTools/visits.py", "LICENSE", "NOTICE")
+                   "apps/unreal/BuildTools/visits.py", "apps/unreal/BuildTools/editor_input.py", "LICENSE", "NOTICE")
         files = {name: source(name) for name in helpers}
         guide = source(MAC + "README.md") + f"\nhttps://github.com/yj-yu/koreaworld-rpg/tree/{revision}\n".encode()
         folder = f"KO-OP Mac mini {revision[:10]}/"

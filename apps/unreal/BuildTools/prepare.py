@@ -19,6 +19,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
+from editor_input import LIMIT as PACK_LIMIT, read_input
 from review import VIEWS, check_capture
 import visits
 
@@ -369,8 +370,9 @@ def check_palace_ink(directory, model, variant, textures):
            and entry["name"] == "T_1_" + entry["hash"][:24], "Invalid palace ink")
     path = directory / "Textures" / (entry["name"] + ".kwt")
     header = struct.pack("<4sIIIII", b"KWT1", 1024, 256, 1, 1, 1)
-    ensure(path.stat().st_size == len(header) + 4*1024*256, "Invalid palace tablet dimensions")
-    data = path.read_bytes()
+    expected = len(header) + 4*1024*256
+    data = read_input(path, expected)
+    ensure(len(data) == expected, "Invalid palace tablet dimensions")
     ensure(data.startswith(header) and hashlib.sha256(data).hexdigest() == entry["hash"]
            and textures.setdefault(path, (entry["hash"], 1)) == (entry["hash"], 1), "Invalid palace mask")
 
@@ -386,8 +388,9 @@ def check_tower_light(directory, part, textures):
            and all(m.get("uv") == 0 for m in maps.values()), "Invalid tower light")
     path = directory / "Textures" / (entry["name"] + ".kwt")
     header = struct.pack("<4sIIIII", b"KWT1", 16, 2048, 1, 1, 1)
-    ensure(path.stat().st_size == len(header) + 4*16*2048, "Invalid tower mask dimensions")
-    data = path.read_bytes()
+    expected = len(header) + 4*16*2048
+    data = read_input(path, expected)
+    ensure(len(data) == expected, "Invalid tower mask dimensions")
     ensure(data.startswith(header) and hashlib.sha256(data).hexdigest() == entry["hash"] and
            textures.setdefault(path, (entry["hash"], 1)) == (entry["hash"], 1), "Invalid tower mask")
 
@@ -435,7 +438,7 @@ def check_surface(directory, part, textures):
         signature.append(digest + "/" + str(uv))
         path = directory / "Textures" / (entry["name"] + ".kwt")
         if path not in textures:
-            payload = path.read_bytes()
+            payload = read_input(path)
             ensure(hashlib.sha256(payload).hexdigest() == digest, "Texture changed " + path.name)
             magic, w, h, kind, s, t = struct.unpack_from("<4sIIIII", payload)
             if kind == 3:
@@ -446,8 +449,7 @@ def check_surface(directory, part, textures):
         ensure(textures[path] == (digest, mode), "Incorrect colour space or normal convention")
         if (("officeBands" in part or "windbreak" in part) and slot == "albedo") or (
                 "lobby" in part and slot in ("albedo", "glow")):
-            with path.open("rb") as sheet:
-                ensure(sheet.read(12) == struct.pack("<4sII", b"KWT1", 1024, 1024), "Invalid atlas dimensions")
+            ensure(read_input(path).startswith(struct.pack("<4sII", b"KWT1", 1024, 1024)), "Invalid atlas dimensions")
     key = hashlib.sha256("|".join(signature).encode()).hexdigest()[:24]
     ensure(part["surfaceKey"] == key, "Outdated material binding")
     return "_P" + key
@@ -1218,7 +1220,7 @@ def check_pack(directory):
                 ensure(re.fullmatch(r"[a-f0-9]{64}", digest) and part["name"] == mesh_name,
                        "Invalid geometry name")
                 path = directory / "Meshes" / (part["name"] + ".kwm")
-                payload = path.read_bytes()
+                payload = read_input(path)
                 ensure(hashlib.sha256(payload).hexdigest() == digest, "Geometry changed: " + path.name)
                 if transport and variant is variants[-1]:
                     ensure(variant["sourceHash"] == digest and material == "prop"
@@ -1350,6 +1352,31 @@ def cxx():
          f"/Fo{exe.parent}\\", f"/Fe{exe}", str(source)], env=env, check=True, stdout=subprocess.DEVNULL)
 
 
+def stream_reader(exe, root, files, supporters=False):
+    """Feed the portable C++ checks without another expanded copy on disk."""
+    mode = "--supporters-decoded" if supporters else "--decoded"
+    with subprocess.Popen([str(exe), mode], cwd=root, stdin=subprocess.PIPE) as process:
+        if not supporters:
+            # Names are relative ASCII asset IDs. No shell or Win32 command length limit.
+            for path in files:
+                process.stdin.write(path.relative_to(root).as_posix().encode("ascii") + b"\n")
+            process.stdin.write(b"\n")
+        else:
+            ensure(len(files) == 2, "Expected supporter pair")
+        for path in files:
+            # Huge, unwrapped KWM1 files retain the original file reader and its limits.
+            if not supporters and path.stat().st_size > PACK_LIMIT:
+                process.stdin.write(bytes(4))
+                continue
+            data = read_input(path, 2*1024*1024 if supporters else None)
+            process.stdin.write(struct.pack("<I", len(data)))
+            process.stdin.write(data)
+            del data
+        process.stdin.close()
+        if process.wait():
+            raise subprocess.CalledProcessError(process.returncode, process.args)
+
+
 def check_reader(meshes):
     build = cxx()
     if not build:
@@ -1370,16 +1397,13 @@ def check_reader(meshes):
                 else:
                     subprocess.run([str(exe)], cwd=root, check=True)
                     print("No bundled JS runtime or rules. Skipped the independent JavaScript comparison.")
-        # Send only verified local names. A large pack can exceed Win32's command length.
-        names = "\n".join(f.relative_to(root).as_posix() for f in meshes)
-        subprocess.run([str(exe)], cwd=root, input=names, text=True, check=True)
+        stream_reader(exe, root, meshes)
         for group in json.loads((root / "World.json").read_bytes())["groups"]:
             for variant in group["variants"]:
                 if "supporters" in variant:
                     for part in variant["parts"][-22:-2]:
                         paths = [part["name"]] + ["SM_1_prop_Both_" + k for k in part["seated"]]
-                        subprocess.run([str(exe), "--supporters", *(f"Meshes/{n}.kwm" for n in paths)],
-                                       cwd=root, check=True)
+                        stream_reader(exe, root, [root / "Meshes" / (n + ".kwm") for n in paths], supporters=True)
         places = visits.validate(root)
         if places:
             build(PROJECT / "BuildTools/world.cpp", exe)

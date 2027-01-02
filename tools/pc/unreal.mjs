@@ -8,6 +8,7 @@ import { readModel } from './gltf.mjs';
 import { encodeMesh,toUE } from './ue-mesh.mjs';
 import { inspect } from './catalog.mjs';
 import { stageScene } from './stage.mjs';
+import { packInput,readInput } from './editor-input.mjs';
 import { meshCache,writeChanged } from './mesh-cache.mjs';
 import { texturePack, surfaceCoordinates } from './ue-textures.mjs';
 import { writeCurrents } from './current.mjs';
@@ -215,7 +216,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     part.hash = sha(bytes);
     part.name = 'SM_1_' + part.material + (part.twoSided ? '_Both_' : '_Front_') +
       part.hash.slice(0, 24) + (part.maps ? '_P' + part.surfaceKey : '') + (part.alpha ? '_' + part.alpha : '');
-    writeChanged(join(geom, part.name + '.kwm'), bytes);
+    writeChanged(join(geom, part.name + '.kwm'), packInput(bytes));
   }
   for (const [id, entry] of [['centre', manifest.tile], ['context', manifest.context], ['banks', manifest.banks]]) {
     product.groups.push({ id, category: 'map', variants: [await parts(id, 'base', entry, 'map')] });
@@ -370,7 +371,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         const glb = actorFile(join(root,'out/pc/actors'),id,tier);
         const generated = tier === 'detail' && !glb && factory.get(id);
         if (!glb && !rules[tier] && !generated) continue;
-        const mesh = readFileSync(join(geom,name+'.kwm'));
+        const mesh = readInput(join(geom,name+'.kwm'));
         if (sha(mesh) !== hash) throw Error('Changed actor base ' + id);
         if (rules[tier]) {
           const rule = rules[tier], { min,max } = decodeActor(mesh);

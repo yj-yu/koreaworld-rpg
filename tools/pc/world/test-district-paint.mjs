@@ -2,6 +2,7 @@
 // No account, running server, image download or installed editor required.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readInput } from '../editor-input.mjs';
 import { mkdtempSync,rmSync,readFileSync,writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -372,7 +373,7 @@ else:
       assert.deepEqual(part.properties,original.properties);
       for(const channel of ['albedo','glow']) {
         const entry=part.maps[channel];
-        const data=readFileSync(here('Textures/'+entry.name+'.kwt'));
+        const data=readInput(here('Textures/'+entry.name+'.kwt'));
         assert.equal(hash(data),entry.hash);
         assert.equal(data.toString('ascii',0,4),'KWT1');
         const [w,h]=[4,8].map(i=>data.readUInt32LE(i));

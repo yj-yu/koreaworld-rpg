@@ -1,7 +1,8 @@
 // Run the actual tower visit and pass its live material through the same
 // optional frame contract as the private game. No external weather feed.
 import assert from 'node:assert/strict';
-import { readFileSync,writeFileSync } from 'node:fs';
+import { readInput } from '../editor-input.mjs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as T from 'three';
 import { create } from '../../../public/sites/namsan-tower.js';
@@ -29,7 +30,7 @@ const maps=Object.fromEntries(['albedo','glow','normal','orm'].map(k=>[k,{uv:0}]
 const part={material:'prop',nanite:true,twoSided:false,maps};
 const variants=[{tier:'base',parts:[part]}];
 towerLight(root,variants);
-assert.deepEqual(readFileSync(join(root,'Textures',part.towerLight.name+'.kwt')),mask);
+assert.deepEqual(readInput(join(root,'Textures',part.towerLight.name+'.kwt')),mask);
 writeFileSync('towerlight.kwt',mask);
 part.twoSided=true;
 towerLight(root,variants);

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readInput } from '../editor-input.mjs';
 import { inspect } from '../catalog.mjs';
 
 const root = fileURLToPath(new URL('../../../out',import.meta.url));
@@ -122,7 +123,7 @@ async function main() {
   if (id.startsWith('fixtures/')) return fixtureKit(group,base,option==='--detail');
   const [part] = base.parts;
   if (base.parts.length !== 1 || !/^SM_[A-Za-z0-9_]+$/.test(part.name)) throw Error('Bad actor model');
-  const mesh = readFileSync(join(pack,'Meshes',part.name+'.kwm'));
+  const mesh = readInput(join(pack,'Meshes',part.name+'.kwm'));
   if (part.hash !== sha(mesh)) throw Error('Rebuild damaged pack');
   const detailed = option === '--detail';
   const glb = detailed ? await motionSource(id,mesh) : await actorReference(id,mesh);

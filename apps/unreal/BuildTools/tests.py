@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 from unittest.mock import patch
 
+import editor_input
 import live_stats
 import prepare
 import review
@@ -173,7 +174,8 @@ class LocalTools(unittest.TestCase):
             self.assertIn(b'/Start.command" --realtime "$@"', package.read(play))
             allow = ("Start.command", "Play-1080p.command", "README.txt", "LICENSE", "NOTICE", "apps/unreal/KOOPWorld.uproject",
                      "apps/unreal/BuildTools/starter_source.py", "apps/unreal/BuildTools/prepare.py",
-                     "apps/unreal/BuildTools/review.py", "apps/unreal/BuildTools/visits.py")
+                     "apps/unreal/BuildTools/review.py", "apps/unreal/BuildTools/visits.py",
+                     "apps/unreal/BuildTools/editor_input.py")
             self.assertCountEqual(package.namelist(), [folder + name for name in allow])
         target = self.path / "windows.zip"
         with patch.object(starter, "check_output", committed):
@@ -767,6 +769,9 @@ class LocalTools(unittest.TestCase):
                     maps={k: {"uv": 0} for k in ("albedo", "glow", "normal", "orm")})
         textures = {}
         prepare.check_tower_light(self.path, part, textures)
+        stream = zlib.compress(payload)
+        target.write_bytes(struct.pack("<4s4sII", b"KZP1", b"KWT1", len(payload), len(stream)) + stream)
+        prepare.check_tower_light(self.path, part, textures)
         self.assertEqual(textures, {target: (key, 1)})
         for edit in ({"towerLight": {}}, {"nanite": False}, {"twoSided": True}, {"alpha": "Blend"},
                      {"maps": {**part["maps"], "glow": {"uv": 1}}}):
@@ -1156,6 +1161,22 @@ class LocalTools(unittest.TestCase):
         with patch.object(prepare, "SYSTEM", "Darwin"), patch.object(prepare, "hardware", return_value=hw):
             self.assertIn("downloadComponent MetalToolchain", str(prepare.diagnose(None, self.path, "mini")["notes"]))
 
+    def test_editor_inputs(self):
+        for tag in (b"KWT1", b"KWM1"):
+            raw = tag + bytes(65532)
+            stream = zlib.compress(raw, 1)
+
+            def wrap(contents=stream, size=len(raw), kind=tag):
+                return struct.pack("<4s4sII", b"KZP1", kind, size, len(contents)) + contents
+
+            self.assertIs(editor_input.unpack_input(raw), raw)
+            self.assertEqual(editor_input.unpack_input(wrap()), raw)
+            for bad in (b"KZP1", wrap()[:-1], wrap(stream[:-3]), wrap(stream + stream), wrap(stream + b"0"),
+                        wrap(size=len(raw)+1), wrap(size=2**32-1), wrap(kind=b"KST1"),
+                        wrap(zlib.compress(b"KST1" + raw[4:])), wrap(zlib.compress(raw + b"\n"))):
+                with self.assertRaises(ValueError):
+                    editor_input.unpack_input(bad)
+
     def test_two_sided_sheets(self):
         # A sheet seen from both sides stores each face twice under one normal. The copies that
         # face away must not be taken for a mirrored model, and a mirrored one must be named.
@@ -1177,6 +1198,13 @@ class LocalTools(unittest.TestCase):
             return subprocess.run([str(exe)], cwd=self.path, input="\n".join(names), text=True, capture_output=True)
 
         ground, sheet = mesh("ground.kwm", front), mesh("sheet.kwm", front + back, 50)
+        many = self.path / mesh("large.kwm", front*3000)
+        data = many.read_bytes()
+        compressed = zlib.compress(data, 1)
+        many.write_bytes(struct.pack("<4s4sII", b"KZP1", b"KWM1", len(data), len(compressed)) + compressed)
+        prepare.stream_reader(exe, self.path, [many, self.path / sheet])
+        with self.assertRaises(subprocess.CalledProcessError):
+            prepare.stream_reader(exe, self.path, [self.path / sheet, self.path / sheet], supporters=True)
         done = run(ground, sheet)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("2 non-orthogonal normal samples, opposing 0. Left out 4 faces", done.stdout)

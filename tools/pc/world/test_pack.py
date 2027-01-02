@@ -2,6 +2,8 @@
 import hashlib
 import importlib.util
 import json
+import struct
+import zlib
 import tempfile
 import threading
 import unittest
@@ -148,8 +150,11 @@ class MaterialTests(unittest.TestCase):
             table.write_bytes(b"seats")
             (pack / "Meshes" / (sha(b"unused") + ".kst")).write_bytes(b"unused")
             (pack / "Skips.kws").write_bytes(b"skips")
-            part = {"hash": sha(b"frame"), "name": "SM_frame"}
-            (pack / "Meshes/SM_frame.kwm").write_bytes(b"frame")
+            frame = b"KWM1" + bytes(65536)
+            stream = zlib.compress(frame)
+            stored = struct.pack("<4s4sII", b"KZP1", b"KWM1", len(frame), len(stream)) + stream
+            part = {"hash": sha(frame), "name": "SM_frame"}
+            (pack / "Meshes/SM_frame.kwm").write_bytes(stored)
             masks = {}
             for key in ("towerLight", "palaceInk"):
                 digest = sha(key.encode())
@@ -168,6 +173,10 @@ class MaterialTests(unittest.TestCase):
                 with ZipFile(target) as z:
                     names = z.namelist()
                     self.assertEqual(len(set(names)), len(names))
+                    entry = "Inputs/Unreal/Meshes/SM_frame.kwm"
+                    self.assertEqual(z.read("KO-OP-Unreal/" + entry), stored)
+                    self.assertIn((sha(stored) + "  " + entry + "\n").encode(), z.read("KO-OP-Unreal/SHA256SUMS"))
+                    self.assertIn("KO-OP-Unreal/BuildTools/editor_input.py", names)
                     self.assertEqual([p for p in names if p.endswith(".kst")],
                                      ["KO-OP-Unreal/Inputs/Unreal/Meshes/" + table.name])
                     self.assertEqual(len([p for p in names if p.endswith(".kwt")]), 2)

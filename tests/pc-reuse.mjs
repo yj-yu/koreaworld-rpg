@@ -12,6 +12,7 @@ import { SEOUL_ORIGIN } from '../src/districts.js';
 import { maps } from '../tools/pc/world/region-reach.mjs';
 import { regionCache } from '../tools/pc/world/region-cache.mjs';
 import { landmarkFinishes } from '../tools/pc/world/landmark-finishes.mjs';
+import { packInput,unpackInput } from '../tools/pc/editor-input.mjs';
 import { meshCache,writeChanged } from '../tools/pc/mesh-cache.mjs';
 import { headerEnd,heroImages } from '../tools/pc/hero-images.mjs';
 import { fanInputs,hallId } from '../tools/pc/world/hall-inputs.mjs';
@@ -158,6 +159,46 @@ try {
   put(world,JSON.stringify({groups:[{id:'gate',category:'prop',variants:[{tier:'base',sourceHash:entry.sha256,parts}]}]}));
   put(geo,'mesh');put(tex,'tex');
   meshCache(out).finish();
+  {
+    // Raw identity survives editor storage changes, including mixed old/new inputs.
+    const raw=kind=>Buffer.concat([Buffer.from(kind),Buffer.alloc(65536,17)]);
+    const tiny=raw('KWM1').subarray(0,65535),unrelated=raw('KST2');
+    assert.equal(packInput(tiny),tiny);
+    assert.equal(packInput(unrelated),unrelated);
+    const noise=Buffer.concat([Buffer.from('KWT1'),...Array.from({length:2048},(_,i)=>
+      createHash('sha256').update(String(i)).digest())]);
+    assert.equal(packInput(noise),noise);
+    const mesh=raw('KWM1'),surface=raw('KWT1'),stored=packInput(mesh);
+    assert.equal(stored.toString('ascii',0,8),'KZP1KWM1');
+    assert.ok(stored.length < mesh.length/10);
+    assert.deepEqual(unpackInput(stored),mesh);
+    assert.equal(unpackInput(mesh),mesh);
+    const change=(offset,n)=>{const b=Buffer.from(stored);b.writeUInt32LE(n,offset);return b;};
+    const trailing=Buffer.concat([stored,Buffer.from('unrelated')]);
+    trailing.writeUInt32LE(trailing.length-16,12);
+    for (const bad of [stored.subarray(0,4),stored.subarray(0,-3),trailing,change(8,0xffffffff),
+      change(8,mesh.length-1),change(8,mesh.length+1),change(4,0),change(4,surface.readUInt32LE(0))])
+      assert.throws(()=>unpackInput(bad));
+    const original=readFileSync(world);
+    const item={name:'SM_test',hash:sha(mesh),maps:{colour:{name:'T_test',hash:sha(surface)}}};
+    put(world,JSON.stringify({groups:[{id:'gate',category:'prop',variants:[
+      {tier:'base',sourceHash:entry.sha256,parts:[item]}]}]}));
+    put(geo,stored); put(tex,surface);
+    meshCache(out).finish();
+    const get=()=>meshCache(out).get('gate','base',entry);
+    assert.deepEqual(get()?.parts,[item]);
+    put(tex,packInput(surface));
+    assert.deepEqual(get()?.parts,[item]);
+    put(tex,trailing);
+    assert.equal(get(),undefined);
+    put(tex,surface); put(geo,change(8,0xffffffff));
+    assert.equal(get(),undefined);
+    put(geo,packInput(surface));
+    assert.equal(get(),undefined);
+    put(world,original); put(geo,'mesh'); put(tex,'tex');
+    meshCache(out).finish();
+    console.log('[PASS] Raw, packed, damaged and stale editor inputs with the same asset IDs');
+  }
   const m=meshCache(out);
   assert.deepEqual(m.get('gate','base',entry).parts,parts);
   assert.equal(m.get('gate','base',{sha256:sha('edited model')}),undefined);
@@ -212,7 +253,7 @@ try {
     for (const file of ['package-lock.json','src/landmarks/glow.js','src/landmarks/jamsil-seats.js',
       'src/landmarks/worldcup.js','src/landmarks/worldcup-layout.json','src/landmarks/grandstand.js',
       'tools/pc/world/stand-fans.mjs',...fanInputs,
-      ...['mesh-cache','unreal','ue-mesh','ue-textures','gltf','world/landmark-emission','world/landmark-panes',
+      ...['mesh-cache','editor-input','unreal','ue-mesh','ue-textures','gltf','world/landmark-emission','world/landmark-panes',
         'world/landmark-art','world/tower-art','world/landmark-stands','world/landmark-sangam','world/hall-inputs']
         .map(name=>'tools/pc/'+name+'.mjs')])
       put(join(dir,file),readFileSync(new URL('../'+file,import.meta.url)));

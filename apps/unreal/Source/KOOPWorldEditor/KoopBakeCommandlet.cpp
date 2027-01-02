@@ -22,6 +22,7 @@
 #include "KoopSkips.h"
 #include "KoopMesh.h"
 #include "KwtReader.h"
+#include "KoopEditorInput.h"
 #include "KoopLettering.h"
 #include "KoopPlazaFold.h"
 #include "KoopTabletLods.h"
@@ -182,7 +183,7 @@ UTexture2D* BakeTexture(const FString& Directory, const TSharedPtr<FJsonObject>&
 
     TArray<uint8> Bytes;
     KoopTexture::View Image;
-    if (!FFileHelper::LoadFileToArray(Bytes, *FPaths::Combine(Directory, TEXT("Textures"), Name + TEXT(".kwt"))) ||
+    if (!KoopEditorInput::Load(Bytes, *FPaths::Combine(Directory, TEXT("Textures"), Name + TEXT(".kwt"))) ||
         !Image.Open(Bytes.GetData(), Bytes.Num(), Mode==3) || Image.Mode != Mode) return nullptr;
 
     UPackage* Package = CreatePackage(*Path);
@@ -539,7 +540,7 @@ bool BakeEaves(const FString& Source,const FKoopGiwa& Clay,const FJsonObject& Va
     if (FPackageName::DoesPackageExist(Path)) return true;
     TArray<uint8> Bytes;
     KoopGeometry::View Input;
-    if (!FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(Source,TEXT("Meshes"),Stem+TEXT(".kwm"))) ||
+    if (!KoopEditorInput::Load(Bytes,*FPaths::Combine(Source,TEXT("Meshes"),Stem+TEXT(".kwm"))) ||
         !Input.Open(Bytes.GetData(),Bytes.Num())) return false;
     const auto Rows=KoopEaves::Extract(Input,Kind);
     if (Rows.empty()) return true;
@@ -596,7 +597,7 @@ bool BakeTurning(const FString& Directory,const TSharedPtr<FJsonObject>& Part,TM
     TArray<uint8> Bytes;
     KoopGeometry::View Reader;
     KoopTurning::Plan Fit;
-    if (!FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(Directory,TEXT("Meshes"),Original+TEXT(".kwm"))) ||
+    if (!KoopEditorInput::Load(Bytes,*FPaths::Combine(Directory,TEXT("Meshes"),Original+TEXT(".kwm"))) ||
         !Reader.Open(Bytes.GetData(),Bytes.Num()) || !Fit.Read(Reader,Kind)) return false;
     const auto Maps=Part->GetObjectField(TEXT("maps"));
     if (!Maps.IsValid() || Maps->Values.Num()!=2) return false;
@@ -614,7 +615,7 @@ bool BakeTurning(const FString& Directory,const TSharedPtr<FJsonObject>& Part,TM
         {
             TArray<uint8> Data;
             KoopTexture::View Sheet;
-            Corners.Add(Cell,FFileHelper::LoadFileToArray(Data,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) &&
+            Corners.Add(Cell,KoopEditorInput::Load(Data,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) &&
                         Sheet.Open(Data.GetData(),Data.Num()) && KoopTurning::Neutral(Sheet,bGlow));
         }
         if (!Corners.FindChecked(Cell)) return false;
@@ -643,7 +644,7 @@ bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
     TArray<uint8> Bytes;
     KoopGeometry::View Reader;
     KoopPaper::Layout Layout;
-    if (!FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(Directory,TEXT("Meshes"),SourceName+TEXT(".kwm"))) ||
+    if (!KoopEditorInput::Load(Bytes,*FPaths::Combine(Directory,TEXT("Meshes"),SourceName+TEXT(".kwm"))) ||
         !Reader.Open(Bytes.GetData(),Bytes.Num()) || !Layout.Read(Reader)) return false;
     // The hanging rows and the live wish share the original texture
     // pair. Preserve the baked mask on their attached paper slips.
@@ -681,7 +682,7 @@ bool BakePaper(const FString& Directory,const TSharedPtr<FJsonObject>& Part)
     if (Part->GetObjectField(TEXT("maps"))->TryGetObjectField(TEXT("glow"),Glow) &&
         Glow && (*Glow).IsValid() && (*Glow)->TryGetStringField(TEXT("name"),Key) &&
         Key.StartsWith(TEXT("T_1_")) && IsDigest(Key.Mid(4),24) &&
-        FFileHelper::LoadFileToArray(Sheet,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) &&
+        KoopEditorInput::Load(Sheet,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) &&
         Image.Open(Sheet.GetData(),Sheet.Num()) && Image.Mode==0)
     {
         FLinearColor Paint[2]={FLinearColor::Black,FLinearColor::Black};
@@ -735,9 +736,9 @@ bool BakeChannelLetters(const FString& Directory,const FJsonObject& Part,const F
     TArray<uint8> Mask,Data;
     KoopGeometry::View Input;
     KoopTexture::View Image;
-    if (!FFileHelper::LoadFileToArray(Mask,*FPaths::Combine(Directory,TEXT("Textures"),Plate+TEXT(".kwt"))) ||
+    if (!KoopEditorInput::Load(Mask,*FPaths::Combine(Directory,TEXT("Textures"),Plate+TEXT(".kwt"))) ||
         !Image.Open(Mask.GetData(),Mask.Num(),true) || Image.Mode!=3 ||
-        !FFileHelper::LoadFileToArray(Data,*FPaths::Combine(Directory,TEXT("Meshes"),Part.GetStringField(TEXT("name"))+TEXT(".kwm"))) ||
+        !KoopEditorInput::Load(Data,*FPaths::Combine(Directory,TEXT("Meshes"),Part.GetStringField(TEXT("name"))+TEXT(".kwm"))) ||
         !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part.GetNumberField(TEXT("vertices")) ||
         Input.Indices!=Part.GetNumberField(TEXT("indices"))) return false;
     KoopChannelLetters::Mesh Rim;
@@ -908,7 +909,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     };
 
     TArray<uint8> Data;
-    if (!FFileHelper::LoadFileToArray(Data,*FPaths::Combine(Directory,TEXT("Meshes"),Source+TEXT(".kwm"))) ||
+    if (!KoopEditorInput::Load(Data,*FPaths::Combine(Directory,TEXT("Meshes"),Source+TEXT(".kwm"))) ||
         !Input.Open(Data.GetData(),Data.Num()) || Input.Vertices!=Part->GetNumberField(TEXT("vertices")) ||
         Input.Indices!=Part->GetNumberField(TEXT("indices"))) return false;
 
@@ -982,7 +983,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
         TArray<uint8>& Raw=bDay ? Day : bWindows ? Night : Other;
         KoopTexture::View Image;
         if (!IsDigest(Hash,64) || Key!=TEXT("T_1_")+Hash.Left(24) ||
-            !FFileHelper::LoadFileToArray(Raw,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) ||
+            !KoopEditorInput::Load(Raw,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) ||
             !Image.Open(Raw.GetData(),Raw.Num()) || Image.Mode!=Mode ||
             Image.Width!=Size || Image.Height!=(bLenses ? 128u : Size) ||
             Image.WrapS || Image.WrapT) return false;
@@ -1175,7 +1176,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         return LoadObject<UStaticMesh>(nullptr, *(Path + TEXT(".") + PackageName)) != nullptr;
     TArray<uint8> Data;
     KoopGeometry::View Reader;
-    if (!FFileHelper::LoadFileToArray(Data, *FPaths::Combine(Directory, TEXT("Meshes"), Name + TEXT(".kwm"))) ||
+    if (!KoopEditorInput::Load(Data, *FPaths::Combine(Directory, TEXT("Meshes"), Name + TEXT(".kwm"))) ||
         !Reader.Open(Data.GetData(), Data.Num()) ||
         Part->GetNumberField(TEXT("vertices")) != Reader.Vertices ||
         Part->GetNumberField(TEXT("indices")) != Reader.Indices) return false;
@@ -1214,7 +1215,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         KoopGeometry::View Person;
         const auto File=FPaths::Combine(Directory,TEXT("Meshes"),TEXT("SM_1_prop_Both_")+Key+TEXT(".kwm"));
         if (IFileManager::Get().FileSize(*File)>2*1024*1024 ||
-            !FFileHelper::LoadFileToArray(Bytes,*File) || !Person.Open(Bytes.GetData(),Bytes.Num()) ||
+            !KoopEditorInput::Load(Bytes,*File,2*1024*1024) || !Person.Open(Bytes.GetData(),Bytes.Num()) ||
             !Close.Fit(Reader,Person)) return false;
         if (!AddLevel(Mesh,Close,0,false,false,1.f)) return false;
         auto& Mid=Mesh->AddSourceModel();
@@ -1234,7 +1235,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         KoopTexture::View Ink;
         KoopPalace::Relief Front;
         if (!IsDigest(HashInk,64) || Key!=TEXT("T_1_")+HashInk.Left(24) ||
-            !FFileHelper::LoadFileToArray(Bytes,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) ||
+            !KoopEditorInput::Load(Bytes,*FPaths::Combine(Directory,TEXT("Textures"),Key+TEXT(".kwt"))) ||
             !Ink.Open(Bytes.GetData(),Bytes.Num())) return false;
         // Keep the whole timber part at distance. Only the face is raised
         // in close views. Both levels still read the same antialiased ink.

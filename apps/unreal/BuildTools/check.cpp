@@ -16,6 +16,11 @@
 #include <string>
 #include <utility>
 #include <vector>
+#ifdef _WIN32
+#include <cstdio>
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 static bool CheckBakeWindow()
 {
@@ -190,6 +195,28 @@ std::vector<bool> TwoSided(const KoopGeometry::View& M)
     return Paired;
 }
 
+// Python can feed decoded inputs directly to this portable check. The
+// game and editor do not depend on the verifier or an external zlib SDK.
+static bool ReadBytes(std::vector<std::uint8_t>& Bytes,const char* Path,bool Stream=false)
+{
+    if (!Stream)
+    {
+        if (!Path) return false;
+        std::ifstream File(Path,std::ios::binary);
+        if (!File) return false;
+        Bytes.assign(std::istreambuf_iterator<char>(File),{});
+        return !File.bad();
+    }
+    std::uint8_t Size[4];
+    if (!std::cin.read(reinterpret_cast<char*>(Size),4)) return false;
+    const auto N=std::uint32_t(Size[0]) | (std::uint32_t(Size[1])<<8) |
+                 (std::uint32_t(Size[2])<<16) | (std::uint32_t(Size[3])<<24);
+    if (N==0) return ReadBytes(Bytes,Path);
+    if (N<16 || N>256*1024*1024+24) return false;
+    Bytes.resize(N);
+    return bool(std::cin.read(reinterpret_cast<char*>(Bytes.data()),N));
+}
+
 static bool SupporterCheck(char** paths)
 {
     using namespace KoopSupportMould;
@@ -197,9 +224,7 @@ static bool SupporterCheck(char** paths)
     View Shapes[2];
     for (int I=0;I<2;++I)
     {
-        std::ifstream Stream(paths[I],std::ios::binary);
-        if (!Stream) return false;
-        Input[I].assign(std::istreambuf_iterator<char>(Stream),{});
+        if (!ReadBytes(Input[I],paths ? paths[I] : nullptr,!paths)) return false;
         if (!Shapes[I].Open(Input[I].data(),Input[I].size())) return false;
     }
     Mesh Close;
@@ -289,14 +314,24 @@ static bool CheckLetters(std::vector<std::uint8_t>& Sheet)
 
 int main(int argc, char** argv)
 {
+    const bool Decoded=argc==2 && std::string(argv[1])=="--decoded";
+    const bool Pair=argc==2 && std::string(argv[1])=="--supporters-decoded";
+#ifdef _WIN32
+    if ((Decoded || Pair) && _setmode(_fileno(stdin),_O_BINARY)==-1) return 1;
+#endif
+    if (Pair) return SupporterCheck(nullptr) && std::cin.peek()==EOF ? 0 : 23;
     if (argc==4 && std::string(argv[1])=="--supporters") return SupporterCheck(argv+2) ? 0 : 23;
     std::uint64_t Faces = 0, Tested = 0, Flipped = 0, Sheets = 0;
     std::vector<std::pair<std::uint64_t, std::string>> Worst;
-    std::vector<std::string> Files(argv+1, argv+argc);
+    std::vector<std::string> Files(argv+(Decoded?2:1), argv+argc);
     if (Files.empty())
     {
         std::string Line;
-        while (std::getline(std::cin, Line)) if (!Line.empty()) Files.push_back(Line);
+        while (std::getline(std::cin, Line))
+        {
+            if (Decoded && Line.empty()) break;
+            if (!Line.empty()) Files.push_back(Line);
+        }
     }
     if (Files.empty()) return 1;
     if (KoopArc::Rise(.4, 0., 981.) != 0 || KoopArc::Rise(.4, .5, 981.) != 0 ||
@@ -354,8 +389,8 @@ int main(int argc, char** argv)
     unsigned Maps = 0;
     for (const auto& Name : Files)
     {
-        std::ifstream File(Name, std::ios::binary);
-        std::vector<std::uint8_t> Bytes((std::istreambuf_iterator<char>(File)), {});
+        std::vector<std::uint8_t> Bytes;
+        if (!ReadBytes(Bytes,Name.c_str(),Decoded)) return 1;
         if (Name.size() >= 4 && Name.substr(Name.size()-4) == ".kwt")
         {
             if (!Image.Open(Bytes.data(), Bytes.size(),true) || Image.Open(Bytes.data(), Bytes.size()-1,true)) return 10;
@@ -390,6 +425,7 @@ int main(int argc, char** argv)
         std::fill(Bytes.begin() + 4, Bytes.begin() + 8, 255);
         if (M.Open(Bytes.data(), Bytes.size())) return 4;
     }
+    if (Decoded && std::cin.peek()!=EOF) return 1;
     std::cout << "KWM1: " << (Files.size()-Maps) << " meshes, " << Maps << " PBR maps, " << Faces << " faces. " << Tested
               << " non-orthogonal normal samples, opposing " << Flipped << ". Left out " << Sheets
               << " faces of two-sided sheets.\n";

@@ -4,6 +4,7 @@
 import { readFileSync,readdirSync,writeFileSync,mkdirSync,renameSync,unlinkSync } from 'node:fs';
 import { createHash,randomUUID } from 'node:crypto';
 import { dirname,join } from 'node:path';
+import { unpackInput } from './editor-input.mjs';
 import { headerEnd,heroImages } from './hero-images.mjs';
 import { fanInputs,hallId } from './world/hall-inputs.mjs';
 
@@ -29,7 +30,7 @@ export function meshCache(out,{force=false,heroes=heroFolder,finishes=new Map()}
   // The GLB decoder is common. The image registry is checked per reference
   // in currentImage, so a new atlas need not evict every unrelated mesh.
   const converter=sha(JSON.stringify([process.platform,process.arch,process.versions.node,headerEnd.toString(),
-    ...['mesh-cache.mjs','unreal.mjs','ue-mesh.mjs','ue-textures.mjs','gltf.mjs','../../package-lock.json',
+    ...['mesh-cache.mjs','editor-input.mjs','unreal.mjs','ue-mesh.mjs','ue-textures.mjs','gltf.mjs','../../package-lock.json',
       'world/landmark-emission.mjs','world/landmark-panes.mjs','../../src/landmarks/glow.js']
       .map(file=>sha(readFileSync(new URL(file,import.meta.url))))]));
   // Reprofiling a mullion need not invalidate every prop in the country.
@@ -85,7 +86,11 @@ export function meshCache(out,{force=false,heroes=heroFolder,finishes=new Map()}
     const file=texture?join(folder,'Textures',ref.name+'.kwt'):join(folder,'Meshes',ref.name+'.kwm');
     if (!verified.has(file)) {
       const bytes=read(file);
-      verified.set(file,bytes && sha(bytes));
+      // A partial or damaged input is a local cache miss. Let real I/O errors propagate.
+      let raw;
+      try { raw=bytes && unpackInput(bytes); }
+      catch { raw=undefined; }
+      verified.set(file,raw && sha(raw));
     }
     return verified.get(file)===ref.hash;
   }

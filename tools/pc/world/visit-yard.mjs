@@ -1,7 +1,7 @@
 // Visit the real places manager. Its meshes are attached directly to the
 // city scene in absolute coordinates, outside the ordinary landmark groups.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readInput } from '../editor-input.mjs';
 import { Vector3,Quaternion } from 'three';
 import { installYards } from './yard-live.mjs';
 
@@ -74,7 +74,7 @@ async function inspect({id,x,z,lat,lon}) {
 
 export async function visitYard(page,{site,row},parts,read=part=>{
   assert.match(part.name,/^SM_[a-zA-Z0-9_]+$/);
-  return readFileSync(new URL('../../../out/pc-ue/Unreal/Meshes/'+part.name+'.kwm',import.meta.url));
+  return readInput(new URL('../../../out/pc-ue/Unreal/Meshes/'+part.name+'.kwm',import.meta.url));
 }) {
   const {x,z,id}=row;
   await page.evaluate(installYards);

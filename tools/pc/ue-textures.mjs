@@ -1,7 +1,9 @@
 // glTF static PBR input for the Unreal editor. Decode here, keep the cooker
 // independent of image codecs, external paths and the JavaScript runtime.
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
+import { packInput } from './editor-input.mjs';
+import { writeChanged } from './mesh-cache.mjs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 
@@ -96,7 +98,7 @@ async function encode(image,mode,wrapS,wrapT,flipY) {
 export function storeTexture(root,bytes) {
   const hash = digest(bytes), name = 'T_1_' + hash.slice(0, 24);
   mkdirSync(join(root, 'Textures'), { recursive: true });
-  writeFileSync(join(root, 'Textures', name + '.kwt'), bytes);
+  writeChanged(join(root, 'Textures', name + '.kwt'), packInput(bytes));
   return { hash, name };
 }
 

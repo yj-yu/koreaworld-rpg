@@ -6,6 +6,19 @@
 
 **한 장소에 한 ID를 씁니다.** 예를 들어 봉은사 마당은 인접한 두 건물과 별개의 기존 장소입니다. `bongeunsa-yard`를 `bongeunsa`나 `palace-bongeunsa`의 새 좌표로 쓰지 않습니다. 배치와 방문 범위는 원본 목록, 지면은 해당 장면의 지형과 주변 건물의 충돌 외곽에서 가져옵니다. 외부 마당의 높이에는 이미 지면이 반영돼 있습니다.
 
+### 에디터 입력과 저장 공간
+
+`pc:sync -- --target unreal`로 만든 `Unreal/Meshes/*.kwm`과 `Unreal/Textures/*.kwt`는
+[공통 리더](../../tools/pc/editor-input.mjs)의 `readInput`으로 여세요. 원래 형식과 파일별 무손실 압축을 함께 읽습니다.
+메시와 텍스처가 64 KiB 이상이고 헤더를 포함해 10% 이상 작아질 때만 압축합니다.
+`KZP1` 뒤에 원래 형식 네 바이트, 압축 전 크기와 스트림 크기(각각 리틀 엔디언 32비트), zlib 스트림 하나가 옵니다.
+압축 전 상한은 8,192 × 8,192 RGBA 텍스처와 헤더를 합한 256 MiB + 24바이트입니다. 더 큰 메시는 원래 형식으로 둡니다.
+
+`World.json`의 해시와 파일 이름은 압축 전 바이트를 기준으로 합니다. ZIP의 `SHA256SUMS`는 저장된 파일을 검증합니다.
+손상된 참조는 다음 동기화 때 원본으로 다시 만들고, 에디터 입력 검사는 손상된 채로 진행하지 않습니다.
+검사와 베이크에서 한 파일씩 풉니다. 브라우저 전송, 실시간 이동체 데이터, 패키지 게임에는 이 압축을 추가하지 않습니다.
+설치 공간을 계산할 때는 에디터, 원본 저장소, 파생 데이터 캐시, 베이크된 에셋을 따로 세세요.
+
 ### 조명과 현판을 바꿀 때
 
 같은 메시를 다르게 칠하는 작업은 [장소별 재질](../../tools/pc/world/landmark-finishes.mjs)에 모델 ID와 의존 파일을 등록합니다. [공통 변환기](../../tools/pc/unreal.mjs)는 이미 저장된 메시에도 이 단계를 매번 적용합니다. 이전에 쓴 효과를 지우고 원래 발광색에서 시작하세요. 웹 원본이 바뀌면 새 색과 시간표로 계산합니다. 장소별 함수나 등록한 파일이 바뀌거나 대상에서 빠지면 [메시 캐시](../../tools/pc/mesh-cache.mjs)가 그 장소의 기본 모델과 이에 의존하는 부재만 다시 읽습니다. 다른 팀이 만든 독립 교체 모델은 유지합니다.
@@ -402,6 +415,20 @@ npm run pc:dev -- --direct --graphics cinematic --place deoksu-bridge --weather 
 ## English
 
 **One ID per existing site.** The Bongeunsa courtyard is a separate original place beside two buildings. Keep the existing positions of `bongeunsa-yard`, `bongeunsa` and `palace-bongeunsa`. Use the original place catalogue for anchors and visit radii. Sample terrain and nearby collision footprints from that scene. Courtyard vertices already include their ground elevation.
+
+### Storage for editor inputs
+
+Use `readInput` from the [shared reader](../../tools/pc/editor-input.mjs) for `Unreal/Meshes/*.kwm` and
+`Unreal/Textures/*.kwt` after `pc:sync -- --target unreal`. Raw and losslessly compressed files can coexist.
+Only inputs of at least 64 KiB that shrink by 10% or more including overhead get a wrapper.
+`KZP1` precedes the four original magic bytes, decoded and compressed lengths as little-endian uint32s,
+and one zlib stream. The decoded limit is one 8192 × 8192 RGBA texture plus header, 256 MiB + 24 bytes.
+Larger meshes stay raw.
+
+Names and `World.json` hashes use the original bytes. The ZIP's `SHA256SUMS` verifies the stored files.
+A damaged reference invalidates cache reuse on sync and fails verification before baking.
+Verification and the editor expand a file at a time. Web downloads, moving vehicle packets and packaged gameplay
+have no new codec. Count the engine, checkout, derived data cache and baked assets separately when budgeting disk space.
 
 ### Updating light and lettering
 
