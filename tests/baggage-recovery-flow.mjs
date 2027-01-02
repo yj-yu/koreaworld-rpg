@@ -10,7 +10,7 @@ const accepted = recovery.accepted({
   tag: 'KW12-SEOUL-01',
   ownerId: 'player',
   delegateCode: 'DELEGATE-01',
-  delegateExpiresAt: 10000,
+  delegateExpiresAt: 100_000,
   checkInClosesAt: 900,
   acceptedAt: 100,
   handoffAt: [12, 18],
