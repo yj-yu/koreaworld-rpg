@@ -39,6 +39,8 @@
 
 [한강 제작기](../../public/app-ext/han-river.js)가 만든 수면과 교량을 그대로 사용합니다. 다리 위치, 상판 높이, 철로 선형, 통행 판정은 공통 게임에서 고칩니다. [변환기](../../tools/pc/world/han-scene.mjs)는 실제 접근로와 다리를 따라 이동하면서 근거리 난간을 수집합니다. 한 번에 보이는 두 다리만 내보내지 않도록 확인합니다. 원본의 의존 파일이 늘면 [전시물 입력](../../tools/pc/world/display-sites.mjs)의 한강 목록도 갱신합니다.
 
+한강공원 자전거도로는 [원본 색 구간](../../public/structs/river-path-colours.js)과 [도로 셰이더](../../data/shaders/streamer-shaders/road.1.1.glsl)를 따릅니다. 위치나 폭은 원본에서 고칩니다. 노면의 길이 좌표와 정점 색을 보존합니다. 이촌, 여의도, 잠실에서 붉은 포장과 3m마다 반복되는 띠, 일방통행에서만 빠지는 중앙선을 확인합니다. 젖은 노면과 멀리 보이는 구간에서 경계가 끊기거나 반짝이지 않는지 봅니다.
+
 1 km 경계에서 삼각형을 잘라 양쪽 타일의 위치와 색, 법선, 표면 좌표를 맞춥니다. `exhibits/han-…/0`은 먼 수면, `/1`은 중거리부터 볼 상판과 철골, `/2`는 가까운 부속입니다. 각 타일은 동일한 배치 큐를 한 번만 거칩니다. `node apps/unreal/BuildTools/bridges.mjs`로 경계와 앞면 방향, 도로와 철교 위 표본 높이를 확인합니다. 마포대교에서 한강을 건너며 수면과 난간이 이어지는지 보고, 반대편에서 돌아와 겹침을 살핍니다. 로컬 미리보기로 배치를 확인한 뒤 UE에서 재질과 그림자를 따로 봅니다.
 
 **재질 작업**에는 [콘크리트 원본](../../data/shaders/streamer-shaders/hanWater.concrete.1.glsl)과 [마포대교 단면](../../public/app-ext/mapo-bridge.js)을 씁니다. 노면 폭과 차로 수가 정점 색에 들어가므로 색 보정이나 UV 정규화를 하지 않습니다. 에디터 빌드에서 공통 원본을 읽고, 조명은 게임이 고른 낮, 노을, 밤 값을 따릅니다. 시네마틱에서는 거푸집 자국, 볼트, 젖은 노면과 눈이 반사와 표면 굴곡에 영향을 줍니다. 굴곡 깊이와 물 고임은 시각적 추정치입니다. 바퀴나 보행자의 높이는 바뀌지 않습니다. 아래 마포대교 명령에 `--base`를 붙여 같은 시각의 기본 재질과 비교합니다.
@@ -628,6 +630,8 @@ A shared GLB decoder or [raw emission](../../tools/pc/world/landmark-emission.mj
 ### Han River crossings
 
 Use the water and crossings from the [shared river builder](../../public/app-ext/han-river.js). Edit the alignment, deck heights, rail paths and travel rules in the game. The [converter](../../tools/pc/world/han-scene.mjs) walks the approaches and spans to collect close railings. Check that the export includes more than the two bridges a single viewpoint can see. Add new dependencies to the Han list in [display inputs](../../tools/pc/world/display-sites.mjs).
+
+Use the [shared path segments](../../public/structs/river-path-colours.js) and [road shader](../../data/shaders/streamer-shaders/road.1.1.glsl) for the Han parks. Adjust positions and widths at the source. Keep the longitudinal coordinate and vertex tint. Check the red stretches, bands every 3 m and centre line at Ichon, Yeouido and Jamsil. One-way paths have edge lines only. Check for seams or flashes on wet roads and at distance.
 
 Cut triangles at 1 km intervals with matching positions, colours, normals and surface coordinates on both sides. Each tile uses the regular placement queue once. `exhibits/han-…/0` holds water out to the vista, `/1` adds decks and steel at district range, and `/2` adds nearby fittings. Run `node apps/unreal/BuildTools/bridges.mjs` to check seams, face orientation and sample heights on roads and rail spans. Cross Mapo Bridge, check continuity of the river and railings, then return and look for duplicate surfaces. Check placement in the local preview and inspect materials and shadows in UE.
 
