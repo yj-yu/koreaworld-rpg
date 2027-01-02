@@ -82,7 +82,7 @@ export function saveSchedule(actor, next, previous, storage) {
 const validFieldId = value => typeof value === 'string' && /^[a-z]+$/.test(value);
 const validFieldChoices = choices => choices && typeof choices === 'object' && !Array.isArray(choices) &&
   Object.entries(choices).every(([key, value]) =>
-    /^[a-z]+:\\d$/.test(key) && validFieldId(value));
+    /^[a-z]+:\d$/.test(key) && validFieldId(value));
 const validFieldEndings = endings => Array.isArray(endings) && endings.length <= 9 &&
   new Set(endings).size === endings.length && endings.every(validFieldId);
 
