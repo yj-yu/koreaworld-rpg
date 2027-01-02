@@ -47,6 +47,7 @@ export function arrive(g, id, name, at, shop, board = false) {
   // Ground can arrive several frames before a regional activity. An
   // early press explains the wait. It is never queued against a ticket.
   const sight = id === 'pedalo' || id === 'picnic' || id === 'seoulham' || id === 'neungdong-zoo';
+  const temple = id?.startsWith('temple-');
   const entrance = !id || id === 'rides';
   let until = !shop && id !== 'swim' && id !== 'naro' ? performance.now() + 15000 : 0;
   let scanned = false;
@@ -136,6 +137,7 @@ export function arrive(g, id, name, at, shop, board = false) {
       const direct = !shop && out.find(o => o.quick && (!o.placeId || o.placeId === id) && o.d <= o.r);
       if (direct && trip.close()) { until = 0; return direct; }
       const dest = () => shop ? shop.entry() : id === 'swim' ? g.swim?.on ? null : { x: -3920, z: 4124, r: 2, label: tr('물가에서 수영 시작') }
+        : temple ? g.scene?.userData?.temples?.visit?.acts?.destination?.(id)
         : sight ? g.scene?.userData?.sights?.destination?.(id)
         : g.visit?.get(id)?.destination?.() ?? g.places?.live?.get(id)?.part?.destination?.(start);
       const target = dest();

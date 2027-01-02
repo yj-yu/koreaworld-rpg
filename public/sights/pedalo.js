@@ -8,6 +8,7 @@ import { solidsOf } from '../traffic-ext/moving-solids.js';
 import { movers } from '../app-ext/scene-movers.js';
 import { GESTURES } from '../people/gestures.js';
 import { visitor } from '../lib/visitor.js';
+import { walletHolder } from '../god/body-selection.js';
 import * as R from './pedalo-core.js';
 import { duck, kayak, tug, scene as still, LOOKS, CRANK, LEVER } from './pedalo-shapes.js';
 const { sin, cos, min, max, abs, hypot, PI, exp } = Math, WY = R.WATER, SHOW = 230, HIDE = 260;
@@ -159,8 +160,47 @@ export async function create(ctx) {
   }
   function race(r, dt) {
     const q = r.trial, f = r.p.F, s = f.side(r.b.x, r.b.z), a = f.ahead(r.b.x, r.b.z); if (!R.rearm(q, s, a, r.p.course)) return; const ev = R.lap(q, dt, s, a, r.p.course); if (!ev) return;
-    if (ev === 'go') { cue('race_go', .35); say('출발! 2번 노란 부표로 가세요.'); } else if (ev === 'mark') { cue('race_cp', .35); say(q.next === 2 ? '2번 통과! 다음은 3번 흰 부표입니다.' : '3번 통과! 1번 빨간 부표로 돌아가면 끝입니다.'); }
-    else { const s0 = ctx.save('pedalo'), key = r.p.id + (r.kind === 'kayak' ? '-kayak' : ''), best = (s0.best ||= {}), old = best[key], t = Math.round(q.done * 10) / 10; if (!old || t < old) { best[key] = t; ctx.keep(); cue('race_fanfare', .4); say(old ? '세 부표를 {t}초에 돌았어요. 새 기록입니다! 지난 기록은 {b}초.' : '세 부표를 {t}초에 돌았어요. 첫 기록입니다!', { t, b: old }); ctx.xp(old ? 15 : 25, '오리배 기록'); } else { cue('race_cp', .3); say('세 부표를 {t}초에 돌았어요. 가장 빠른 기록은 {b}초입니다.', { t, b: old }); } }
+    const key = r.p.id + (r.kind === 'kayak' ? '-kayak' : '');
+    if (ev === 'go') {
+      const best = riderBest(key);
+      cue('race_go', .35);
+      if (best) say('2번 노란 부표로! 내 기록은 {b}초예요.', { b: best });
+      else say('출발! 2번 노란 부표로 가세요.');
+    } else if (ev === 'mark') {
+      cue('race_cp', .35);
+      say(q.next === 2 ? '2번 통과! 다음은 3번 흰 부표입니다.' : '3번 통과! 1번 빨간 부표로 돌아가면 끝입니다.');
+    } else {
+      const best = ctx.save('pedalo').best ||= {};
+      const t = Math.round(q.done * 10) / 10, shared = best[key];
+      const old = riderBest(key, t, shared);
+      if (!shared || t < shared) {
+        best[key] = t; ctx.keep();
+        ctx.xp(shared ? 15 : 25, '오리배 기록');
+      }
+      if (!old || t < old) {
+        cue('race_fanfare', .4);
+        say(old ? '새 기록 {t}초! 이전 {b}초' : '세 부표 완주! 첫 기록 {t}초', { t, b: old });
+      } else {
+        cue('race_cp', .3);
+        say('이번 {t}초, 내 최고 {b}초', { t, b: old });
+      }
+    }
+  }
+  // The body switch and PC handoff already carry the full life state.
+  // Do not assign old, shared laps to the first citizen who returns.
+  function riderBest(key, t, shared) {
+    const g = G(), life = g.life;
+    const rider = typeof g.npc === 'function' ? g.npc() : g.npc;
+    if (!life?.state || !life.save || walletHolder() !== (rider?.life?.n?.uuid ?? 'me')) return shared;
+    const book = life.state.pedaloBest;
+    if (book !== undefined && (!book || typeof book !== 'object' || Array.isArray(book))) return shared;
+    const previous = book?.[key];
+    if (previous !== undefined && !(Number.isFinite(previous) && previous > 0)) return shared;
+    if (t !== undefined && (!previous || t < previous)) {
+      (life.state.pedaloBest ??= {})[key] = t;
+      life.save();
+    }
+    return previous;
   }
   function done(used) { const s = ctx.save('pedalo'), first = !s.rode; s.rode = (s.rode || 0) + 1; ctx.keep(); if (used > 20) { G().life?.act?.('fun'); if (first) ctx.xp(20, '한강에서 오리배 타기'); } say(first ? '발을 땅에 디디니 아직도 흔들리는 것 같아요.' : '다녀왔습니다. 구명조끼는 걸이에 걸어 두세요.'); }
 

@@ -6,7 +6,10 @@ import * as THREE from 'three';
 import { createSights } from '../public/sights/index.js';
 import { AT, BOOTH, CAR } from '../public/nature/seouldal.js';
 import { WALL, ROUTES, FACETS } from '../public/nature/ttukseom.js';
-import { frame, STEP, WATER, DECK } from '../public/sights/pedalo-core.js';
+import { THINGS, goThing } from '../public/ui/things-to-do.js';
+import { swap } from '../public/god/body.js';
+import { ACTIVE, captureLife, sampleStorage, stageLife } from '../tools/pc/life-state.mjs';
+import { frame, STEP, WATER, DECK, wrap } from '../public/sights/pedalo-core.js';
 
 const root = new URL('../public/',import.meta.url);
 const json = path => JSON.parse(readFileSync(new URL(path,root)));
@@ -15,7 +18,7 @@ const bus = new EventTarget(), providers = [], payments = [], storage = new Map(
 let serial = 0, clock = 5000, dialog;
 const node = () => ({style:{setProperty(){}},classList:{add(){},remove(){}},setAttribute(){},querySelector:node,
   addEventListener(){},isConnected:true,remove(){this.isConnected=false;},append(){},appendChild(el){if(el.id==='god-vg') dialog=el;}});
-const old = ['performance','__game','__god','sessionStorage','document','fetch','addEventListener','removeEventListener','dispatchEvent','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout']
+const old = ['performance','__game','__god','sessionStorage','localStorage','document','fetch','addEventListener','removeEventListener','dispatchEvent','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout']
   .map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]);
 const g = {st,scene,THREE,hour:14,keys:new Set(),manifest:{origin:{lat:37.5665,lon:126.978,kx:88237.38,kz:110950}},
   streamer:{collider:{hits:()=>false,kindAt:()=>0},roadWaysAround:()=>[]},heightAt:()=>5,coverAt:()=>1,
@@ -127,6 +130,97 @@ try {
       below(); below(); assert.equal(g.npc.guests.length,0); assert.equal(scene.children.length,0);
       st.metro=null; step(); assert.equal(site.debug.order,pending); assert.equal(g.npc.guests.length,1);
       assert.equal(payments.length,balance+1); api.dispose(); assert.equal(g.npc.guests.length,0);
+    },
+    async laps() {
+      // Keep the old park record and XP. Compare the lap with this rider
+      // after a change of body and a portable save round trip.
+      const key = 'seoulworld-rpg.life.v1', rows = new Map(), notes = [], awards = [];
+      const ls = { getItem: k => rows.get(k) ?? null, setItem: (k,v) => rows.set(k,v), removeItem: k => rows.delete(k) };
+      Object.defineProperty(globalThis, 'localStorage', { configurable:true, value:ls });
+      const shared = saved.sights.pedalo = { best:{ yeouido:60, 'ttukseom-kayak':44 }, rode:2 };
+      const [title,,[pin]] = THINGS.flatMap(([,items]) => items).find(r => r[0] === '오리배, 돗자리 소풍');
+      g.toast = s => notes.push(s);
+      g.ensureSearch = async () => ({ visit([,,,x,z]) { pos.set(x,5,z); st.tpFrom = []; } });
+      g.ensureQuests = async () => ({ stats:() => ({ won:100000 }), addWon:n => payments.push(n), addXp:n => awards.push(n) });
+      const arriving = async id => {
+        swap(ls, id, () => ({ [key]:{ marker:id } }));
+        ls.setItem(ACTIVE, id);
+        g.npc.life.n.uuid = id;
+        g.life = { state: JSON.parse(ls.getItem(key)), save() { ls.setItem(key, JSON.stringify(this.state)); } };
+        assert.equal(g.life.state.marker, id);
+        assert.ok(await goThing(g, title, pin));
+      };
+      await arriving('A');
+      const { api, site } = await open('pedalo');
+      site.force({ month:7, hour:14, sea:0 });
+      const tick = () => { clock += 50; st.seat?.(.05); scene.userData.nearby.step(.05, pos); };
+      const lap = async (fast, kayak = false) => {
+        step(); notes.length = 0;
+        const offer = kayak ? query(/카약 타기/) : st.activityTrip.select([query(/오리배 타기/)]);
+        if (!kayak) assert.ok(offer.quick);
+        await offer.run();
+        assert.ok(site.ride);
+        for (let i = 0; i < 3000 && !site.ride.trial.done; i++) {
+          const { b, p, trial, phase } = site.ride;
+          if (phase === 'free') {
+            const [u,v] = p.course[trial.next % 3], goal = p.F.out(u + 2.4,v);
+            const turn = wrap(Math.atan2(goal.x - b.x, goal.z - b.z) - b.yaw);
+            g.keys.clear(); g.keys.add('KeyW');
+            if (fast) g.keys.add('ShiftLeft');
+            if (Math.abs(turn) > .14) g.keys.add(turn > 0 ? 'KeyA' : 'KeyD');
+          }
+          tick();
+        }
+        const t = Math.round(site.ride.trial.done * 10) / 10;
+        assert.ok(t > 0); g.keys.clear();
+        await query(/구조정|배를 대고/).run();
+        for (let i = 0; i < 2200 && st.seat; i++) tick();
+        assert.ok(!st.seat);
+        await new Promise(setImmediate);
+        return t;
+      };
+      const before = payments.length, slow = await lap(false);
+      assert.ok(notes.includes('출발! 2번 노란 부표로 가세요.'));
+      assert.ok(notes.some(s => s.includes('첫 기록')), 'no inherited lap from the older save');
+      assert.equal(shared.best.yeouido,60);
+      assert.deepEqual(awards, []);
+      await arriving('B');
+      const fast = await lap(true);
+      assert.ok(notes.some(s => s.includes('첫 기록')), 'second rider starts independently');
+      assert.ok(!notes.some(s => s.includes('내 기록은')), 'the yellow buoy does not reveal another rider’s time');
+      assert.ok(fast < 60 && slow > 60);
+      assert.equal(shared.best.yeouido,fast);
+      const restored = await stageLife(await captureLife(sampleStorage(ls)));
+      rows.clear();
+      for (const [k,v] of Object.entries(restored)) ls.setItem(k,v);
+      assert.equal(JSON.parse(ls.getItem(key)).pedaloBest.yeouido,fast);
+      await arriving('A');
+      assert.equal(g.life.state.pedaloBest.yeouido,slow);
+      await lap(false);
+      assert.ok(notes.includes('2번 노란 부표로! 내 기록은 ' + slow + '초예요.'), 'remember the target on the next visit');
+      assert.ok(notes.some(s => s.includes('내 최고 ' + slow + '초')));
+      await arriving('A'); await lap(true);
+      assert.ok(notes.some(s => s.includes('이전 ' + slow + '초')));
+      assert.equal(g.life.state.pedaloBest.yeouido, fast);
+      assert.deepEqual(awards,[15], 'a personal record cannot pay shared XP twice');
+      assert.deepEqual(shared.best,{ yeouido:fast, 'ttukseom-kayak':44 });
+      assert.deepEqual(payments.slice(before), Array(4).fill(-25000));
+
+      // The same body can walk to the kayak at Ttukseom. Its legacy
+      // shared lap and the current rider's pedal boat are separate.
+      const dock = json('data/sights/pedalo.json').places.find(p => p.id === 'ttukseom');
+      const at = frame(dock).out(...STEP.kayak);
+      st.activityTrip = null;
+      st.tpFrom = [];
+      pos.set(at.x, WATER + DECK.top, at.z);
+      step();
+      const paddle = await lap(true, true);
+      assert.ok(notes.some(s => s.includes('첫 기록')));
+      assert.equal(payments.at(-1), -10000);
+      assert.equal(g.life.state.pedaloBest.yeouido, fast);
+      assert.equal(g.life.state.pedaloBest['ttukseom-kayak'], paddle);
+      assert.equal(shared.best['ttukseom-kayak'], Math.min(paddle, 44));
+      api.dispose();
     },
   };
   for(const run of Object.values(cases)) await run();
