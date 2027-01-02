@@ -69,6 +69,14 @@ export function* shareSteps(THREE, shapes, every = 4096) {
   shapes.forEach((g, i) => { for (const n in one) g.setAttribute(n, one[n]); g.setIndex(new THREE.BufferAttribute(lists[i], 1)); });
 }
 
+/** The lists a shape is made with are replaced by the shared ones above and nobody reads them again: 2 MB of floats for one bus kind
+ *  that waited for the browser's clean up. Call before sharing; the returned function empties every list the shapes no longer use.
+ *  Only for shapes whose lists nobody else holds (a pack read with keep = false). */
+export function shedLists(shapes) {
+  const lists = () => shapes.flatMap(g => [...Object.values(g.attributes), g.index]), was = lists();
+  return () => { const now = new Set(lists()); for (const a of was) { const b = !now.has(a) && a?.array?.buffer; if (b instanceof ArrayBuffer && b.byteLength) b.transfer?.(0); } };
+}
+
 export function createBusForms({ THREE, buses, base, makeIM, material, geo, pack, warm, hull, packLiv, route, livery, spare }) {
   const sets = new Map(), MAX = buses.length, col = new THREE.Color();
   const kindsOf = im => (im.form ||= []);
@@ -89,8 +97,9 @@ export function createBusForms({ THREE, buses, base, makeIM, material, geo, pack
         shapes.push({ g, tag, mat: material(g, 'traffic-' + F.name, tag === '-far') });
       }
       await turn();
-      let t = performance.now();
+      let t = performance.now(); const shed = shedLists(shapes.map(q => q.g));
       for (const _ of shareSteps(THREE, shapes.map(q => q.g))) if (performance.now() - t > 4) { await turn(); t = performance.now(); }
+      shed();
       for (const { g, tag, mat } of shapes) {
         await turn();
         const sigA = new Float32Array(MAX), I = THREE.InstancedBufferAttribute;
