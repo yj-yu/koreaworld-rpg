@@ -25,11 +25,11 @@ s = c.reachStop(s.now + s.plan.walkMinutes); assert.equal(s.status, RETURN_STATU
 assert.equal(s.reason, 'next-day-connection');
 s = c.refreshConnection(s.now + 60); assert.equal(s.status, RETURN_STATUS.PORT_WALK);
 assert.equal(s.plan.bus.busId, 'main-bus');
-s = c.reachStop(s.now + s.plan.walkMinutes); assert.equal(s.status, RETURN_STATUS.BUS_WAIT);
+s = c.reachStop(s.plan.bus.at - 1); assert.equal(s.status, RETURN_STATUS.BUS_WAIT);
 assert.deepEqual(stops.at(-1), { lat: 1, lon: 2, label: 'main-port 정류장' });
 s = c.boardBus(s.plan.bus.at); assert.equal(s.status, RETURN_STATUS.BUS_RIDE);
 s = c.complete(s.now + s.plan.bus.rideMinutes); assert.equal(s.rewardGranted, true);
-s = c.complete(s.now + 1); assert.equal(s.rewardGranted, true, 'complete is guarded by state');
+s = c.complete(s.now + 1); assert.equal(s.rewardGranted, false, 'duplicate completion must not grant again');
 const saved = c.save(); const restored = createIslandReturn({ routes, ports, buses });
 assert.equal(restored.restore(saved).status, RETURN_STATUS.COMPLETE);
 const alt = createIslandReturn({ routes, ports, buses });

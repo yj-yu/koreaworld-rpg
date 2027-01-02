@@ -150,7 +150,10 @@ export function createIslandReturn(config = {}) {
     if (state.status !== RETURN_STATUS.PORT_WALK || !state.plan) return fail('항구 보행 중인 여정이 없습니다.');
     const bus = state.plan.bus || chooseBus(buses, state.plan.busStop, at, 0, state.day || 0, state.plan.finalStop);
     if (!bus) return emit('no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus' });
-    if (bus.day > (state.plan.arrivalDay ?? (state.day || 0))) return emit('next-day-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan: { ...state.plan, bus } });
+    // A missed same-day connection interrupts the trip, but a resumed next-day
+    // walk must be allowed to reach the stop once the clock has crossed midnight.
+    const currentDay = Math.floor(Number(at) / DAY);
+    if (bus.day > currentDay) return emit('next-day-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan: { ...state.plan, bus } });
     const next = { ...state.plan, bus };
     const result = emit('reach-stop', { status: RETURN_STATUS.BUS_WAIT, now: at, plan: next });
     config.onPortStop?.(next.stopPoint, snapshot());
