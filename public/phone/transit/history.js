@@ -46,6 +46,7 @@ export function history(ui, pack, settlement) {
     m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row))
   ).join('<hr>') : note(t('fareHistoryEmpty'));
   const fareWallet = money ? card(t('fareLedger'), arr(t('balance'), won(money.balance)) +
+    (money.summary ? arr(t('fareTotal'), won(money.summary.charged) + ' · ' + money.summary.rides + '건') : '') +
     (money.transfer ? arr(t('transferValid'), esc(money.transferTo) + ' · ' + t('fareExpires') + ' ' +
       new Date(money.transferExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '') +
     (money.active ? arr(t('fareActive'), esc(money.active.route) + ' · ' + won(money.active.charged)) : '') + fareRows) : '';
