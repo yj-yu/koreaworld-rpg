@@ -88,7 +88,7 @@ export function createBusBoarding(c) {
   const retryId = a => a?.spawnN ?? a?.id ?? a?.krt;
   const restoreChoice = S => { const saved = recovery.selection; if (S && saved && !S.wish && saved.target) S.select?.(saved.target, saved.point); };
   const transferFor = bus => coachTransferPlan(c.service?.(), bus, recovery.selection);
-  const transferContext = () => recovery.recoveryStatus?.transfer || null;
+  const transferContext = () => recovery.status().transfer || null;
 
   // ---- 정류장과 버스 부르기 ----
   function nearEdges(x, z, r) { const L = []; c.eachNear(x, z, e => { if (e.b && !e.dead) L.push(e); }, r); return L; }
