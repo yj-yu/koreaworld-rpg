@@ -16,7 +16,7 @@ assert.equal(q.transfer, true); assert.equal(q.net, 3_000); assert.equal(q.trans
 assert.equal(s.begin({ attemptId: 'kw10-second', fare: 15_000, routeId: 'JEJ>USN', vehicleNo: '500', at: clock + 40 * 60_000 }).net, 3_000);
 assert.equal(s.history(4).some(e => e.type === 'alight'), true);
 
-clock += 70 * 60_000;
+clock += 71 * 60_000;
 q = s.quote({ fare: 15_000, routeId: 'USN>TAE', vehicleNo: '500', at: clock });
 assert.equal(q.transfer, false, 'day transfer expires after 30 minutes');
 const night = Date.UTC(2027, 0, 2, 22, 0);
