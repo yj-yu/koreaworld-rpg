@@ -369,6 +369,13 @@ export function hubs(field, api) {
         say(toast, '수하물 인수를 취소했습니다.', 'must');
       } else if (result.reason === 'already-claimed') {
         say(toast, '이미 인수된 수하물입니다.', 'must');
+      } else if (result.reason === 'stale-request') {
+        // The dialog is closed before submitDesk so the newly authoritative
+        // record can be rendered without stacking modal dialogs. This turns
+        // an old save/re-entry click into an explicit refresh, not a silent
+        // failure or a second reward attempt.
+        say(toast, '수하물 상태가 바뀌었습니다. 최신 인수 정보를 다시 표시합니다.', 'must');
+        if (on && st?.airTrip === J && J.tag === originalTag) openRecoveryDesk(J, S, bag, toast);
       } else {
         say(toast, `수하물 인수 불가: ${result.reason || '조건을 확인하세요'}`, 'must');
       }
