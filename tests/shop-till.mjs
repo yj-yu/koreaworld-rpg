@@ -10,7 +10,7 @@ const el = () => ({ getContext: () => ctx, style: {}, remove() {}, width: 0, hei
 globalThis.document = { createElement: el, body: { appendChild() {} }, baseURI: 'http://localhost/' };
 globalThis.innerWidth = 960; globalThis.innerHeight = 600;
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
-const { marketShelves, regularAt } = await import('../public/interact/market-stock.js');
+const { hotShelf, marketShelves, regularAt } = await import('../public/interact/market-stock.js');
 marketShelves(J);
 // A shop selling appliances or stationery can also end in 'mart'.
 // The goods on the street and the trade inside must agree.
@@ -170,10 +170,116 @@ for (const [kind, shelves] of Object.entries(J.shelf)) if (Array.isArray(shelves
 // 3. The errand itself, on a clock of its own
 function counter(kind, wallet = 1e5, room = roomOf(kind)) {
   const F = tillOf(room), said = [], beeps = [], w = { won: wallet, basket: [], taken: 0 }, st = { yaw: 0, camYaw: 0 }, crew = { F, cmd: null, busy: false, say: t => said.push(t), brew() {} };
-  const till = createTill({ THREE, layer: 5, room, kind, st, crew: () => crew, basket: () => w.basket, T: J.t, tr: s => s, fmt, sfx: k => beeps.push(k), toast() {}, buzz() {}, poke() {}, serve(n) { w.served = n; } });
+  const till = createTill({ THREE, layer: 5, room, kind, st, heatable: name => J.waterMenu.some(row => row[4] === name), crew: () => crew, basket: () => w.basket, T: J.t, tr: s => s, fmt, sfx: k => beeps.push(k), toast() {}, buzz() {}, poke() {}, serve(n) { w.served = n; } });
   const pay = n => async () => { if (w.won < n) return false; w.won -= n; return true; };
   let x = F.x + .5, z = F.z - F.n[1] * .4; const run = async (sec, on) => { let t = 0; for (; t < sec; t += 1 / 60) { const go = till.update(1 / 60, x, z, w.seated); if (go) { x += Math.sin(go.yaw) * Math.min(go.d, 2.2 / 60); z += Math.cos(go.yaw) * Math.min(go.d, 2.2 / 60); } await tick(); if (on?.(t) === false) break; } return t; };
   return { room, F, till, w, st, crew, said, beeps, pay, run, at: () => [x, z] };
+}
+// Hold a conversation on the approach, then step up to the machine.
+{
+  const { mealSpot } = await import('../public/interact/city-interact.js');
+  const talk = { kind: 'talk', d: .03 }, tap = { sk: 'water', d: .76, r: 1.2 };
+  const seat = { kind: 'seat', d: .516, r: 1.1 };
+  const offer = (ready, ...items) => {
+    const out = [talk, ...items].map(c => ({ ...c }));
+    mealSpot(out, ready);
+    return out.sort((a, b) => (a.low || 0) - (b.low || 0) || a.d - b.d)[0];
+  };
+  assert.equal(offer(false, tap).kind, 'talk');
+  assert.equal(offer(false, { ...tap, d: .07 }, seat).sk, 'water');
+  assert.equal(offer(true, tap, seat).kind, 'seat');
+  assert.equal(offer(true, seat, { ...seat, d: .09 }).d, .09);
+  assert.equal(offer(true, tap).kind, 'talk');
+  assert.equal(offer(false, seat).kind, 'talk');
+}
+// The till sells packets. Hot water is not a second sale. Even after
+// one more visit there is one cup under the tap and one meal at a seat.
+{
+  const c = counter('conv'), item = '컵라면';
+  c.w.basket = [[item, 1800]];
+  let ok = null;
+  c.till.sale({ items: c.w.basket.slice(), confirm: async () => {
+    if (!await c.pay(1800)()) return false;
+    c.w.basket = []; return true;
+  } }).then(done => { ok = done; });
+  await c.run(12, () => ok === null);
+  assert.equal(ok, true);
+  await c.run(28);
+  assert.equal(c.till.hands?.[0].need, 'cup-noodle', 'no bites from a sealed cup');
+  assert.equal(c.w.won, 98200);
+  const street = c.till.leave(), next = counter('conv');
+  next.st.hands = street;
+  await next.run(.05);
+  assert.equal(next.till.hands[0].need, 'cup-noodle');
+  next.till.opened(item);
+  await next.run(.05);
+  assert.equal(next.till.hands, null);
+  assert.equal(next.st.hands, null);
+
+  let time = 60000;
+  const shop = { clockId: 'same', groundFloor: true }, other = { ...shop, clockId: 'other' };
+  const state = {};
+  const shelf = (sv = state, at = shop, who = 'a', world = 'seoul') =>
+    hotShelf(sv, world, who, at, J.waterMenu, () => time);
+  const first = shelf(), second = shelf(state, other);
+  assert.equal(first.prepare(item), false);
+  first.paid([item, '물', item, '도시락']);
+  assert.equal(first.left(item), 2);
+  assert.equal(first.left('물'), 0);
+  assert.equal(shelf(state, shop, 'b').left(item), 0);
+  assert.equal(shelf(state, shop, 'a', 'other').left(item), 0);
+  assert.equal(second.prepare(item), true);
+  assert.equal(first.left(item), 1);
+  assert.equal(second.prepare('도시락'), false);
+  assert.equal(first.current(), undefined, 'a hot cup waits only at its own branch');
+  assert.equal(shelf(state, { ...other, groundFloor: false, floorY: 4 }).current(), undefined);
+  assert.equal(shelf(state, other, 'b').current(), undefined);
+  const old = second.current().dish;
+  time += 3999;
+  assert.equal(second.eat(old), false);
+  assert(first.prepare('도시락'));
+  time++;
+  const restored = JSON.parse(JSON.stringify(state)), again = shelf(restored, other);
+  const { dish, ready } = again.current();
+  assert.equal(ready, true);
+  assert.equal(again.eat(old), false);
+  assert.equal(again.eat(dish, () => false), false, 'a failed save cannot grant an extra meal');
+  assert.equal(again.current().dish, dish);
+  assert.equal(again.eat(dish), true);
+  assert.equal(again.eat(dish), false);
+  assert.equal(again.left(item), 1);
+  assert.equal(shelf(restored).current().ready, false);
+  time += 86400000;
+  assert.equal(shelf(restored).current(), undefined);
+  assert(again.prepare(item));
+  time += 4000;
+  assert(again.eat(again.current().dish));
+  assert.equal(restored.snacks, undefined);
+  assert.equal(shelf({ snacks: { world:'seoul', actor:'a', cold:{ [item]:-1 } } }).prepare(item), false);
+
+  const room = c.room, meal = () => room.group.children.filter(m => m.name.startsWith('counter-meal'));
+  for (const [,,,,name] of J.waterMenu) {
+    room.hotMeal(name, false);
+    const tray = meal()[0];
+    assert.equal(meal().length, 1);
+    assert.equal(tray.position.y, name === item ? .955 : .933);
+    let released = 0;
+    tray.geometry.addEventListener('dispose', () => released++);
+    room.hotMeal(name, true);
+    assert.equal(released, 1);
+    const served = meal()[0], seat = { x: 2.1, z: 4.62, yaw: 0 };
+    room.hotMeal(name, true, seat);
+    const count = room.group.children.length;
+    room.serve(seat.x, seat.z, 0, name);
+    assert.equal(room.group.children.length, count);
+    assert.deepEqual(meal(), [served]);
+    assert.equal(served.position.y, 1.025);
+    served.geometry.computeBoundingBox();
+    assert(Math.abs(served.geometry.boundingBox.min.y) < .002);
+    room.hotMeal();
+    assert.equal(meal().length, 0);
+  }
+  next.till.leave(); next.room.dispose(); room.dispose();
 }
 const shop = async (n, during) => { const c = counter('conv'); c.w.basket = Array.from({ length: n }, () => ['감자칩', 1700]); let ok = null; c.till.sale({ items: c.w.basket.slice(), confirm: b => c.pay(1700 * n + b)().then(r => { if (r) c.w.basket = []; return r; }) }).then(r => { ok = r; }); c.time = await c.run(20, t => { during?.(c, t); return ok === null; }); await c.run(.05); c.ok = ok; return c; };
 {

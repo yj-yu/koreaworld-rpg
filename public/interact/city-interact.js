@@ -1,6 +1,6 @@
 import { open as openPlace, roomId, friends, seatedAt } from '../online/place.js';
 import { unpack } from '../lib/groceries.js';
-import { marketShelves, regularAt } from './market-stock.js';
+import { hotShelf, marketShelves, regularAt } from './market-stock.js';
 import { createFriendsTable } from './friends-table.js';
 import { loadRoom } from '../ui/room-transition.js';
 import { hypot } from '../lib/hyp.js';
@@ -65,6 +65,18 @@ export const svcRatio = (by, sd, k, name = '') => { const a = by?.[sd], s = by?.
   const i = /^(laundry|tailor)$/.test(k) ? 0 : k === 'stay' || k === 'inn' ? 1 : k === 'bath' || k === 'jjim' ? 4 : k === 'hair' ? (/남자|남성|이발/.test(name) ? 2 : 3) : -1;
   return i >= 0 ? q(i) : Math.exp([0, 2, 3, 4].reduce((t, j) => t + Math.log(q(j)), 0) / 4); };
 const ecoTaxi = t => t && { base: t.taxiBase, baseM: t.taxiBaseM, stepM: t.taxiStepM, night: t.night || [[22, 23, 1.2], [23, 24, t.nightPeak || 1.2], [0, 2, t.nightPeak || 1.2], [2, 4, 1.2]] };
+// A passer-by can be closer than the tap or stool, or still hold the
+// interaction from the last step. Keep conversation on the aisle side.
+export function mealSpot(out, ready) {
+  const tap = out.find(c => c.sk === 'water');
+  let target = tap;
+  if (ready) {
+    for (const c of out) if (c.kind === 'seat' && (!target || c.d < target.d)) target = c;
+    if (tap && target !== tap) tap.low = 1;
+  }
+  if (target && target.d < target.r / 2) target.low = -1;
+}
+
 // Sweep one component of a step past the chairs. The other component
 // can slide. Use the same 36 cm minimum as the guest aisles. A seated
 // person needs shoulder room too, just outside the 44 cm bump distance.
@@ -218,7 +230,7 @@ export async function createCityInteract(g) {
     hands.look(a); hands.react('greet_bow', { seconds: 1.3 });
   }
   globalThis.addEventListener?.('koop:face-talk', e => { if (e.detail === talker) hands.react('talk_hand', { seconds: 2.4 }); });
-  let held = null, ramen = null, basket = [], liftBack = null, cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
+  let held = null, basket = [], liftBack = null, cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
 
   // 돈: 퀘스트 지갑(J 패널의 won) 하나만 씁니다. addWon이 있으면 그걸로 결제합니다.
   const balance = q => q.stats?.().won ?? 0;
@@ -391,7 +403,8 @@ export async function createCityInteract(g) {
     let q;
     try { q = await g.quests(); } catch {}
     if (receipt && g.npc?.()?.life !== owner) return false;
-    if (!q || (!q.addWon && okMsg?.startsWith('🚇'))) { g.toast(globalThis.__i18n?.tr?.(T.payUnavailable) ?? T.payUnavailable); return false; }
+    const packet = receipt?.[0] === 'conv' && inside?.room.kind === 'conv' && receipt[1].some(heatable);
+    if (!q || (!q.addWon && (packet || okMsg?.startsWith('🚇')))) { g.toast(globalThis.__i18n?.tr?.(T.payUnavailable) ?? T.payUnavailable); return false; }
     if (active && !active()) return false;
     // 지갑(addWon, 휴대폰 결제와 공용)이 아직 없으면 무료로 둡니다
     if (q.addWon) {
@@ -410,7 +423,10 @@ export async function createCityInteract(g) {
       const regular = receipt[0] === inside?.c.sk && inside.c.name === shopName &&
         regularAt(G, owner, inside.c, J)?.paid(receipt[1]);
       if (food && !regular) G.life.save?.();
-      paid?.('paid'); claim?.(receipt[0],receipt[1],shopName,n);
+      if (packet) heater().paid(receipt[1]);
+      paid?.('paid');
+      if (packet) G?.life?.save?.();
+      claim?.(receipt[0],receipt[1],shopName,n);
       const feed = globalThis.__game?.nationsim;
       if (feed && receipt[1].some(name => isMeal(receipt[0],name))) feed.observe?.('meal');
     }
@@ -640,7 +656,7 @@ export async function createCityInteract(g) {
       if (seatAt && till?.order?.ready) out.push({ kind: 'pickup', d: -1, r: 1, icon: '☕', label: T.pickupGo, run: stand });
       // 실내 자리에 앉으면 그 자리에서 주문(식당 밥, 카페 음료), PC 게임, 미용실 머리하기
       const rk = inside.room.kind, c = inside.c;
-      if (!open && seatAt && rk === 'conv' && ramen) out.push({ kind: 'slurp', d: 0, r: 1, icon: ramen, label: T.slurp });
+      if (rk === 'conv') atWindow(out);
       if (!open && seatAt && rk === 'book') out.push({ kind: 'read', d: 0, r: 1, icon: '📖', label: T.seatRead });
       if (!open && hairDue?.shop === c.name && rk === 'hair' && inSalonChair()) out.push({ kind: 'hairdo', d: -1, r: 1, icon: '💇', label: T.salonGo, run: hairGo });
       else if (!open && seatAt && !seatAt.lean && /^(rest|cafe|pc|hair)$/.test(rk) && (rk !== 'hair' || inSalonChair())) {
@@ -970,7 +986,8 @@ export async function createCityInteract(g) {
     : J.menu[k] || []).filter(([name]) => inSeason(name) && wxOk(name) && noDrink(name) && checkOk(name) && otcOk(name, id)).filter(([name]) => k !== 'dent' || dentalShown(name, rxId(), +g.npc?.()?.life?.n?.age)).filter(([name]) => k !== 'kmed' || chunaShown(name, rxId())).filter(([name]) => vaccineShown(name, patient())).filter(([name]) => k !== 'er' || !J.erInfo.day.includes(name) || outpatientOpen(hourNow(), dayType())).map(([name, n0, fx]) => [name, svcWon(k, agePrice(name, bagWon(name, n0), id), name), fx]).map(([name, n, use]) => [name, n, async () => {
     // An errand buys a packet to take home. Even a carton ordered
     // directly at the till is still sealed when it changes hands.
-    const fx = kind === 'mart' && use === 'eat' ? null : use;
+    const sealed = kind === 'mart' || (kind === 'conv' && inside?.room.kind === 'conv' && heatable(name));
+    const fx = sealed && use === 'eat' ? null : use;
     const at = kind === 'cafe' ? seatAt : undefined, ticket = at ? inside?.people?.ticket?.(name) : active?.ticket?.(name);
     const label = kind === 'street' && shopName ? fmt(shopName, {s:name}) : shopName;
     if (fx === 'bowl') return bowlGame(n, icon, name, kind, label);
@@ -1468,7 +1485,7 @@ export async function createCityInteract(g) {
       if (k === 'car') rows.push([T.carAsk, null, () => { g.toast(T.carTip); return true; }]); // 자동차관리법 정기검사(비사업용 승용 4년 뒤 2년마다, 지연 과태료 4만 원부터)
       if (k === 'cycle') rows.push([T.cycleAsk, null, () => { g.toast(T.cycleTip); return true; }]); // 도로교통법: 자전거 안전모(2018, 벌칙 없음), 개인형 이동장치 면허와 안전모(2021-05)
       if (k === 'mobile') rows.push([T.mobileAsk, null, () => { g.toast(T.mobileTip); return true; }]); // 단말기유통법 폐지(2025-07-22) 뒤 지원금과 선택약정 25 %
-      if (c.inRoom && basket.length) { const w = basket.reduce((a, b) => a + b[1], 0), n = basket.length; rows.unshift([fmt(T.basketPay, { n }), w, () => pay(w, fmt(T.basketPaid, { n, w: w.toLocaleString() }), cardCheck(offer), [k, basket.map(t => t[0]), c.name, basket.slice()]).then(ok => { if (ok) { basket = []; if (k !== 'stat' && k !== 'mart') setTimeout(() => effect({ book: 'read', flower: 'gift', pharm: 'heal' }[k] || 'eat', c.icon), 1500); } return ok; })]); }
+      if (c.inRoom && basket.length) { const w = basket.reduce((a, b) => a + b[1], 0), n = basket.length; rows.unshift([fmt(T.basketPay, { n }), w, () => pay(w, fmt(T.basketPaid, { n, w: w.toLocaleString() }), cardCheck(offer), [k, basket.map(t => t[0]), c.name, basket.slice()]).then(ok => { if (ok) { const sealed = k === 'conv' && basket.every(([item]) => heatable(item)); basket = []; if (!sealed && k !== 'stat' && k !== 'mart') setTimeout(() => effect({ book: 'read', flower: 'gift', pharm: 'heal' }[k] || 'eat', c.icon), 1500); } return ok; })]); }
       if (k === 'conv') rows.push(atm(), ['💳 ' + T.charge, null, async () => { g.toast(fmt(T.chargeMsg, { n: balance(await g.quests()).toLocaleString() })); }]);
       // Offer last time's drink only if it is still on today's menu.
       const drink = k === 'cafe' && c.inRoom && seatAt && inside?.people?.usual?.();
@@ -1539,12 +1556,7 @@ export async function createCityInteract(g) {
         return show(title, T.basketSub, items.map(([name, n]) => [name, n, () => { basket.push([name, n]); sfx('tap'); g.toast(fmt(T.basketAdd, { s: name, n: basket.length })); return false; }]));
       }
       if (c.sk === 'ticket') { sfx('tap'); return g.toast(fmt(T.ticketMsg, { n: 100 + Math.floor(Math.random() * 300), w: 1 + Math.floor(Math.random() * 6) })); }
-      if (c.sk === 'water') { // 편의점 온수기,전자레인지: 사서 물 붓고(전자레인지 돌리고) 잠깐 기다렸다 먹기
-        return show(c.icon + ' ' + T.sp_water, T.waterSub, J.waterMenu.map(([name, n, wait, icon, sn]) => [name, n, () => pay(n, '', null, ['conv', [sn]]).then(ok => {
-          if (ok) { sfx('tap'); g.toast(fmt(T.waterWait, { s: sn })); setTimeout(() => { sfx('chime'); g.toast(fmt(T.waterReady, { s: sn })); ramen = icon; }, wait * 1000); }
-          return ok;
-        })]));
-      }
+      if (c.sk === 'water') return pour(c);
       if (c.sk === 'fit') { sfx('door'); return effect('wardrobe'); }
       if (c.sk === 'booth' || c.sk === 'wash') { // 사진 부스(3, 2, 1 찰칵), 코인 세탁기(돌아가는 동안 화면 암전)
         const n = J.spotFare[c.sk];
@@ -1628,7 +1640,6 @@ export async function createCityInteract(g) {
     loose: c => { void loose.pick(c.thing); }, toss: () => { void loose.toss(); }, upright: c => { void knock.stand(c.thing); },
     seat: c => sit(c, T.seat), lean: c => sit(c, T.lean, 1), exit: leave,
     read: () => { pop('📖'); effect('read'); },
-    slurp: () => { const i = ramen; ramen = null; effect('eat', i); },
     game: () => g.toast(fmt(T.game, { r: T.gameR[Math.floor(Math.random() * 3)] })),
   };
   for (const k of ['drink', 'locker', 'gym', 'shade', 'guard']) act[k] ??= () => g.toast(T[k]);
@@ -1703,6 +1714,67 @@ export async function createCityInteract(g) {
     const id = rxId(), world = window.__game?.manifest?.worldId, save = window.__game?.life?.state;
     return () => id === rxId() && world === window.__game?.manifest?.worldId && (!save || save === window.__game?.life?.state);
   }
+  // Keep only the order and its start time in the save. Check the clock
+  // while visiting this shop. No timer can ring in a different branch.
+  const heatable = name => J.waterMenu?.some(row => row[4] === name);
+  const packets = {};
+  function heater() {
+    const r = inside;
+    if (r.hot?.same()) return r.hot;
+    const G = globalThis.__game, state = G?.life?.state || packets;
+    const same = currentBuyer(), owner = g.npc?.()?.life;
+    r.ready = r.cooking = null;
+    r.room.hotMeal?.();
+    return r.hot = {
+      same: () => same() && owner === g.npc?.()?.life,
+      ...hotShelf(state, G?.manifest?.worldId || '', rxId(), r.c, J.waterMenu)
+    };
+  }
+  function atWindow(out) {
+    const r = inside, shelf = heater(), meal = shelf.current(), seat = seatAt;
+    mealSpot(out, meal?.ready);
+    if (!meal) {
+      if (r.cooking) { r.cooking = r.ready = null; r.room.hotMeal?.(); }
+      return;
+    }
+    const { dish, ready, icon } = meal;
+    r.cooking = dish;
+    if (ready && r.ready !== dish) {
+      r.ready = dish;
+      sfx('chime'); g.toast(fmt(T.waterReady, { s: dish.name }));
+    }
+    const here = ready && seat && !seat.leave && (!seat.path || seat.t === 1);
+    const o = r.room.group.position;
+    r.room.hotMeal?.(dish.name, ready, here && { x: seat.x - o.x, z: seat.z - o.z, yaw: seat.yaw - (J.seatYaw ?? 0) });
+    if (!open && here) out.push({ kind: 'slurp', d: 0, r: 1, icon, label: T.slurp, run() {
+      if (inside !== r || seatAt !== seat || seat.leave || !shelf.same()) return;
+      if (!shelf.eat(dish, globalThis.__game?.life?.save)) return;
+      r.cooking = r.ready = null;
+      effect('eat', icon, dish.name);
+      scanT = 0;
+    } });
+  }
+  function pour(c) {
+    const r = inside, shelf = heater(), meal = shelf.current();
+    if (meal) return g.toast(fmt(meal.ready ? T.waterReady : T.waterWait, { s: meal.dish.name }));
+    const offer = shopOffer(r.c);
+    return show(c.icon + ' ' + T.sp_water, T.waterSub, J.waterMenu.map(([name, n,,, item]) => {
+      const paid = shelf.left(item) > 0, pack = !paid && basket.find(b => b[0] === item);
+      const price = paid ? 0 : pack ? pack[1] : n;
+      return [name, price, () => {
+        const active = cardCheck(offer);
+        const valid = () => active() && !shelf.current() && paid === (shelf.left(item) > 0) && (!pack || basket.includes(pack));
+        const start = () => {
+          if (!shelf.prepare(item)) return;
+          if (pack) basket.splice(basket.indexOf(pack), 1);
+          if (paid) till?.opened(item);
+          sfx('tap'); g.toast(fmt(T.waterWait, { s: item })); scanT = 0;
+        };
+        if (!paid) return pay(price, '', valid, ['conv', [item], r.c.name], start);
+        if (valid()) { start(); globalThis.__game?.life?.save?.(); }
+      }];
+    }));
+  }
   function atTill(dt) {
     if (st.gesture == null || st.gesture === '') st.gesture = 'calm'; // no stretching or scratching in a shop
     if (tillFor !== inside && inside.people?.live) {
@@ -1713,7 +1785,7 @@ export async function createCityInteract(g) {
         buyer = currentBuyer();
         carry ||= m.carryHome(st);
         carry(0);
-        till = m.createTill({ THREE: g.THREE, layer: rooms.LAYER, room: r.room, kind: r.room.kind, st, crew: () => r.people?.crew, basket: () => basket, T, tr, fmt: (s, o) => fmt(tr(s), o), sfx, toast: s => g.toast(s), buzz: () => { try { navigator.vibrate?.([180, 90, 180]); } catch {} }, poke: () => { scanT = 0; }, warm: o => { const R = globalThis.__game?.renderer; R?.compileAsync?.(o, g.camera, o.parent)?.catch?.(() => {}); },
+        till = m.createTill({ heatable, THREE: g.THREE, layer: rooms.LAYER, room: r.room, kind: r.room.kind, st, crew: () => r.people?.crew, basket: () => basket, T, tr, fmt: (s, o) => fmt(tr(s), o), sfx, toast: s => g.toast(s), buzz: () => { try { navigator.vibrate?.([180, 90, 180]); } catch {} }, poke: () => { scanT = 0; }, warm: o => { const R = globalThis.__game?.renderer; R?.compileAsync?.(o, g.camera, o.parent)?.catch?.(() => {}); },
           serve(name) { const o = r.room.group.position; if (seatAt && inside === r) { r.room.serve?.(seatAt.x - o.x, seatAt.z - o.z, seatAt.yaw - (J.seatYaw ?? 0), name); seatAt.dish = dishNames().indexOf(name) + 1; work('boost'); } } });
       });
     }
@@ -1759,7 +1831,7 @@ export async function createCityInteract(g) {
     }).then(ok => { if (ok && same()) { empty(); goodsFx(names, r); } });
   }
   // What a purchase does for the one who made it, once, by what it is
-  function goodsFx(names, r) { if (r.room.kind === 'stat' || r.room.kind === 'mart') return; for (const n of names) drank(n); const fx = r.room.kind === 'pharm' ? 'heal' : r.room.kind === 'flower' ? 'gift' : r.room.kind === 'book' ? 'read' : 'eat'; later(fx, r.c.icon); }
+  function goodsFx(names, r) { if (r.room.kind === 'stat' || r.room.kind === 'mart' || (r.room.kind === 'conv' && names.every(heatable))) return; for (const n of names) drank(n); const fx = r.room.kind === 'pharm' ? 'heal' : r.room.kind === 'flower' ? 'gift' : r.room.kind === 'book' ? 'read' : 'eat'; later(fx, r.c.icon); }
   // 자리 앞까지 걸어가 돌아서고 엉덩이를 내린다. 일어설 때는 거꾸로. t: 앉은 정도 0..1, 앞뒤 0.34 m (추정)
   const SIT = .62, RISE = .48, FRONT = .34;
   function lower(dt) {
@@ -1790,6 +1862,7 @@ export async function createCityInteract(g) {
     salon?.end(); inside?.people?.stand?.();
     if (!seatAt) return;
     cancelUnserved();
+    if (inside?.room.kind === 'conv') inside.room.hotMeal?.();
     seatAt = null;
     // A seated order cannot turn into a counter purchase on the way out.
     cur = held = lastPh = null; scanT = 0; prompt.style.display = 'none';
@@ -2156,7 +2229,6 @@ export async function createCityInteract(g) {
     cancelUnserved(r);
     if (r.tab.length) settle(r).then(ok => { if (!ok) g.toast(T.tabShort); });
     if (basket.length) { basket = []; setTimeout(() => g.toast(T.basketDrop), 900); }
-    ramen = null;
     if (walking === true) return;
     D.body.classList.remove('ci-door'); door.push(false); sfx('door'); door.cover(0).then(() => door.reveal());
   }
