@@ -474,7 +474,7 @@ try {
             }
             if (/Wall|Ceiling|Floor/.test(m.getName())) assert.equal(m.getEmissiveTexture(),m.getBaseColorTexture());
           }
-          parts.push({name:m.getName(),indices:p.getIndices().getCount()});
+          parts.push({name:m.getName(),sourceNode:n.getName(),indices:p.getIndices().getCount(),metal:m.getMetallicFactor()});
         }
       });
       if (parts.some(p=>p.name.startsWith('MI_SJJ_')))
@@ -483,7 +483,19 @@ try {
     }
     const variants=[base],always={get(){}};
     const detail=await addSurvey(id,variants,()=>glb,record,always);
-    const shell=detail.parts.filter(p=>!p.surveyPaint),art=detail.parts.filter(p=>p.surveyPaint);
+    const {grounds}=detail.palaceSurvey;
+    assert.deepEqual(grounds.names,['palace-bronze-seokjojeon','palace-shrubs-seokjojeon']);
+    const {pine,zelk}=grounds.trees;
+    assert.equal(pine.length,8);
+    assert.equal(zelk.length,8);
+    assert.equal(pine.filter(([x])=>x>0 && x<800).length,2);
+    assert.ok(zelk.every(([x])=>x<0));
+    const extra=detail.parts.filter(p=>grounds.names.includes(p.sourceNode));
+    assert.deepEqual(extra.map(p=>p.sourceNode),grounds.names);
+    assert.equal(extra[0].metal,.68);
+    assert.equal(extra[1].indices,4*2*22*3*80*3);
+    const shell=detail.parts.filter(p=>!p.surveyPaint && !extra.includes(p));
+    const art=detail.parts.filter(p=>p.surveyPaint);
     assert.deepEqual(variants,[detail,base]);
     assert.equal(art.length,41);
     assert.ok(art.every(p=>p.surveyPaint.hall==='seokjojeon' && p.name===p.surveyPaint.name));
@@ -497,6 +509,33 @@ try {
     assert.ok(shell.length && detail.palaceSurvey.removed>0);
     assert.equal(shell.reduce((q,p)=>q+p.indices/3,0)+detail.palaceSurvey.removed,count);
     assert.equal(createHash('sha256').update(glb).digest('hex'),entry.sha256);
+    const {palaces,palaceGarden}=await import('../tools/pc/world/landmarks.mjs');
+    const {palaceFloors}=await import('../tools/pc/world/palace-contact.mjs');
+    const {avoidPalaceProps}=await import('../public/palaces/grounds.js');
+    const visit=palaces.find(p=>p.row.id==='seokjojeon');
+    const {x,z,tile}=visit.row,angle=palaceGarden.ry,cs=Math.cos(angle),sn=Math.sin(angle);
+    const point=(u,v)=>new T.Vector3(x+u*cs+v*sn,0,z+v*cs-u*sn);
+    const pool=point(...palaceGarden.poolC);
+    const ground=(x1,z1)=>41+(z1-z)*.012+(x1-x)*.01;
+    pool.y=ground(pool.x,pool.z);
+    const floors=palaceFloors(palaces,ground),here=new Set([tile.join(',')]);
+    try {
+      for (let visit=0;visit<2;++visit) {
+        floors.update(here);
+        const p=pool.clone();
+        avoidPalaceProps(p);
+        assert.ok(p.distanceTo(pool)>6.84);
+        for (const v of [23.6,25.8,27.25]) {
+          const q=point(0,v);
+          const path=ground(q.x,q.z)+.06,expected=41+(path-41)*(v-23.6)/3.7;
+          assert.ok(Math.abs(floors.at(q.x,q.z)-expected)<1e-5);
+        }
+        floors.update(new Set());
+        const absent=pool.clone();
+        avoidPalaceProps(absent);
+        assert.ok(absent.equals(pool));
+      }
+    } finally { floors.close(); }
     const custom={tier:'detail',package:'/Game/KOOP/Seokjojeon'};
     const keep=[custom,base],fail=()=>{throw Error('Unexpected procedural survey');};
     await addSurvey(id,keep,fail,fail,always,fail);

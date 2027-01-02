@@ -92,7 +92,7 @@ function asTrees(plan,matrices,tile) {
 }
 
 // Tree instances for the shared world cell, in Unreal cm.
-export function treeTransforms(matrices,tile) {
+export function treeTransforms(matrices,tile,northCm=0) {
   const trees=[];
   if (matrices.length%16 || matrices.length>128*16)
     throw Error('Invalid tree matrices');
@@ -100,7 +100,7 @@ export function treeTransforms(matrices,tile) {
     const m=matrices.slice(i,i+16);
     const yaw=-Math.atan2(m[8],m[0])*180/Math.PI;
     const root=[(tile[1]*1000-m[14])*100,(m[12]-tile[0]*1000)*100,m[13]*100,m[5],yaw];
-    if (!root.every(Number.isFinite) || Math.abs(root[0]+50000)>50000 ||
+    if (!root.every(Number.isFinite) || root[0]<-100000 || root[0]>northCm ||
         Math.abs(root[1]-50000)>50000 || m[5]<=0 || m[5]>100) throw Error('Garden tree outside cell');
     trees.push(root);
   }

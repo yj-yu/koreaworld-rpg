@@ -12,11 +12,16 @@ import { surfaceAt } from '../surface.mjs';
 
 const data = name => JSON.parse(readFileSync(new URL('../../../public/' + name,import.meta.url)));
 const { origin } = data('chunks/manifest.json');
-export const locations=[...resolveSites(data('data/landmarks-meta.json'),WORLD_STATIC,origin),...yardRows(origin)];
+function catalogue() {
+  const input=data('data/landmarks-meta.json');
+  const locations=[...resolveSites(input,WORLD_STATIC,origin),...yardRows(origin)];
+  return {locations,palaceGarden:input.specs.SEOKJOJEON_SPEC};
+}
+export const {locations,palaceGarden}=catalogue();
 if (new Set(locations.map(s=>s.row.id)).size!==locations.length) throw Error('Duplicate landmark or outdoor place');
 export const landmarks=locations.map(entry=>entry.row);
 // Match the exact hosts of the original garden, bridge and stair plans.
-export const palaces=locations.filter(({row:{id,fixed}})=>id==='changgyeonggung' || id==='daehanmun' ||
+export const palaces=locations.filter(({row:{id,fixed}})=>id==='changgyeonggung' || id==='daehanmun' || id==='seokjojeon' ||
   fixed && (id.startsWith('palace-') || id==='changdeokgung-donhwamun'));
 const byTile = new Map();
 const byPark = new Map(parks.map(site=>[site.id,site]));

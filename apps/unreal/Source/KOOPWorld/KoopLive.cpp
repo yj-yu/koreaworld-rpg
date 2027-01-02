@@ -252,7 +252,7 @@ struct FSiteInstances
 // Reuse the original addTrees matrices including the sampled elevation.
 // Resampling here would bury the island pines and move the bridge trees.
 using FTreeRows = TArray<TSharedPtr<FJsonValue>>;
-bool ReadGardenTrees(const FTreeRows& Trees,FSiteInstances& Set)
+bool ReadGardenTrees(const FTreeRows& Trees,FSiteInstances& Set,double NorthCm=0.)
 {
     if (Trees.IsEmpty() || Trees.Num()>128) return false;
     for (const auto& Tree:Trees)
@@ -266,7 +266,7 @@ bool ReadGardenTrees(const FTreeRows& Trees,FSiteInstances& Set)
             if (!Number.IsValid() || Number->Type!=EJson::Number ||
                 !Number->TryGetNumber(V[I]) || !FMath::IsFinite(V[I])) return false;
         }
-        if (V[0]<-100000 || V[0]>0 || V[1]<0 || V[1]>100000 || FMath::Abs(V[2])>400000 ||
+        if (V[0]<-100000 || V[0]>NorthCm || V[1]<0 || V[1]>100000 || FMath::Abs(V[2])>400000 ||
             V[3]<=0 || V[3]>100 || FMath::Abs(V[4])>180) return false;
         Set.Transforms.Emplace(FRotator(0,V[4],0),FVector(V[0],V[1],V[2]),FVector(V[3]));
     }
@@ -1834,7 +1834,8 @@ FInstanceList LiveBatches(AKoopController* Owner, FKoopLiveView& View, const FJs
                             Surface.Kind!=KoopSurfaces::FSurveyPaint::EKind::Covered;
                         if (Part->HasField(TEXT("alpha"))) Batch->SetCastShadow(false);
                     }
-                    if (KoopSurfaces::BridgeFace(*Part,TEXT("lining"))) Site.bOutdoorFinish=true;
+                    if (KoopSurfaces::BridgeFace(*Part,TEXT("lining")) || KoopSurfaces::PalacePaving(*Part))
+                        Site.bOutdoorFinish=true;
                     Site.bRunoff=Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::JamsilCurtain;
                     if (Site.bOutdoorFinish && Finish==KoopSurfaces::EFinish::Namsan && Part->HasField(TEXT("towerLight")))
                         View.Tower.Bind(Mat);
@@ -2164,7 +2165,10 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
         {
             FSiteInstances Trees;
             Trees.Asset=TreeIDs[Kind];
-            if (ReadGardenTrees(Rows,Trees)) StageGroup(Owner,Trees,Offset);
+            // The garden and its two northern pines share one lifetime,
+            // even when the terrain cell just across the edge is unloaded.
+            const bool bGarden=Kind==0 && Set.Asset==TEXT("models/procedural/seokjojeon");
+            if (ReadGardenTrees(Rows,Trees,bGarden?800.:0.)) StageGroup(Owner,Trees,Offset);
         });
 }
 

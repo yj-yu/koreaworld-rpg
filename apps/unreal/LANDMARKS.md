@@ -235,7 +235,12 @@
 
 [실내 마감](../../public/palaces/hall.js)을 함께 사용해 천장과 바닥, 벽과 문에 원래 색으로 간접광을 더합니다.
 램프 가림값 0.46과 원래 표면 지도를 보존합니다. 본체 41부품의 배치와 텍스처, 온전한 기본 모델 회귀는
-`npm run test:unreal`에서 확인합니다. 이 단계는 정적인 실측 모델입니다. 출입문 동작과 실내 전시는 포함하지 않습니다.
+`node tests/pc-unreal.mjs`와 `npm run test:unreal`에서 확인합니다. 이 단계는 정적인 실측 모델입니다. 출입문 동작과 실내 전시는 포함하지 않습니다.
+
+[정원 배치](../../public/palaces/grounds.js)에서 관목 528개와 청동 장식은 표면별로 한 번씩 합칩니다.
+수목은 느티나무 8그루와 소나무 8그루입니다. 북쪽 경계를 넘는 소나무 두 그루는
+이웃 지형의 높이를 쓰되 본관과 함께 꺼집니다. 이 건물의 소나무에만 북쪽으로 8m까지 허용합니다.
+계단 아래 경사와 분수 둘레는 공유 지면 조회와 장애물 목록을 사용합니다. 떠났다가 돌아와도 이전 목록이 남으면 안 됩니다.
 
 ### 대한문과 돈화문
 
@@ -704,9 +709,14 @@ The [Korea Heritage Service survey](../../docs/SEOUL-PALACE-WALKS.md) adds 509,2
 Keep all 17,034 triangles in base. An authored `detail` takes precedence.
 
 Reuse the [interior finish](../../public/palaces/hall.js) for the painted bounce on ceilings, floors, walls
-and doors. Preserve the 0.46 lamp cutoff and original surface maps. Run `npm run test:unreal` for the
+and doors. Preserve the 0.46 lamp cutoff and original surface maps. Run `node tests/pc-unreal.mjs` and `npm run test:unreal` for the
 41 survey parts, placement, paint and intact fallback. This is the static survey. Moving doors and
 the interior exhibition are separate work.
+
+The [garden](../../public/palaces/grounds.js) supplies 528 shrubs and the bronze fittings in two batches.
+Reuse the eight zelkovas and eight pines. Sample the adjacent terrain for the two northern pines and retire
+them with the hall. Only this host's pines may extend 8 m beyond the north edge. Check the web landing blend
+and basin obstacles on the first visit, after leaving and on return.
 
 ### Daehanmun and Donhwamun
 

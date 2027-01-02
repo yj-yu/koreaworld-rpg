@@ -11,11 +11,11 @@ import { canPaint,paintDocument } from './transport-paint.mjs';
 import { foundations,channelGeometry } from './palace-channel.mjs';
 import { treeTransforms } from './palace-ponds.mjs';
 
-export function grove({trees},tile) {
+export function grove({trees,fountainSource},tile) {
   const out={};
   for (const [key,mats] of Object.entries(trees)) {
     if (!['pine','zelk','gink'].includes(key)) throw Error('Unknown palace tree');
-    out[key]=treeTransforms(mats,tile);
+    out[key]=treeTransforms(mats,tile,fountainSource && key==='pine'?800:0);
   }
   return out;
 }
@@ -75,6 +75,7 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
   const items=[];
   function put(kind,geometry,roughness,image,pose=group.matrixWorld) {
     const material=new T.MeshStandardMaterial({roughness,vertexColors:!image});
+    if (kind==='bronze') material.metalness=.68;
     const mesh=new T.Mesh(geometry,material);
     mesh.name='palace-'+kind+'-'+name;
     mesh.applyMatrix4(pose);
@@ -98,7 +99,8 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
     for (const [m] of buckets.arch) m.elements[13]=plan.level-.012;
   }
   const solids=['block','round','arch'].filter(key=>buckets[key]).map(k=>instances(k,buckets[k]));
-  put(plan?'bank':'wall',mergeGeometries(solids),.82);
+  if (layout.fountainSource) put('bronze',mergeGeometries(solids),.38);
+  else put(plan?'bank':'wall',mergeGeometries(solids),.82);
   for (const g of solids) g.dispose();
   if (layout.indices.length) put('path',dressPath(layout),.94);
   if (buckets.shrub) put('shrubs',instances('shrub',buckets.shrub),.82);

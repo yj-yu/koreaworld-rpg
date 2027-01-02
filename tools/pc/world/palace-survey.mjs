@@ -204,7 +204,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
   const {decode,hashes}=sourceImages(bytes,survey,readSurvey);
   const model=new T.Group(),obj=placeHeritage(T,model,spec);
   let approach;
-  if (survey!=='gyeonghoeru' && !procedural) {
+  if (survey!=='gyeonghoeru') {
     const {fitApproach}=await import('./palace-approach.mjs');
     approach=await fitApproach(id,obj,survey);
   }

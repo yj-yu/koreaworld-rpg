@@ -756,6 +756,25 @@ class LocalTools(unittest.TestCase):
         stone = dict(lamp, surveyPaint=dict(paint, name="MI_SJJ_Stair02a"), maps=dict(maps, glow={}))
         del stone["alpha"]
         prepare.check_palace_survey(group, dict(detail, parts=[shell, stone]))
+        names = ["palace-bronze-seokjojeon", "palace-shrubs-seokjojeon"]
+        plant = [-80, 120, 3500, 13, -75]
+        pine = [[740, 120, 3500, 12, 40]] + [plant]*7
+        trees = dict(pine=pine, zelk=[plant]*8)
+        grounds = dict(trees=trees, names=names)
+        parts = [dict(material="prop", twoSided=True, sourceNode=n, nanite=True, indices=4098) for n in names]
+        def verify(g, extra):
+            variant = dict(detail, palaceSurvey=dict(survey, grounds=g), parts=[shell, *extra, lamp])
+            prepare.check_palace_survey(group, variant)
+        verify(grounds, parts)
+        for broken in (dict(trees, pine=pine[:-1]), dict(trees, zelk=pine),
+                       dict(trees, pine=[[801, 120, 3500, 12, 40]] + [plant]*7)):
+            with self.assertRaises(ValueError):
+                verify(dict(grounds, trees=broken), parts)
+        for broken in (parts[::-1], parts[1:], [dict(parts[0], maps={}), parts[1]]):
+            with self.assertRaises(ValueError):
+                verify(grounds, broken)
+        with self.assertRaises(ValueError):
+            prepare.check_palace_trees(pine)
 
     def test_palace_bridges(self):
         for palace, name in (("changgyeonggung", "okcheongyo"), ("palace-changdeokgung", "changdeok-bridge"),

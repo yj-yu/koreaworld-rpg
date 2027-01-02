@@ -238,11 +238,11 @@ def check_districts(directory, paints, textures):
             codes.add(code)
 
 
-def check_palace_trees(trees):
+def check_palace_trees(trees, north_cm=0):
     ensure(isinstance(trees, list) and len(trees) <= 128, "Invalid palace tree list")
     for tree in trees:
         ensure(isinstance(tree, list) and len(tree) == 5 and all(type(n) in (float, int) for n in tree)
-               and -100000 <= tree[0] <= 0 <= tree[1] <= 100000 and abs(tree[2]) <= 400000
+               and -100000 <= tree[0] <= north_cm and 0 <= tree[1] <= 100000 and abs(tree[2]) <= 400000
                and 0 < tree[3] <= 100 and abs(tree[4]) <= 180, "Invalid palace tree")
 
 
@@ -318,6 +318,24 @@ def check_gate_grounds(slot, grounds, parts):
     return []
 
 
+def check_garden_grounds(slot, grounds, shell):
+    ensure(slot == "seokjojeon" and isinstance(grounds, dict) and set(grounds) == {"trees", "names"},
+           "Unexpected Seokjojeon garden")
+    trees = grounds["trees"]
+    ensure(isinstance(trees, dict) and set(trees) == {"pine", "zelk"}, "Unknown garden trees")
+    for key, rows in trees.items():
+        check_palace_trees(rows, 800 if key == "pine" else 0)
+        ensure(len(rows) == 8, "Incomplete garden planting")
+    names = ["palace-" + key + "-" + slot for key in ("bronze", "shrubs")]
+    ensure(grounds["names"] == names and len(shell) > len(names), "Incomplete garden")
+    for name, part in zip(names, shell[-len(names):]):
+        ensure(part.get("sourceNode") == name and part.get("material") == "prop" and part.get("twoSided") is True
+               and part.get("nanite") is True and part["indices"] >= 1536
+               and not ({"maps", "alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
+                         "vertexLight"} & part.keys()), "Unexpected garden surface")
+    return shell[:-len(names)]
+
+
 def check_palace_survey(group, variant):
     parts = variant["parts"]
     marked = [i for i, part in enumerate(parts) if "surveyPaint" in part]
@@ -350,6 +368,8 @@ def check_palace_survey(group, variant):
     shell, art = parts[:-count], parts[-count:]
     if "grounds" in survey:
         verify_grounds = check_gate_grounds if gate else check_bridge_grounds
+        if slot == "seokjojeon":
+            verify_grounds = check_garden_grounds
         shell = verify_grounds(slot, survey["grounds"], shell)
     if slot == "deoksu-bridge":
         # This site adds a bridge with a single batch of 70 approach slabs.
@@ -364,7 +384,7 @@ def check_palace_survey(group, variant):
     ensure(channel == (["stream", "lining"] if "cut" in survey.get("grounds", {}) else []),
            "Unexpected bridge channel")
     ensure(len({p["hash"] for p in art}) == count, "Duplicated survey geometry")
-    bridge = not gate and slot != "gyeonghoeru"
+    bridge = not gate and slot not in ("gyeonghoeru", "seokjojeon")
     for part in art:
         paint, maps = part["surveyPaint"], part.get("maps")
         ensure(isinstance(paint, dict) and isinstance(paint.get("name"), str)

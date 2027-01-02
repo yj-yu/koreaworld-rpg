@@ -5,6 +5,7 @@ import { heritageSites,placeHeritage,bridgeFloor } from '../../../src/landmarks/
 import { approachHeight } from '../../../src/landmarks/ground-reference.js';
 import { platformQuery } from '../../../src/landmarks/platforms.js';
 import { prepareGrounds } from '../../../src/landmarks/palace-live.js';
+import { palaceGarden } from './landmarks.mjs';
 import * as grounds from '../../../public/palaces/grounds.js';
 
 await prepareGrounds(grounds);
@@ -24,13 +25,13 @@ export function palaceFloors(places,heightAt,exporter) {
   const spans=places.flatMap(({row},i)=>{
     if (exporter && row.id!==exporter.owner) return [];
     const spec=heritageSites[row.id]?.find(([name])=>
-      name==='okcheongyo' || name.endsWith('-bridge') || name==='daehanmun' || name==='donhwamun');
+      name==='okcheongyo' || name.endsWith('-bridge') || name==='daehanmun' || name==='donhwamun' || name==='seokjojeon');
     return spec ? [{row,spec,tile:row.tile.join(','),entry:entries[i]}] : [];
   });
   const local=new T.Vector3();
   let bridge;
   const at=platformQuery(entries,heightAt,(x,z,h)=>Math.max(
-    grounds.pavingHeight(x,z,h),bridgeFloor(bridge,local,x,z,h)));
+    grounds.pavingHeight(x,z,h),bridgeFloor(bridge,local,x,z,h)),palaceGarden);
   function surface(x,z) {
     const y=heightAt(x,z);
     return Math.max(y,at(x,z,y,1.3));
@@ -44,10 +45,17 @@ export function palaceFloors(places,heightAt,exporter) {
     base.add(obj);
     grounds.connect(T,obj,name,heightAt,!!exporter);
     if (name==='deoksu-bridge') bridge=obj;
-    const release=grounds.surround(T,obj,name,null,surface,null,layout=>exporter?.collect(layout));
+    if (name==='seokjojeon') {
+      // The web platform query blends the shorter scanned stair into
+      // the old path only while this particular survey is present.
+      entry.nearGroup=base;
+      entry.khs=[{obj}];
+    }
+    const release=grounds.surround(T,obj,name,null,surface,palaceGarden,layout=>exporter?.collect(layout));
     return ()=>{
       if (bridge===obj) bridge=undefined;
       release();
+      entry.khs=entry.nearGroup=undefined;
       base.remove(obj);
     };
   }

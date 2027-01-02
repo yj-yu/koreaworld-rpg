@@ -40,13 +40,18 @@ export async function fitApproach(id,obj,name) {
   const {row}=owners[0];
   const map=await openMap();
   try {
-    const sample=surfaceAt(await map.mesh(...row.tile));
-    // These fittings lie inside the host tile. Stop if the layout moves
-    // rather than using an unrelated tile or extrapolating zero height.
+    // The north row of pines at Seokjojeon straddles a tile boundary.
+    // Use the full-resolution neighbour at the same LOD, once for all
+    // fittings. Keep the building and every tree owned by the host tile.
+    const surfaces=new Map(),garden=name==='seokjojeon';
+    const {x,z}=row,r=garden?row.radius:0;
+    for (let a=Math.floor((x-r)/size);a<=Math.floor((x+r)/size);++a) {
+      for (let b=Math.floor((z-r)/size);b<=Math.floor((z+r)/size);++b)
+        surfaces.set(a+','+b,surfaceAt(await map.mesh(a,b)));
+    }
     const heightAt=(x,z)=>{
-      if (Math.floor(x/size)!==row.tile[0] || Math.floor(z/size)!==row.tile[1])
-        throw Error('Approach crossed tile');
-      const y=sample(x,z);
+      const sample=surfaces.get(Math.floor(x/size)+','+Math.floor(z/size));
+      const y=sample?.(x,z);
       if (!Number.isFinite(y)) throw Error('Missing ground at palace approach');
       return y;
     };
@@ -67,9 +72,10 @@ export async function fitApproach(id,obj,name) {
     }
     const {group,buckets,pos,colors,labels,channel,trees,patch:{c,s}}=layout;
     const gate=name==='daehanmun' || name==='donhwamun';
-    if (gate===!!channel) throw Error('Unexpected palace waterway');
-    const plan=gate ? null : planChannel(layout,row,heightAt,origin);
+    if ((gate || garden)===!!channel) throw Error('Unexpected palace waterway');
+    const plan=gate || garden ? null : planChannel(layout,row,heightAt,origin);
     const grounds={trees:grove(layout,row.tile)};
+    if (garden && !layout.fountainSource) throw Error('Missing garden basin');
     if (plan) {
       Object.assign(grounds,{channel,axis:[c,s],cut:plan.cut,level:plan.level+origin.y});
       key.update(JSON.stringify(plan.sides));
@@ -79,9 +85,9 @@ export async function fitApproach(id,obj,name) {
       key.update(JSON.stringify(layout.terrace));
       key.update(readFileSync(new URL('../../../public/palaces/terrace.js',import.meta.url)));
     }
-    key.update(JSON.stringify([group.matrixWorld.elements,buckets,pos,colors,labels,trees,grounds,canPaint()]));
+    key.update(JSON.stringify([group.matrixWorld.elements,buckets,pos,colors,labels,trees,layout.fountainSource,grounds,canPaint()]));
     for (const path of ['./palace-approach.mjs','./palace-contact.mjs','./palace-stream.mjs',
-                        './palace-channel.mjs','./palace-paving.mjs','./landmark-stands.mjs',
+                        './palace-channel.mjs','./palace-ponds.mjs','./palace-paving.mjs','./landmark-stands.mjs',
                         '../../../public/palaces/grounds.js','../../../src/landmarks/platforms.js'])
       key.update(readFileSync(new URL(path,import.meta.url)));
     return {

@@ -208,9 +208,14 @@ export function surround(T,obj,name,source,surface,garden,collect){
       round(cx+3.35*dx,y+.26,z+3.35*dz,.97,.42,.97,bronze);
       put(3.35,.81,.52,.87,.54);put(3.21,1.19,.37,.38,.41);put(3.03,1.27,.29,.18,.25);
     }
-    let field=null,gone=false;
-    cleanup.push(()=>{gone=true;field?.dispose();});
-    import(new URL('../app-ext/fountains.js',import.meta.url).href).then(F=>{if(!gone)field=F.jetField(T,group,F.gardenJets(cx,y,z),200);}).catch(e=>console.warn('Garden fountain',e));
+    // The offline collector consumes the same nozzles without starting
+    // a browser effect or retaining a live reference to this group.
+    fountainSource={centre:[cx,y,z],reach:200};
+    if(!collect){
+      let field=null,gone=false;
+      cleanup.push(()=>{gone=true;field?.dispose();});
+      import(new URL('../app-ext/fountains.js',import.meta.url).href).then(F=>{if(!gone)field=F.jetField(T,group,F.gardenJets(cx,y,z),fountainSource.reach);}).catch(e=>console.warn('Garden fountain',e));
+    }
     for(const [x0,x1,z0,z1] of garden.beds){
       const mx=(x0+x1)/2,mz=(z0+z1)/2;
       // Low, clipped perimeter and a second diamond around a clear centre.
@@ -228,7 +233,7 @@ export function surround(T,obj,name,source,surface,garden,collect){
       for(let i=0;i<4;i++)tree(a*(38+rand()*3),-19+i*8,12+rand()*4,'pine');
     }
   }
-  let channel;
+  let channel,fountainSource;
   function waterway(half,span){
     const cd=name==='changdeok-bridge',ok=name==='okcheongyo';
     channel=[half,span,cd?2.45:ok?2.02:1.12];
@@ -383,7 +388,7 @@ export function surround(T,obj,name,source,surface,garden,collect){
   const patch={x:ox,z:oz,r:104,items,paving,c,s};
   if(collect){
     if(!channel&&(name==='okcheongyo'||name.endsWith('-bridge')))throw Error('Expected a bridge channel');
-    collect({group,buckets,trees,labels,channel,pos,colors,uv,indices,patch});
+    collect({group,buckets,trees,labels,channel,fountainSource,pos,colors,uv,indices,patch});
     obstacles.set(obj,patch);
     return ()=>{obstacles.delete(obj);};
   }
