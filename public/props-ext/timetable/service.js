@@ -12,12 +12,13 @@ import { delayOf } from './delay.js';
 import { stockOf, TYPES } from './stock.js';
 import { departuresAt } from './departures.js';
 import { gameNow } from '../../lib/game-day.js';
+import { createLateTransferPlanner } from './late-transfer.js';
 
 export const MOVE = 250, CHECK = .25, SLICE = 1, PATIENCE = 12;
 const dayNumber = () => Math.floor((gameNow() + 9 * 36e5) / 864e5);
 
 export function createService({ store = createStore(), sitesOf, platforms = () => [], day = dayNumber } = {}) {
-  const clock = createClock(), queue = createQueue();
+  const clock = createClock(), queue = createQueue(), transfer = createLateTransferPlanner();
   let runs = [], tiles = null, list = [], matched = new Set(), calls = new Map(), at = [NaN, NaN], wd = -1, today = 0, t = 0, min = NaN, dirty = true, random = false, job = null, waited = 0;
   const row = i => store.index.trains[i], pos = i => store.index.stations[i].slice(1);
   // 표를 다시 만드는 일은 한 번에 SLICE ms씩 나눠 한다. 그동안은 전 자리의 표를 쓴다
@@ -51,8 +52,30 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
     }
     return way / v + braking + extra;
   }
+  function transferLegs() {
+    if (!store.index) return [];
+    const out = [];
+    for (const [train, stops] of calls) {
+      const R = row(train), ordered = [...stops].map(([station, call]) => ({
+        station, call, name: store.index.stations[station]?.[0] || ''
+      })).filter(x => x.name).sort((a, b) => a.call.arr - b.call.arr);
+      for (let i = 0; i + 1 < ordered.length; i++) {
+        const a = ordered[i], b = ordered[i + 1];
+        const departure = a.call.arr + waitSec(a.call, a.station === R[7]) / 60;
+        out.push({ id: train + ':' + a.station + ':' + b.station, service: R[1], type: TYPES[R[0]], from: a.name, to: b.name, departure, arrival: b.call.arr, weekdayMask: R[2] });
+      }
+    }
+    return out;
+  }
   return {
-    clock, store, get list() { return list; }, get min() { return min; }, get weekday() { return wd; }, get calls() { return calls; },
+    clock, store, get list, transfer,
+    planTransfer(from, to, options = {}) {
+      return transfer.plan({ legs: transferLegs(), from, to, now: options.now ?? min, weekday: options.weekday ?? wd, minTransfer: options.minTransfer, limit: options.limit });
+    },
+    chooseTransfer(option, context) { return transfer.choose(option, context); },
+    restoreTransfer() { return transfer.restore(); },
+    clearTransfer() { return transfer.clear(); },
+    clock, store, get list { return list; }, get min() { return min; }, get weekday() { return wd; }, get calls() { return calls; },
     setRuns(r) {
       if (!r.length) store.leave?.();
       queue.detach();
