@@ -20225,6 +20225,7 @@
   "3번 통과! 1번 빨간 부표로 돌아가면 끝입니다.": "Buoy 3 done! Finish back at red buoy 1.",
   "새 기록 {t}초! 이전 {b}초": "New best {t} s! Was {b} s.",
   "세 부표 완주! 첫 기록 {t}초": "First lap! {t} s for 3 buoys.",
+  "세 부표 완주! {t}초. 개인 기록은 저장하지 못했어요.": "Lap {t} s. Could not save your personal time.",
   "이번 {t}초, 내 최고 {b}초": "Lap {t} s, best {b} s.",
   "오리배 기록": "Pedal boat time",
   "한강에서 오리배 타기": "Riding a duck boat on the Han",

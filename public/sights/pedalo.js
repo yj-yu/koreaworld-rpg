@@ -186,12 +186,15 @@ export async function create(ctx) {
     } else {
       const best = ctx.save('pedalo').best ||= {};
       const t = Math.round(q.done * 10) / 10, shared = best[key];
-      const old = riderBest(key, t, shared);
+      const old = riderBest(key, t);
       if (!shared || t < shared) {
         best[key] = t; ctx.keep();
         ctx.xp(shared ? 15 : 25, '오리배 기록');
       }
-      if (!old || t < old) {
+      if (old === null) {
+        cue('race_cp', .3);
+        say('세 부표 완주! {t}초. 개인 기록은 저장하지 못했어요.', { t }, true);
+      } else if (!old || t < old) {
         cue('race_fanfare', .4);
         say(old ? '새 기록 {t}초! 이전 {b}초' : '세 부표 완주! 첫 기록 {t}초', { t, b: old }, true);
       } else {
@@ -202,21 +205,34 @@ export async function create(ctx) {
   }
   // The body switch and PC handoff already carry the full life state.
   // Do not assign old, shared laps to the first citizen who returns.
-  function riderBest(key, t, shared) {
-    const g = G(), life = g.life;
-    const rider = typeof g.npc === 'function' ? g.npc() : g.npc;
-    if (!life?.state || !life.save || walletHolder() !== (rider?.life?.n?.uuid ?? 'me')) return shared;
+  function riderLife() {
+    const g = G(), rider = typeof g.npc === 'function' ? g.npc() : g.npc;
+    return walletHolder() === (rider?.life?.n?.uuid ?? 'me') ? g.life : null;
+  }
+  // undefined means a first lap. null means no verified rider record.
+  function riderBest(key, t) {
+    const life = riderLife();
+    if (!life?.state || !life.save) return null;
     const book = life.state.pedaloBest;
-    if (book !== undefined && (!book || typeof book !== 'object' || Array.isArray(book))) return shared;
+    if (book !== undefined && (!book || typeof book !== 'object' || Array.isArray(book))) return null;
     const previous = book?.[key];
-    if (previous !== undefined && !(Number.isFinite(previous) && previous > 0)) return shared;
+    if (previous !== undefined && !(Number.isFinite(previous) && previous > 0)) return null;
     if (t !== undefined && (!previous || t < previous)) {
-      (life.state.pedaloBest ??= {})[key] = t;
-      life.save();
+      // A rejected save must not surface as a target on the next lap
+      // or slip into an unrelated autosave when we get ashore.
+      const next = { ...book, [key]: t };
+      life.state.pedaloBest = next;
+      try { if (life.save() !== false) return previous; }
+      catch { /* Storage can be full or unavailable. */ }
+      if (life.state.pedaloBest === next) {
+        if (book === undefined) delete life.state.pedaloBest;
+        else life.state.pedaloBest = book;
+      }
+      return null;
     }
     return previous;
   }
-  function done(used) { const s = ctx.save('pedalo'), first = !s.rode; s.rode = (s.rode || 0) + 1; ctx.keep(); if (used > 20) { G().life?.act?.('fun'); if (first) ctx.xp(20, '한강에서 오리배 타기'); } say(first ? '발을 땅에 디디니 아직도 흔들리는 것 같아요.' : '다녀왔습니다. 구명조끼는 걸이에 걸어 두세요.'); }
+  function done(used) { const s = ctx.save('pedalo'), first = !s.rode; s.rode = (s.rode || 0) + 1; ctx.keep(); if (used > 20) { riderLife()?.act?.('fun'); if (first) ctx.xp(20, '한강에서 오리배 타기'); } say(first ? '발을 땅에 디디니 아직도 흔들리는 것 같아요.' : '다녀왔습니다. 구명조끼는 걸이에 걸어 두세요.'); }
 
   // ---- a small line of text: time left, next buoy
   function tellTime(r) {

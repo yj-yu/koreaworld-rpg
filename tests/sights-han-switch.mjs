@@ -249,6 +249,49 @@ try {
       assert.equal(g.life.state.pedaloBest.yeouido, fast);
       assert.equal(g.life.state.pedaloBest['ttukseom-kayak'], paddle);
       assert.equal(shared.best['ttukseom-kayak'], Math.min(paddle, 44));
+
+      // A rejected personal save must not become a target on the next
+      // attempt or be committed accidentally by a later autosave.
+      await arriving('D');
+      g.life.save = () => false;
+      await lap(false);
+      assert.ok(notes.some(s => s.includes('개인 기록은 저장하지 못했어요')));
+      assert.equal(g.life.state.pedaloBest, undefined);
+      await arriving('D');
+      const first = await lap(false);
+      assert.ok(notes.some(s => s.includes('첫 기록')));
+      await arriving('D');
+      const book = g.life.state.pedaloBest;
+      g.life.save = () => { throw Error('quota'); };
+      await lap(true);
+      assert.ok(notes.some(s => s.includes('개인 기록은 저장하지 못했어요')));
+      assert.equal(g.life.state.pedaloBest.yeouido, first);
+      assert.equal(book.yeouido, first);
+      assert.equal(JSON.parse(ls.getItem(key)).pedaloBest.yeouido, first);
+
+      // A second tab takes over the save after C starts the timer.
+      // Keep the shared lap separate from the missing personal time.
+      await arriving('C'); step(); notes.length = 0;
+      await st.activityTrip.select([query(/오리배 타기/)]).run();
+      const { trial } = site.ride;
+      for (let i = 0; i < 700 && !trial.on; i++) steer(0);
+      assert.ok(trial.on);
+      swap({ ...ls }, 'B');
+      const other = ls.getItem(key);
+      assert.equal(JSON.parse(other).marker, 'B');
+      for (let i = 0; i < 3000 && trial.on; i++) steer(trial.next % 3);
+      assert.ok(trial.done > fast);
+      assert.match(notes.at(-1), /개인 기록은 저장하지 못했어요/);
+      assert.equal(g.life.state.pedaloBest, undefined);
+      // Like the real life.act('fun'), write the active file on disembarking.
+      g.life.act = () => g.life.save();
+      g.keys.clear();
+      await query(/구조정|배를 대고/).run();
+      for (let i = 0; i < 2200 && st.seat; i++) tick();
+      assert.ok(!st.seat);
+      assert.equal(ls.getItem(key), other);
+      assert.equal(shared.best.yeouido, fast);
+      assert.deepEqual(awards,[15]);
       api.dispose();
     },
   };
