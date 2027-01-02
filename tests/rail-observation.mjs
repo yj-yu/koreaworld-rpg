@@ -58,3 +58,16 @@ test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
 });
 
 console.log('[PASS] rail observation: visit → clue → revisit → destination → badge/save');
+
+
+test('도감은 코스별 방문·단서 진행을 분리하고 전체 완성 배지를 예약한다', () => {
+  const o = createRailObservations(data);
+  assert.equal(o.catalog().length, 2);
+  assert.equal(o.progress().totalCourses, 2);
+  assert.equal(o.progress().totalBadges, 3);
+  const course = o.catalog()[0];
+  assert.equal(course.visited, 0);
+  o.visit('서울');
+  assert.equal(o.catalog()[0].visited, 1);
+  assert.equal(o.catalog()[0].pendingStations.length, 3);
+});

@@ -2,7 +2,8 @@
 // saved는 게임 저장 객체의 railObservation 필드에 그대로 넣을 수 있는 JSON 형태다.
 export const OBSERVATION_VERSION = 1;
 const CLUE_KINDS = ['platform', 'neighborhood', 'landscape'];
-const BADGE_NAMES = ['철길의 시작', '강변의 창', '산마을 기록', '항구의 시간', '옛 역사의 흔적', '생활선 탐방', '환승의 기억', '느린 여행자', '전국 철도 수첩'];
+const BADGE_NAMES = ['철길의 시작', '강변의 창', '산마을 기록', '항구의 시간', '옛 역사의 흔적', '생활선 탐방', '환승의 기억', '느린 여행자', '아홉 코스 완주'];
+const COMPLETE_BADGE = '전국 철도 도감 완성';
 
 const clean = value => String(value ?? '').trim();
 const idOf = (route, station, kind) => `${route.id}:${station.i}:${kind}`;
@@ -78,19 +79,36 @@ export function createRailObservations(data, saved = {}) {
     }
     return out.slice(0, 6);
   };
+  const courseProgress = () => routes.map(route => {
+    const stationNames = route.stops.map(s => s.name);
+    const clueIds = allClues.filter(c => c.routeId === route.id).map(c => c.id);
+    return {
+      id: route.id,
+      name: route.name,
+      stations: stationNames.length,
+      visited: stationNames.filter(name => state.visits[name]).length,
+      clues: clueIds.filter(id => state.clues[id]).length,
+      totalClues: clueIds.length,
+      badge: BADGE_NAMES[route.index] || `${route.name} 기록`,
+      complete: stationNames.every(name => state.visits[name]),
+    };
+  });
   const progress = () => ({
     stations: Object.keys(state.visits).length,
+    totalStations: stations.length,
+    courses: courseProgress().filter(course => course.complete).length,
+    totalCourses: routes.length,
     clues: Object.keys(state.clues).length,
     totalClues: allClues.length,
     badges: Object.keys(state.badges).length,
-    totalBadges: BADGE_NAMES.length,
+    totalBadges: BADGE_NAMES.length + 1,
   });
   const award = () => {
     for (const route of routes) {
       const stops = route.stops.map(s => s.name);
       if (stops.length >= 2 && stops.every(name => state.visits[name])) state.badges[route.id] ||= { name: BADGE_NAMES[route.index] || `${route.name} 기록`, at: Date.now() };
     }
-    if (allClues.every(c => state.clues[c.id])) state.badges.complete ||= { name: BADGE_NAMES.at(-1), at: Date.now() };
+    if (allClues.every(c => state.clues[c.id])) state.badges.complete ||= { name: COMPLETE_BADGE, at: Date.now() };
   };
   const visit = (name, now = Date.now()) => {
     const station = byName.get(clean(name));
@@ -118,8 +136,9 @@ export function createRailObservations(data, saved = {}) {
     return { from: clean(from), ...option, pending: pendingFor(option.station), progress: progress() };
   };
   const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
+  const catalog = () => courseProgress().map(course => ({ ...course, pendingStations: routes.find(route => route.id === course.id).stops.filter(s => !state.visits[s.name]).map(s => s.name) }));
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, catalog, progress, get saved() { return serialize(); }, get current() { return state.current; } });
 }
 
 export { BADGE_NAMES, CLUE_KINDS };
