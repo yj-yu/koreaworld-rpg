@@ -11,6 +11,12 @@ const defaultStorage = () => {
 export function createBoundaryTourSession({routes, storage=defaultStorage(), key='koreaworld.boundary-tour.v1', saved}={}) {
   let state=saved || read();
   const core=createBoundaryTourCore(routes,state);
+  // Re-enter the unfinished boundary route before the map card is rendered.
+  // This keeps a reload on the map, rather than forcing the player to search
+  // the 48-course directory again.
+  const savedRoutes = state.boundary?.routes;
+  const resumeId = savedRoutes && Object.keys(savedRoutes).find(id => savedRoutes[id]?.active);
+  if (resumeId) core.resumeSaved(resumeId, { revisit: true });
   function write() { storage.setItem(key, JSON.stringify(state)); return state; }
   function read() {
     try { const parsed=JSON.parse(storage.getItem(key)||'{}'); return parsed && typeof parsed==='object' ? parsed : {}; }
