@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {createTrip, decode, SEGMENTS, STORAGE_KEY} from '../three-path.js';
+
+const storage = {value: null, getItem(k) { assert.equal(k, STORAGE_KEY); return this.value; }, setItem(k, v) { assert.equal(k, STORAGE_KEY); this.value = v; }};
+const trip = createTrip(storage);
+for (let i = 0; i < SEGMENTS; i++) assert.equal(trip.choose(i % 3, i % 2), true);
+assert.equal(trip.choose(0, 0), false);
+const first = trip.finish();
+assert.ok(first.ending.id);
+assert.equal(first.firstReward, true);
+assert.equal(decode(storage.value).active, null);
+const replay = createTrip(storage);
+for (let i = 0; i < SEGMENTS; i++) assert.equal(replay.choose((i + 1) % 3, (i + 1) % 2), true);
+const second = replay.finish();
+assert.ok(second.ending.id);
+assert.equal(second.firstReward, false);
+const third = createTrip(storage);
+for (const choice of [0, 0, 0, 0, 1, 1, 2, 2, 0]) assert.equal(third.choose(choice, 0), true);
+assert.equal(third.finish().firstReward, true);
+const corrupt = decode(JSON.stringify({version: 1, active: {segment: 2, route: [0], notes: [0]}, endings: ['river'], rewards: ['river']}));
+assert.equal(corrupt.active, null);
+console.log('Three-path field trip: nine segments, branching observations, replay and reward dedupe verified');

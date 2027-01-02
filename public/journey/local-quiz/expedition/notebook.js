@@ -63,6 +63,10 @@ export function openExpedition(ui, storage = deviceStorage()) {
     note(t('실제 지역 자료를 읽고 가상의 현장 과제를 해결해 보세요.',
       'Use local records to solve simulated field assignments.'));
     reminder();
+    act(t('세 길 답사기', 'Three-path field trip'), async () => {
+      const {openThreePath} = await import('./three-path.js');
+      openThreePath({button, note, body, el, en, reset, valid, back: indexPage}, storage);
+    }, true);
     const overall = stats(log.stamps);
     if (log.active) {
       const city = JSON.parse(log.active.keys[0])[0];
