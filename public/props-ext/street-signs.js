@@ -73,6 +73,7 @@ export function* placeGen(tile, faces, shops, hitB, H) {
     }
     if (!f) continue;
     f.real = w; w.found = f[10];
+    const start = out.length;
     const L = w.len || f[10], flip = f[8] * w.nz - f[9] * w.nx < 0, named = new Set(); // the wall may be listed from its other end
     // The shop storey of the game is rarely as high as the real one: the signs of a shop wall move up or down together until its name boards lie on the band over the windows
     let at = 0, sum = 0, lift = 0, low = 9;
@@ -103,9 +104,37 @@ export function* placeGen(tile, faces, shops, hitB, H) {
       if (f === near && f[12]) it.trimMount = .24; // the cladding over the shop windows and its ledge stand that far off the wall
       it.tenant = tenant; out.push(it);
     }
+    spaceBoards(out, start);
   }
   if (gone.size) { let k = 0; for (const s of shops) if (!gone.has(s)) shops[k++] = s; shops.length = k; }
   return out;
+}
+// A small plate can sit across the face of a larger tray. At equal
+// depth both faces and both sets of letters flicker as the eye moves.
+// Work on one wall, after the shop band has settled. Keep the input,
+// shop order, blades, awnings and already separate boards in place.
+const front = it => it.real.off + it.real.parts[0][2];
+function spaceBoards(out, start) {
+  if (out.length - start < 2) return;
+  const rows = out.slice(start).filter(({ real: r }) => !r.side && r.off < .4 && r.parts[0]?.[0] === 'B');
+  rows.sort((a, b) => front(a) - front(b) || b[2] * b[3] - a[2] * a[3]);
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i], plane = front(a);
+    for (let j = 0; j < i; j++) {
+      const b = rows[j], r = b.real, base = r.off + (r.spacer || 0);
+      if (plane > base + r.parts[0][2] + .002 || Math.abs(a[1] - b[1]) >= a[2] + b[2] - .001 ||
+          a[4] >= b[5] - .001 || b[4] >= a[5] - .001) continue;
+      // The plate covers even the ink behind it. Lift its own letters
+      // with it and extend its returns to the wall at draw time.
+      let top = r.parts[0][2];
+      for (const p of r.parts) {
+        if (p[0] === 'T') top = Math.max(top, p[6] + (p[10] || 0));
+        if (p[0] === 'R') top = Math.max(top, p[5]);
+        if (p[0] === 'D') top = Math.max(top, p[4]);
+      }
+      a.real.spacer = Math.max(a.real.spacer || 0, base + top + .006 - plane);
+    }
+  }
 }
 /** The same in one go */
 export function place(...a) { const g = placeGen(...a); for (;;) { const r = g.next(); if (r.done) return r.value; } }
@@ -130,7 +159,7 @@ function turned(K, B, x, z, nx, nz, d, u, y, room, h, chars, atlas, col, em, gap
 }
 /** One sign into the buffers of src/signs.js. K: its tools */
 export function draw(B, it, atlas, K) {
-  const [f, t, , h, yB, yT] = it, { parts, w, side, off } = it.real, { lin } = K, mount = it.trimMount || 0, o = off + mount, ym = (yB + yT) / 2;
+  const [f, t, , h, yB, yT] = it, { parts, w, side, off } = it.real, { lin } = K, mount = (it.trimMount || 0) + (it.real.spacer || 0), o = off + mount, ym = (yB + yT) / 2;
   const nx = side ? f[8] : f[6], nz = side ? f[9] : f[7], out = side ? o + w / 2 : o, x = f[0] + f[8] * t + f[6] * out, z = f[1] + f[9] * t + f[7] * out, hw = w / 2;
   const cols = (form, a = hw, lo = yB, hi = yT) => form === 'soft' ? K.rounded(a, lo, hi, Math.min(a, h / 2) * .35) : K.outline({ round: 5, arch: 6, slant: 8, gable: 10 }[form] || 0, a, lo, hi, 0, 12);
   const slope = !side && off >= .4 && parts[0]?.[0] === 'B' && parts[0][2] <= .03, v0 = B.v; // cloth that far out is an awning: its upper edge lies on the wall
