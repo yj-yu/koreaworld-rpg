@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createAirportBusLedger } from './airport-bus-settlement.js';
+import { createAirportBusLedger, transferWindow } from '../public/traffic-ext/airport-bus-settlement.js';
 
 const storage = (() => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) }; })();
 let clock = 1000;
@@ -31,6 +31,30 @@ const ledger = () => createAirportBusLedger({ storage, now: () => clock });
   const restored = ledger().find('spawn-9:TAE>구미');
   assert.equal(restored.transfer.reason, 'airport-coach');
   assert.equal(ledger().history(1)[0].destination, '구미');
+}
+
+// The alighting record carries the same day/night transfer clock used by
+// the live interaction layer, and it survives a fresh ledger instance.
+{
+  clock = new Date('2027-01-02T13:00:00').getTime();
+  const w = transferWindow({ at: clock, lastAlightedAt: clock, localMinutes: 30, nightMinutes: 60 });
+  assert.deepEqual([w.eligible, w.night, w.minutes], [true, false, 30]);
+  const l = ledger();
+  const row = l.board({ key: 'spawn-10:KWJ>광주', origin: '광주공항', destination: '광주', fare: 6500 }).row;
+  const done = l.alight(row.key, { stop: '광주종합버스터미널', balance: 93500, transfer: w });
+  assert.equal(done.row.transfer.minutes, 30);
+  assert.equal(ledger().summary().balance, 93500);
+}
+
+// A duplicate board callback after a completed ride never creates a second
+// receipt, while a separate vehicle key is a legitimate re-boarding.
+{
+  const l = ledger();
+  const first = l.board({ key: 'spawn-11:RSU>여수', origin: '여수공항', destination: '여수', fare: 5000 });
+  assert.equal(l.board({ key: first.row.key, destination: '여수', fare: 5000 }).duplicate, true);
+  const second = l.board({ key: 'spawn-12:RSU>여수', origin: '여수공항', destination: '여수', fare: 5000 });
+  assert.equal(second.ok, true);
+  assert.equal(l.history().filter(r => r.destination === '여수').length, 2);
 }
 
 console.log('[PASS] airport bus settlement: idempotent boarding, one-time refund, alighting receipt and restore');

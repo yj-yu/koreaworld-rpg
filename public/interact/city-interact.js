@@ -28,7 +28,7 @@ import { postWon } from '../lib/post-rates.js';
 import { createPostOffice } from './post-office.js';
 import { createLibraryDesk } from './library-desk.js';
 import { logSpend } from '../lib/spend-log.js';
-import { createAirportBusLedger } from '../traffic-ext/airport-bus-settlement.js';
+import { createAirportBusLedger, transferWindow } from '../traffic-ext/airport-bus-settlement.js';
 import { LOTTO, lottoDrawOf, lottoNet, lottoOnSale, lottoPrize, lottoRank } from '../lib/lotto.js';
 import { groundEv, restEv, restFront } from '../lib/ev-charge.js';
 import { selfStation } from '../lib/fuel-self.js';
@@ -266,6 +266,7 @@ export async function createCityInteract(g) {
   //   방금 내린 번호의 버스를 다시 타면 할인이 없다. chain인 부산은 사이에 다른 것을 탔어도 이미 탄 번호면 없다. nos: 이어진 환승에서 탄 버스 번호
   let xfer = null, rideOn = false, busLeg = null;
   const airportLedger = createAirportBusLedger();
+  if (window.__game) window.__game.airportBusLedger = airportLedger;
   const xferOf = (f, subway=false, no, sido = regionSido(st.pos)) => {
     const X = { ...J.fare.xfer, ...J.fare.xfer.region?.[sido] }, h = hourNow(), dt = xfer ? Date.now() - xfer.t : -1, win = (h >= X.night[0] || h < X.night[1] ? X.nightMin : X.min) * 6e4;
     const id = subway || no == null ? null : String(no), nos = xfer?.nos || [], same = subway ? xfer?.metro : id != null && (X.chain ? nos.includes(id) : !xfer?.metro && nos.at(-1) === id);
@@ -2334,11 +2335,20 @@ export async function createCityInteract(g) {
           busLeg = null;
           if (leg.airport) Promise.resolve(g.quests?.()).then(q => {
             const balance = q?.stats?.().won;
-            const receipt = airportLedger.alight(leg.airport.key, { stop: leg.airport.destination, balance });
+            const X = { ...J.fare.xfer, ...J.fare.xfer.region?.[regionSido(st.pos)] };
+            const window = transferWindow({
+              at: Date.now(), lastAlightedAt: Date.now(), localMinutes: X.min, nightMinutes: X.nightMin,
+              nightStart: X.night[0], nightEnd: X.night[1],
+            });
+            const receipt = airportLedger.alight(leg.airport.key, {
+              stop: leg.airport.destination, balance,
+              transfer: { eligible: window.eligible, reason: 'next-local-leg', ...window },
+            });
             if (!receipt.ok) return;
-            const transfer = receipt.row.transfer?.eligible ? '환승 가능' : '환승 없음';
+            const transfer = receipt.row.transfer?.eligible ? `환승 가능 ${receipt.row.transfer.minutes}분` : '환승 없음';
             const money = Number.isSafeInteger(balance) ? ` 잔액 ${balance.toLocaleString()}원` : '';
-            g.toast?.(`🧾 공항버스 하차 · ${receipt.row.destination} · ${transfer}${money}`, true);
+            const count = airportLedger.history(8).length;
+            g.toast?.(`🧾 공항버스 하차 · ${receipt.row.destination} · ${transfer} · 내역 ${count}건${money}`, true);
           }).catch(() => {});
         } rideOn = rd; if (open && !inside && openAt && hypot(st.pos.x - openAt[0], st.pos.z - openAt[1]) > 40) close(); }
       if (seatAt) pose();

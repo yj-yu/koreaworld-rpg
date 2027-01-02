@@ -5,6 +5,19 @@ const KEY = 'seoulworld-rpg.airport-bus-ledger.v1';
 const MAX = 24;
 const asWon = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
 
+/** Calculate the next local-transfer window without touching the wallet.
+ * The airport coach is paid in full; this window is for the following local leg.
+ */
+export function transferWindow({ at = Date.now(), lastAlightedAt = at, localMinutes = 30, nightMinutes = 60,
+  nightStart = 21, nightEnd = 7 } = {}) {
+  const h = new Date(at).getHours();
+  const night = h >= nightStart || h < nightEnd;
+  const minutes = night ? nightMinutes : localMinutes;
+  const expiresAt = lastAlightedAt + Math.max(0, minutes) * 60000;
+  const remainingMs = Math.max(0, expiresAt - at);
+  return { eligible: remainingMs > 0, night, minutes, expiresAt, remainingMs };
+}
+
 export function createAirportBusLedger({ storage = globalThis.localStorage, now = () => Date.now(), max = MAX } = {}) {
   const read = () => {
     try {
@@ -33,11 +46,12 @@ export function createAirportBusLedger({ storage = globalThis.localStorage, now 
       return { ok: true, duplicate: false, row: copy(row) };
     },
     /** Commit the ride and return the transfer receipt shown at the stop. */
-    alight(key, { stop = '', balance = null } = {}) {
+    alight(key, { stop = '', balance = null, transfer = null } = {}) {
       const row = active(key);
       if (!row) return { ok: false, reason: 'missing' };
       row.status = 'completed'; row.stop = stop; row.alightedAt = now();
       if (Number.isSafeInteger(balance)) row.balance = balance;
+      if (transfer && typeof transfer === 'object') row.transfer = { ...(row.transfer || {}), ...transfer };
       return { ok: true, row: remember(row) };
     },
     /** Refund only a boarded ride that was cancelled before it became a completed leg. */
@@ -49,7 +63,14 @@ export function createAirportBusLedger({ storage = globalThis.localStorage, now 
       return { ok: true, refund: row.fare, row: remember(row) };
     },
     find(key) { return copy(db.rows.find(r => r.key === key)); },
+    /** Latest completed/cancelled receipts for the phone/history surface. */
     history(limit = 8) { return db.rows.slice(-Math.max(0, limit)).reverse().map(copy); },
+    summary() {
+      const rows = this.history(1);
+      const row = rows[0];
+      return row ? { status: row.status, destination: row.destination, stop: row.stop || '', balance: row.balance ?? null,
+        transfer: row.transfer ? { ...row.transfer } : null } : null;
+    },
     clear() { db = { next: 1, rows: [] }; save(); },
   };
 }
