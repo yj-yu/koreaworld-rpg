@@ -913,6 +913,15 @@ export function mostlyGuessed(dv, slot) {
 async function inflate(stream) {
   return new Response(stream.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
 }
+// A file that its reader alone holds and has finished with leaves memory now. Otherwise it waits for the browser's next big clean up,
+// and on a phone a flight over the capital runs out of memory first (tests/flight-waste.mjs counts these as `file`).
+export const emptied = buf => { if (buf instanceof ArrayBuffer && buf.byteLength) buf.transfer?.(0); };
+// Text files are read once: the parsed value keeps nothing of the bytes.
+export function json(buf) {
+  const value = JSON.parse(td.decode(buf));
+  emptied(buf);
+  return value;
+}
 
 // Each plane stores one of the 13 vertex bytes as unsigned differences.
 // Uint8Array assignment preserves wraparound, including signed positions.
@@ -1116,6 +1125,7 @@ function inland(x0, z0, n, h, cover, wet) {
     const a = vertex(q), b = vertex(q+1), c = vertex(q+n), d = vertex(q+n+1);
     idx.push(a, c, b, b, c, d);
   }
+  emptied(refs.buffer); // a working list of this call
   if (!idx.length) return null;
   return { pos: new Float32Array(pos), idx: new Uint32Array(idx),
     bs: [x0+520, (lo+hi)/2, z0+520, Math.hypot(500, 500, (hi-lo)/2)] };
@@ -1375,7 +1385,7 @@ function siteGrades(sites) {
   return {grade,blocked,clearTrees,filterProps};
 }
 
-function terrainReader(tile, bank, grade) {
+export function terrainReader(tile, bank, grade) {
   return async function terrain(tx, tz) {
     const x0 = tx*T-20, z0 = tz*T-20, n = 105;
     const quay = tx>=-109 && tx<=-108 && tz>=-162 && tz<=-161;
@@ -1444,7 +1454,11 @@ function terrainReader(tile, bank, grade) {
         if(cover[i]===2)cover[i]=0;
       }
     }
-    return { heights, cover, lake: anyWet || quay ? inland(x0, z0, n, heights, cover, wet) : null };
+    const lake = anyWet || quay ? inland(x0, z0, n, heights, cover, wet) : null;
+    // The water levels are only a working grid of this call: the lake mesh has its own numbers. Each caller owns `heights` and
+    // `cover` of its answer and empties them itself when it keeps a copy (korea-stream.js buildTerrain).
+    emptied(wet.buffer);
+    return { heights, cover, lake };
   };
 }
 
@@ -1647,7 +1661,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     const g=globalThis.__game,q=g?.env?.quality;
     return q&&q!=='low'&&!g.mobile?.lowSpecActive?file(name+'-detail',cancel):null;
   };
-  const [meta, surf] = await Promise.all([file('atlas').then(b => JSON.parse(td.decode(b))), file('surface').then(surface)]);
+  const [meta, surf] = await Promise.all([file('atlas').then(json), file('surface').then(surface)]);
   const kinds = ['t', 'r', 'rw', 'm'], cells = new Map();
   for (const row of meta.pages) {
     for (let i = 1, offset = 0; i < row.length; i += 4) {
@@ -2023,8 +2037,20 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
   }
   // Keep the low-detail model and its walkable surfaces available during
   // every transition. An early turn back usually reuses the same vertices.
+  // The models of a district that has its own pack are decoded from a file read for that visit. Once the district is disposed nobody
+  // draws from it again: a return reads the file anew.
+  function leaveCity(d) {
+    d.city?.dispose();
+    d.city=null;
+    emptied(d.own);
+    d.own=null;
+  }
   function releaseDetail(d) {
-    for(const job of d.detail.values())job.controller?.abort();
+    for(const job of d.detail.values()){
+      job.controller?.abort();
+      // As in approach(): the district and its shapes are gone, and the list that served this file is cleared below
+      emptied(job.data?.buffer);
+    }
     d.detail.clear();
   }
   function approach(d,x,z,details) {
@@ -2045,7 +2071,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
         job={controller:new AbortController()};
         d.detail.set(hash,job);
         job.task=file('detail/'+hash,job.controller.signal).then(buf=>{
-          if(d.detail.get(hash)!==job)return;
+          if(d.detail.get(hash)!==job)return emptied(buf); // the place was left while its file came in
           job.data=new DataView(meta.detailPlanes ? unpackDetail(new Uint8Array(buf)).buffer : buf);
           if(meta.detailPlanes)buf.transfer?.(0); // the packed planes are unpacked: nobody reads them again
           job.controller=null;
@@ -2306,7 +2332,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       .then(async ([m,buf])=>{
         if(job.signal.aborted || job!==squareJob)return;
         const park=await m.createScenery({T:globalThis.__game.THREE,scene,collider,
-          data:JSON.parse(td.decode(buf)),signal:job.signal});
+          data:json(buf),signal:job.signal});
         if(job.signal.aborted || job!==squareJob)return park?.dispose();
         square=park;
         indexTread(square.surface,{owner:square,floor:square.surface.floor});
@@ -2550,7 +2576,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     job.task=Promise.all([loadHeritage('north-seats.js'),file('park-seats',job.signal)])
       .then(([m,buf])=>{
         if(job.signal.aborted || job!==seatJob)return;
-        seating=m.createScenery({T:globalThis.__game.THREE,scene,collider,rows:JSON.parse(td.decode(buf))});
+        seating=m.createScenery({T:globalThis.__game.THREE,scene,collider,rows:json(buf)});
         seating.rebuild(lastX,lastZ);
       }).catch(error=>{
         if(!job.signal.aborted)console.warn('KP benches',error);
@@ -2571,7 +2597,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     job.task=Promise.all([loadStops(),file('stops',job.controller.signal)])
       .then(([module,data])=>{
         if(signal.aborted || stopJob!==job)return;
-        shelters=module.shelters({T:globalThis.__game.THREE,scene,collider,rows:JSON.parse(td.decode(data)),
+        shelters=module.shelters({T:globalThis.__game.THREE,scene,collider,rows:json(data),
           capitalAt,loadWaiting:loadHeritage && (stopSignal=>Promise.all([
             loadHeritage('north-waiting.js'),file('stop-passengers',stopSignal).then(restoreFigure)
           ]))});
@@ -2740,7 +2766,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     Promise.all([loadHeritage('north-cycles.js'),file('cycles',job.controller.signal)])
       .then(([mod,data])=>{
         if(signal.aborted || cycleJob!==job)return;
-        cycles=mod.cyclists({T:globalThis.__game.THREE,scene,collider,rows:JSON.parse(td.decode(data))});
+        cycles=mod.cyclists({T:globalThis.__game.THREE,scene,collider,rows:json(data)});
         cycles.rebuild(lastX,lastZ);
       }).catch(error=>{
         if(!signal.aborted && cycleJob===job)console.warn('KP cycles',error);
@@ -2780,7 +2806,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       fetchRide(next.file),fetchRide(next.file+'-cars'),detail(next.file+'-cars',job.controller.signal)]).then(([models,rides,data,cars,fine])=>{
       if(signal.aborted || rideJob!==job)return;
       bus=rides.trolleybus({T:globalThis.__game.THREE,scene,decode:withDetail(models.decoder,fine),
-        data:JSON.parse(td.decode(data)),cars});
+        data:json(data),cars});
       bus.rebuild(lastX,lastZ);
     }).catch(error=>{
       if(!signal.aborted && rideJob===job)console.warn('KP trolleybus',error);
@@ -3116,9 +3142,8 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       const limit=(reach+(d.task?900:0))**2;
       if (!d.sites.some(p=>(p.x-x)**2+(p.z-z)**2<limit)) {
         if(d.city) {
-          d.city.dispose();
+          leaveCity(d);
           releaseTreads(d);
-          d.city=null;
         }
         if(d.detail.size)releaseDetail(d);
         d.task=null;
@@ -3130,9 +3155,15 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       const task=Promise.all([loadScenery(), capital && file('skyline'),
         d.pack ? file(d.pack) : modelData(capital?'models':'cities'),
         panel && stationArt(), finish && loadHeritage?.(finish)]).then(([m,buf,models,art,paint])=>{
-        if (signal.aborted || d.task!==task)return;
+        if (signal.aborted || d.task!==task){
+          // Left before it was drawn. A district's own pack was read for this visit alone (the two shared ones stay in modelData).
+          emptied(buf);
+          if(d.pack)emptied(models);
+          return;
+        }
+        d.own=d.pack?models:null;
         d.city=m.createPyongyang({
-          scene, name:d.name, sites:d.sites, collider, models, detail:d.detail, blocks:buf && JSON.parse(td.decode(buf)),
+          scene, name:d.name, sites:d.sites, collider, models, detail:d.detail, blocks:buf && json(buf),
           art, registerTread:(b,rise)=>registerTread(b,d,rise), station,
           shared, ink:paint?.paintHeritage, animate:paint?.animateRides, fountains:paint?.createFountains,
           postWind:paint?.postWind, scenery:paint?.createScenery,
@@ -3166,7 +3197,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       .then(([models,routes,data,cars,fine])=>{
         if(signal.aborted)return;
         regional=routes.railFleet({T:globalThis.__game.THREE,scene,decode:withDetail(models.decoder,fine&&unpackCars(fine)),
-          service:JSON.parse(td.decode(data)),cars:unpackCars(cars)});
+          service:json(data),cars:unpackCars(cars)});
         return regional;
       }).catch(error=>{
         preparingRail=null;
@@ -3188,7 +3219,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       .then(([models,rides,data,cars,fine])=>{
         if(signal.aborted)return;
         vehicles=rides.streetcars({ T:globalThis.__game.THREE,scene,decode:withDetail(models.decoder,fine&&unpackCars(fine)),
-          lines:JSON.parse(td.decode(data)),cars:unpackCars(cars) });
+          lines:json(data),cars:unpackCars(cars) });
         if(pending)vehicles.rebuild(...pending);
         pending=null;
       }).catch(error=>{
@@ -3357,7 +3388,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
       repairs.release();drinks.release();
       releaseSeats();
       for (const d of districts.values()) {
-        d.city?.dispose();
+        leaveCity(d);
         releaseDetail(d);
       }
       districts.clear();
@@ -3500,7 +3531,7 @@ export async function loadNorth({ toXZ, scene, sampleTri, loadScenery, loadTrans
     railTiles: meta.tiles.rw,
     railTraffic, railPlatform:footing,
     async rail(key) {
-      const tile=JSON.parse(td.decode(await fetchTile('rw',key)));
+      const tile=json(await fetchTile('rw',key));
       tile.t.forEach(([cls,path],slot)=>{
         if(cls!==0)return;
         path.tile=key;path.slot=slot;

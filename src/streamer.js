@@ -832,7 +832,8 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   const steps = refineSteps(mesh, fine, bX, bZ, stp, compact && 'packed', rims, render);
   for (let since = performance.now(); ;) {
     const { done, value } = steps.next();
-    if (done) return value;
+    // The refined mesh copies the coarse lists into longer ones: empty the ones it no longer uses.
+    if (done) { for (const f of ['pos', 'norm', 'col', 'idx']) if (value[f]?.buffer !== mesh[f].buffer) spent(mesh[f]); return value; }
     if (!imm && performance.now() - since > 4) { await work.turn(); since = performance.now(); }
   }
 }
@@ -1087,7 +1088,8 @@ const bcPut = (m, b) => { for (let i = Mf((b.x0 - 8) / 32), i1 = Mf((b.x1 + 8) /
 // Says false when a grid from scratch is simpler or a box has moved since: the buckets always equal those of a rebuild.
 const bcAt = (b, c, o) => { c[o] = Mf((b.x0 - 8) / 32); c[o + 1] = Mf((b.x1 + 8) / 32); c[o + 2] = Mf((b.z0 - 8) / 32); c[o + 3] = Mf((b.z1 + 8) / 32); };
 const bcKeep = (G, list, from = 0) => {
-  if (!G.c || G.c.length < list.length * 4) { const c = new Int32Array(list.length * 5 + 256); if (G.c) c.set(G.c); G.c = c; }
+  // The outgrown table is emptied at once: nobody but G holds it, and with 70,000 boxes it is 1.4 MB that waited for the clean up.
+  if (!G.c || G.c.length < list.length * 4) { const c = new Int32Array(list.length * 5 + 256); if (G.c) { c.set(G.c); spent(G.c); } G.c = c; }
   for (let i = from; i < list.length; i++) { G.s[i] = list[i]; bcAt(list[i], G.c, i * 4); }
   G.s.length = list.length;
 };
@@ -1694,7 +1696,7 @@ export class ChunkCollider {
       this._bg.delete(old);
       if (this.extra.length !== old.length) grid.f = null;
       this._bg.set(this.extra, grid);
-    }
+    } else if (grid) { this._bg.delete(old); spent(grid.c); } // no list asks for this grid again: its cell table goes back now
     if (gone.has(this.lastRoof)) this.lastRoof = null;
   }
   // 건물 목록(청크별, extra)이 크면 32m 칸 격자(상자 + 8m)로 나눠 p가 든 칸의 건물만 본다(목록 순서 유지, 길이나 처음,끝 항목이 바뀌면 다시 만든다, 반경 3m 넘으면 전체)
@@ -1702,7 +1704,7 @@ export class ChunkCollider {
     if (list.length < 48 || r > margin) return list;
     let G = this._bg.get(list);
     if (!G || G.f !== list[0] || G.v !== list._v || list.length < G.n || G.l !== list[G.n - 1]) {
-      if (!G?.s || G.v !== list._v || !bcSync(G, list, this._fixedXZ)) G = { n: list.length, f: list[0], l: list[list.length - 1], v: list._v, m: null };
+      if (!G?.s || G.v !== list._v || !bcSync(G, list, this._fixedXZ)) G = { n: list.length, f: list[0], l: list[list.length - 1], v: list._v, m: null, c: G?.c }; // c: the cell table goes on to the new grid, which writes every row again
       this._bg.set(list, G);
     } else if (G.n !== list.length) {
       // Only appended since the grid was built (landmark outlines, zones and street props arrive this way into the 11k extra list):

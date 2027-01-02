@@ -14,6 +14,12 @@
 import { probe } from './block-watch.js';
 import { sidePlanes } from '../props-ext/view-cull.js';
 const FAR = /^traffic-.+-far$/;
+// Numbers made here and read to the end leave memory at once (src/spent.js), not at the browser's next big clean up.
+const spent = a => { const b = a?.buffer; if (b instanceof ArrayBuffer && b.byteLength) b.transfer?.(0); };
+// A vehicle shape waits as small whole numbers and unfolds at every look at .array, into floats that then wait for that clean up
+// (src/fleet/packed-shape.js). Here it unfolds into an array of our own, which done() empties once it is read.
+const floats = a => { const array = a?.fresh?.(); return array ? { array, count: a.count, itemSize: a.itemSize, mine: true } : a; };
+const done = a => { if (a?.mine) spent(a.array); };
 // Affine transforms end in 1. Store the kind in its place and restore
 // that component before any vertex code uses the matrix.
 const SPAN = 7, WIDE = 64; // matrix and kind, colour and signal, lamp light, street sides
@@ -71,6 +77,7 @@ export function outline(position, color, coat, index, cell = STEPS[0][1]) {
     const key = [...t].sort((a, b) => a - b).join();
     if (!had.has(key)) { had.add(key); out.push(...t); }
   }
+  spent(to);
   return out;
 }
 export function pullCars(sh) {
@@ -107,7 +114,8 @@ export function createCarDraw({ THREE, scene, renderer }) {
   const texture = (data, w, h) => { const t = new THREE.DataTexture(data, w, h, 1023, 1015); t.needsUpdate = true; return t; };
   // Once per shape: looking at .array unfolds the packed numbers (src/fleet/packed-shape.js), and this runs twice a second
   const shapes = new WeakMap(), shape = g => shapes.get(g) || (shapes.set(g, layout(g)), shapes.get(g));
-  const type = a => globalThis.__koopRest?.type(a) ?? a.array.constructor;
+  // A packed shape always unfolds to floats: asking for its array would unfold all of it for the name alone.
+  const type = a => a.fresh ? Float32Array : globalThis.__koopRest?.type(a) ?? a.array.constructor;
   const layout = g => ['position', 'normal', 'color', 'aCoat'].map(k => { const a = g.attributes[k]; return a ? k + a.itemSize + type(a).name + a.normalized : ''; }).join();
   // Kinds that share a shader and the layout of their shapes. The largest such group is drawn together (all cars and lorries); city
   // buses and two-wheelers, each with a shader of their own, stay as they are.
@@ -137,12 +145,13 @@ export function createCarDraw({ THREE, scene, renderer }) {
   function* build(meshes) {
     const nv = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0), small = [];
     for (const { geometry } of meshes) {
-      const { position, color, aCoat } = geometry.attributes, own = [];
+      const { position, color, aCoat } = geometry.attributes, own = [], P = floats(position), C = floats(color);
       for (const [, cell] of STEPS) {
         yield* numbers(geometry);
-        own.push(outline(position, color, aCoat, geometry.index.array, cell));
+        own.push(outline(P, C, aCoat, geometry.index.array, cell));
         yield;
       }
+      done(P); done(C);
       small.push(own);
     }
     const ni = meshes.reduce((n, m, j) => n + m.geometry.index.count + small[j].reduce((k, t) => k + t.length, 0), 0);
@@ -157,14 +166,15 @@ export function createCarDraw({ THREE, scene, renderer }) {
     for (const [j, m] of meshes.entries()) {
       yield* numbers(m.geometry);
       const a = m.geometry.attributes, idx = m.geometry.index.array, n = a.position.count;
+      const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], P = a.position;
       for (const k of names) {
-        const src = a[k].array, dst = out[k].array;
+        const from = floats(a[k]), src = from.array, dst = out[k].array; // unfolded once: src/fleet/packed-shape.js
         if (dst instanceof Int16Array && src instanceof Float32Array) for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) dst[(v + i) * 4 + c] = Math.round(Math.max(-1, Math.min(1, src[i * 3 + c])) * 32767);
         else dst.set(src, v * a[k].itemSize);
+        if (k === 'position') for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const q = src instanceof Float32Array ? src[i * P.itemSize + c] : P.getComponent(i, c); if (q < b[c]) b[c] = q; if (q > b[c + 3]) b[c + 3] = q; }
+        done(from);
       }
       for (let i = 0; i < idx.length; i++) index[at + i] = idx[i] + v;
-      const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], P = a.position, held = P.array; // unfolded once: src/fleet/packed-shape.js
-      for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const q = held instanceof Float32Array ? held[i * P.itemSize + c] : P.getComponent(i, c); if (q < b[c]) b[c] = q; if (q > b[c + 3]) b[c + 3] = q; }
       const piece = [at * index.BYTES_PER_ELEMENT, idx.length, b]; at += idx.length;
       for (const t of small[j]) { for (let i = 0; i < t.length; i++) index[at + i] = t[i] + v; piece.push(at * index.BYTES_PER_ELEMENT, t.length); at += t.length; } // the outlines follow the shape
       pieces.push(piece); v += n;
@@ -173,6 +183,8 @@ export function createCarDraw({ THREE, scene, renderer }) {
     }
     for (const k of names) g.setAttribute(k, out[k]);
     g.setIndex(new THREE.BufferAttribute(index, 1));
+    // Nobody reads the joined numbers again: lib/geometry-rest.js empties them once the card and the disk have them (src/spent.js giveUp).
+    for (const a of [...Object.values(g.attributes), g.index]) if ('_a' in a) a._own = a._a;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     const cap = meshes.reduce((n, m) => n + m.instanceMatrix.count, 0), lines = Math.ceil(cap / WIDE), line = WIDE * SPAN * 4;
     const data = new Float32Array(lines * line), rows = texture(data, WIDE * SPAN, lines), table = texture(kinds, KIND_WIDE, meshes.length);
@@ -267,7 +279,7 @@ export function createCarDraw({ THREE, scene, renderer }) {
       starts[i] = piece[at]; counts[i] = show ? piece[at + 1] : 0;
     }
   }
-  function free(p) { p.mesh.removeFromParent(); p.mesh.geometry.dispose(); p.mesh.material.dispose(); p.rows.dispose(); p.table.dispose(); }
+  function free(p) { p.mesh.removeFromParent(); globalThis.__koopRest?.discard?.(p.mesh.geometry); p.mesh.geometry.dispose(); p.mesh.material.dispose(); p.rows.dispose(); p.table.dispose(); }
   // The sources keep their data on the main side only while the joined draw is on.
   function show(on) {
     if (!page || page.live === on) return;

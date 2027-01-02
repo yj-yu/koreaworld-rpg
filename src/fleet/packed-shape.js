@@ -35,6 +35,8 @@ export function packShape(geometry, lut) {
     spent(at.array); // the shape is finished and its floats belong to it alone
     let ref = null, sent = false;
     at.onUpload?.(() => { sent = true; });
+    // For a reader that empties the floats itself when it has read them (public/app-ext/car-draw.js): an array of its own each time
+    at.fresh = unfold;
     Object.defineProperty(at, 'array', {
       configurable: true, enumerable: true,
       get() {
@@ -45,7 +47,7 @@ export function packShape(geometry, lut) {
         queueMicrotask(() => { const b = sent && ref?.deref(); if (b) { ref = null; spent(b); } });
         return a;
       },
-      set(value) { Object.defineProperty(at, 'array', { configurable: true, enumerable: true, writable: true, value }); },
+      set(value) { delete at.fresh; Object.defineProperty(at, 'array', { configurable: true, enumerable: true, writable: true, value }); },
     });
     if (at._a) at._a = null; // the game's build of three keeps the numbers there (scripts/vite-three-lean.mjs)
   }

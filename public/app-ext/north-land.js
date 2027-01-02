@@ -144,6 +144,13 @@ export function createRelief({ scene, horizon, field, surf, build, segment, hook
           }
       } });
     if (river) { p.water=river; scene.add(river.mesh); }
+    // The vertex lists were made for this patch alone and nobody else holds them: once the graphics card and the disk have the
+    // numbers they are emptied (as src/spent.js giveUp), instead of waiting for the browser's clean up after they go to rest.
+    // The index lists stay: tile masks keep rewriting them.
+    for (const g of [p.mesh.geometry, river?.mesh.geometry]) if (g)
+      for (const a of Object.values(g.attributes)) if ('_a' in a) a._own = a._a;
+    // The working grids of this patch were read for the last time while its two shapes were made.
+    for (const a of [heights, cover]) a.buffer.transfer?.(0);
     p.replaced = replaced;
     swap(p);
   }

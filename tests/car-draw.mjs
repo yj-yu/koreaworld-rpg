@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createCarDraw, kindNumbers, outline, pullCars } from '../public/app-ext/car-draw.js';
+import { packShape } from '../src/fleet/packed-shape.js';
 
 // Numbers of a kind stop being uniforms, in lists as well, and other uniforms of the same line stay.
 {
@@ -215,4 +216,61 @@ cars.dispose(); assert.ok(a.layers.test(camera.layers)); assert.equal(mesh.paren
 linked = false; const warn = console.warn; let said = 0; console.warn = () => { said++; };
 const bad = start(); console.warn = warn;
 assert.ok(!bad.page && said === 1 && a.layers.test(camera.layers), 'a refused shader leaves the cars as they were'); bad.dispose();
+// Vehicle shapes wait as small whole numbers and unfold at every look at .array (src/fleet/packed-shape.js). In a flight each such
+// look left floats for the browser's clean up, and so did the joined numbers once they rested or their page was replaced. The draw
+// unfolds into arrays of its own and empties them, never asks .array of a packed shape, and gives the joined numbers up.
+{
+  linked = true;
+  const lut = Float32Array.from({ length: 256 }, (_, i) => (i / 255) ** 2.2), packed = ['position', 'normal', 'color'];
+  const made = (pack, giveUp) => {
+    const scene = new THREE.Scene(), root = new THREE.Group(), looks = [], own = []; root.name = 'seoul-ai-traffic'; scene.add(root);
+    const kinds = [['sedan', 40, 'b'], ['suv', 64, 'c']].map(([kind, corners, key], j) => {
+      const g = new THREE.BufferGeometry(), mat = base.clone(), f = Math.fround;
+      const value = { position: i => f(((i * 37 + j) % 4001 - 2000) * 5e-4), normal: i => f(((i * 11 + j) % 255 - 127) / 127), color: i => i % 9 ? lut[(i * 7 + j) % 256] : f(-lut[(i + j) % 256] - .001) };
+      for (const k of packed) g.setAttribute(k, new THREE.BufferAttribute(Float32Array.from({ length: corners * 3 }, (_, i) => value[k](i)), 3));
+      g.setAttribute('aCoat', new THREE.BufferAttribute(Int8Array.from({ length: corners * 4 }, (_, i) => i % 4 ? 0 : i % 7), 4));
+      g.setAttribute('aSig', new THREE.InstancedBufferAttribute(new Float32Array(2), 1));
+      g.setIndex(Array.from({ length: corners * 3 }, (_, i) => (i * 5 + (i % 3) * 3) % corners));
+      mat.onBeforeCompile = s => { s.uniforms.uZ = { value: corners }; }; mat.customProgramCacheKey = () => 'packed';
+      if (pack) {
+        packShape(g, lut);
+        for (const k of packed) {
+          const at = g.attributes[k], d = Object.getOwnPropertyDescriptor(at, 'array'), unfold = at.fresh;
+          assert.ok(d.get && unfold, `${kind} ${k} is packed`);
+          Object.defineProperty(at, 'array', { ...d, get() { looks.push(kind + ' ' + k); return d.get.call(this); } });
+          at.fresh = () => { const a = unfold(); own.push(a); return a; };
+        }
+      }
+      const m = new THREE.InstancedMesh(g, mat, 2); m.name = `traffic-${kind}-far`; m.count = 1; root.add(m);
+      return m;
+    });
+    const before = globalThis.__koopRest, gone = [];
+    globalThis.__koopRest = { whole: () => true, type: at => at.array.constructor, discard: g => gone.push(g) };
+    if (giveUp) Object.defineProperty(THREE.BufferAttribute.prototype, '_a', { configurable: true, get() { return this.array; } });
+    try {
+      const c = createCarDraw({ THREE, scene, renderer }); c.tick(); pump();
+      assert.ok(c.page, 'the page is built');
+      const g = c.page.mesh.geometry, copy = Object.fromEntries([...Object.entries(g.attributes), ['index', g.index]].map(([k, at]) => [k, at.array.slice()]));
+      const owned = giveUp && [...Object.values(g.attributes), g.index].every(at => at._own === at.array);
+      const pieces = JSON.stringify(c.page.pieces);
+      c.dispose();
+      return { copy, pieces, looks, own, kinds, gone, g, owned };
+    } finally { globalThis.__koopRest = before; delete THREE.BufferAttribute.prototype._a; }
+  };
+  const plain = made(false), lean = made(true, true);
+  assert.deepEqual(lean.looks, [], 'a packed shape is never unfolded through .array, not even for the kind of its numbers');
+  assert.ok(lean.own.length >= 10 && lean.own.every(a => a.length === 0), 'every array unfolded for the draw is empty again');
+  assert.equal(lean.own.length, 10, 'position and colour once for the outlines, all three once for the copy');
+  for (const k of Object.keys(plain.copy)) { assert.equal(lean.copy[k].constructor, plain.copy[k].constructor, k); assert.deepEqual(lean.copy[k], plain.copy[k], `the same ${k} as from plain floats`); }
+  assert.equal(lean.pieces, plain.pieces, 'the same pieces, outlines and sizes');
+  assert.ok(lean.copy.position.length > 0 && JSON.parse(lean.pieces).every(p => p[2].every(Number.isFinite)));
+  assert.ok(lean.owned, 'the joined numbers are given up, so that they are emptied when they rest');
+  assert.deepEqual(lean.gone, [lean.g], 'a page that goes empties its numbers at once');
+  for (const m of lean.kinds) for (const k of packed) assert.ok(m.geometry.attributes[k].array.length > 0, 'the sources still unfold for their own draw');
+  // A shape that gets new floats is a plain one again.
+  const at = lean.kinds[0].geometry.attributes.position; at.array = new Float32Array(3); assert.equal(at.fresh, undefined);
+  // The corner table of an outline is emptied inside; its result does not depend on it.
+  const g = new THREE.BoxGeometry(1.8, 1.5, 4.6, 12, 10, 30), first = outline(g.attributes.position, null, null, g.index.array);
+  assert.deepEqual(outline(g.attributes.position, null, null, g.index.array), first);
+}
 console.log('[PASS] Far cars of all kinds in one draw');
