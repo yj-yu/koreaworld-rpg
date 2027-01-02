@@ -234,11 +234,14 @@ export function resolver(people) {
 // Who gets the credit for one ledger entry: humans as written; AI and machines go to the person who asked.
 export function creditees(e, people, R = resolver(people)) {
   const out = new Map();
+  // An AI that only co-wrote a person's commit worked for that person: the first human named on the commit.
+  // Only a commit with no human on it and no Requested-by falls to the maintainer.
+  const first = e.au.map(a => R.person(a, e.sha)).find(p => p.kind === 'human');
   for (const a of e.au) {
     const p = R.person(a, e.sha);
     if (p.kind === 'bot') continue;
     if (p.kind === 'ai' || p.kind === 'machine') {
-      const forId = (p.kind === 'machine' && p.owner) || (e.req && (people.people.find(x => x.github && x.github.toLowerCase() === e.req.toLowerCase())?.id || 'gh:' + e.req)) || people.maintainer;
+      const forId = (p.kind === 'machine' && p.owner) || (e.req && (people.people.find(x => x.github && x.github.toLowerCase() === e.req.toLowerCase())?.id || 'gh:' + e.req)) || first?.id || people.maintainer;
       const prev = out.get(forId);
       out.set(forId, { id: forId, assisted: prev ? prev.assisted : true });
     } else out.set(p.id, { id: p.id, assisted: false });
@@ -269,6 +272,10 @@ function allowedLines(e, used, rules) {
   }
   return W;
 }
+// A commit that changes more text files than any real change does (rules.maxTextFilesPerCommit) is a whole
+// tree written again: main copied into a branch without a merge, or everything deleted and put back.
+// Those lines were written by other people, so the commit earns nothing.
+export const tooWide = (e, rules) => rules.maxTextFilesPerCommit > 0 && (e.f || []).length > rules.maxTextFilesPerCommit;
 const dayKey = (iso, tz) => new Date(new Date(iso).getTime() + tz * 3600e3).toISOString().slice(0, 10);
 
 export function score(ledger, people, rules, { sinceDay = null } = {}) {
@@ -285,7 +292,7 @@ export function score(ledger, people, rules, { sinceDay = null } = {}) {
   };
   for (const e of ledger) {
     if (e.kind === 'base') { if (sinceDay) continue; const x = get(e.for); x.pts += e.pts; x.base += e.pts; x.commits += e.commits; x.baseDays = e.days; continue; }
-    if (reverted.has(e.sha)) continue;
+    if (reverted.has(e.sha) || tooWide(e, rules)) continue;
     const who = creditees(e, people, R);
     if (!who.length) continue;
     const A = e.w.a / who.length;
@@ -546,7 +553,8 @@ export function render(ledger, people, rules) {
     '- Lines changed per file count up to a cap for each person and day, however many commits touch the file. Lines that only move to another place or file in the same commit count zero. Deletions count half, docs and config count half, generated data and binary assets count per file.',
     '- Each person\'s work is added up per day and scored on a square root curve: splitting one change into many commits gains nothing, and padding lines four times only doubles the points. Steady, real work counts most.',
     '- Only work merged into `main`, which passes the tests, performance and visual checks, counts. A reverted commit and its revert both count zero, so only changes that move the project forward stay.',
-    '- Work by an AI agent or a machine is credited to the person who asked for it (`Requested-by: github-login` trailer, the maintainer when absent). Co-authors share a commit equally.',
+    `- A commit that changes more than ${rules.maxTextFilesPerCommit} text files counts zero: that is the whole tree written again (main copied into a branch, or everything deleted and restored), not new work. Bring main into a branch with a merge.`,
+    '- Work by an AI agent or a machine is credited to the person who asked for it (`Requested-by: github-login` trailer; without it the person who wrote the commit with the agent, or the maintainer when the agent committed alone). Co-authors share a commit equally.',
     '- Anti-cheating: the ledger is append-only and hash chained, CI rejects any edited or removed line, a known email can never move to another person, rules changes need a new version and a changelog line, and this page must match the ledger exactly.',
     `- Full rules: \`credits/rules.json\` (version ${rules.version}). The whole system, with examples and how to check it yourself: [docs/OPEN-SOURCE-CREDITS.md](docs/OPEN-SOURCE-CREDITS.md).`, '');
   L.push('---', '', '# 기여자', '');
@@ -560,7 +568,8 @@ export function render(ledger, people, rules) {
     '- 파일마다 바뀐 줄을 한 사람의 하루 상한까지 세고, 커밋을 몇 번으로 나눠도 상한은 하나입니다. 같은 커밋에서 자리나 파일만 옮긴 줄은 0점입니다. 지운 줄과 문서, 설정은 절반, 생성 데이터와 바이너리 에셋은 파일 수로 셉니다.',
     '- 사람마다 하루치 작업을 합쳐 제곱근 곡선으로 점수를 매깁니다. 한 변경을 여러 커밋으로 쪼개도 늘지 않고, 줄 수를 네 배로 부풀려도 점수는 두 배뿐입니다. 꾸준한 진짜 작업이 가장 크게 셉니다.',
     '- 시험, 성능, 시각 검사를 통과해 `main`에 들어간 작업만 셉니다. 되돌린 커밋과 그 되돌림은 둘 다 0점이라, 프로젝트를 앞으로 나아가게 한 변경만 남습니다.',
-    '- AI 에이전트나 기기가 한 일은 맡긴 사람의 몫입니다(`Requested-by: github-login` 트레일러, 없으면 메인테이너). 공동 작성자는 커밋을 똑같이 나눕니다.',
+    `- 텍스트 파일을 ${rules.maxTextFilesPerCommit}개 넘게 바꾼 커밋은 0점입니다. 새 작업이 아니라 트리 전체를 다시 쓴 것(main을 브랜치에 복사했거나 전부 지웠다 되살림)이기 때문입니다. main은 병합으로 가져옵니다.`,
+    '- AI 에이전트나 기기가 한 일은 맡긴 사람의 몫입니다(`Requested-by: github-login` 트레일러, 없으면 에이전트와 함께 커밋을 쓴 사람, 에이전트 혼자 커밋했으면 메인테이너). 공동 작성자는 커밋을 똑같이 나눕니다.',
     '- 치팅 방지: 원장은 덧붙이기만 되고 해시로 이어져 있어서 한 줄이라도 고치거나 지우면 CI가 막습니다. 이미 알려진 이메일은 다른 사람으로 옮길 수 없고, 규칙을 바꾸려면 새 버전과 변경 기록이 필요하며, 이 페이지는 원장과 정확히 같아야 합니다.',
     `- 전체 규칙: \`credits/rules.json\` (버전 ${rules.version}). 예시와 직접 검증하는 법까지 담은 전체 설명: [docs/OPEN-SOURCE-CREDITS.md](docs/OPEN-SOURCE-CREDITS.md#한국어).`, '');
   return fixAiPunct(L.join('\n'));

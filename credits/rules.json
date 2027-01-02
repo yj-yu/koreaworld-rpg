@@ -1,8 +1,9 @@
 {
-  "version": 3,
+  "version": 4,
   "about": "How contribution points are computed from git history. Changing this file needs a higher version and a changelog line; old ledger lines are never rewritten.",
   "dayTimezoneHours": 9,
   "perFileLineCap": 400,
+  "maxTextFilesPerCommit": 1000,
   "deletedLineWeight": 0.5,
   "weights": {
     "code": 1,
@@ -98,9 +99,14 @@
       "note": "The generated public leaderboard (public/data/credits.json) earns nothing, like CONTRIBUTORS.md."
     },
     {
-      "version": 3,
+      "version": 4,
       "date": "2026-12-23",
       "note": "The line cap of a file holds for a person's whole day instead of starting again with every commit, also when the file is renamed. Lines that only move inside a commit, such as a large file split into modules, earn nothing. Applies to ledger lines written from now on; earlier lines keep their points."
+    },
+    {
+      "version": 4,
+      "date": "2027-01-02",
+      "note": "A commit that changes more than 1000 text files earns nothing: it is a whole tree written again (main copied into a branch without a merge, or everything deleted and restored), so its lines are other people's work. Real changes so far touch at most 350 text files. Holds for every format 3 line, so four recorded commits stop counting: 8e8a0acea and e4890ad5c (all 97,167 files deleted, then restored), a65d6b14b (main copied into a branch) and ce8de1a91 (1,815 regenerated tiles, 2 lines each). Ledger lines are not rewritten. Also, an AI named only as co-author of a person's commit, with no Requested-by, now counts for that person instead of the maintainer; a commit an AI made alone without Requested-by still counts for the maintainer."
     }
   ]
 }

@@ -91,7 +91,13 @@ commit('Kim', 'kim@example.org', { 'src/kim.js': upTo(1000) + lines(100, 'more')
 const parts = Object.fromEntries([0, 1, 2, 3, 4].map(i => [`src/kim/part${i}.js`, big.slice(i * 200, i * 200 + 200).join('\n') + '\n']));
 commit('Park', 'park@example.org', { 'src/kim.js': lines(100, 'more'), ...parts }, 'park splits a file', DAY2);
 commit('Quinn', 'quinn@example.org', { 'src/kim/part0.js': null, 'src/kim/a.js': parts['src/kim/part0.js'].split('\n').slice(0, 100).join('\n') + '\n', 'src/kim/b.js': parts['src/kim/part0.js'].split('\n').slice(100).join('\n') + lines(40, 'quinn') }, 'quinn splits and adds', DAY2);
-const MORE = 1 + 5 + 2 + 1 + 1 + 1;
+// Rosa copies a whole tree in one commit (main brought into a branch without a merge): nothing. Sara changes as many files as the limit allows: counted.
+const tree = (n, tag) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`src/${tag}/f${i}.js`, `export const ${tag}Value${i} = ${i};\n`]));
+commit('Rosa', 'rosa@example.org', tree(rules.maxTextFilesPerCommit + 1, 'rosa'), 'Restore full main tree', DAY2);
+commit('Sara', 'sara@example.org', tree(rules.maxTextFilesPerCommit, 'sara'), 'sara wide change', DAY2);
+// Tess writes with an AI as co-author and no Requested-by: the whole commit is hers, not half the maintainer's.
+commit('Tess', 'tess@example.org', { 'src/tess.js': lines(300, 't') }, 'tess with an agent\n\nCo-authored-by: Claude <noreply@anthropic.com>', DAY2);
+const MORE = 1 + 5 + 2 + 1 + 1 + 1 + 3;
 
 const added = update(tmp, 'HEAD');
 assert.equal(added, 1 + 10 + 1 + 1 + 1 + 2 + 1 + 1 + 2 + MORE, 'bot commit skipped, others (incl. the ledger commit) recorded');
@@ -116,6 +122,9 @@ assert.ok(P('name:Dave').pts < 2 * P('name:Carol').pts, 'padding barely pays');
   near('name:Kim', day(rules.perFileLineCap) + day(100), 'the next day has its own cap');
   near('name:Park', 0, 'splitting an existing file into modules is not new lines');
   near('name:Quinn', day(40), 'only the new lines of a split count');
+  near('name:Rosa', 0, 'a whole tree written again is not new work');
+  near('name:Sara', day(rules.maxTextFilesPerCommit), 'a change at the file limit still counts');
+  near('name:Tess', day(300), 'an AI co-author does not move half of a person\'s commit to the maintainer');
 }
 // Closing braces move only with the code above them, and a changed line that looks like a patch header is content.
 {
@@ -230,4 +239,4 @@ assert.deepEqual(check(tmp, { base: 'HEAD', full: true }).errors, [], 'clean aga
 // The real repository passes too.
 assert.deepEqual(check(REPO, { full: false }).errors, []);
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('credits: ok (split commits, split files, padding, generated, revert, AI, co-author, tamper, identity, rules, page)');
+console.log('credits: ok (split commits, split files, padding, whole tree copies, generated, revert, AI, co-author, tamper, identity, rules, page)');
