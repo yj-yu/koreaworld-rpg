@@ -96,8 +96,12 @@ inline bool Level(float X) { return X >= 0 && X <= 1; }
 // The traffic simulation has already phased the turn and brake bits. Keep
 // individual vehicles independent even when they share one instanced mesh.
 struct BeamState { float Low, Tail, Amber; };
+// refreshParked writes both siren phases together. Moving traffic uses
+// only one phase at a time, including during a stop at a red light.
+inline bool ParkedSignal(U32 Signal) { return Signal == 24u; }
 inline BeamState RoadBeam(float Night, U32 Weather, float Brake, U32 Signal, int Side)
 {
+    if (ParkedSignal(Signal)) return {};
     const float Low = (Weather == 1 || Weather == 2 || Weather == 3) && Night < .30f ? .30f : Night;
     const float Stop = (Signal & 4u) ? 1.f : Brake;
     const auto Turn = (Side > 0 ? 1u : Side < 0 ? 2u : 3u);

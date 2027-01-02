@@ -5,6 +5,10 @@
 #include "KoopActivity.h"
 #include "KoopScene.h"
 #include "KoopStreet.h"
+#include "KoopSky.h"
+#include "KoopWindFarms.h"
+#include "KoopMeadow.h"
+#include "KoopVehicleTint.h"
 
 // Local development only. A KXL1 envelope keeps an exact KWF4 as its first
 // payload. Each following block is optional, tagged and bounded. No paths,
@@ -18,11 +22,13 @@ using KoopLive::U32;
 // feature does not require a protocol revision or an unrelated asset pack.
 enum Feature : U32 { MotionData=1u, LightSchedules=2u, WeatherData=4u, FaceData=8u, NearbyData=16u,
     TransportData=32u, PaintData=64u, ActivityData=128u, DistrictData=256u, LandmarkData=512u, SceneData=1024u, StreetData=2048u,
-    FlightData=4096u,PoseData=8192u };
-inline U32 Supported(bool HasRig,bool HasFaces=false)
+    FlightData=4096u,PoseData=8192u,SkyData=16384u,MeadowData=32768u,VehicleTintData=65536u,
+    WalkData=131072u,CompactData=262144u,TurbineData=524288u };
+inline U32 Supported(bool HasRig,bool HasFaces=false,bool HasWalks=false,bool Compact=false)
 {
-    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData | FlightData | PoseData |
-        (HasRig ? MotionData | (HasFaces ? FaceData | NearbyData : 0u) : 0u);
+    return LightSchedules | WeatherData | TransportData | PaintData | ActivityData | DistrictData | LandmarkData | SceneData | StreetData | FlightData | PoseData | SkyData |
+        MeadowData | VehicleTintData | TurbineData | (HasRig ? MotionData | (HasWalks ? WalkData : 0u) |
+        (HasFaces ? FaceData | NearbyData | (Compact ? CompactData : 0u) : 0u) : 0u);
 }
 inline constexpr U32 CloseupLimit=4;
 struct Fitting
@@ -38,6 +44,14 @@ struct Gait
     float Weight;
 };
 static_assert(sizeof(Gait)==20,"Unexpected gait packing");
+inline constexpr U32 WalkClips=24;
+struct Walk
+{
+    U32 Index;
+    Byte Clip,Previous;
+    std::uint16_t Weight;
+};
+static_assert(sizeof(Walk)==8,"Unexpected walking clip packing");
 inline U32 NextRow(U32 Row)
 {
     const U32 Count=Row<16 || Row>=32 ? 16 : 4;
@@ -142,12 +156,18 @@ struct Frame
     U32 LandmarkPhase=3u; // Day, sunset, night, or legacy without a schedule.
     Air Atmosphere{};
     bool HasAir=false;
+    KoopSky::View Stars;
+    KoopWindFarms::Weather Turbines;
+    KoopMeadow::Header Meadow{};
+    KoopVehicleTint::Batch VehicleTint;
     Flight Suit{};
     bool HasSuit=false;
     Pose Posed{};
     bool HasPose=false;
     const Byte* Motion=nullptr;
     U32 Count=0;
+    const Byte* Walks=nullptr;
+    U32 WalkCount=0;
     const Byte* Faces=nullptr;
     U32 FaceCount=0;
     Fitting Closeups[CloseupLimit]{};
@@ -166,6 +186,12 @@ struct Frame
         if (Motion && I<Count) std::memcpy(&G,Motion+std::size_t(I)*sizeof(G),sizeof(G));
         return G;
     }
+    Walk AtWalk(U32 I) const
+    {
+        Walk W{};
+        if (Walks && I<WalkCount) std::memcpy(&W,Walks+std::size_t(I)*sizeof(W),sizeof(W));
+        return W;
+    }
     Face AtFace(U32 I) const
     {
         Face F{};
@@ -182,9 +208,10 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        if (Length>Size-16 || !N || N>11 || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
+        constexpr U32 MaxLayers=17;
+        if (Length>Size-16 || !N || N>MaxLayers || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
-        U32 Seen[11]{};
+        U32 Seen[MaxLayers]{};
         const Byte* PaintBytes=nullptr;
         U32 PaintLength=0;
         for (U32 K=0;K<N;++K)
@@ -217,6 +244,26 @@ struct Frame
                 // ends after four rates, independent of the layer order.
                 std::memcpy(Result.Rates,Data+Cursor,sizeof(Result.Rates));
                 for (const float Rate:Result.Rates) if (!KoopLive::Level(Rate)) return false;
+            }
+            else if (!std::memcmp(Tag,"SKY1",4))
+            {
+                if (Result.Base.State.Inside || !Result.Stars.Open(Data+Cursor,Bytes)) return false;
+            }
+            else if (!std::memcmp(Tag,"WND1",4))
+            {
+                if (Result.Base.State.Inside || !Result.Turbines.Open(Data+Cursor,Bytes)) return false;
+            }
+            else if (!std::memcmp(Tag,"MEA1",4))
+            {
+                const auto& F=Result.Base.State;
+                if (F.Inside || !Result.Meadow.Open(Data+Cursor,Bytes)) return false;
+                const double X=double(F.East)*1000.+F.View.Eye.Y*.01-Result.Meadow.CX;
+                const double Z=double(F.South)*1000.-F.View.Eye.X*.01-Result.Meadow.CZ;
+                if (!(X*X+Z*Z<1.)) return false;
+            }
+            else if (!std::memcmp(Tag,"VTC1",4))
+            {
+                if (!Result.VehicleTint.Open(Data+Cursor,Bytes,Result.Base)) return false;
             }
             else if (!std::memcmp(Tag,"ATM1",4))
             {
@@ -280,6 +327,12 @@ struct Frame
                 Result.Faces=Data+Cursor;
                 Result.FaceCount=Bytes/sizeof(Face);
             }
+            else if (!std::memcmp(Tag,"WLK1",4))
+            {
+                if (Result.Base.State.Inside || Bytes%sizeof(Walk)) return false;
+                Result.Walks=Data+Cursor;
+                Result.WalkCount=Bytes/sizeof(Walk);
+            }
             else if (!std::memcmp(Tag,"GAI1",4))
             {
                 if (Bytes%sizeof(Gait)) return false;
@@ -306,6 +359,20 @@ struct Frame
         if (Result.Secondary.Items && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count)) return false;
         if (Result.Labels.Items && !Result.Fixtures.Count) return false;
         if (PaintBytes && !Result.Transport.Bind(PaintBytes,PaintLength)) return false;
+        if (N>16 && !Result.Turbines.Valid()) return false;
+        // Independent of block order. WLK1 may name only a walking GAI1
+        // actor. A phone call must never replace a seated or running row.
+        if (Result.WalkCount>Result.Count) return false;
+        for (U32 I=0,J=0;I<Result.WalkCount;++I)
+        {
+            const Walk W=Result.AtWalk(I);
+            if (!W.Clip || W.Clip>WalkClips || W.Previous>WalkClips ||
+                W.Clip==W.Previous || bool(W.Previous)!=bool(W.Weight)) return false;
+            while (J<Result.Count && Result.At(J).Index<W.Index) ++J;
+            if (J>=Result.Count || Result.At(J++).Index!=W.Index) return false;
+            U32 L,R;
+            if (!Split(Result.Base.At(W.Index).Model,L,R) || R>=16) return false;
+        }
         // Blocks may arrive in either order. Never pair a face by array
         // position without checking the original actor index as well.
         if (Result.Faces)

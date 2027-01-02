@@ -2,10 +2,14 @@
 // decoder and the crowd's 20-bone weights, never another traffic simulation.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { crc32 } from 'node:zlib';
 import { Color, Euler, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { loadFleetPack, loadTrafficPack, parkedGeometry } from '../../../src/fleet/models.js';
 import { buildCar, finishOptions, measureWheels, spinReference, trafficOptions } from './garage.mjs';
+import { passerSurface } from './passer-surface.mjs';
+import { encodeRig } from './crowd-motion.mjs';
+import { encodeMesh } from '../ue-mesh.mjs';
 
 const read = path => readFileSync(new URL('../../../public/' + path, import.meta.url));
 const json = path => JSON.parse(read(path));
@@ -132,14 +136,29 @@ async function passer({manifest,body,bones,poses,index}) {
   return {manifest:{...manifest,sourceAttribution:credit},body:{...body,sha256},bones:{...bones,sha256:digest(p.poses)},poses:rows,index,node,prim,person:p};
 }
 
-export async function citizens(add) {
-  for await (const {manifest,body,bones,poses,index,node,prim} of citizenRigs()) {
+export async function citizens(add,grips) {
+  for await (const {manifest,body,bones,poses,index,node,prim,person} of citizenRigs()) {
+    if (grips) {
+      const grip=person.phoneGrips();
+      if (grip) grips[body.id]=grip;
+    }
     const xyz = prim.getAttribute('POSITION').getArray(), normals = prim.getAttribute('NORMAL').getArray();
     const rest = xyz.slice(), normal = normals.slice(), uv = prim.getAttribute('TEXCOORD_0').getArray();
-    // UV0 is a pair of joint numbers and a weight. Do not let a prop
-    // material interpret them as a surface texture after skinning.
-    prim.setAttribute('TEXCOORD_0',null);
+    // Replace the old joint pair with optional, half-safe rig references
+    // after skinning. The plain prop material ignores both channels.
+    const uvSource=prim.getAttribute('TEXCOORD_0'),surface=passerSurface(person,index);
+    let surfaceHash='';
     const info = { credit: manifest.sourceAttribution, license: body.license };
+    if (surface) {
+      // The animated instance shader indexes KGC1 by vertex order. A
+      // same-sized remesh, a new joint table or a different archetype
+      // order must not sample an unrelated rest vertex.
+      info.crowdRig=index;
+      info.crowdBind=crc32(person.poses,crc32(encodeRig(encodeMesh,node,prim,person)))||1;
+      prim.setAttribute('TEXCOORD_0',uvSource.clone().setArray(surface.where));
+      prim.setAttribute('TEXCOORD_1',uvSource.clone().setArray(surface.finish));
+      surfaceHash=digest(Buffer.concat([Buffer.from(surface.where.buffer),Buffer.from(surface.finish.buffer)]))+':'+info.crowdBind;
+    } else prim.setAttribute('TEXCOORD_0',null);
     for (let frame = 0; frame < bones.framesPerArchetype; frame++) {
       const row = (index*bones.framesPerArchetype+frame)*bones.bones*12;
       for (let i = 0, j = 0; i < rest.length; i += 3, j += 2) {
@@ -155,7 +174,7 @@ export async function citizens(add) {
           normals[i+axis] = x*normal[i] + y*normal[i+1] + z*normal[i+2];
         }
       }
-      add('crowd/' + body.id + '_' + frame, digest(Buffer.from(body.sha256+bones.sha256+':'+frame)), info, node,prim);
+      add('crowd/' + body.id + '_' + frame, digest(Buffer.from(body.sha256+bones.sha256+surfaceHash+':'+frame)), info, node,prim);
     }
   }
 }
@@ -194,7 +213,14 @@ export async function stageActors(encode, save, detail) {
       group.lenses=lenses;
     }
   }
-  await citizens(add);
+  const grips={};
+  await citizens(add,grips);
+  if (Object.keys(grips).length) {
+    const {handsetId,handsetMesh}=await import('./handsets.mjs');
+    add(handsetId,digest(read('people/props.js')),
+      {credit:'KO-OP, public/people/props.js',license:'CC-BY-SA-4.0'},...handsetMesh(new Document()));
+    groups.at(-1).grips=grips;
+  }
   const { skySuit } = await import('./suit.mjs');
   await skySuit(add,detail);
   const {stageTransport}=await import('./transport-art.mjs');

@@ -8,14 +8,19 @@ import { ACTIVE,RESUME } from './life-state.mjs';
 import { slotKeys } from './world/progress.mjs';
 
 const settings={
-  interface:['koop.app','koreaJourneyToasts','koreaworld.lighting.v1',
+  interface:['koop.app','koopMessages','koreaJourneyToasts','koreaworld.lighting.v1',
     'seoulworld.lang.v1','seoulworld.ui.v1','seoulworld_recent_tp_v1','seoulworld.lastpos.v1',
     'seoulworld-rpg.dock.v1','seoulworld-rpg.soundtrack.v1','seoulworld-rpg:hi25',
     'seoulworld-rpg:drive-control','seoulworld-rpg:people-start','seoulworld-rpg.population.v1','seoulworld-rpg.ci.aim',
     'seoulworld-rpg.gl','seoulworld-rpg.renderer.v1','seoulworld-rpg.graphics.v1','seoulworld-rpg.graphics.usual.v1'],
-  // How this browser and its graphics chip fared at the last starts. Another device has its own.
-  device:['koop.run','koop.lean','koop.resume','koop.ends','seoulworld-rpg.back.v1','seoulworld-rpg.gpu.v1',
+  // Crash recovery, service worker retries and graphics history belong to this browser.
+  device:['koop.run','koop.run.last','koop.lean','koop.resume','koop.ends','koop.sw.off','koop.sw.try',
+    'seoulworld-rpg.back.v1','seoulworld-rpg.gpu.v1',
     'seoulworld-rpg.gpu.why','seoulworld-rpg.speed.v1'],
+  // These local scores, site rewards, unpaid bills and workshop orders have
+  // no slot schema. In particular, the ER stores one debt without a body ID.
+  progress:['koop.sites','seoulworld-rpg.ci.bowl','seoulworld-rpg.er-debt.v1',
+    'seoulworld-rpg.haebangchon.v1','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1'],
   connection:['nationsim','minds','univ.passport.v1','seoulsim.nim.key.llm',
     'seoulworld-rpg.online.v1','seoulworld-rpg.ai-oracle.cfg.v1',
     'seoulworld-rpg.ai-oracle.sec.v1','seoulworld-rpg.twin.v1','seoulworld-rpg.share.v1'],

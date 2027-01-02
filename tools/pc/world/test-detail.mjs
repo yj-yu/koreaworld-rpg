@@ -33,6 +33,9 @@ for (const name of ['mini','full','ultra']) {
     assert.equal(check(0,12,0,0,-4),limit,'tunnel');
     assert.equal(check(0,12,0,0,0,{ab:true}),limit,'already on a bus');
     assert.equal(check(0,12,0,0,0,{}, {...car,edge:{L:5}}),limit,'past a turn');
+    assert.equal(check(0,6,0,4,0,{}, {...car,edge:{L:5}}),limit,'leaves the approach before contact');
+    assert.ok(check(0,8,0,-4,0,{}, {...car,edge:{L:5}})<limit,'runs into the approach before the turn');
+    assert.ok(check(0,25,0,-4)<limit,'closes distance from beyond the old forward range');
     assert.equal(check(0,-3),limit,'behind vehicle');
     assert.equal(check(3.5,12,1.6),limit,'walking away');
     assert.equal(check(3.5,12),limit,'waiting on pavement');
@@ -157,6 +160,68 @@ for (const name of ['mini','full','ultra']) {
 // crowd, second social decision, or conversational data in the packet.
 const {worldFrame}=await import('./frame.mjs');
 const {faceBlock}=await import('./faces.mjs');
+// Two moving walkers cross a bin boundary. Only the native facial layer
+// gets a cue. Heading, style, the actor list and original positions survive.
+for (const name of ['shared','mini','full','ultra']) {
+  installDetail({budget:profile(name)});
+  try {
+    const detail=globalThis.__koopDetail;
+    const pos={x:12,y:1,z:-14},me={uuid:'owner'};
+    const walker=(id,x,z,yaw)=>({npc:{uuid:id},x,y:1,z,yaw,hs:1,gaitMode:1,hs0:3,gesture:'none'});
+    const a=walker('walker-a',11.65,-13.4,0),b=walker('walker-b',12.35,-10.6,Math.PI);
+    const game={worldFrames:1,st:{mode:'walk',pos,yaw:0},
+      camera:{position:pos,quaternion:{x:0,y:0,z:0,w:1},aspect:1.6,fov:60},
+      manifest:{origin:{lat:37,lon:127,kx:88000,kz:111000}},
+      npc:{life:{n:me},active:[a,b],crowd:[a],visualPose:()=>[0,0,now,0]}};
+    let now=12;
+    function step() {
+      a.z+=.11; b.z-=.11; now+=.1;
+      const before=structuredClone([a,b]);
+      detail?.frame(game.npc,.1);
+      const frame=worldFrame(game);
+      assert.deepEqual([a,b],before);
+      assert.equal(faceBlock(frame).length,88);
+      assert.deepEqual(frame,worldFrame(game));
+      assert.ok(!JSON.stringify(frame).includes('walker-'));
+      return frame.faces[0][1];
+    }
+    assert.equal(step(),0);
+    assert.equal(step(),0);
+    const yaw=step();
+    if (name==='shared'||name==='mini') { assert.equal(yaw,0); continue; }
+    assert.ok(yaw>.07 && yaw<.45);
+    assert.equal(detail.stats.encounters,2,'one encounter per actor despite repeated reads');
+    assert.equal(detail.stats.tracks,2);
+    a.wv=1;
+    assert.equal(step(),0,'wave');
+    delete a.wv;
+    assert.equal(step(),0);
+    assert.ok(step()>.07);
+    me.uuid='other-body';
+    assert.equal(step(),0,'body switch');
+    assert.ok(step()>.07);
+    now=0;
+    assert.equal(step(),0,'clock wrap');
+    a.npc.uuid='reused';
+    assert.equal(step(),0,'recycled actor');
+    for (let i=0;i<15;i++) step();
+    assert.equal(step(),0,'after passing');
+    const probe=(peer,extras={})=>{
+      const left=walker('left',0,0,0),right=walker('right',.6,2,Math.PI);
+      Object.assign(left,extras);
+      Object.assign(right,peer);
+      for (let i=0;i<6;i++) {
+        left.z+=.1; right.z+=peer.dz??-.1;
+        detail.frame({active:[left,right]},.1);
+        assert.equal(detail.react(left,i*.1,0,0,0,left,'player'),undefined);
+      }
+    };
+    probe({y:4}); probe({z:-2}); probe({x:2}); probe({dz:.1}); probe({dz:0});
+    probe({npc:{uuid:'player'}}); probe({talkT:2}); probe({ab:true}); probe({xg:true});
+    probe({}, {act:{kind:'photo'}}); probe({}, {yaw:Math.PI});
+    console.log('[PASS] Predicted close pass, crossing bins, gesture priority, identity and release',name);
+  } finally { delete globalThis.__koopDetail; }
+}
 for (const name of ['shared','mini','full','ultra']) {
   installDetail({budget:profile(name)});
   try {

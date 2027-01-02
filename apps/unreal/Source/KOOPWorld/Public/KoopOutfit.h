@@ -45,11 +45,25 @@ inline bool Usable(const Basis& B)
 
 class View
 {
+    friend class PoseWindow;
     Header H{};
     const Byte *Tint=nullptr,*Index=nullptr,*Head=nullptr,*Animation=nullptr;
     const Byte* Clip(U32 Row) const
     {
         return Animation+Row*(sizeof(Basis)+H.Body*sizeof(Vertex));
+    }
+    // The caller has checked all byte counts. Both encodings own the
+    // same immutable indices, colours and rigid head before the poses.
+    bool BindSurface(const Byte* Data,const Header& Info)
+    {
+        H=Info;
+        Tint=Data+sizeof(Header);
+        Index=Tint+(Info.Body+Info.Rigid)*sizeof(Dye);
+        Head=Index+(Info.BodyIndices+Info.RigidIndices)*sizeof(U32);
+        for (U32 I=0;I<Info.BodyIndices;++I) if (At(false,I)>=Info.Body) return false;
+        for (U32 I=0;I<Info.RigidIndices;++I) if (At(true,I)>=Info.Rigid) return false;
+        for (U32 I=0;I<Info.Rigid;++I) if (!Usable(Point(true,0,I))) return false;
+        return true;
     }
 public:
     U32 Revision() const { return H.Revision; }
@@ -66,11 +80,11 @@ public:
     }
     Basis Transform(U32 Row) const
     {
-        return Row<H.Count ? Read<Basis>(Clip(Row)) : Basis{};
+        return Animation && Row<H.Count ? Read<Basis>(Clip(Row)) : Basis{};
     }
     Vertex Point(bool Face,U32 Row,U32 I) const
     {
-        if (Row>=H.Count || I>=Vertices(Face)) return {};
+        if ((!Face && !Animation) || Row>=H.Count || I>=Vertices(Face)) return {};
         return Read<Vertex>((Face?Head:Clip(Row)+sizeof(Basis))+sizeof(Vertex)*I);
     }
     bool Open(const Byte* Data,std::size_t Size,U32 Session,U32 Revision)
@@ -88,21 +102,12 @@ public:
             Poses*(sizeof(Basis)+sizeof(Vertex)*std::uint64_t(Info.Body));
         if (Required!=Size) return false;
         View V;
-        V.H=Info;
-        V.Tint=Data+sizeof(Header);
-        V.Index=V.Tint+(Info.Body+Info.Rigid)*sizeof(Dye);
-        V.Head=V.Index+(Info.BodyIndices+Info.RigidIndices)*sizeof(U32);
+        if (!V.BindSurface(Data,Info)) return false;
         V.Animation=V.Head+Info.Rigid*sizeof(Vertex);
-        for (U32 Group=0;Group<2;++Group)
+        for (U32 R=0;R<Poses;++R)
         {
-            const bool Face=Group==1;
-            const auto N=V.Vertices(Face);
-            for (U32 I=0;I<V.Indices(Face);++I) if (V.At(Face,I)>=N) return false;
-            for (U32 R=0;R<(Face?1u:Poses);++R)
-            {
-                if (!Usable(V.Transform(R))) return false;
-                for (U32 I=0;I<N;++I) if (!Usable(V.Point(Face,R,I))) return false;
-            }
+            if (!Usable(V.Transform(R))) return false;
+            for (U32 I=0;I<Info.Body;++I) if (!Usable(V.Point(false,R,I))) return false;
         }
         *this=V;
         return true;

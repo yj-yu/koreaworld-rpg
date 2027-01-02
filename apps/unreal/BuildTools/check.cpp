@@ -37,7 +37,7 @@ bool CheckRipples()
 
 // Replay a moving camera and three different completeness levels. Model
 // independent UE arrays with swap removal and compare against a full rebuild.
-bool CheckMigration()
+bool CheckMigration(bool Forest = false)
 {
     constexpr int N = 633;
     std::vector<KoopDetail::Entry> Entries(N);
@@ -50,7 +50,9 @@ bool CheckMigration()
         for (int Row = 0; Row < N; ++Row)
         {
             const auto Old = Entries[Row];
-            const auto Tier = KoopDetail::Select(std::abs(Eye - (Row * 479 % 100000)),
+            const double D = std::abs(Eye - (Row * 479 % 100000));
+            const auto Tier = Forest ? KoopDetail::Tree(D*D, 300. + 70.*(Row%15), 930., Old.Tier) :
+                KoopDetail::Select(D,
                 Old.Tier, Frame % 240 < 185, Frame % 320 < 230);
             const auto Edit = KoopDetail::Reassign(Row, Tier, Entries, Owner, Count);
             if (Old.Slot >= 0 && Tier == Old.Tier)
@@ -92,7 +94,13 @@ int main(int argc, char** argv)
     if (Files.empty()) return 1;
     if (KoopArc::Rise(.4, 0., 981.) != 0 || KoopArc::Rise(.4, .5, 981.) != 0 ||
         std::abs(KoopArc::Rise(.4, .2, 981.) - 19.62) > .001) return 7;
-    if (!CheckMigration()) return 11;
+    if (!CheckMigration() || !CheckMigration(true)) return 11;
+    using KoopDetail::Tree;
+    static_assert(Tree(1e8, 1000., 1000., 0)==2 && Tree(1e8, 999., 1000., 1)==1);
+    static_assert(Tree(1e8, 830., 1000., 2)==2 && Tree(1e8, 829., 1000., 2)==1);
+    static_assert(Tree(1e8, 360., 1000., 0)==1 && Tree(1e8, 359., 1000., 0)==0);
+    static_assert(Tree(1e8, 300., 1000., 1)==1 && Tree(1e8, 299., 1000., 1)==0);
+    static_assert(Tree(1e8, 250., 4000., 0)==2 && Tree(0., 100., 200., 0)==2);
     if (!CheckRipples()) return 12;
     using KoopDetail::Select;
     if (Select(300,0,true,true) != 2 || Select(6500,2,true,true) != 1 ||

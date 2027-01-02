@@ -12,6 +12,7 @@ import { encodeFrame,publish } from './protocol.mjs';
 import { windowBlock } from './windows.mjs';
 import { districtSheets } from './district-paint.mjs';
 import { SPEND } from '../../../public/lib/spend-log.js';
+import { PHONE,QUEST } from '../life-state.mjs';
 
 const scenes=['station','outdoorRink','skatePark','electronicsHall','mansuFountainPark','okryugwan',
   'hamhungCorner','hamhungRail','pohangPlaza','hyesanStation','janggunPeak','walkway','songgyungwan','sinuiju'];
@@ -111,9 +112,13 @@ async function approach(key) {
   return {x:p.x,z:p.z,movement};
 }
 
-function snapshot(keys) {
-  const g=window.__game,p=g.st.pos;
-  return {x:p.x,z:p.z,north:!!g.streamer.korea?.north,won:g.quests.stats().won,
+function snapshot({keys,phone,quest,award,goal}) {
+  const g=window.__game,p=g.st.pos,q=g.quests.stats();
+  const sv=JSON.parse(localStorage.getItem(phone));
+  return {x:p.x,z:p.z,north:!!g.streamer.korea?.north,won:q.won,
+    saved:JSON.parse(localStorage.getItem(quest)).won,
+    eligible:!!document.getElementById('ph') && sv?.gift===1 && q.visitedDistricts>=goal,
+    claimed:sv?.ach?.filter(id=>id===award).length??0,
     owner:g.npc?.life?.n?.uuid??null,body:JSON.stringify(g.avatar.profile),
     receipts:localStorage.getItem(keys.key),month:localStorage.getItem(keys.monthKey)};
 }
@@ -132,11 +137,26 @@ function actors(block) {
 
 export async function checkTour(page,probe,budget,all) {
   const stops=route(all);
+  // The random taxi route can cross the fifth district just before the
+  // phone opens. Its periodic achievement check can otherwise pay during
+  // a teleport or after a body switch. Verify that exact credit first.
+  const {ach}=JSON.parse(readFileSync(new URL('../../../public/data/phone.json',import.meta.url)));
+  const [award,,,,,goal,reward]=ach.find(row=>row[0]==='gu5' && row[4]==='gu');
+  const account=()=>page.evaluate(snapshot,{keys:SPEND,phone:PHONE,quest:QUEST,award,goal});
+  let start=await account();
+  assert.equal(start.saved,start.won);
+  assert.ok(start.claimed<=1);
+  if (start.eligible && !start.claimed) {
+    await page.waitForFunction(({phone,award})=>JSON.parse(localStorage.getItem(phone))?.ach?.includes(award),
+      {phone:PHONE,award},{polling:100,timeout:30000});
+    const paid=await account();
+    assert.deepEqual(paid,{...start,won:start.won+reward,saved:start.saved+reward,claimed:1});
+    start=paid;
+    console.log('District credit before travel',award,reward);
+  }
   const dir=mkdtempSync(join(tmpdir(),'KO-OP-route-'));
   const stream=connect(page,dir,{update(){}},budget);
   let serial=0,visits=0,activity=0,transport=0,close=0;
-  const account=()=>page.evaluate(snapshot,SPEND);
-  const start=await account();
   const frameFile=join(dir,'Latest.kwf');
   async function sample() {
     const f=await stream.tick(true),base=encodeFrame(f,stream.session,++serial);

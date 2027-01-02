@@ -49,5 +49,6 @@ export async function localWorker(manifest) {
   if (!props.treeClear.length || !props.structs) throw Error('Incomplete city reference data');
   await send(chunkInit(manifest,root,decodeTerrainOverview(read(manifest.terrain.overview)),
     getWorkerBridges(),{...props,tables:props.tables??WORKER_TABLES,bldgEra}), 'ready');
-  return send;
+  // The browser keeps the sign indexes beside the worker, outside chunk messages.
+  return Object.assign(send,{commSigns:props.commSigns,signFaces:props.signFaces});
 }

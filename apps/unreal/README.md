@@ -209,6 +209,10 @@ For cinematic street uploads, `KOOP_TILE` reports file reading and parsing in `r
 
 전국 팩의 장소마다 중심 1 km 정사각형과 주변 8구역을 함께 넣는다. 각 시간대는 같은 날짜에 원본 해와 달 계산을 쓴다. 개발용 자유 시점으로 확인한다. 실시간 방문에는 원본 게임의 이동 규칙이 적용된다. 모델이 놓인 면과 실측 건물, 상호, 영업 상태는 다를 수 있다. 초기 지형과 건물은 추정이 섞인 오프라인 자료다. 전체 국토를 미리 굽거나 모든 주소를 검수한 상태는 아니다.
 
+검수 장면은 3×3 km 근경의 10 m 격자 경계를 보존한다. 중심 타일에서 다섯 칸까지 100 m 격자와 단순화한 건물을 넣고 스무 칸까지 지형을 잇는다. 외곽은 완만한 곳의 점을 줄이고 해안과 급경사에서는 더 세밀하게 표시한다. 실시간 외곽 지형의 반경은 mini 12 km, full 16 km, ultra 20 km다. 원경은 표시 전용이다. 표고와 해안선에 오차가 있고 건물 높이는 추정값을 포함한다. 실시간 이동 중 상세 지형이 도착하면 능선의 높이가 달라질 수 있다. 보행과 차량, 비행의 충돌은 원작 지형과 도로를 따른다.
+
+원경에는 [AWS 공개 자료](https://registry.opendata.aws/terrain-tiles/)의 Mapzen Terrain Tiles를 쓴다. SRTM, GMTED2010은 미국 지질조사국, ETOPO1은 미국 해양대기청 제공이다. [출처 안내](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)를 따른다. 원작의 40 m 지표 분류와 해역 판정은 ESA WorldCover 2021([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))을 가공한 자료다. 저장소에서 `node tools/pc/world/prepare-horizon.mjs --country --download`로 굽기 전에 Terrarium 줌 10 타일을 준비할 수 있다. 게임 중에는 내려받지 않는다. 로컬 타일이 없거나 손상되면 전국 2 km 개요로 돌아간다. 30 m 원본 표고 조각이 있는 곳은 해당 자료를 우선한다. ZIP에는 검수용으로 구운 장면이 들어가며 별도 원본 표고 타일은 포함되지 않는다.
+
 `KOOPWorld.uproject` 폴더에서 `UE_ROOT`를 설치된 엔진 루트로 지정한다. macOS 기본 프로필은 `mini`다. 전체 기능은 GPU와 드라이버 지원을 확인한 뒤 `--profile full`로 검사한다. `doctor`와 `verify` 성공만으로 에디터 구동을 확인할 수 없다.
 
 ### National developer inputs
@@ -216,6 +220,13 @@ For cinematic street uploads, `KOOP_TILE` reports file reading and parsing in `r
 In a checkout run `npm run pc:atlas` to stage the models and 17 examples. An archive with `profile` set to `atlas` in `Inputs/Unreal/World.json` already contains them. For a smaller vehicle and crowd experiment, use `npm run pc:unreal:world`. Its landmark set defaults to the tiles containing Seoul City Hall's test point, Seomyeon in Busan and Gwandeokjeong in Jeju. Pass east and south tile indices as `-- --tile=0,0 --tile=-1,0`. Use `pc:unreal` for the compact regression scene. Each command selects a profile in the same output directory. Bake again after switching.
 
 Each inspection scene covers a 1 km square and eight neighbouring tiles. All three periods use the same date and original solar and lunar calculations. This camera is for free inspection. Live visits obey the original movement rules. Locations, facades, business names, opening hours and offline terrain can be approximate. The archive is a sample of the national map. It does not certify every address.
+
+The inspection scene keeps the 10 m edge samples of the central 3 × 3 km area. A 100 m grid and simplified buildings extend the view up to five tiles from the centre. Terrain continues out to twenty tiles. The outer mesh keeps extra points at the shore and on steep slopes. The live outer radius is 12 km on mini, 16 km on full and 20 km on ultra. Distant geometry is for display only. Elevations and coastlines can be approximate and some building heights are estimates. Ridges can change height as detailed terrain arrives during live travel. Walking, driving and flight use the original terrain and roads for collision.
+
+The distant terrain uses Mapzen Terrain Tiles from [AWS Open Data](https://registry.opendata.aws/terrain-tiles/). SRTM and GMTED2010 are courtesy of the U.S. Geological Survey. ETOPO1 comes from the National Oceanic and Atmospheric Administration. See the [attribution guidance](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). The game derives its 40 m land cover and marine classification from ESA WorldCover 2021 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). To prepare Terrarium zoom 10 tiles before baking, run `node tools/pc/world/prepare-horizon.mjs --country --download` from the checkout. The game makes no elevation downloads during play. Missing or corrupt local tiles fall back to the national 2 km overview. Original 30 m elevation patches take precedence where available. The ZIP includes baked inspection scenes and leaves the separate elevation tile cache in the checkout.
+
+[지표 분류 출처 / Land cover source](https://esa-worldcover.org/en/data-access)
+Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
 
 From the project directory containing `KOOPWorld.uproject`, set `UE_ROOT` to the installation root. macOS defaults to `mini`. Use `--profile full` after checking the GPU and driver features. The editor still needs an actual launch after `doctor` and `verify`.
 

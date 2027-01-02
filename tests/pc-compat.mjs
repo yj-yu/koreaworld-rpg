@@ -71,6 +71,16 @@ import { crc32, decode, encode } from '../public/journey/save-code.js';
   const bad = channel(150,1);
   bad.writeFloatLE(6000,24);
   assert.throws(() => writeCurrents([channel(0,1),bad]), /seam/);
+  assert.throws(() => writeCurrents([channel(0,1),bad],{streamed:true}), /seam/);
+  const bank=channel(150,1),head=channel(0,1);
+  bank.writeFloatLE(.12,16+24);
+  assert.throws(() => writeCurrents([head,bank]), /seam/);
+  const copy=Buffer.from(bank),startCopy=Buffer.from(head);
+  writeCurrents([head,bank],{streamed:true});
+  writeCurrents([copy,startCopy],{streamed:true});
+  assert.deepEqual([head,bank],[startCopy,copy]);
+  assert.deepEqual(drift(head,30),drift(bank,0));
+  assert.equal(bank.readFloatLE(16+24),Math.fround(.12));
   console.log('[PASS] Connected, reversed, reordered and still water, including two tile seams');
 }
 

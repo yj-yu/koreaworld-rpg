@@ -17,5 +17,59 @@
       "license": "CC-BY-SA-4.0",
       "credit": "KO-OP (yj-yu/koreaworld-rpg)"
     }
+  },
+  "models/heroes/daejeon-hanbit-tower": {
+    "detail": {
+      "baseSha256": "4d992f0dd840f52570f502b19aa19e5f9896a61927fd73f96fa82a2fe16629e7",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "e950006e1b0d9368140537aedaa4b12d11f016b7c4476bb04fca95d19186cb2b",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/daegu-83-tower": {
+    "detail": {
+      "baseSha256": "331153e0c9141a74d724613e3e4b7ca8d0dd18b10fb88d374b4de5964d36c1b7",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "9e9b496644ac650363cebcc49f03397198e5dd0e49234b30338f7faeb817ce7c",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/gyeongju-tower": {
+    "detail": {
+      "baseSha256": "e4eb43ce4bb5c5e88bd0389d0767f07ae2310a00fb2f99596f18d360366909e2",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "c5bcc6bf1d240dbe8162e04ad2829e9d491a4aa0b1c21c39183174d316bdb286",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/ulsan-bridge-observatory": {
+    "detail": {
+      "baseSha256": "99b8981672d86f0d9a833faa8f724f762be4dc92ef269bde893e4724fa3f816a",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "465040e769867aa5b8c08931697954c4c43c16c0cacc80e84e68bb915d1b87c7",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/busan-asiad-stadium": {
+    "detail": {
+      "baseSha256": "ba78217e91ab569112d1ffad5bf8afece64c06128b0335a029bec584796b180f",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "92936c444b9fc168bd2eb9268995175c6efeee89237df868e6b22cb757e9bd9a",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/heroes/ulsan-munsu-stadium": {
+    "detail": {
+      "baseSha256": "cb38b743a4f50144dc2aac6e1226d3897fe7f14b94cdcff63de792f617702822",
+      "webCommit": "af6203df0e4bc373431d87f88292d8027512476e",
+      "webSha256": "fedf12eaef7450c6375dfc1214b233e8d19b77ef7ee6d9f6eaf6c01f421584bd",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
   }
 }

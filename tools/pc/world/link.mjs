@@ -8,10 +8,9 @@ import { facialEdits } from './appearance.mjs';
 // browsing and the live site never run this module or the native input path.
 import { randomInt } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, statSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchUnreal,unrealClient,viewBudget } from './unreal-client.mjs';
+import { launchUnreal,sessionRoot,unrealClient,viewBudget } from './unreal-client.mjs';
 import { companion,installCompanion,readyForView } from './companion.mjs';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -23,6 +22,7 @@ import { liveRegions, bundle } from './region.mjs';
 import { installRooms, readRoom } from './rooms.mjs';
 import { installStopLetters } from './stop-letters.mjs';
 import { installStreet } from './street-source.mjs';
+import { installParked } from './parked.mjs';
 import { installScenes } from './scene-source.mjs';
 import { sceneFiles } from './scenes.mjs';
 import { installActivities } from './activity-source.mjs';
@@ -32,6 +32,7 @@ import { installTransport } from './transport-source.mjs';
 import { transportFiles,liveryBlock } from './transport.mjs';
 import { validTile } from './terrain.mjs';
 import { frameWriter } from './layers.mjs';
+import { meadowFiles } from './meadow.mjs';
 import { inputState, publish } from './protocol.mjs';
 
 // Nearest first. A jump discards any queued work for the old destination.
@@ -61,7 +62,7 @@ export function regionQueue(folder, build, radius = 1, {workers=1,lead=0}={}) {
       const a = tx+i, b = tz+j, id = a+'_'+b;
       if (!validTile(a,b)) continue;
       const d = Math.hypot(500+i*1000-east,500+j*1000-south);
-      desired.push({ a,b,id,d: i || j ? d : -1 });
+      desired.push({ a,b,id,d: i || j ? d : -1,utc:frame.sky?.utcMs });
     }
     desired.sort((a,b) => a.d-b.d);
     for (const { id } of desired) if (ready.has(id)) ready.set(id,Date.now());
@@ -90,8 +91,8 @@ export function regionQueue(folder, build, radius = 1, {workers=1,lead=0}={}) {
     }
     if (fault) throw fault;
   }
-  async function generate(lane,{a,b,id}) {
-    await lane.build(a,b,folder);
+  async function generate(lane,{a,b,id,utc}) {
+    await lane.build(a,b,folder,utc);
     ready.set(id,Date.now());
     // Drop only exact files created in this session. A return visit
     // regenerates them from the same source, with no movement boundary.
@@ -99,7 +100,7 @@ export function regionQueue(folder, build, radius = 1, {workers=1,lead=0}={}) {
     if (ready.size > budget) {
       const oldest = [...ready].filter(([k]) => !desired.some(e => e.id === k)).sort((x,y) => x[1]-y[1])[0];
       if (oldest) {
-        for (const ext of ['.json','.kwr']) rmSync(join(folder, oldest[0]+ext), { force: true });
+        for (const ext of ['.json','.kwr','.ksg']) rmSync(join(folder, oldest[0]+ext), { force: true });
         ready.delete(oldest[0]);
       }
     }
@@ -167,6 +168,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
   const session = randomInt(1,0xffffffff);
   const changeView=paired && companion(page,folder,session);
   const layers=frameWriter(folder,session);
+  const meadow=meadowFiles(folder,page);
   let rides,requestedTransport=false,activity,requestedActivities=false,wardrobe,riders;
   let scenes,requestedScenes=false,requestedStreet=false,encodeStreet;
   const minds=mindChannel(budget,page,model);
@@ -293,6 +295,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       if (await page.evaluate(installTransport,art?.name).catch(()=>false)) rides=transportFiles(folder);
     }
     if (frame && !installed) {
+      await page.evaluate(installParked);
       await page.evaluate(installRooms);
       await page.evaluate(installBody);
       frame = await page.evaluate(worldFrame);
@@ -345,6 +348,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
       outfits.apply(frame);
       published=frame.player.outfit??0;
     } else inspectAt=0;
+    if (layers.meadow) frame.meadow=await meadow.frame(frame);
     publish(output, layers.write(frame,++serial));
     const work = !frame.player.inside && queue.update(frame);
     if (work && work !== pending) {
@@ -354,6 +358,7 @@ export function connect(page, folder, queue, budget, records,model,art=budget,pa
     return frame;
   }
   return { tick, session, layers, outfits, minds, get residents(){return residents;}, release: async () => {
+    meadow.dispose();
     try { await receive(null,Infinity); }
     finally { await Promise.all([outfits?.close(),minds?.close(),residents?.close(),wardrobe?.close(),riders?.close(),scenes?.close()]); }
   }};
@@ -375,10 +380,11 @@ export async function run(args=process.argv.slice(2)) {
   const {simulation:budget,art,view}=linkBudgets(target,web?'shared':quality);
   if (pack!==undefined && slot!==undefined) throw Error('Slots require the local build');
   if (!/^\d{1,4}$/.test(radius) || +radius > 1000) throw Error('Use a radius in kilometres within the atlas');
+  const root=sessionRoot(target);
   const save=await openPlaySlot(slot,exchange);
   if (save?.exchangeOnOpen) console.log('교환 폴더 / Exchange',save.exchangeOnOpen);
   const { url,close } = await playGame({pack,built});
-  const folder = mkdtempSync(join(tmpdir(), 'KO-OP-'));
+  const folder = mkdtempSync(join(root, 'KO-OP-'));
   const regions = join(folder,'Regions');
   mkdirSync(regions);
   let browser, native, stream, done = false, fault,session;

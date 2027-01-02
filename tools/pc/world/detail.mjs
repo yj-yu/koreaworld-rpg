@@ -24,7 +24,8 @@ export function installDetail({budget,origin}) {
   // Increase everyday traffic only. Keep buses, emergency vehicles,
   // deliveries and special-duty fleets tied to the original service.
   const kinds=new Set(['sedan','sedan_l','ev','suv','suv_mid','kcar_box','hatch','moto']);
-  const stats={ticks:0,tracks:0,queries:0,candidates:0,slowed:0,stops:0,paths:0,risks:0};
+  const stats={ticks:0,tracks:0,queries:0,candidates:0,slowed:0,stops:0,paths:0,risks:0,
+    encounters:0,neighbours:0};
   const history=new WeakMap(), cells=new Map(), bins=[];
   const span=12, key=(x,z)=>x*1048576+z;
   let used=0, epoch=0,west,east,north,south,reachPad;
@@ -61,7 +62,7 @@ export function installDetail({budget,origin}) {
       t.id=a.npc?.uuid;
       // Use last tick's closest oncoming vehicle. Turning and relaxing
       // follow simulation time, even if several views read the same face.
-      if (!ok) { t.look=0; t.cross=0; }
+      if (!ok) { t.look=0; t.cross=0; t.passing=null; }
       else {
         const alert=t.eta<Infinity;
         const amount=alert?t.angle:0;
@@ -72,6 +73,8 @@ export function installDetail({budget,origin}) {
       t.lrT=a.lrT;
       t.eta=Infinity;
       t.yaw=a.yaw;
+      t.walker=budget.level>=2 && ok && t.id && !occupied(a) && !a.shv && !a.chat &&
+        !a.say && !a.xg && !a.st?.peer && !(a.talkT>0 || a.nodWeight>0 || a.lauW>0);
       t.vx=ok?dx/dt:0;
       t.vz=ok?dz/dt:0;
       t.x=a.x; t.y=a.y; t.z=a.z; t.epoch=epoch;
@@ -135,8 +138,9 @@ export function installDetail({budget,origin}) {
     stats.paths++;
     return i;
   }
-  // Intersect a walking track with the front and rear of the vehicle
-  // during each part of the actual lane, including motion along the road.
+  // Clip relative motion in lane coordinates to one bounded interval.
+  // Giving the pedestrian 350 ms of lateral uncertainty never extends
+  // the vehicle's path past a junction or into another deck.
   function meet(t,n,speed,half,width) {
     for (let i=4;i<n;i+=4) {
       const ux=path[i]-path[i-4],uz=path[i+2]-path[i-2],len=Math.hypot(ux,uz);
@@ -148,16 +152,44 @@ export function installDetail({budget,origin}) {
       if (i===4 && along<=0) continue;
       const closing=len/(end-begin)-forward;
       const at=along+begin*forward;
-      if (closing<=.1 || at < -half || at>len+half-forward*(end-begin)) continue;
-      const eta=begin+Math.max(0,(at-half)/closing);
-      if (eta>budget.horizon) continue;
-      const leave=Math.min(end,begin+(at+half)/closing);
+      if (closing<=.1 || at < -half) continue;
+      let enter=Math.max(begin,begin+(at-half)/closing);
+      let leave=Math.min(end,budget.horizon,begin+(at+half)/closing);
+      if (leave<enter) continue;
       const across=dx*fz-dz*fx,sideways=t.vx*fz-t.vz*fx;
-      const near=across+sideways*Math.max(0,eta-.35);
-      const far=across+sideways*Math.min(budget.horizon,leave+.35);
-      if (near*far>0 && Math.min(Math.abs(near),Math.abs(far))>width) continue;
-      const y=path[i-3]+(path[i+1]-path[i-3])*Math.max(0,Math.min(1,(at+forward*(eta-begin))/len));
-      if (Math.abs(t.y-y)<=1.65) return eta;
+      if (Math.abs(sideways)<1e-6) {
+        if (Math.abs(across)>width) continue;
+      } else {
+        const centre=-across/sideways,radius=width/Math.abs(sideways);
+        if (centre+radius<0 || centre-radius>budget.horizon) continue;
+        enter=Math.max(enter,centre-radius-.35);
+        leave=Math.min(leave,centre+radius+.35);
+        if (leave<enter) continue;
+      }
+      const dy=path[i+1]-path[i-3],h=t.y-path[i-3];
+      if (h<Math.min(0,dy)-1.65 || h>Math.max(0,dy)+1.65) continue;
+      // Compare against the road under the pedestrian, including a
+      // moving pedestrian on a sloping span, not the vehicle's centre.
+      if (Math.abs(dy)>1e-6) {
+        const lo=Math.min((h-1.65)*len/dy,(h+1.65)*len/dy);
+        const hi=Math.max((h-1.65)*len/dy,(h+1.65)*len/dy);
+        if (Math.abs(forward)<1e-6) {
+          if ((lo>0 && along<lo) || (hi<len && along>hi)) continue;
+        } else {
+          if (lo>0) {
+            const hit=(lo-along)/forward;
+            if (forward>0) enter=Math.max(enter,hit);
+            else leave=Math.min(leave,hit);
+          }
+          if (hi<len) {
+            const hit=(hi-along)/forward;
+            if (forward>0) leave=Math.min(leave,hit);
+            else enter=Math.max(enter,hit);
+          }
+          if (leave<enter) continue;
+        }
+      }
+      return enter;
     }
     return Infinity;
   }
@@ -174,24 +206,24 @@ export function installDetail({budget,origin}) {
     stats.queries++;
     // Never extend into another edge. On a simple straight road, or a
     // source without the sampler, retain the original tangent calculation.
-    const range=Math.min(55,speed*budget.horizon+half+1,a.edge.L-m[0]+half);
+    const range=Math.min(55-half,speed*budget.horizon,a.edge.L-m[0]);
     if (!(range>0)) return limit;
     // Distant vehicles must not sample roads for an empty neighbourhood.
     const padding=width+half+reachPad;
     const radius=range+padding+Math.abs(a.lo||0)+Math.abs(a.edge.w||0)+2;
     if (x<west-radius || x>east+radius || z<north-radius || z>south+radius) return limit;
-    const n=trace(a,range-half);
-    let x0=x,x1=x,z0=z,z1=z;
-    if (n) {
-      for (let i=4;i<n;i+=4) {
-        x0=Math.min(x0,path[i]); x1=Math.max(x1,path[i]);
-        z0=Math.min(z0,path[i+2]); z1=Math.max(z1,path[i+2]);
-      }
-    } else {
-      x0=Math.min(x,x+range*fx); x1=Math.max(x,x+range*fx);
-      z0=Math.min(z,z+range*fz); z1=Math.max(z,z+range*fz);
+    let n=trace(a,range);
+    if (!n) {
+      path[0]=x; path[1]=y; path[2]=z; path[3]=0;
+      path[4]=x+range*fx; path[5]=y; path[6]=z+range*fz; path[7]=range;
+      n=8;
     }
-    const pad=n?padding:width+reachPad;
+    let x0=x,x1=x,z0=z,z1=z;
+    for (let i=4;i<n;i+=4) {
+      x0=Math.min(x0,path[i]); x1=Math.max(x1,path[i]);
+      z0=Math.min(z0,path[i+2]); z1=Math.max(z1,path[i+2]);
+    }
+    const pad=padding;
     const ax=Math.floor((x0-pad)/span),bx=Math.floor((x1+pad)/span);
     const az=Math.floor((z0-pad)/span),bz=Math.floor((z1+pad)/span);
     let target=limit;
@@ -200,27 +232,11 @@ export function installDetail({budget,origin}) {
       if (!list) continue;
       for (const t of list) {
         stats.candidates++;
-        let eta,gap;
+        if (t.x<x0-pad || t.x>x1+pad || t.z<z0-pad || t.z>z1+pad) continue;
+        const eta=meet(t,n,speed,half,width);
+        if (!Number.isFinite(eta)) continue;
+        const gap=eta*speed;
         const dx=t.x-x,dz=t.z-z;
-        if (n) {
-          if (t.x<x0-pad || t.x>x1+pad || t.z<z0-pad || t.z>z1+pad) continue;
-          eta=meet(t,n,speed,half,width);
-          if (!Number.isFinite(eta)) continue;
-          gap=eta*speed;
-        } else {
-          if (Math.abs(t.y-y)>1.65) continue;
-          const along=dx*fx+dz*fz,across=dx*fz-dz*fx;
-          if (along<=0 || along>range) continue;
-          const closing=speed-t.vx*fx-t.vz*fz;
-          if (!(closing>.1)) continue;
-          eta=Math.max(0,(along-half)/closing);
-          if (eta>budget.horizon) continue;
-          const sideways=t.vx*fz-t.vz*fx;
-          const near=across+sideways*Math.max(0,eta-.35);
-          const far=across+sideways*Math.min(budget.horizon,eta+a.len/closing+.35);
-          if (near*far>0 && Math.min(Math.abs(near),Math.abs(far))>width) continue;
-          gap=along-half;
-        }
         if (m[1]>1.5 && eta<2 && eta<t.eta && dx*dx+dz*dz<400 && Number.isFinite(t.yaw)) {
           const angle=Math.atan2(-dx,-dz)-t.yaw;
           const local=Math.atan2(Math.sin(angle),Math.cos(angle));
@@ -251,6 +267,72 @@ export function installDetail({budget,origin}) {
   const pulse=(age,start,len)=>smooth(1-Math.abs((age-start)*2/len-1));
   const occupied=a=>a.ab || a.kdT>0 || a.sit || a.wv>0 || a.gaitMode<0 || a.grT>0 ||
     a.gesture && a.gesture!=='none' || a.wsPh || a.re || a._crossWalk || a.act;
+  // A close pass merits a short glance before people reach one another.
+  // Reuse the traffic grid. No contacts, steering commands or relationships
+  // are created. Near a packed platform skip the search as a whole, so the
+  // result cannot depend on the order of a truncated list.
+  function passing(t,time,viewer,owner,head,posture,smile) {
+    if (!t.walker || t.id===owner || !Number.isFinite(t.yaw) ||
+        (t.x-viewer.x)**2+(t.z-viewer.z)**2>=reach2 || Math.abs(t.y-viewer.y)>1.6 ||
+        t.vx*t.vx+t.vz*t.vz<.09 || t.eta<Infinity) {
+      t.passing=null;
+      return;
+    }
+    let last=t.passing;
+    if (last && (owner!==last.owner || time<last.at || time-last.at>.45)) last=t.passing=null;
+    if (!last || last.epoch!==epoch) {
+      const delta=last?time-last.at:0;
+      if (!last) last=t.passing={owner,yaw:0,until:0,rest:0};
+      let target=0;
+      if (time>=last.rest || time<last.until) {
+        const radius=3.5;
+        const ax=Math.floor((t.x-radius)/span),bx=Math.floor((t.x+radius)/span);
+        const az=Math.floor((t.z-radius)/span),bz=Math.floor((t.z+radius)/span);
+        let count=0,best=Infinity,peer;
+        const fx=Math.sin(t.yaw),fz=Math.cos(t.yaw);
+        for (let i=ax;i<=bx;i++) for (let j=az;j<=bz;j++) count+=cells.get(key(i,j))?.length??0;
+        if (count<=(budget.level===3?96:48)) {
+          for (let i=ax;i<=bx;i++) for (let j=az;j<=bz;j++) {
+            const list=cells.get(key(i,j));
+            if (!list) continue;
+            for (const b of list) {
+              stats.neighbours++;
+              if (!b.walker || b.id===t.id || b.id===owner || Math.abs(b.y-t.y)>.6 ||
+                  b.vx*b.vx+b.vz*b.vz<.09 || b.cross || b.eta<Infinity) continue;
+              const x=b.x-t.x,z=b.z-t.z,d2=x*x+z*z;
+              if (d2<.25 || d2>radius*radius || x*fx+z*fz<.26*Math.sqrt(d2)) continue;
+              const vx=b.vx-t.vx,vz=b.vz-t.vz,v2=vx*vx+vz*vz;
+              if (v2<.64) continue;
+              const eta=-(x*vx+z*vz)/v2;
+              if (eta<.08 || eta>1.55) continue;
+              const miss=(x+eta*vx)**2+(z+eta*vz)**2;
+              if (miss>1.15**2 || (time<last.until && b.id!==last.peer)) continue;
+              const score=miss+.34*eta;
+              if (score>best || (score===best && b.id>=peer.id)) continue;
+              best=score;
+              peer=b;
+            }
+          }
+        }
+        if (peer) {
+          if (time>=last.rest) {
+            stats.encounters++;
+            last.peer=peer.id;
+            last.until=time+.74;
+            last.rest=time+1.9;
+          }
+          const x=peer.x-t.x,z=peer.z-t.z;
+          const angle=Math.atan2(x*fz-z*fx,x*fx+z*fz);
+          target=Math.max(-.54,Math.min(.54,angle))*.84*smooth((last.until-time)/.22);
+        }
+      }
+      last.yaw+=(target-last.yaw)*(1-Math.exp(-delta*(target?10:7)));
+      last.at=time;
+      last.epoch=epoch;
+    }
+    if (Math.abs(last.yaw)>.006)
+      return [head+last.yaw*(1-Math.abs(head)/.32),posture,smile];
+  }
   function exchange(a,time,head,posture,smile,viewer,owner) {
     const id=a.npc?.uuid;
     const talking=a.talkT>0 && a.w;
@@ -352,13 +434,26 @@ export function installDetail({budget,origin}) {
     const alert=t?.epoch===epoch && t.id===id && (Math.abs(t.look)>.006 || t.cross>0);
     if (budget.level>=2 && viewer && Number.isFinite(time) && !alert) {
       const answer=exchange(actor,time,head,posture,smile,viewer,owner);
-      if (answer) { gestures.delete(actor); return answer; }
+      if (answer) {
+        if (t) t.passing=null;
+        gestures.delete(actor);
+        return answer;
+      }
     } else exchanges.delete(actor);
     if (!Number.isFinite(time) || actor.ab || actor.kdT>0 || actor.sit ||
         actor.wv>0 || actor.say || actor.chat || actor.nodWeight>0 || actor.gaitMode<0 ||
         Math.abs(smile)>=.65 || Math.abs(head)>.32) {
+      if (t) t.passing=null;
       gestures.delete(actor);
       return;
+    }
+    if (t?.epoch===epoch && t.id===id && budget.level>=2) {
+      if (alert || !viewer || occupied(actor) || actor.shv || actor.xg || actor.st?.peer ||
+          actor.talkT>0 || actor.lauW>0 || actor.gaitMode===2) t.passing=null;
+      else {
+        const glance=passing(t,time,viewer,owner,head,posture,smile);
+        if (glance) return glance;
+      }
     }
     if (alert && !t.cross && !occupied(actor) && !actor.xg && !actor.st?.peer) {
       const weight=(1-Math.abs(head)/.32)*(1-Math.abs(smile)/.65);

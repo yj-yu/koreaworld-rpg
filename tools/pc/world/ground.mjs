@@ -6,6 +6,8 @@ import { ChunkCollider, createDeckSampler, decodeSurfaceTile, initTerrainOvervie
 import { cgcFloorAt } from '../../../src/cheonggyecheon.js';
 import { manifest, openMap, validTile } from './terrain.mjs';
 import { localWorker } from './local-worker.mjs';
+import { landmarkContacts } from './landmark-contacts.mjs';
+import { northSeatContacts } from './north-seats.mjs';
 
 // Run once per isolated game process. The web streamer has module-level
 // tile caches. A headless session holds a separate cache of decoded cells.
@@ -14,12 +16,15 @@ export async function openGround() {
   const map = await openMap(), collider = new ChunkCollider(), chunks = new Map(), tiles = new Map();
   let closed = false, locked = false, revision = 0;
   const deckHeightAt=createDeckSampler(chunks,()=>revision);
-  let contacts;
+  const seats=northSeatContacts(collider);
+  let contacts,sites;
   function close() {
     if (closed) return;
     closed = true;
     contacts?.();
     contacts=undefined;
+    sites?.clear();
+    seats.close();
     map.restore();
     for (const [key,value] of Object.entries(previous)) {
       if (value === undefined) delete globalThis[key];
@@ -36,9 +41,15 @@ export async function openGround() {
       const cx=Math.floor(x/CHUNK_SIZE), cz=Math.floor(z/CHUNK_SIZE);
       const origin=cx+','+cz;
       if (!validTile(Math.floor(x/S),Math.floor(z/S))) throw Error('Outside the atlas');
-      if (origin===centre) return;
       locked = true;
       try {
+        // A seat can enter the original interaction range before the next
+        // terrain cell does. Do not rebuild colliders from the render mesh.
+        if (origin===centre) {
+          const loading=seats.move(x,z);
+          if (loading) { await loading; checkOpen(); }
+          return;
+        }
         const wanted = new Set(), needed = new Set();
         for (let i=cx-1;i<=cx+1;i++) for (let j=cz-1;j<=cz+1;j++) {
           const key=i+','+j, a=Math.floor(i*CHUNK_SIZE/S), b=Math.floor(j*CHUNK_SIZE/S);
@@ -71,6 +82,8 @@ export async function openGround() {
           chunks.delete(key);
         }
         for (const key of tiles.keys()) if (!needed.has(key)) tiles.delete(key);
+        await sites.load(needed,checkOpen);
+        checkOpen();
         const north=map.korea.north;
         if (!contacts && north?.sites?.length) {
           const {openLandmarks}=await import('./north.mjs');
@@ -78,6 +91,8 @@ export async function openGround() {
           contacts=openLandmarks(north.sites).contacts(collider,north);
         }
         contacts?.(needed);
+        const loading=seats.move(x,z);
+        if (loading) { await loading; checkOpen(); }
         revision++;
         centre=origin;
       } finally {
@@ -86,6 +101,7 @@ export async function openGround() {
     }
     let centre;
     const tileAt = (x,z) => tiles.get(Math.floor(x/S)+','+Math.floor(z/S));
+    sites=landmarkContacts(collider,heightAt,(x,z)=>!!tileAt(x,z));
     function heightAt(x,z) {
       const t=tileAt(x,z);
       if (!t) throw Error('Load physics before moving to '+x+','+z);
@@ -108,7 +124,7 @@ export async function openGround() {
     function surfaceAt(x,z,y=Infinity,step=2.8) {
       const ground=heightAt(x,z);
       const hit=pickY(ground,collider.roadAt(x,z,y+step,y),y);
-      return Math.max(ground,pickY(hit,deckHeightAt(x,z,y,step),y));
+      return Math.max(ground,sites.platformAt(x,z,y,step),pickY(hit,deckHeightAt(x,z,y,step),y));
     }
     const streamer={
       korea:map.korea,deckHeightAt,

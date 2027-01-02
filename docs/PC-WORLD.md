@@ -346,6 +346,22 @@ Derive PC models from the original game when the road or pavement layout changes
 - Use `npm run pc:art -- fixtures/bus-canopy --detail` for an editable GLB and registration template. The same command accepts `fixtures/campus-led`, `fixtures/street-led` and `fixtures/alley-led`. Keep the axes, bounds and pivot. Save art as `out/pc/actors/ultra/fixtures/bus-canopy.glb`. Fill in credit and licence and add the entry in `tools/pc/variants.json`. For a native static mesh include the `package` path in `tools/pc/unreal-variants.json`. Run `npm run pc:sync -- --target unreal`. The generated detail and base remain available without a custom GLB.
 - `npm run test:pc-stops` checks compatibility and rejection cases without a browser. `npm run test:pc-stops -- --sanitize --art --visit` checks both roof lights, the board, glyphs and the campus arms with Playwright Chromium. Inspect old and new packs, glass in daylight and at night, boarding and sign orientation in Unreal separately.
 
+### 상점 간판
+
+`tools/pc/world/visits.mjs`는 지역 표본을 만들 때 원작의 `planChunkSigns`가 선택한 간판을 그린다. 상호, 서체, 보조 문구와 설치 위치는 원작을 따른다. 모양, 노후도와 조명은 추정값이다. `Regions/<x>_<z>.ksg`에는 이 타일의 입체 면과 글자 마스크만 들어간다. `Index.json`의 `signs`는 파일의 SHA-256 값이며 파일이 없으면 `null`이다. 기존 지형과 충돌, 상점 내부 업종 정보는 유지한다.
+
+처음에는 Playwright Chromium으로 로컬 사전 `out/pc-sync/signs.kgd`를 만든다. 설치 경로가 다르면 `CHROME_PATH`를 지정한다. 플레이 중에는 지역 작업자가 필요할 때 사전을 한 번 읽고 가까운 타일의 글자만 푼다. 다른 빌드 폴더의 사전은 `KOOP_SIGN_BOOK`으로 지정한다. 사전이 없거나 오래되면 기존 상점을 유지한다. 표현할 수 없는 글자가 있으면 해당 간판을 통째로 생략한다. 글꼴 설치를 바꾼 뒤에는 `KOOP_REBUILD=1`로 표본을 다시 만든다.
+
+사전은 기기별 로컬 캐시다. 원작의 [일곱 서체와 아이콘](../public/data/sign-fonts/OFL.txt)은 SIL OFL 1.1을 따른다. 기본 글꼴은 기기에 따라 다르다. 사전과 시스템 글꼴 파일은 배포물에서 제외한다. 타일을 배포하기 전에 대체 글꼴과 상호별 권리를 확인하고 [출처](../NOTICE)를 유지한다. `node tests/pc-signs.mjs`는 브라우저 없이 실행한다. `--paint --country --visit`을 추가하면 글꼴, 17개 지역 표본, 이탈과 재방문을 검사한다.
+
+### Shop signs
+
+During inspection builds, `tools/pc/world/visits.mjs` draws the signs selected by the game's `planChunkSigns`. The game supplies the shop name, typeface, secondary line and mount. Construction, weathering and light output are estimates. `Regions/<x>_<z>.ksg` contains only this tile's sign geometry and masks. The `signs` field in `Index.json` holds its SHA-256 digest or `null` for an absent file. Existing terrain, collisions and shop interiors are unchanged.
+
+The initial bake uses Playwright Chromium to make a private `out/pc-sync/signs.kgd` cache. Set `CHROME_PATH` for a custom executable. Each live region worker reads the compressed book once on demand and inflates just the glyphs needed by a near tile. Use `KOOP_SIGN_BOOK` for a book in another build folder. Missing or stale books leave the existing shops in place. Live play omits an entire board if a character is unavailable. Rebuild visits with `KOOP_REBUILD=1` after changing installed fonts.
+
+Keep the book and system font files out of distribution. The game's [seven lettering and icon subsets](../public/data/sign-fonts/OFL.txt) use SIL OFL 1.1. The default face varies by computer. Review fallback font and sign rights before distributing tiles and preserve [attribution](../NOTICE). Run `node tests/pc-signs.mjs` without a browser. Add `--paint --country --visit` to check the original fonts, all 17 sample areas, departure and return.
+
 ## PC detail
 
 ### PC에서 더 멀리 내다보기
@@ -387,29 +403,39 @@ node tools/pc/world/test-city.mjs --profile full --all
 
 언리얼 개발판의 `pc:link`와 `pc:drive`는 실행 중인 게임의 위치와 시선 방향으로 다음 구역의 우선순위를 정한다. `pc:dev`도 이 경로를 사용한다. `--radius`는 가장 가까운 단계의 반경이다. 기본값은 1 km이다. 한 구역은 1 km 정사각형이며 아래 반경은 동서와 남북에 각각 적용한다. 중심 구역은 항상 포함한다.
 
-| 설정 / Profile | 지형 개요 / Relief | 건물과 도로 / District | 상세 거리 / Streets |
-|---|---:|---:|---:|
-| shared | 꺼짐 / off | 꺼짐 / off | --radius |
-| mini | 4 km | 2 km | --radius |
-| full | 8 km | 3 km | --radius |
-| ultra | 12 km | 5 km | --radius |
+| 설정 / Profile | 지형만 표시 / Terrain only | 지형과 윤곽 / Vista | 건물과 도로 / District | 상세 거리 / Streets |
+|---|---:|---:|---:|---:|
+| shared | 꺼짐 / off | 꺼짐 / off | 꺼짐 / off | --radius |
+| mini | 12 km | 4 km | 2 km | --radius |
+| full | 16 km | 8 km | 3 km | --radius |
+| ultra | 20 km | 12 km | 5 km | --radius |
 
-- 먼 산은 서울 100 m 지형과 전국 개요를 읽는다. 서울의 원경 건물은 웹과 같은 위치, 방향, 크기, 색을 쓴다. 큰 랜드마크는 설치된 팩에서 찾는다. 서울 밖의 일반 건물은 중간 단계를 불러올 때 나타난다. 원경 지형과 창문 배치는 추정이다.
+- 먼 산은 서울 100 m 지형과 전국 개요를 읽는다. 서울의 원경 건물은 웹과 같은 위치, 방향, 크기, 색을 쓴다. 큰 랜드마크는 설치된 팩에서 찾는다. 기존 원경 자료가 없는 지역은 원본 게임의 도로와 랜드마크 배제 규칙을 거친 건물에서 높은 건물과 큰 건물을 골라 윤곽을 표시한다. 원경 지형, 건물 윤곽, 색과 창문 배치는 추정이다.
+- 원경 표고를 미리 받으려면 저장소에서 `node tools/pc/world/prepare-horizon.mjs --country --download`를 실행한다. `--country`를 빼면 17개 검수 지역 주변만 받는다. 다시 실행하면 검증된 파일은 건너뛴다. `--download`를 빼면 로컬 검사만 한다. 게임은 네트워크 요청 없이 `out/pc-sync/terrain`에서 원작과 같은 Terrarium 줌 10 타일을 읽는다. 파일이 없으면 전국 2 km 개요를 유지하고, 지형 조각이 있는 곳에는 기존 30 m 표고를 우선 적용한다. 이미 표시 중인 지역은 벗어났다가 다시 불러올 때 갱신된다.
+- [AWS 공개 지형 자료](https://registry.opendata.aws/terrain-tiles/)의 Mapzen Terrain Tiles를 사용한다. SRTM, GMTED2010은 미국 지질조사국, ETOPO1은 미국 해양대기청 제공이다. 각 표고 파일 옆에 원본 주소, 취득일과 [출처 표기 안내](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)를 보관한다. 40 m 지표 분류와 해역 판정은 원작의 ESA WorldCover 2021 기반 자료(CC BY 4.0)를 쓴다.
+- 지형만 표시하는 외곽은 원래 100 m 지형에서 높이, 법선, 색과 해안 정보를 가져온다. 완만한 곳에서는 일부 점만 쓰고 지형이 급변하는 곳과 해안은 더 세밀하게 잇는다. 검수 장면은 중심 다섯 칸까지 건물과 지형을 함께 넣고 스무 칸까지 지형을 잇는다. 실시간 외곽은 타일 중심이 바뀔 때만 다시 만든다. 한 칸 이동 시 새 원경이 도착할 때까지 한 줄을 겹쳐 표시한다. 고공이나 날씨가 맑은 곳에서는 최종 경계가 보일 수 있다.
+- `node tests/pc-relief.mjs --loaded`로 준비된 표고와 원작을 대조하고, `node tests/pc-vista.mjs --worker`로 배경 로딩 순서와 이탈 시 정리를 검사한다. `node tests/pc-horizon.mjs --atlas out/pc-ue/Unreal`은 검수 지역의 10 m와 100 m 경계, 건물, 바다를 확인한다.
 - 중간 단계는 웹의 `chunk-worker.js`에 같은 지형, 도로, 건물 데이터를 건넨다. 지형 경계와 수변 삼각형을 보호하고 수면과 수심 채널을 보존한다. 전체 지형과 개요의 해상도가 다르므로 단계 변경 시 산의 윤곽이 달라질 수 있다.
 - 이웃이 고해상도로 바뀌면 `KoopEdges.h`가 맞닿은 개요 지형에만 세밀한 경계점을 추가한다. 모서리를 공유하는 최대 네 구역은 같은 꼭짓점을 쓴다. 이웃을 비우면 보관한 원본에서 다시 만든다. 물, 도로와 건물에는 이 보정을 적용하지 않는다.
 - `npm run test:pc-scenery -- --sweep --sanitize`는 산지, 해안과 도심 30곳에서 이웃 여덟 방향의 256가지 조합을 확인한다. 접합 후 높이, 삼각형의 방향과 면적, 해제 후 원본 복원을 검사한다. 측정 범위는 실제로 검사한 경계에 한한다.
-- `Vista`, `District`, `Regions`는 매 실행의 임시 폴더다. 완성된 상위 단계가 하위 단계를 대체한다. 새 세션에 이전 파일을 복사하지 않는다. 이 자료는 렌더링 전용이다. 게임의 이동 가능 영역이나 충돌, NPC와 생활 기록은 원래 게임이 결정한다.
+- `r.KOOP.ReliefTransition` 기본값 1은 도로, 건물과 수면이 없는 원거리 지형의 높이 차가 12 m 이상일 때 한 묶음씩 0.6초 동안 보간한다. 근접, 급한 구역 교체나 위치 이동 시 상세 지형을 즉시 표시한다. 0은 보간을 끄고, 2는 `KOOP_RELIEF`에 생략 사유와 프레임별 시간을 기록한다. `KOOP_HORIZON`은 외곽의 삼각형 수와 읽기, 등록 시간을 남긴다. `node tests/pc-relief-blend.mjs --country --motion`은 원작 이동과 독립 C++ 검사다. GPU 시간은 별도로 측정한다.
+- `Horizon`, `Vista`, `District`, `Regions`는 매 실행의 임시 폴더다. 완성된 상위 단계가 하위 단계를 대체한다. 새 세션에 이전 파일을 복사하지 않는다. 이 자료는 렌더링 전용이다. 게임의 이동 가능 영역이나 충돌, NPC와 생활 기록은 원래 게임이 결정한다.
 - `npm run test:pc-scenery -- --country`로 여섯 지점과 서울에서 제주로의 전환을 검사한다. C++ 판독기와 원본을 확인하는 검사다. 언리얼 편집기에서 실내 출입, 비행, 실제 화면과 프레임 시간도 따로 검토한다.
 
 ### Distant terrain and districts
 
 In Unreal Development sessions, `pc:link` and `pc:drive` prioritise streaming by the player's location and view direction. `pc:dev` uses these paths too. The table above gives square radii on each axis in 1 km tiles. The centre is always included. `--radius` sets the street radius and defaults to 1 km.
 
-- Start with the 100 m Seoul relief and national overview. Use the web skyline's transforms and colours in Seoul. Large landmarks come from installed models. Outside Seoul, ordinary buildings arrive with the district pass. Distant terrain and window layouts are estimates.
+- Start with the 100 m Seoul relief and national overview. Use the web skyline's transforms and colours in Seoul. Large landmarks come from installed models. Where there is no baked skyline, select tall and prominent buildings after the game's road and landmark exclusions. Distant terrain, building silhouettes, colours and window layouts are estimates.
+- To prepare elevation offline, run `node tools/pc/world/prepare-horizon.mjs --country --download` from the repository. Omit `--country` to cover just the 17 inspection areas. Reruns skip verified files. Omit `--download` for a local check only. The game reads the same Terrarium zoom 10 samples from `out/pc-sync/terrain` without network requests. Missing tiles fall back to the national 2 km overview. Existing 30 m elevation patches take precedence where available. Resident scenery updates after eviction and a revisit.
+- Mapzen Terrain Tiles come from [AWS Open Data](https://registry.opendata.aws/terrain-tiles/). SRTM and GMTED2010 are courtesy of the U.S. Geological Survey. ETOPO1 comes from the National Oceanic and Atmospheric Administration. Each elevation tile has a local receipt with its source URL, access date and [attribution guidance](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). The game supplies 40 m land cover and marine classification derived from ESA WorldCover 2021 (CC BY 4.0).
+- The outer surface takes its elevations, normals, colours and coastal masks from the existing 100 m terrain. It retains extra samples at the shore and on sharp slopes. The inspection scenes include buildings within five tiles of the centre and terrain out to twenty. Live play rebuilds the outer surface only on a change of centre tile. A one-tile overlap covers the wait after a single step. High or clear views may still reveal the outer limit.
+- Run `node tests/pc-relief.mjs --loaded` to compare prepared elevations with the game and `node tests/pc-vista.mjs --worker` to test background priority and eviction. Run `node tests/pc-horizon.mjs --atlas out/pc-ue/Unreal` for the 10 m and 100 m joins, buildings and sea in the inspection regions.
 - The middle pass uses the original `chunk-worker.js`, buildings, roads and ground. Keep boundary and shoreline vertices, the water surface and depth channels. Silhouettes may shift when switching from coarse relief to the measured grid.
 - When a neighbour streams in at higher resolution, `KoopEdges.h` adds the matching edge samples to the adjacent relief only. Up to four tiles agree on each corner. Rebuild from the original grid on eviction. Water, roads and buildings keep their own meshes.
 - Run `npm run test:pc-scenery -- --sweep --sanitize` to check 256 neighbourhoods at each of 30 coastal, mountain and city sites. Check the shared heights, winding, nonzero area and restoration after eviction. Results cover only the sampled boundaries.
-- Each session owns temporary `Vista`, `District` and `Regions` folders. A complete higher tier replaces the earlier mesh. Never copy these caches across sessions. The game owns travel limits, collision, residents and life records. These meshes are visual only.
+- At its default of 1, `r.KOOP.ReliefTransition` blends one group of distant tiles over 0.6 seconds for height changes of at least 12 m on terrain clear of buildings, roads and water meshes. A nearby arrival, higher priority replacement or centre change finishes the transition immediately. Use 0 to disable and 2 to log skips and frame costs under `KOOP_RELIEF`. `KOOP_HORIZON` reports outer triangle counts and read and registration time. Run `node tests/pc-relief-blend.mjs --country --motion` for original movement and standalone C++ checks. Measure GPU times separately.
+- Each session owns temporary `Horizon`, `Vista`, `District` and `Regions` folders. A complete higher tier replaces the earlier mesh. Never copy these caches across sessions. The game owns travel limits, collision, residents and life records. These meshes are visual only.
 - Run `npm run test:pc-scenery -- --country` for six sites and a transfer from Seoul to Jeju. This checks the data and C++ reader. Review interiors, flight, image quality and frame time separately in Unreal.
 
 <a id="resident-day-replay"></a>

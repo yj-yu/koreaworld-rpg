@@ -72,28 +72,44 @@ export async function enableCloseups() {
 // The camera may move faster than an outfit can be fitted. Only the
 // latest occupants own slots. There is one active bake and no work queue.
 // A release invalidates all three companion files by revision immediately.
-export function closeups(folder,session,quality,make=dresser) {
-  const limit=quality==='ultra'?3:quality==='full'?1:0;
+export function closeups(folder,session,quality,make=dresser,maxSlots=3) {
+  const limit=Math.min(maxSlots,quality==='ultra'?3:quality==='full'?1:0);
   if (!limit) return;
   const slots=Array.from({length:limit},(_,i)=>({folder:join(folder,'Close'+i)}));
   let previous='',closed=false;
   const owns=token=>slots.find(s=>s.token===token);
   function reset(s) {
     if (s.token) s.worker?.set(null);
-    s.token=s.index=s.when=s.started=undefined;
+    s.token=s.index=s.when=s.started=s.walk=s.displayed=s.actor=undefined;
   }
   return {
-    async advance(frame,now,read,allow=true) {
+    async advance(frame,now,read,allow=true,features={}) {
       if (closed) throw Error('Closed closeups');
       const candidates=frame?.player.mode==='walk' && !frame.player.inside ? frame.candidates??[] : [];
       const choices=candidates.filter(([,key,d])=>d<(owns(key)?17:13))
-        .map(([index,token,d])=>({index,token,score:d-(owns(token)?1.8:0)}))
+        .map(([index,token,d,edge=0])=>{
+          const slot=owns(token);
+          // Once fitting has started, use the existing four-metre entry
+          // and exit gap as hysteresis on capable local clients. Recently
+          // crossed walkers no longer evict one another on every step.
+          const keep=features.compact && (slot?.worker?.busy || slot?.worker?.ready);
+          return {index,token,score:d+edge-(keep?4:slot?1.8:0)};
+        })
         .sort((a,b)=>a.score-b.score || a.token-b.token).slice(0,limit);
       for (const s of slots) if (!choices.some(c=>s.token===c.token)) reset(s);
       for (const {index,token} of choices) {
         const s=owns(token)??slots.find(x=>!x.token);
         if (!s.token) { s.token=token;s.when=now; }
         s.index=index;
+        // A stop or run has its own rows and must not restart the fitting.
+        // Keep the same identity and colours across a new source walk.
+        if (features.walks) {
+          const id=frame.walks?.find(row=>row[0]===index)?.[1];
+          if (id && id!==s.walk) {
+            s.walk=id;
+            if (s.started) {s.started=false;s.when=now;}
+          }
+        }
       }
       if (allow && !slots.some(s=>s.worker?.busy)) {
         for (const {token} of choices) {
@@ -110,7 +126,7 @@ export function closeups(folder,session,quality,make=dresser) {
                 mkdirSync(s.folder,{recursive:true,mode:0o700});
                 s.worker=make(s.folder,session,'full');
               }
-              s.worker.follow(look.base,{},look.look);
+              s.worker.follow(look.base,{},look.look,{walk:s.walk,compact:!!features.compact});
             } catch {
               console.warn('기존 시민 모델 유지 / Keeping the original citizen');
             }
@@ -120,8 +136,17 @@ export function closeups(folder,session,quality,make=dresser) {
       }
       const near=[];
       for (const [slot,s] of slots.entries()) {
-        if (s.token && s.worker?.ready)
-          near.push([s.index,slot,s.worker.ready,frame.actors[s.index][0]]);
+        if (!s.token) continue;
+        const id=frame.actors[s.index][0];
+        if (s.worker?.ready) {
+          s.displayed=s.worker.ready;
+          s.actor=id;
+        }
+        // A new walk clip for the same unchanged outfit can be fitted
+        // while the previous one remains visible. Never cross an actor,
+        // wardrobe token, departure or failed job with this revision.
+        const revision=s.worker?.ready || (features.compact && s.actor===id && s.worker?.busy && s.displayed);
+        if (revision) near.push([s.index,slot,revision,id]);
       }
       near.sort((a,b)=>a[0]-b[0]);
       if (near.length) frame.near=near;

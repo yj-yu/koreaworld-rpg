@@ -1,9 +1,8 @@
 // Optional close-up companion. Keep the KWO1 colours and their original
 // linear byte layout intact. sRGB8 gives hair, lashes and dark fabric
 // many more steps near black. UE unpacks these values before lighting.
-export const surfaces=Object.freeze({
-  base:0,skin:1,lips:2,eyes:3,hair:4,brows:5,metal:6,fabric:7,waterline:8
-});
+import { surfaces } from './person-format.mjs';
+export { surfaces };
 
 export function surface(part) {
   const name=part.name.toLowerCase();

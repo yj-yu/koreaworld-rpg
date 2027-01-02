@@ -31,7 +31,15 @@ class Finish:
         ports['Metallic'].default_value = metal
         ports['Roughness'].default_value = rough
         if glow:
-            ports['Emission Color'].default_value = (*glow, 1)
+            # Older Principled nodes call the colour socket Emission.
+            # New ones start at zero strength, losing the lens in glTF.
+            colour = ports.get('Emission Color')
+            if colour is None:
+                colour = ports['Emission']
+            colour.default_value = (*glow, 1)
+            strength = ports.get('Emission Strength')
+            if strength is not None:
+                strength.default_value = 1.
         self.mesh.materials.append(mat)
         return len(self.mesh.materials) - 1
 

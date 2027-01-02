@@ -4,11 +4,13 @@ import { randomInt } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { frameWriter } from './layers.mjs';
+import { meadowFiles } from './meadow.mjs';
 import { inputState, publish } from './protocol.mjs';
 
 export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) {
   let serial=0, last, fraction=0, heartbeat=-Infinity;
   const layers=frameWriter(folder,session);
+  const meadow=meadowFiles(folder,play.ground);
   const output=join(folder,'Latest.kwf'), input=join(folder,'Keys.kwi');
   const receive=inputState(session,(key,down)=>{
     if (!down) { play.keys.delete(key); return; }
@@ -19,8 +21,10 @@ export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) 
     else play.keys.add(key);
   },play.look,time=>{heartbeat=time;});
   let sent=-Infinity;
-  const write=frame=>{
+  const write=async frame=>{
     play.outfits?.apply(frame);
+    if (play.nearby) await play.nearby.advance(frame,last,layers.canFit,!play.outfits?.busy,layers);
+    if (layers.meadow && play.ground) frame.meadow=await meadow.frame(frame);
     publish(output,layers.write(frame,++serial));
     sent=last;
     return frame;
@@ -47,7 +51,7 @@ export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) 
       // UE suppresses input if its last frame is older than 500 ms.
       // Renew the serial without ticking the world, trips or rewards.
       if (now-sent<250) return null;
-      const initial=!serial, still=write(play.frame());
+      const initial=!serial, still=await write(play.frame());
       return initial ? still : null;
     }
     fraction+=elapsed*.06;
@@ -57,6 +61,7 @@ export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) 
     return write(await play.step(count));
   }
   function release() {
+    meadow.dispose();
     fraction=0;
     heartbeat=-Infinity;
     return receive(null,Infinity,false);

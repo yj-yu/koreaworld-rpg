@@ -15,8 +15,10 @@ import { createBody } from '../../../public/people/pose.js';
 import { createMoves } from '../../../public/people/faces.js';
 import { patternTone,PATTERNS } from '../../../public/people/props.js';
 import { openMotion } from '../../../public/avatar/motion-clips.js';
+import { recordings } from './walk-clips.mjs';
+import { walkingPhone } from './handsets.mjs';
 import { MeshoptSimplifier } from '../../../public/lib/meshopt_simplifier.js';
-import { channels } from './expression.mjs';
+import { channels } from './person-format.mjs';
 
 const root=new URL('../../../public/',import.meta.url),packs=new URL('people-packs/',root).href;
 const bytes=url=>{
@@ -259,7 +261,7 @@ async function open() {
 }
 const triple=(a,i)=>[a[i*3],a[i*3+1],a[i*3+2]];
 
-export async function fitPerson(raw,level='full') {
+export async function fitPerson(raw,level='full',walk=0) {
   const look=checkPerson(structuredClone(raw)),detail=DETAIL[level];
   if (!detail) throw Error('Realistic people need a detailed level');
   const {bank,parts}=await kit();
@@ -428,6 +430,7 @@ export async function fitPerson(raw,level='full') {
   }
 
   if (detail.headOnly) return {head:rigid.map(l=>({name:l.name,index:l.index,colours:l.colours,
+    moves:Object.fromEntries((l.mesh.geometry.morphAttributes.position??[]).map(a=>[a.name,a.array])),
     position:l.mesh.geometry.attributes.position.array,normal:l.mesh.geometry.attributes.normal.array})),h};
 
   // hair: strips with a drawing of strands. Each cell full of hair becomes a ribbon.
@@ -500,6 +503,8 @@ export async function fitPerson(raw,level='full') {
   const actor=createBody(THREE,bank,h),joints=new Float32Array((names.length+27)*12),frame=new THREE.Matrix4();
   const female=look.sex==='f',kid=(look.age??30)<13,old=(look.age??30)>=72;
   const clips={walk:kid?'kid':old?'old':female?'plain2':'plain',run:kid?'runKid':'jog',idle:'stand'};
+  if (walk && bank.clips.has(recordings[walk-1])) clips.walk=recordings[walk-1];
+  const phone=walk ? walkingPhone(bank,walk,h.bones,actor,scale) : undefined;
   function pose(kind,phase) {
     const clip=bank.clips.get(clips[kind]);
     // Unreal repeats the held stand every few seconds: breathe in and back
@@ -524,5 +529,8 @@ export async function fitPerson(raw,level='full') {
       p[i*3]=px;p[i*3+1]=py;p[i*3+2]=pz;n[i*3]=nx*s;n[i*3+1]=ny*s;n[i*3+2]=nz*s;
     }
   };
-  return {body,rigid,pose,place,dispose(){ for (const l of rigid) l.mesh.geometry.dispose(); }};
+  return {body,rigid,pose,place,joints,phone,dispose(){
+    phone?.dispose();
+    for (const l of rigid) l.mesh.geometry.dispose();
+  }};
 }

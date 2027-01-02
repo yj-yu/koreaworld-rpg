@@ -1,12 +1,11 @@
 // Presentation only. Read the same elevation, land cover, skyline, roads,
 // building shapes and night windows as the game. No actors or collisions.
-import { Matrix3,Matrix4,Scene,Vector3 } from 'three';
+import { Scene,Vector3 } from 'three';
 import { Document } from '@gltf-transform/core';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { initTerrainOverview,getTerrainOverview,buildHLODMesh,buildOvMesh,
+import { initTerrainOverview,getTerrainOverview,buildOvMesh,
   fillGridIdx,tCol } from '../../../src/streamer.js';
-import { TERRAIN_TILE_SIZE as side,quadFlip } from '../../../src/chunk-format.js';
-import { windowBuildingSeed,windowUvOffset } from '../../../src/night-windows.js';
+import { TERRAIN_TILE_SIZE as side,quadFlip,quadH } from '../../../src/chunk-format.js';
 import { encodeMesh } from '../ue-mesh.mjs';
 import { shoreChannels } from '../surface.mjs';
 import { writeCurrents } from '../current.mjs';
@@ -15,13 +14,18 @@ import { bundle } from './region.mjs';
 import { placements,landmarks } from './landmarks.mjs';
 import { tileGeometry } from './tile-geometry.mjs';
 import { forest } from './trees.mjs';
+import { treeClearance } from './tree-clearance.mjs';
 import { localWorker } from './local-worker.mjs';
 import { readFileSync } from './build-inputs.mjs';
+import { bakedSkyline,regionalTile,skylineMesh } from './horizon-city.mjs';
+import { horizonRelief } from './horizon-relief.mjs';
+import { northernRelief } from './horizon-north.mjs';
+import { coastChannels } from './coast.mjs';
+import { landcover } from './landcover.mjs';
 
 const read=file=>readFileSync(new URL('../../../public/'+file,import.meta.url));
 const data=file=>Uint8Array.from(read(file)).buffer;
 const silhouettes=new Set(landmarks.filter(site=>site.height>=32 || site.radius>=55).map(site=>site.id));
-const key=(x,z)=>x+'_'+z;
 const up=new Vector3(0,1,0);
 
 // A narrow stream often falls between the vertices of the 10 m grid.
@@ -30,6 +34,8 @@ const up=new Vector3(0,1,0);
 export function protectedVertices(mesh,land) {
   const {pos,lake}=mesh;
   const locks=new Uint8Array(pos.length/3);
+  if (mesh.coast) for (let i=0;i<locks.length;i++)
+    if (Math.abs(mesh.coast[2*i])<15) locks[i]=1;
   if (!lake?.idx.length) return locks;
   const grid=101, step=side/(grid-1);
   if (pos.length!==grid*grid*3) return locks.fill(1);
@@ -58,16 +64,16 @@ export async function simplifyTerrain(mesh,land) {
   const [remap,count]=MeshoptSimplifier.compactMesh(tri);
   function take(source,stride) {
     if (!source) return;
-    const dest=new Float32Array(count*stride);
+    const dest=new source.constructor(count*stride);
     for (let i=0;i<remap.length;i++) if (remap[i]<count)
       for(let j=0;j<stride;j++) dest[remap[i]*stride+j]=source[i*stride+j];
     return dest;
   }
   return {pos:take(pos,3),norm:take(norm,3),col:take(col,3),
-    shore:take(land,2),idx:tri,error};
+    shore:take(land,2),coast:take(mesh.coast,2),landcover:take(mesh.landcover,1),idx:tri,error};
 }
 
-function overview(map) {
+function overview(map,folder) {
   // Take Seoul samples from the original 100 m mesh, including diagonals
   // along the water. Elsewhere sample the game's national relief.
   const scene=new Scene(),ov=getTerrainOverview(),cell=ov.cell;
@@ -81,13 +87,23 @@ function overview(map) {
       return j*ov.nx+i;
     return -1;
   };
-  function height(x,z) {
-    const a=sample(x,z);
-    return a>=0?attr.position.getY(a):map.korea.macroHeightAt(x,z)-3.2;
-  }
-  return (tx,tz)=>{
+  const region=horizonRelief(manifest.origin,map.korea,folder),north=northernRelief(map);
+  const water=(x,z)=>north.water(x,z)??region.water(x,z);
+  function ground(tx,tz,blend) {
     const pos=new Float32Array(3*n*n),col=new Float32Array(pos.length),norm=new Float32Array(pos.length);
     const cv=new Uint8Array(n*n),heights=new Float32Array(n*n),gc=[],p=new Vector3();
+    const halo=2,w=n+2*halo,ox=tx*side,oz=tz*side;
+    const local=sample(ox,oz)>=0 && sample(ox+side,oz+side)>=0;
+    const cover=new Uint8Array(w*w),grid=new Float32Array(w*w);
+    if (!local) {
+      region.begin(ox,oz);
+      for (let j=0;j<w;j++) for (let i=0;i<w;i++) {
+        const x=ox+(i-halo)*cell,z=oz+(j-halo)*cell,k=j*w+i,a=sample(x,z);
+        if (a>=0) {grid[k]=attr.position.getY(a);cover[k]=ov.cover[a];continue;}
+        const raw=map.korea.north && north.point(x,z);
+        [grid[k],cover[k]]=raw??region.point(x,z,blend?.(x,z)??1);
+      }
+    }
     for(let j=0;j<n;j++) for(let i=0;i<n;i++) {
       const x=tx*side+i*cell,z=tz*side+j*cell,k=j*n+i,a=sample(x,z);
       if (a>=0) {
@@ -95,10 +111,10 @@ function overview(map) {
           dest.set(source.array.subarray(a*3,a*3+3),k*3);
         heights[k]=ov.heights[a];cv[k]=ov.cover[a];
       } else {
-        const y=height(x,z);
-        cv[k]=map.korea.macroCoverAt(x,z);heights[k]=y;
-        const dx=height(x+cell,z)-height(x-cell,z),dz=height(x,z+cell)-height(x,z-cell);
-        pos.set([x,cv[k]===3?-4.4:y,z],3*k);
+        const q=(j+halo)*w+i+halo,y=grid[q];
+        cv[k]=cover[q];heights[k]=y;
+        const dx=grid[q+1]-grid[q-1],dz=grid[q+w]-grid[q-w];
+        pos.set([x,y,z],3*k);
         if (cv[k]===3) up.toArray(norm,3*k);
         else p.set(-dx,2*cell,-dz).normalize().toArray(norm,3*k);
         tCol(col,3*k,cv[k],Math.hypot(dx,dz)/(2*cell),y+3.2,x,z,
@@ -107,54 +123,33 @@ function overview(map) {
     }
     const idx=new Uint32Array(6*(n-1)*(n-1));
     fillGridIdx(idx,n-1,n-1,(i,j)=>quadFlip(heights,cv,j*n+i,n));
-    return {pos,col,norm,idx};
+    const coast=local ? undefined : coastChannels({pos},{cover,n:w,cell,halo},map.korea.north?water:region.water,manifest.origin);
+    return {pos,col,norm,idx,coast,landcover:landcover({cover:cv,n})};
+  }
+  return Object.assign(ground,{prepare:north.prepare});
+}
+
+// The authored HLOD keeps its own centres, heights, yaws and paint.
+// Use the very same visible five faces as the inspection renderer.
+function skyline(ground) {
+  const baked=bakedSkyline(manifest);
+  return (tx,tz,relief)=>{
+    const blocks=baked(tx,tz);
+    if(!blocks?.length) return null;
+    relief??=ground(tx,tz);
+    return skylineMesh(blocks,tx*side,tz*side,reliefHeight(relief),[relief]);
   };
 }
 
-function skyline() {
-  if (!manifest.hlod) return ()=>null;
-  const source=buildHLODMesh(new Scene(),data(manifest.hlod.file));
-  if(!source) return ()=>null;
-  const boxes=source.mesh,tiles=new Map();
-  const v=new Vector3(),m=new Matrix4(),nm=new Matrix3(),c=boxes.instanceColor;
-  for(let i=0;i<boxes.count;i++) {
-    boxes.getMatrixAt(i,m);v.setFromMatrixPosition(m);
-    const id=key(Math.floor(v.x/side),Math.floor(v.z/side));
-    if(!tiles.has(id)) tiles.set(id,[]);
-    tiles.get(id).push(i);
-  }
-  const {position,normal}=boxes.geometry.attributes,order=boxes.geometry.index.array;
-  return (tx,tz)=>{
-    const list=tiles.get(key(tx,tz));
-    if (!list) return null;
-    const count=position.count*list.length;
-    const pos=new Float32Array(3*count),col=new Float32Array(3*count),norm=new Float32Array(3*count);
-    const uv=new Float32Array(2*count),idx=new Uint32Array(order.length*list.length);
-    let start=0,offset=0;
-    for (const i of list) {
-      boxes.getMatrixAt(i,m);nm.getNormalMatrix(m);
-      v.setFromMatrixPosition(m);
-      const seed=windowBuildingSeed(v.x,v.z),kind=Math.round(c.getZ(i)*32768)&7;
-      const office=kind===3 || kind===7;
-      const row=windowUvOffset(seed,office);
-      const a=m.elements,w=Math.hypot(a[0],a[2]),d=Math.hypot(a[8],a[10]);
-      // The overview has no surveyed window bays. Keep the block's
-      // original transform, colour and use, and estimate the grid only.
-      const floors=Math.max(1,Math.round((a[5]-1.5)/(office?3.8:3)));
-      for(let j=0;j<position.count;j++) {
-        const k=start+j;
-        v.fromBufferAttribute(position,j).applyMatrix4(m).toArray(pos,3*k);
-        v.fromBufferAttribute(normal,j).applyNormalMatrix(nm).toArray(norm,3*k);
-        col.set([c.getX(i),c.getY(i),c.getZ(i)],3*k);
-        if (!normal.getY(j)) {
-          uv[2*k]=(normal.getX(j)?(position.getZ(j)+.5)*d:(position.getX(j)+.5)*w)/(office?1.6:2.5);
-          uv[2*k+1]=row+floors*(position.getY(j)*a[5]-1.5)/(a[5]-1.5);
-        }
-      }
-      for (const index of order) idx[offset++]=start+index;
-      start+=position.count;
-    }
-    return {pos,norm,col,uv,idx,buildings:list.length};
+// Overview cells already have a regular grid and an explicit diagonal.
+// Sample it directly instead of indexing the entire tile at street density.
+function reliefHeight({pos,idx}) {
+  const n=Math.sqrt(pos.length/3),width=n-1,step=side/width;
+  return (x,z)=>{
+    if (x<0 || z<0 || x>side || z>side) return;
+    const i=Math.min(width-1,Math.floor(x/step)),j=Math.min(width-1,Math.floor(z/step));
+    const k=j*n+i,a=3*k+1,c=a+3*n,flip=idx[6*(j*width+i)+2]===k+n+1;
+    return quadH(pos[a],pos[a+3],pos[c],pos[c+3],x/step-i,z/step-j,flip);
   };
 }
 
@@ -174,19 +169,31 @@ function geometry(tx,tz) {
   return {add,finish};
 }
 
-export async function openLandscape() {
+export async function openLandscape({terrainFolder}={}) {
   initTerrainOverview(manifest.grid,data(manifest.terrain.overview));
   const map=await openMap();
   let dispatch;
   try {
-    const ground=overview(map),city=skyline();
+    const ground=overview(map,terrainFolder),city=skyline(ground);
     async function render(tx,tz,level) {
       if(!validTile(tx,tz) || ![1,2].includes(level)) throw Error('Invalid landscape request');
       const {add,finish}=geometry(tx,tz);
       if(level===1) {
-        const relief=ground(tx,tz),blocks=city(tx,tz);
+        await ground.prepare(tx,tz);
+        const relief=ground(tx,tz);
         add('relief','terrain',relief);
-        add('skyline','wall',blocks);
+        let blocks=city(tx,tz,relief);
+        if (blocks) add('skyline','wall',blocks,null,[0,0,0]);
+        else {
+          const lots=await regionalTile(manifest,map.korea,tx,tz);
+          if (lots.length) {
+            // Match the owning tile of the later District replacement.
+            // Subtract the origin before rounding to Float32, even on Jeju.
+            const local=lots.filter(b=>Math.floor(b.cx/side)===tx && Math.floor(b.cz/side)===tz);
+            blocks=skylineMesh(local,tx*side,tz*side,reliefHeight(relief),[relief]);
+            add('skyline','wall',blocks,null,[0,0,0]);
+          }
+        }
         const instances=placements(tx,tz,relief).filter(row=>silhouettes.has(row.id));
         return {bytes:finish(),instances,buildings:blocks?.buildings??0};
       }
@@ -197,18 +204,25 @@ export async function openLandscape() {
       add('terrain','terrain',detail,detail.shore);
       add('lake','water',tile.lake,stream);
       dispatch??=await localWorker(manifest);
-      const stands=[];
+      const stands=[],clearance=treeClearance();
       for(let x=2*tx;x<=2*tx+1;x++) for(let z=2*tz;z<=2*tz+1;z++) {
         const cell=await map.cell(x,z,'mid');
-        const chunk=await dispatch({type:'build',id:1,lod:'mid',...cell},'built');
+        const job={type:'build',id:1,lod:'mid',...cell};
+        const chunk=await dispatch(job,'built');
         map.clearTrees(chunk);
         const {trees0Mats,trees1Mats}=chunk;
+        clearance.chunk(chunk,job.ch);
+        clearance.stand(trees0Mats);
+        clearance.stand(trees1Mats);
         if (trees0Mats?.length || trees1Mats?.length) stands.push({x,z,trees0Mats,trees1Mats});
         for(const group of ['road','wall','glass','shop','det'])
           add(group+'_'+x+'_'+z,group,chunk[group]);
       }
       let trees,treeIssue;
-      try { trees=forest(tx,tz,detail,tile.lake,stands); }
+      try {
+        await clearance.finish({tx,tz,map,send:dispatch,lod:'mid'});
+        trees=forest(tx,tz,detail,tile.lake,stands,clearance.hidden);
+      }
       catch (e) { treeIssue=e.message; }
       return {bytes:finish(),instances:placements(tx,tz,tile),trees:trees?.bytes,treeCounts:trees?.counts,treeIssue,
         terrain:detail.idx.length/3,full:tile.idx.length/3,error:detail.error};

@@ -8,6 +8,15 @@
 // every integer up to 2048 exactly. Classify bits before interpolation.
 namespace KoopRoad
 {
+inline bool IsWaterWalk(float Tag)
+{
+    return Tag==-16.f || Tag==-17.f || Tag==-18.f;
+}
+// Long footways use the same five metres per UV unit as the road.
+// Store the whole units and the signed remainder separately before
+// half precision conversion. Lane control W carries the residual.
+inline float WalkHigh(float V) { return std::round(V); }
+
 struct Survey
 {
     float R=0, G=0, B=0;
@@ -16,6 +25,18 @@ struct Survey
     explicit Survey(const KoopGeometry::Vertex& V)
         : R(V.Colour[0]),G(V.Colour[1]),B(V.Colour[2])
     {
+        if (IsWaterWalk(V.Tags[0]))
+        {
+            LineX=V.UV[1]-WalkHigh(V.UV[1]);
+            return;
+        }
+        // Decode while the KWM tag is still float32. A procedural mesh
+        // retains much more precision in metres than in a fraction of 1.
+        if (V.Tags[0]>=1.f && V.Tags[0]<1.5f && V.Tags[1]>4.f)
+        {
+            LineX=(V.Tags[0]-1.f)*64.f;
+            return;
+        }
         const float Alpha=V.Colour[3];
         if (!(Alpha>=0 && Alpha<1)) return;
         if (V.Tags[0]==2.25f) { LineX=(Alpha-.5f)*128; return; }

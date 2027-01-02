@@ -70,10 +70,10 @@ void AKoopController::UpdateRipples()
         TEXT("Hit0"), TEXT("Hit1"), TEXT("Hit2"), TEXT("Hit3"), TEXT("Hit4"), TEXT("Hit5")
     };
     static_assert(UE_ARRAY_COUNT(Keys) == KoopArc::RippleSlots);
-    KoopArc::Ripples(Contacts, Contacts.Num(), Flight, [this](int Slot, double East, double South, double Age)
+    KoopArc::Ripples(Contacts, Contacts.Num(), Flight, [this](int RippleIndex, double East, double South, double Age)
     {
         for (const auto& Mat : RiverMaterials)
-            Mat->SetVectorParameterValue(Keys[Slot], FLinearColor(float(East), float(South), float(Age), 1.f));
+            Mat->SetVectorParameterValue(Keys[RippleIndex], FLinearColor(float(East), float(South), float(Age), 1.f));
     });
 }
 
@@ -119,9 +119,9 @@ void AKoopController::Toss(bool bReplay)
 
 void AKoopController::FollowThrow(float DeltaSeconds)
 {
-    auto* Pawn = GetPawn();
-    if (!Pawn || !Stone || !Drops) return;
-    if (auto* Move = Pawn->GetMovementComponent()) Move->StopMovementImmediately();
+    APawn* Viewer = GetPawn();
+    if (!Viewer || !Stone || !Drops) return;
+    if (auto* Move = Viewer->GetMovementComponent()) Move->StopMovementImmediately();
     const FVector Side = FVector::CrossProduct(Aim, FVector::UpVector);
     FVector Eye = Shore - Aim * 340. + Side * 140. + FVector(0, 0, 265);
     FVector Target = Shore + Aim * 1100. + FVector(0, 0, 40);
@@ -161,7 +161,7 @@ void AKoopController::FollowThrow(float DeltaSeconds)
         Target = FMath::Lerp(Target, P + Aim * 130., Fade);
         if (Flight >= End + 1.65) ResetThrow();
     }
-    Pawn->SetActorLocation(Eye);
+    Viewer->SetActorLocation(Eye);
     SetControlRotation((Target - Eye).Rotation());
     if (Wind >= 0 && FPlatformTime::Seconds() - Wind > WindLimit) Wind = -1.;
     if ((TextInterval -= DeltaSeconds) <= 0)

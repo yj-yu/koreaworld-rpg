@@ -104,8 +104,16 @@ try {
   await move(48,'KeyW');
   await move(4);
   play.keys.clear();
-  await page.evaluate(()=>{ window.__game.keys.clear();window.__game.toggleCar(true); });
-  assert.ok(play.drive('sedan_c'));
+  // A fresh citizen may own a different starter vehicle. Send the exact
+  // same choice to both games before comparing steering, fuel and motion.
+  const car='sedan_c';
+  await page.evaluate(id=>{
+    const g=window.__game;
+    g.keys.clear();
+    g.fleet.selectVehicle(id,true);
+    g.toggleCar(true);
+  },car);
+  assert.ok(play.drive(car));
   await move(1,'KeyW');
   await move(11,'KeyW');
   await move(8,'KeyA','Space');

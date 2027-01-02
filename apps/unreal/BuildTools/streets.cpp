@@ -47,6 +47,32 @@ int main(int argc,char** argv)
     V.Tags[0]=2.25f;
     V.Colour[3]=.5625f;
     assert(KoopRoad::Survey(V).LineX==8);
+    V.Tags[1]=8.25f;
+    V.Colour[3]=1;
+    for (int Mm=0;Mm<=12000;Mm++)
+    {
+        const float Width=Mm*.001f;
+        V.Tags[0]=1.f+Width/64.f;
+        const KoopRoad::Survey Lane(V);
+        assert(std::abs(Lane.LineX-Width)<.000005f && Lane.LineY==0);
+    }
+    V.Tags[1]=.3619f;
+    assert(!KoopRoad::Survey(V).LineX);
+    for (int Tag=-19;Tag<=-15;++Tag)
+    {
+        V.Tags[0]=float(Tag);
+        for (int I=-3200;I<=3200;++I)
+        {
+            V.UV[1]=float(I)*.1139f;
+            const KoopRoad::Survey S(V);
+            if (Tag==-19 || Tag==-15) assert(S.LineX==0);
+            else
+            {
+                assert(S.LineY==0 && S.MarkX==0 && S.MarkY==0 && std::abs(S.LineX)<=.5f);
+                assert(KoopRoad::WalkHigh(V.UV[1])+S.LineX==V.UV[1]);
+            }
+        }
+    }
     std::ifstream F(argv[1],std::ios::binary);
     std::vector<unsigned char> Bytes{std::istreambuf_iterator<char>(F),{}};
     KoopLive::Tile Tile;

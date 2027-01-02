@@ -59,6 +59,17 @@ class Request(BaseHTTPRequestHandler):
             path = unquote(self.path.partition("?")[0][1:], errors="strict") or "index.html"
             if any(p in {"", ".", ".."} for p in path.split("/")) or "\\" in path or "\0" in path:
                 raise KeyError()
+            # The alley planner probes all four nearby cells, including
+            # outside the sparse Seoul layer. An absent cell is empty only
+            # when the verified source index explicitly excludes its key.
+            if path not in self.server.digests and self.server.alley_tiles is not None:
+                cell = re.fullmatch(r"data/parking/p_(-?[1-9][0-9]{0,2}|0)_(-?[1-9][0-9]{0,2}|0)\.bin", path)
+                if cell and "_".join(cell.groups()) not in self.server.alley_tiles:
+                    self.send_response(204)
+                    self.send_header("Cache-Control", "private, no-cache")
+                    self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+                    self.end_headers()
+                    return
             info = self.server.game.getinfo(path)
             digest = self.server.digests[path]
         except (KeyError, ValueError):
@@ -130,6 +141,15 @@ class LocalGame(ThreadingHTTPServer):
             names = self.game.namelist()
             if len(names) != len(self.digests) or set(names) != set(self.digests):
                 raise ValueError("World.zip does not match Contents.json")
+            self.alley_tiles = None
+            index = "data/parked-tiles.json"
+            if index in self.digests:
+                raw = self.game.read(index)
+                if hashlib.sha256(raw).hexdigest() != self.digests[index]:
+                    raise ValueError("Damaged file " + index)
+                tiles = json.loads(raw).get("parking")
+                if isinstance(tiles, str) and tiles:
+                    self.alley_tiles = frozenset(tiles.split(","))
             super().__init__(("127.0.0.1", port), Request)
             self.authority = f"127.0.0.1:{self.server_port}"
         except Exception:

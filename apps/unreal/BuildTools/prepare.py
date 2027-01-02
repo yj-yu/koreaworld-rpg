@@ -18,7 +18,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from review import VIEWS, check_capture
+from review import VIEWS, check_capture, image_info
 import visits
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -191,6 +191,37 @@ def check_districts(directory, paints, textures):
             codes.add(code)
 
 
+def check_library(directory, data, textures):
+    if "surfaceLibrary" not in data and "libraryKey" not in data:
+        return None
+    # width, height, KWT decoder mode and address mode. Only the store
+    # interiors are colour images. Never gamma-correct the packed channels.
+    specs = {"ScanTint": (2048,2048,1,1), "ScanRelief": (2048,2048,1,1),
+             "Turf": (512,512,1,0), "StreetGrain": (512,512,1,0),
+             "StreetPBR": (256,256,1,0), "StreetWear": (512,512,1,0),
+             "RoadAge": (1024,1024,1,0), "ShopRooms": (864,800,0,1),
+             "ExteriorFinish": (1024,1024,1,1)}
+    maps = data.get("surfaceLibrary", {})
+    ensure(set(maps) == set(specs), "Incomplete surface library")
+    revision = []
+    for name in sorted(specs):
+        w,h,mode,address = specs[name]
+        entry = maps[name]
+        digest = entry["hash"]
+        ensure(re.fullmatch("[a-f0-9]{64}", digest) and entry["name"] == "T_1_" + digest[:24],
+               "Invalid surface library name")
+        path = directory / "Textures" / (entry["name"] + ".kwt")
+        raw = path.read_bytes()
+        ensure(len(raw) == 24 + 4*w*h and hashlib.sha256(raw).hexdigest() == digest and
+               struct.unpack_from("<4sIIIII",raw) == (b"KWT1",w,h,mode,address,address),
+               "Incorrect surface library texture " + name)
+        textures[path] = (digest, mode)
+        revision.append(name + "/" + digest)
+    key = hashlib.sha256("|".join(revision).encode()).hexdigest()[:24]
+    ensure(data.get("libraryKey") == key, "Stale surface library revision")
+    return key
+
+
 def check_surface(directory, part, textures):
     slots = {"albedo": 0, "glow": 0, "normal": 2, "orm": 1, "ao": 1}
     maps = part.get("maps")
@@ -347,6 +378,7 @@ def check_pack(directory):
     ids = set()
     paths = set()
     textures = {}
+    library = check_library(directory, data, textures)
     check_districts(directory, data.get("districtPaint", []), textures)
     liveries = data.get("liveries", [])
     ensure(isinstance(liveries, list) and len(liveries) <= 64, "Invalid vehicle paints")
@@ -400,6 +432,21 @@ def check_pack(directory):
                 check_light(part)
                 digest = part["hash"]
                 material = part["material"]
+                uses_maps = material in ("terrain", "road", "wall", "shop", "glass")
+                if material == "prop" and "libraryKey" in part:
+                    ensure(library and variant["tier"] == "detail" and group["id"].startswith("models/heroes/") and
+                           part.get("sourceNode") in [group["id"][14:] + suffix for suffix in ("_panel", "_glow")] and
+                           not part.get("treeWind") and "alpha" not in part and
+                           all(k in ("glow", "orm") and v["uv"] == 0 for k, v in part.get("maps", {}).items()),
+                           "Invalid landmark frontage")
+                    uses_maps = True
+                ensure(part.get("libraryKey") == (library if uses_maps else None), "Stale map material")
+                if "fixtureTint" in part:
+                    ensure(part["fixtureTint"] is True and not uses_maps and material == "prop"
+                           and group["id"] in ("models/wall-ac-unit", "fixtures/wall-unit-pipes",
+                                               "fixtures/wall-unit-hoses", "fixtures/kp-park-bench",
+                                               "fixtures/kp-park-bin") and not part.get("treeWind"),
+                           "Unexpected wall fixture tint")
                 ensure(material in ("prop", "terrain", "road", "wall", "shop", "glass", "det", "water"), "Invalid surface")
                 name = "SM_1_" + material + ("_Both_" if part["twoSided"] else "_Front_") + digest[:24]
                 name += check_surface(directory, part, textures)
@@ -433,7 +480,7 @@ def check_pack(directory):
     for site in data.get("landmarks", []):
         ensure(site["asset"] in ids, "Unresolved landmark model")
         check_light(site, site=True)
-    poses = layout["instances"] + layout["trees"]
+    poses = layout["instances"] + layout["trees"] + layout.get("banks", [])
     ensure(sorted(r["row"] for r in layout["instances"]) == list(range(len(layout["instances"]))), "Missing placement")
     for row in poses:
         ensure(row["asset"] in ids and len(row["location"]) == len(row["scale"]) == 3 and
@@ -461,7 +508,8 @@ def check_pack(directory):
 def scene_materials(project):
     """Mirror the build rule's source digest and the commandlet's material table."""
     source = project / "Source"
-    graph = (source / "KOOPWorldEditor/KoopMaterials.h").read_bytes().decode("utf-8-sig")
+    graph = "\n".join((source / "KOOPWorldEditor" / name).read_bytes().decode("utf-8-sig")
+                      for name in ("KoopMaterials.h", "KoopPasserMaterial.h"))
     revision = hashlib.sha256(graph.replace("\r\n", "\n").encode("utf-8")).hexdigest()[:16].upper()
     table = (source / "KOOPWorld/Public/KoopSurfaces.h").read_text(encoding="utf-8-sig")
     body = re.search(r"\bSceneStyles\s*\[\s*\]\s*=\s*\{([^}]*)\}", table)
@@ -469,7 +517,21 @@ def scene_materials(project):
     names = re.findall(r'TEXT\("([A-Za-z0-9_]+)"\)', body.group(1))
     ensure(names and len(set(names)) == len(names), "Invalid secondary scene material table")
     root = project / "Content/KOOP/Generated/V4"
-    return [root / f"M_V4_{style}_Front_G{revision}.uasset" for style in names]
+    paths = [root / f"M_V4_{style}_Front_G{revision}.uasset" for style in names]
+    paths.append(root / f"M_V4_localSite_Front_G{revision}.uasset")
+    paths.append(root / f"M_V4_siteMask_Front_G{revision}.uasset")
+    paths.append(root / f"M_V4_sign1_Both_Mask500000_G{revision}.uasset")
+    paths.extend(root / f"M_V4_{style}_Both_G{revision}.uasset"
+                 for style in ("nightSky", "star", "siteRoof", "vehicleTint", "meadow", "powerWire",
+                               "localSite", "siteMask", "beacon", "passers", "windTurbine", "turf"))
+    runtime = project / "Content/KOOP/Runtime/World.json"
+    if runtime.is_file():
+        key = json.loads(runtime.read_bytes()).get("libraryKey")
+        if key is not None:
+            ensure(re.fullmatch("[0-9a-f]{24}", key), "Invalid runtime surface key")
+            for style in ("road", "terrain", "wall", "shop", "glass"):
+                paths.append(root / f"M_V4_{style}_Front_G{revision}_L{key}.uasset")
+    return paths
 
 
 def check_scene_materials(project):
@@ -511,6 +573,16 @@ def check_reader(meshes):
                     subprocess.run([str(exe), str(frame.resolve()), str(entry["geometry"].resolve())],
                                    check=True, stdout=subprocess.PIPE)
             print("C++ reader checked every regional frame and mesh")
+            sheets = [entry["signs"] for entry in places.values() if entry.get("signs")]
+            if sheets:
+                subprocess.run([compiler, "-std=c++17", "-O2", str(PROJECT / "BuildTools/signs.cpp"),
+                                "-o", str(exe)], check=True)
+                output = Path(work) / "signs.bin"
+                for sheet in sheets:
+                    raw = sheet.read_bytes()
+                    output.write_bytes(raw[:32] + zlib.decompress(raw[32:]))
+                    subprocess.run([str(exe), str(output), *sheet.stem.split("_")], check=True)
+                print(f"C++ reader checked {len(sheets)} sign sheets")
 
 
 def metrics(values):
@@ -575,18 +647,22 @@ def cinematic():
     return json.loads((PROJECT / "BuildTools/cinematic.json").read_text(encoding="utf-8"))
 
 
+def balanced():
+    return json.loads((PROJECT / "BuildTools/balanced.json").read_text(encoding="utf-8"))
+
+
 def graphics_values(values):
-    names = ["width", "height"] + [item.split()[0] for item in cinematic()["commands"]]
+    names = ["width", "height"] + [item.split()[0] for preset in (cinematic(), balanced()) for item in preset["commands"]]
     return {key: values[key] for key in names if type(values.get(key)) in (int, float) and math.isfinite(values[key])}
 
 
-def read_graphics(log):
+def read_graphics(log, profile="cinematic"):
     size = re.search(r"KOOP_VIEWPORT (\d+)x(\d+)", log)
     ensure(size, "No game viewport measurement. Rebuild the cinematic client.")
     actual = {"width": int(size[1]), "height": int(size[2])}
     actual.update((name, float(value)) for name, value in
                   re.findall(r"KOOP_CVAR ([a-zA-Z.]+)=(-?\d+(?:\.\d+)?)", log))
-    preset = cinematic()
+    preset = balanced() if profile == "balanced" else cinematic()
     expected = {key: float(value) for key, value in (item.split() for item in preset["commands"])}
     for flag in preset["flags"]:
         if flag.startswith(("-ResX=", "-ResY=")):
@@ -595,14 +671,14 @@ def read_graphics(log):
     # but never label the requested dimensions as the observed dimensions.
     for key, value in expected.items():
         if actual.get(key) != value:
-            print("Cinematic override", key, "requested", value, "observed", actual.get(key, "unavailable"))
+            print(profile.title(), "override", key, "requested", value, "observed", actual.get(key, "unavailable"))
     return graphics_values(actual)
 
 
 def presentation(profile):
     preview = ["-windowed"]
-    if profile == "cinematic":
-        preset = cinematic()
+    if profile in ("cinematic", "balanced"):
+        preset = balanced() if profile == "balanced" else cinematic()
         preview.extend(preset["flags"])
         preview.append("-ExecCmds=" + ",".join(preset["commands"]))
     elif profile == "mini":
@@ -615,12 +691,13 @@ def presentation(profile):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["doctor", "editor", "verify", "build", "bake", "smoke", "play", "review",
-                                           "benchmark", "package", "all", "evaluate", "visit"])
-    parser.add_argument("--place", default="seoul")
+                                           "benchmark", "package", "all", "evaluate", "visit", "survey"])
+    parser.add_argument("--place", help="Atlas key, or a comma-separated list for survey (default all)")
     parser.add_argument("--period", choices=["day","evening","night"], default="day")
+    parser.add_argument("--live-samples", type=Path, help="Local survey-live directory with walking snapshots")
     parser.add_argument("--engine", type=Path, help="Installed Unreal root containing Engine/")
     parser.add_argument("--scene", type=Path, default=INPUT)
-    parser.add_argument("--profile", choices=["mini", "full", "cinematic"], default="mini" if SYSTEM == "Darwin" else "full")
+    parser.add_argument("--profile", choices=["mini", "full", "balanced", "cinematic"], default="mini" if SYSTEM == "Darwin" else "full")
     parser.add_argument("--base", action="store_true")
     parser.add_argument("--english", action="store_true")
     args = parser.parse_args()
@@ -673,25 +750,34 @@ def main():
         log.parent.mkdir(exist_ok=True)
         if log.is_file():
             log.replace(log.with_suffix(".previous.log"))
-        run(engine_bin(root), UPROJECT, *flags, *cmd, "-abslog=" + str(log),
-            timeout=3600 if action in ("smoke", "review", "benchmark") else None)
+        # Bounded captures do not need their own local editor tool server.
+        # Leave the interactive editor's listener and preferences alone.
+        isolated = ["-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False"] \
+            if action in ("smoke", "review", "benchmark", "survey") and version[:2] >= [5, 9] else []
+        run(engine_bin(root), UPROJECT, *flags, *isolated, *cmd, "-abslog=" + str(log),
+            timeout=3600 if action in ("smoke", "review", "benchmark", "survey") else None)
         if action != "play":
             marker = {"bake": "KOOP_BAKE_OK", "smoke": "KOOP_VIEW_OK",
-                      "review": "KOOP_CAPTURE_OK", "benchmark": "KOOP_BENCH_OK"}[action]
+                      "review": "KOOP_CAPTURE_OK", "benchmark": "KOOP_BENCH_OK",
+                      "survey": "KOOP_ATLAS_OK"}[action]
             text = log.read_text(errors="replace")
             ensure(marker in text and "KOOP_FAILED" not in text, "Missing success marker in " + log.name)
             ensure(not re.search(r"Failed to compile Material.*M_V[0-9]+_", text, re.I), "Material compilation failed")
-            if args.profile == "cinematic" and action != "bake":
-                return {"graphics": read_graphics(text)}
+            if args.profile in ("cinematic", "balanced") and action != "bake":
+                return {"graphics": read_graphics(text, args.profile)}
         return {}
     if evaluate or args.action in ("all", "build"):
+        # A running editor with the same target name in another workspace can
+        # trigger hot reload on Mac. That leaves UnrealEditor.modules pointing
+        # at an older dylib when the standalone capture process starts.
         run(builder, "KOOPWorldEditor", TARGET, "Development", "-Project=" + str(UPROJECT), "-WaitMutex",
+            *(["-NoHotReload"] if TARGET == "Mac" else []),
             *(["-MaxParallelActions=2"] if args.profile == "mini" else []))
     if evaluate or args.action in ("all", "bake"):
         editor("bake", "-run=KoopBake", "-unattended", "-AllowCommandletRendering")
-    if evaluate or args.action in ("all", "bake", "smoke", "play", "review", "benchmark", "package", "visit"):
+    if evaluate or args.action in ("all", "bake", "smoke", "play", "review", "benchmark", "package", "visit", "survey"):
         check_scene_materials(PROJECT)
-    if evaluate or args.action in ("all", "smoke", "play", "review", "benchmark", "package", "visit"):
+    if evaluate or args.action in ("all", "smoke", "play", "review", "benchmark", "package", "visit", "survey"):
         runtime = PROJECT / "Content/KOOP/Runtime/World.json"
         ensure(runtime.is_file() and runtime.read_bytes() == (pack / "World.json").read_bytes(),
                "Run bake first for this revision")
@@ -704,9 +790,50 @@ def main():
         editor("play", "-game", *preview)
     if args.action == "visit":
         with tempfile.TemporaryDirectory(prefix="KOOP-Visit-") as folder:
-            visits.install(visits.validate(pack),args.place,args.period,Path(folder))
+            visits.install(visits.validate(pack),args.place or "seoul",args.period,Path(folder))
             env.update(KOOP_LINK=folder,KOOP_RADIUS="0")
             editor("play","-game","-KoopLink","-KoopInspect",*preview)
+    if args.action == "survey":
+        tag = uuid.uuid4().hex
+        directory = PROJECT / "Saved" / "KOOP-Atlas" / tag
+        with tempfile.TemporaryDirectory(prefix="KOOP-Atlas-") as folder:
+            views = visits.survey(visits.validate(pack), args.place or "all", args.period, Path(folder), args.live_samples)
+            env.update(KOOP_LINK=folder, KOOP_RADIUS="0")
+            measured = editor("survey", "-game", "-KoopLink", "-KoopInspect", "-unattended",
+                              "-KoopSurvey=" + tag, f"-KoopSurveyCount={len(views)}", *preview)
+        log = (PROJECT / "Saved" / "Koop-survey.log").read_text(errors="replace")
+        rows = re.findall(r"KOOP_ATLAS_FRAME (\d+) tile=(-?\d+),(-?\d+) batches=(\d+) frames=(\d+) "
+                          r"samples=(\d+) meanMs=([\d.]+) p95Ms=([\d.]+) gpuMs=([\d.]+) gpuSamples=(\d+) signs=(\d+)", log)
+        ensure(len(rows) == len(views), "Incomplete atlas review")
+        forests = re.findall(r"KOOP_FOREST (\d+) near=(\d+) block=(\d+) far=(\d+) fixed=(\d+)", log)
+        ensure(len(forests) == len(views), "Missing forest inspection")
+        people = re.findall(r"KOOP_PEOPLE (\d+) outfit=(\d+) rigs=(\d+) faces=(\d+) posed=(\d+) motions=(\d+)", log)
+        ensure(len(people) == len(views), "Missing crowd inspection")
+        for index, (key, record) in enumerate(views.items()):
+            seq, east, south, batches, frames, samples = map(int, rows[index][:6])
+            mean, p95, gpu = map(float, rows[index][6:9])
+            gpu_samples = int(rows[index][9])
+            ensure(samples == frames - 16 and 0 <= gpu_samples <= samples and mean > 0 and p95 > 0,
+                   "Invalid atlas timing for " + key)
+            ensure(seq == index and [east, south] == record["tile"] and batches > 0 and frames >= 50,
+                   "Missing model batches or wrong atlas tile for " + key)
+            path = directory / (key + ".png")
+            (directory / f"View{index:02d}.png").rename(path)
+            ensure(int(forests[index][0]) == index, "Forest sample out of order")
+            record["trees"] = dict(zip(("near", "block", "far", "fixed"), map(int, forests[index][1:])))
+            seq, outfit, rigs, faces, posed, motions = map(int, people[index])
+            ensure(seq == index and posed <= motions, "Invalid crowd sample")
+            if "motions" in record and not args.base:
+                ensure(motions == record["motions"] and outfit and rigs and faces, "Unfitted people at " + key)
+            record.update(outfit=bool(outfit), rigs=bool(rigs), faces=bool(faces), posed=posed)
+            record.update(image_info(path), batches=batches, frames=frames, samples=samples, signs=int(rows[index][10]),
+                          meanMs=mean, p95Ms=p95, gpuMs=gpu if gpu_samples else None, gpuSamples=gpu_samples)
+        ensure(len({v["scanlines"] for v in views.values()}) == len(views), "Repeated atlas frame")
+        report = {**measured, "unreal": version, "profile": args.profile, "period": args.period,
+                  "base": args.base, "views": views, "scene": hashlib.sha256(runtime.read_bytes()).hexdigest(),
+                  "walking": bool(args.live_samples)}
+        (directory / "Survey.json").write_text(json.dumps(report, indent=2) + "\n")
+        print("Atlas review", len(views), directory)
     language = "en" if args.english else "ko"
     captures = {}
     for lang in (["ko", "en"] if evaluate else [language] if args.action == "review" else []):

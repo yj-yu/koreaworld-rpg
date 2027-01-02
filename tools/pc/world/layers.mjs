@@ -4,14 +4,21 @@
 import { statSync,readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { windowBlock } from './windows.mjs';
+import { windBlock } from './wind-block.mjs';
+import { nightSky } from './night-sky.mjs';
+import { vehicleTintBlock } from './vehicle-tint.mjs';
 import { faceBlock,faceTable } from './faces.mjs';
 import { passerFace } from './passer.mjs';
+import { encodeRig } from './crowd-motion.mjs';
+import { walkBlock } from './walk-clips.mjs';
+import { walkRows,walkTable } from './walk-table.mjs';
 import { writeFade } from '../../../public/npc/gait.js';
 import { encodeFrame,publish } from './protocol.mjs';
 import { limbs,limbTurn,unrealTurn } from './suit-pose.mjs';
 
 export const capabilities=Object.freeze({gait:1,windows:2,atmosphere:4,faces:8,near:16,transport:32,paint:64,
-  activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192});
+  activities:128,districts:256,landmarks:512,scene:1024,street:2048,flight:4096,pose:8192,sky:16384,
+  meadow:32768,vehicleTint:65536,walks:131072,compact:262144,turbines:524288});
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -31,7 +38,7 @@ export function nearBlock(frame) {
   return out;
 }
 const rowBytes=48*20*12*2;
-export async function rigTable(session,faces) {
+export async function rigTable(session,faces,walks) {
   const [{citizenRigs},{encodeMesh}]=await Promise.all([import('./models.mjs'),import('../ue-mesh.mjs')]);
   const head=Buffer.alloc(16),records=[head],names=new Set();
   head.write('KGC1');
@@ -42,12 +49,16 @@ export async function rigTable(session,faces) {
         bones.quantScale!==2048 || node.getWorldMatrix().some((v,i)=>v!==Number(i%5===0)))
       throw Error('Unexpected crowd rig');
     names.add(body.id);
-    const mesh=encodeMesh(node,prim),key=Buffer.alloc(40);
+    const mesh=encodeRig(encodeMesh,node,prim,person),key=Buffer.alloc(40);
     key.write(body.id);
     key.writeUInt32LE(mesh.length,32);
     // The last word marks a bag held at the wrist. These people hang theirs
     // on the body, so it stays zero.
     records.push(key,mesh,poses.subarray(index*rowBytes,(index+1)*rowBytes));
+    if (walks && walks.length===index) {
+      try {walks.push(walkRows(body.id,person));}
+      catch (error) {console.warn('기본 보행 유지 / Keeping the source walk',error.message);}
+    }
     if (faces && faces.length===index) {
       try {
         if (bones.boneNames?.[5]!=='Head') throw Error('Unexpected head joint');
@@ -148,10 +159,14 @@ export function poseBlock(frame) {
   return bytes;
 }
 
-export function withLayers(base,blocks) {
+export function withLayers(base,blocks,flags=0) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
-  if (list.length>11 || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
+  // An older renderer accepts twelve subrecords. Extended packets are
+  // only emitted when a reader opts in to the new appearance layers.
+  const turbine=(flags&capabilities.turbines) && blocks.WND1?.length;
+  const capacity=turbine?17:flags&(capabilities.meadow|capabilities.vehicleTint|capabilities.walks)?16:12;
+  if (list.length>capacity || base.toString('ascii',0,4)!=='KWF4') throw Error('Invalid frame base');
   const head=Buffer.alloc(16);
   head.write('KXL1');
   head.writeUInt32LE(base.length,4);
@@ -170,27 +185,36 @@ export function withLayers(base,blocks) {
 
 // Multiple views of one session can share the same immutable source
 // tables. Keep negotiation, output directories and clocks per view.
-export async function crowdTables(session) {
-  const faces=[];
-  const table=await rigTable(session,faces);
-  return {table,faces};
+export async function crowdTables(session,styles=true) {
+  const faces=[],rows=styles?[]:undefined;
+  const table=await rigTable(session,faces,rows);
+  const walks=rows?.length===table.readUInt32LE(8)?walkTable(session,rows):undefined;
+  return {table,faces,walks};
 }
 
 export function frameWriter(folder,session,now=()=>performance.now()) {
   const ready=join(folder,'Features.kxl');
+  const stars=nightSky();
   let enabled=0,advertised=0,next=0;
   async function prepare(shared) {
     enabled|=capabilities.windows|capabilities.atmosphere|capabilities.transport|capabilities.paint|
-      capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|capabilities.pose;
+      capabilities.meadow|capabilities.vehicleTint|capabilities.turbines|
+      capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|capabilities.pose|capabilities.sky;
     try {
-      const {table,faces}=shared??await crowdTables(session);
+      const {table,faces,walks}=shared??await crowdTables(session);
       if (table.readUInt32LE(4)!==session) throw Error('Crowd session mismatch');
       publish(join(folder,'Citizens.kgc'),table);
       enabled|=capabilities.gait;
+      if (walks && walks.readUInt32LE(4)===session) {
+        try {
+          publish(join(folder,'Walks.kgw'),walks);
+          enabled|=capabilities.walks;
+        } catch (error) { console.warn('기본 보행 유지 / Keeping the source walk',error.message); }
+      }
       if (faces.length===table.readUInt32LE(8)) {
         try {
           publish(join(folder,'Faces.kgf'),faceTable(session,faces));
-          enabled|=capabilities.faces|capabilities.near;
+          enabled|=capabilities.faces|capabilities.near|capabilities.compact;
         } catch (error) {
           console.warn('기본 군중 얼굴 유지 / Keeping source crowd faces',error.message);
         }
@@ -215,6 +239,7 @@ export function frameWriter(folder,session,now=()=>performance.now()) {
     if (!advertised) return base;
     const blocks={};
     if ((advertised&capabilities.gait) && frame.gait?.length && frame.actors.length) blocks.GAI1=gaitBlock(frame);
+    if ((advertised&capabilities.walks) && blocks.GAI1) blocks.WLK1=walkBlock(frame);
     if ((advertised&capabilities.faces) && blocks.GAI1 && !frame.player.inside) blocks.FAC1=faceBlock(frame);
     if ((advertised&capabilities.near) && blocks.FAC1) blocks.NAR1=nearBlock(frame);
     if ((advertised&capabilities.windows) && !frame.player.inside) blocks.WIN1=windowBlock(frame,
@@ -222,17 +247,24 @@ export function frameWriter(folder,session,now=()=>performance.now()) {
     if (advertised&capabilities.flight) blocks.FLT1=flightBlock(frame);
     if (advertised&capabilities.pose) blocks.PSE1=poseBlock(frame);
     if (advertised&capabilities.atmosphere) blocks.ATM1=skyBlock(frame);
+    if (advertised&capabilities.sky) blocks.SKY1=stars(frame);
+    if ((advertised&capabilities.turbines) && !frame.scene) blocks.WND1=windBlock(frame);
     if ((advertised&capabilities.scene) && !frame.player.inside) blocks.SCN1=frame.scene;
     if ((advertised&capabilities.transport) && !frame.player.inside && !blocks.SCN1) blocks.MOV1=frame.transport;
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;
     if ((advertised&capabilities.activities) && !frame.player.inside && !blocks.SCN1) blocks.ACT1=frame.activities;
     if ((advertised&capabilities.street) && !frame.player.inside && !blocks.SCN1) blocks.STR1=frame.street;
     if (blocks.STR1 && (advertised&capabilities.scene)) blocks.SGN1=frame.labels;
-    return withLayers(base,blocks);
+    if ((advertised&capabilities.meadow) && !frame.player.inside && !blocks.SCN1) blocks.MEA1=frame.meadow;
+    if (advertised&capabilities.vehicleTint) blocks.VTC1=vehicleTintBlock(frame);
+    return withLayers(base,blocks,advertised);
   }
   const required=capabilities.gait|capabilities.faces|capabilities.near;
   return {prepare,write,get canFit(){return (advertised&required)===required;},
+    get walks(){return !!(advertised&capabilities.walks);},
+    get compact(){return !!(advertised&capabilities.compact);},
     get transport(){return !!(advertised&capabilities.transport);},
+    get meadow(){return !!(advertised&capabilities.meadow);},
     get street(){return !!(advertised&capabilities.street);},
     get scene(){return !!(advertised&capabilities.scene);},
     get activities(){return !!(advertised&capabilities.activities);},

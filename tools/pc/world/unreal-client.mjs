@@ -1,18 +1,45 @@
 // Both local game modes can run with an editor bake or a packaged
 // Development build. Shipping builds never opt into the developer link.
-import { statSync, existsSync, readFileSync } from 'node:fs';
+import { statSync, lstatSync, existsSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname, basename } from 'node:path';
+import { homedir,tmpdir } from 'node:os';
 import { distances } from './scenery.mjs';
-import { spawn } from 'node:child_process';
+import { spawn,execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const project=fileURLToPath(new URL('../../../apps/unreal/KOOPWorld.uproject',import.meta.url));
 
+// Game processes signed with Sandbox.Server.entitlements can stat some
+// host temp files but cannot read them. Keep the shared packets inside
+// their own container. Only the game creates the container on a new Mac.
+export function macSessionRoot(home,identifier,initialize) {
+  if (!['io.github.yjyu.koop.local.KOOPWorld','com.YourCompany.KOOPWorld'].includes(identifier))
+    throw Error('Expected a local KOOPWorld Mac development bundle');
+  const bundle=join(home,'Library','Containers',identifier);
+  const root=join(bundle,'Data','tmp');
+  if (!existsSync(root)) initialize();
+  for (const dir of [bundle,dirname(root),root])
+    if (!lstatSync(dir,{throwIfNoEntry:false})?.isDirectory())
+      throw Error('Missing or linked KOOPWorld app container '+dir);
+  return root;
+}
+
+export function sessionRoot(target) {
+  if (process.platform!=='darwin' || !target?.exe.endsWith('/KOOPWorld.app/Contents/MacOS/KOOPWorld'))
+    return tmpdir();
+  const plist=join(dirname(dirname(target.exe)),'Info.plist');
+  const id=execFileSync('/usr/bin/plutil',['-extract','CFBundleIdentifier','raw',plist],{encoding:'utf8'}).trim();
+  return macSessionRoot(homedir(),id,()=>{
+    execFileSync(target.exe,['-KoopInitSession','-NullRHI','-unattended','-NoSound','-NoSplash'],
+      {timeout:120000,stdio:['ignore','ignore','inherit']});
+  });
+}
+
 export function unrealClient({editor,client,web,graphics,base}) {
   if (base && (web || (editor===undefined && client===undefined)))
     throw Error('Use --base with an Unreal editor or Development client');
-  if (graphics!==undefined && (graphics!=='cinematic' || web || (editor===undefined && client===undefined)))
-    throw Error('Use --graphics cinematic with an Unreal editor or Development client');
+  if (graphics!==undefined && (!['balanced','cinematic'].includes(graphics) || web || (editor===undefined && client===undefined)))
+    throw Error('Use --graphics balanced or --graphics cinematic with an Unreal editor or Development client');
   if (editor===undefined && client===undefined) return null;
   if (web || (editor!==undefined && client!==undefined))
     throw Error('Choose exactly one of --editor, --client or --web');
@@ -43,12 +70,13 @@ export function viewBudget(target,budget) {
 
 export function launchOptions({args,graphics},budget) {
   const options=[...args], commands=[];
-  if (graphics==='cinematic') {
+  if (graphics==='cinematic' || graphics==='balanced') {
     // Read from this project only, never from a supplied scene or save.
-    const file=new URL('../../../apps/unreal/BuildTools/cinematic.json',import.meta.url);
+    const file=new URL('../../../apps/unreal/BuildTools/'+graphics+'.json',import.meta.url);
     const preset=JSON.parse(readFileSync(file,'utf8'));
     options.push(...preset.flags);
-    commands.push(...preset.commands);
+    // Cap interactive play only. Benchmarks keep the uncapped JSON preset.
+    commands.push(...preset.commands.map(c=>graphics==='balanced' && c==='t.MaxFPS 0' ? 't.MaxFPS 60' : c));
   }
   // Only the live development client receives these overrides. UE graphics
   // console variables stay adjustable independently from simulation density.

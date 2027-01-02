@@ -3,13 +3,16 @@
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { readFileSync,observe } from './build-inputs.mjs';
+import { installSurvey } from './map-tiles.mjs';
 import { crossingMarks } from './markings.mjs';
 import { roadInputs } from './streets.mjs';
+import { coastReader,coastField,sharedCoast,oceanPatch } from './coast.mjs';
+import { sharedLandcover,campusChannels } from './landcover.mjs';
 import { inflateRawSync } from 'node:zlib';
 import { grade } from '../../../public/airports/layout.js';
 import { COVER_COL, decodeChunk, decodeTerrainOverview, decodeTerrainTile, encodeTerrainTile, TERRAIN_TILE_SIZE, CHUNK_SIZE } from '../../../src/chunk-format.js';
 import { SEOUL_DISTRICT_BOUNDARIES_URL,setSeoulDistrictBoundaries } from '../../../src/districts.js';
-import { onTrees } from '../../../public/app-ext/campus-ground.js';
+import { groundOf,onTrees } from '../../../public/app-ext/campus-ground.js';
 import { plantGroves } from '../../../src/landmarks/groves.js';
 import { boundary } from '../../../public/app-ext/crossing.js';
 import { possible } from '../../../src/region-travel.js';
@@ -37,7 +40,7 @@ function north(x,z) {
   }
   return isNorthern(x,z);
 }
-function northernTile(tx,tz) {
+export function northernTile(tx,tz) {
   // The game indexes these destination cells at 250 m. This is a map
   // export only. In-game crossing still uses the original confirmation.
   for (let i = 125; i < 1000; i += 250) for (let j = 125; j < 1000; j += 250)
@@ -65,7 +68,11 @@ export function locate(lat, lon) {
 }
 
 const localRoot = pathToFileURL(realpathSync(root)).href+'/';
-export async function localAsset(url) {
+let activeSurvey;
+export async function localAsset(url,options) {
+  return activeSurvey ? activeSurvey.lookup(url,options) : localFile(url);
+}
+async function localFile(url) {
   const name=String(url);
   const relative = name.startsWith(localRoot) ? name.slice(localRoot.length).split('?')[0] : name;
   // Permit original game data only. Never follow a link out of the verified
@@ -88,20 +95,39 @@ export async function localAsset(url) {
   }
 }
 
-export async function openMap() {
+export async function openMap(pack=process.env.KOOP_MAP_PACK,createStreamer=createKoreaStreamer) {
   setHanRiverData(JSON.parse(data('data/han-river.json')));
   const previous = globalThis.fetch;
+  const previousSurvey=activeSurvey;
+  const survey=pack ? installSurvey(pack,localFile) : undefined;
+  activeSurvey=survey;
   globalThis.fetch = localAsset;
-  const restore = () => { globalThis.fetch = previous; };
+  const restore = () => {
+    survey?.restore();
+    activeSurvey=previousSurvey;
+    globalThis.fetch = previous;
+  };
   try {
     const cache = new Map();
     // Match enableKorea in the web streamer. On a regional arrival the
     // Seoul overview supplies the local fallback. Native neighbours set
     // the shared edge before either side of the boundary is displayed.
-    const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: path => path,
+    const kr = createStreamer({ scene: null, manifest, assetUrl: path => path,
       seoulOv: decodeTerrainOverview(bytes(manifest.terrain.overview)),
       seoulTile: (tx,tz) => local.has(tx+','+tz) && decodeSurfaceTile(ground(tx,tz)) });
     await kr.readyP;
+    const ocean=coastReader(atlas,(x,z)=>kr.macroCoverAt(x,z)),coasts=new WeakMap();
+    // Tie the distance field to the actual ground buffer. A missing DEM
+    // retry or region switch replaces the key, and eviction releases it.
+    const grids=new WeakMap();
+    function surface(source,seoul) {
+      if(!grids.has(source)) grids.set(source,seoul?decodeSurfaceTile(source):decodeTerrainTile(source,1));
+      return grids.get(source);
+    }
+    function coast(source) {
+      if (!coasts.has(source)) coasts.set(source,coastField(surface(source,false)));
+      return coasts.get(source);
+    }
     async function prepare(tx,tz) {
       if (!kr.north && northernTile(tx,tz)) {
         await kr.enableNorth();
@@ -117,7 +143,10 @@ export async function openMap() {
           !kr.demMissed(tx,tz) || kr.demWait(tx,tz))) return prior.value;
       if (!prior && cache.size>=32) cache.delete(cache.keys().next().value);
       const entry={pending:!local.has(key)};
-      const fit=buf=>buf && grade(buf,tx,tz,decodeTerrainTile,encodeTerrainTile);
+      const fit=buf=>{
+        survey?.check();
+        return buf && grade(buf,tx,tz,decodeTerrainTile,encodeTerrainTile);
+      };
       entry.value=entry.pending ? kr.buildTerrain(tx,tz).then(fit)
         : fit(bytes(manifest.terrain.template.replace('{tx}',tx).replace('{tz}',tz)));
       cache.set(key,entry);
@@ -129,15 +158,31 @@ export async function openMap() {
     async function mesh(tx, tz) {
       await prepare(tx,tz);
       const seoul = local.has(tx + ',' + tz);
-      const tile = await buildTerrainTileMesh(await ground(tx, tz), true, seoul);
+      const source = await ground(tx,tz);
+      const grid=surface(source,seoul);
+      const tile = await buildTerrainTileMesh(source, true, seoul, null, seoul?grid:undefined);
+      tile.landcover=await sharedLandcover(grid,async(dx,dz)=>{
+        const x=tx+dx,z=tz+dz;
+        if(!validTile(x,z) || (!kr.north && northernTile(x,z))) return;
+        return surface(await ground(x,z),local.has(x+','+z));
+      });
       if (!seoul && !tile.lake) tile.lake = kr.getLakeData(tx,tz);
+      // Seoul streams have an independent water mesh and depth in UV0.
+      if (!seoul) tile.coast=await sharedCoast(tile,coast(source),ocean,manifest.origin,async (dx,dz)=>{
+        const x=tx+dx,z=tz+dz;
+        if (!validTile(x,z) || local.has(x+','+z) || (!kr.north && northernTile(x,z))) return;
+        return coast(await ground(x,z)) ?? null;
+      });
       return tile;
     }
     // Lawns, paths and trees of a mapped campus, as the game lays them on a finished tile. Only for the near ground:
     // the distant tier merges triangles, and the pieces lie a few centimetres apart.
     async function dress(tile) {
       if (local.has(tile.tx+','+tile.tz)) return [];
+      const base={pos:tile.pos,norm:tile.norm,idx:tile.idx};
       await kr.dressTile(tile,COVER_COL);
+      if(tile.landcover && base.pos!==tile.pos)
+        Object.assign(tile,campusChannels(await groundOf(tile.tx,tile.tz),base,tile));
       const stands=[];
       onTrees((key,treePts)=>{
         if (key===tile.tx+','+tile.tz) plantGroves({x:0,z:0,treePts},{addTrees:(kind,mats)=>{ stands.push([kind,mats]);return {}; }});
@@ -163,18 +208,24 @@ export async function openMap() {
     async function neighbour(x,z) {
       const entry=manifest.chunks[x+','+z];
       if (entry) return seoulCell(entry);
-      if (kr.hasLandChunk(x,z)) return (await kr.buildChunk(x,z)).raw;
+      if (kr.hasLandChunk(x,z)) {
+        const {raw}=await kr.buildChunk(x,z);
+        survey?.check();
+        return raw;
+      }
     }
-    async function cell(x, z, lod='near') {
+    async function cell(x, z, lod='near',fronts) {
       const key = x + ',' + z, entry = manifest.chunks[key];
       const tx = Math.floor(x/2), tz = Math.floor(z/2);
       await prepare(tx,tz);
-      const { raw, reach } = entry ? { raw: await kr.patchChunk(x,z,seoulCell(entry)),reach:entry.reach }
+      const { raw, reach, signs, missing } = entry ? { raw: await kr.patchChunk(x,z,seoulCell(entry)),reach:entry.reach }
         : await kr.buildChunk(x, z);
+      if (fronts && !entry && !missing && lod==='near') fronts.rows=kr.krSigns(signs);
       const [demBuf, ...extraDemBufs] = await Promise.all(chunkTerrainOffsets(x, z, reach)
         .map(([i,j]) => ground(tx+i, tz+j)));
       const stripes=!entry && lod==='near' ? await kr.crossings(x,z) : null;
       const {nbBufs,hd}=await roadInputs(x,z,lod,!entry,neighbour);
+      survey?.check();
       return chunkTask(manifest,kr,x,z,{key,lod,buffer:raw,demBuf,extraDemBufs,arch:undefined,
         nbBufs,xw:lod==='near' ? crossingMarks(x,z,stripes) : undefined,hd,
         low:entry ? lowTiles([demBuf,...extraDemBufs],new Set(manifest.terrain.tiles)) : null});
@@ -205,7 +256,8 @@ export async function openMap() {
     function clearTrees(chunk) {
       clearChunkTrees(kr,chunk,hasTile,height,cover);
     }
-    return { mesh, dress, ground, cell, prepare, restore, buildings, korea:kr, clearTrees };
+    const sea=(x,z,ring,grids)=>oceanPatch(x,z,ring,grids,ocean,manifest.origin);
+    return { mesh, dress, ground, cell, neighbour, prepare, restore, buildings, korea:kr, clearTrees, sea, survey };
   } catch (e) {
     restore();
     throw e;

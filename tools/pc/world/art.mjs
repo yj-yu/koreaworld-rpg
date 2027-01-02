@@ -9,7 +9,7 @@ import { inspect } from '../catalog.mjs';
 
 const root = fileURLToPath(new URL('../../../out',import.meta.url));
 const sha = data => createHash('sha256').update(data).digest('hex');
-const idPattern = /^(?:fleet|traffic|crowd|transport|fixtures)\/[a-zA-Z0-9_-]+$/;
+const idPattern = /^(?:(?:fleet|traffic|crowd|transport|fixtures)\/[a-zA-Z0-9_-]+|handheld\/phone)$/;
 
 export function decodeActor(bytes) {
   const n = bytes.readUInt32LE(4), m = bytes.readUInt32LE(8);

@@ -53,19 +53,28 @@ export function installScenes() {
     return record.id;
   }
   function plate(mesh,map,dist) {
-    // Only detached canvases made by public/metro/metro-signs.js. No general
-    // canvas capture, DOM elements, player uploads or named external images.
-    const canvas=map?.image;
-    if (!mesh.name.startsWith('metro-sign-') || !map?.isCanvasTexture ||
-        !canvas || canvas.isConnected!==false || canvas.tagName!=='CANVAS' ||
+    // Only detached signs from metro-signs.js and the single printed
+    // fittings sheet from metro-fittings.js. Never sample a general canvas.
+    const hall=mesh.name==='metro-hall-prints';
+    if (!(hall || mesh.name.startsWith('metro-sign-')) || !map?.isCanvasTexture) return 0;
+    const canvas=map.image;
+    if (!canvas || canvas.isConnected!==false || canvas.tagName!=='CANVAS' ||
         !canvas.width || !canvas.height || canvas.width>4096 || canvas.height>2048 ||
         canvas.width*canvas.height>2097152) return 0;
+    if (hall) {
+      const {position,uv}=mesh.geometry.attributes;
+      if (canvas.width!==1024 || canvas.height!==560 || mesh.isInstancedMesh ||
+          !mesh.material.isMeshBasicMaterial || mesh.material.toneMapped ||
+          position.count%4 || uv?.itemSize!==2 || uv.count!==position.count ||
+          mesh.geometry.index?.count!==position.count*1.5) return 0;
+    }
     let data=plates.get(map);
     // A station sign repaints one canvas. Reassigning Texture.image does
     // not bump its version, so also pin the source throughout the upload.
     if (data && data.canvas!==canvas) return 0;
     if (!data || data.version!==map.version) {
-      data={id:id(),map,canvas,version:map.version,bytes:16+canvas.width*canvas.height*4};
+      data={id:id(),map,canvas,version:map.version,width:canvas.width,height:canvas.height,
+        bytes:16+canvas.width*canvas.height*4};
       plates.set(map,data);
     }
     return request(data,dist+25);
@@ -249,7 +258,7 @@ export function installScenes() {
     if (item.map) {
       const canvas=item.map.image;
       if (item.canvas!==canvas || item.version!==item.map.version || canvas.isConnected!==false ||
-          item.bytes!==16+4*canvas.width*canvas.height) return;
+          item.width!==canvas.width || item.height!==canvas.height) return;
       const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height);
       u.set([0x3147534b,canvas.width,canvas.height,4]); // KSG1, RGBA8
       new Uint8Array(out,16).set(pixels.data);
