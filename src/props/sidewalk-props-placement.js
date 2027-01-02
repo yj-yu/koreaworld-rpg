@@ -5,6 +5,7 @@
 // 지상식 소화전, 가로수 보호판 1.2m 각, 가로수 8~10m 간격)을 참고한 예시값이며 개별 지점 실측이 아니다.
 import { segD } from './streetlight-placement.js';
 import { crownFit } from '../tree-walls.js';
+import { spent } from '../spent.js';
 
 // 보도 리본 상면 = chunk-worker ROAD_Y[c] + 0.12
 export const SIDEWALK_LIFT = { 1: 0.44, 2: 0.42, 3: 0.40 };
@@ -323,11 +324,17 @@ const polyEdgeD = (x, z, P) => {
 
 // 서울 간선,집산 가로수(c1~c3 양측 보도) 배치, streamer 전역 GLB 수목 풀(gink/zelk) 공급용 순수 함수(Draw Call +0).
 // 생성기 판: 일정 개수마다 멈춰(yield, 선분 128개, 건물 16개, 후보 4개) 호출하는 쪽이 여러 프레임에 나눠 돌릴 수 있다. 결과는 한 번에 돌린 것과 같다
-export function* placeBoulevardTreesSteps({
+// The table of road segments (S) is handed back the moment the run ends or is given up (return()), instead of waiting for the
+// browser's clean up: over Gangnam 1.3 to 1.7 MB of such tables waited in a 20 s flight. own.S is the table in use.
+export function* placeBoulevardTreesSteps(o) {
+  const own = { S: null };
+  try { return yield* boulevardSteps(o, own); } finally { spent(own.S); }
+}
+function* boulevardSteps({
   roads, blds, cx, cz, R, heightAt, coverAt, inTrafficLane,
   treeClear = [], landmarks = [], inLandmark = null, zones = [], pointInPoly = null,
   avoid = [], max = 700, realTrees = null,
-}) {
+}, own) {
   const R2 = R * R, reach = R + 60, rGrid = new Map(), bGrid = new Map(), tGrid = new Map(), out = [];
   // 반경 밖 캠퍼스 다각형과 랜드마크 제외 구역은 후보 점마다 검사할 필요가 없어 미리 거른다 (결과 같음, 비행 중 한 번에 20 ms 걸리던 호출을 줄인다)
   const near = (x0, z0, x1, z1) => x1 >= cx - R && x0 <= cx + R && z1 >= cz - R && z0 <= cz + R;
@@ -342,7 +349,7 @@ export function* placeBoulevardTreesSteps({
         if (a) a.push(v); else g.set(k, [v]);
       }
   };
-  let it = 0, S = new Float64Array(9 * 256), nS = 0;
+  let it = 0, S = own.S = new Float64Array(9 * 256), nS = 0;
   const sR = [];
   for (const r of roads) {
     if (!(++it & 31)) yield;
@@ -355,7 +362,7 @@ export function* placeBoulevardTreesSteps({
       const x0 = Math.min(ax, bx) - m, x1 = Math.max(ax, bx) + m, z0 = Math.min(az, bz) - m, z1 = Math.max(az, bz) + m;
       if (x0 > cx + reach || x1 < cx - reach || z0 > cz + reach || z1 < cz - reach) continue;
       // 선분은 객체 대신 숫자 표(S)의 번호로 격자에 넣는다: 여러 프레임에 걸쳐 살아 오래된 쓰레기가 되던 선분 객체를 없앤다 (결과 같음)
-      if ((nS + 1) * 9 > S.length) { const T = new Float64Array(S.length * 2); T.set(S); S = T; }
+      if ((nS + 1) * 9 > S.length) { const T = new Float64Array(S.length * 2); T.set(S); spent(S); S = own.S = T; }
       const o = nS * 9;
       S[o] = ax; S[o + 1] = az; S[o + 2] = bx; S[o + 3] = bz; S[o + 4] = (bx - ax) / L; S[o + 5] = (bz - az) / L; S[o + 6] = r.w; S[o + 7] = r.c; S[o + 8] = r.bridge ? 1 : 0;
       sR.push(r);

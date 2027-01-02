@@ -5,6 +5,7 @@
 import { distGain, groundSurface, passBy } from './sfx-core.js';
 import { bandGains, STREET } from './engine-voice.js';
 import { vehicleMix, streetRev, doppler, airCut, panOf, pickVehicles, beds, signalWave, chimeWave, SIGNAL, pressShare, parseSignals, wildlife, GREEN, findWater } from './street-core.js';
+import { watchZones, zonesNear } from '../lib/school-zones.js';
 import { blocked, behind, surround, echoWave, marketLevel, playTime, zoneDist, metroOpen, fanShare, hasSignal, GREEN_SAY, nearestJets } from './street-places.js';
 
 const { hypot, abs, min, max, floor } = Math;
@@ -25,7 +26,7 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
   const FINE = .02;
   const MAX = touch ? 4 : 6, voices = new Map(), loops = {}, ears = { x: 0, y: 0, z: 0, rx: 1, rz: 0 };
   let rankAt = 0, voiceAt = 0, bedAt = 0, waterAt = 0, shopAt = 0, wildAt = 0, green = 0, water = null, walkers = [], signals = null, askedSignals = false, lights = [], lightAt = 0, stepped = 0;
-  let coll = null, room = { echo: 0, alley: 0, side: null, deck: false }, roomAt = 0, places = null, placeAt = 0, dogAt = 0, probeAt = 0, spokeAt = -1e9, inside = false;
+  let coll = null, room = { echo: 0, alley: 0, side: null, deck: false }, roomAt = 0, places = null, schools = null, unwatch = null, placeAt = 0, dogAt = 0, probeAt = 0, spokeAt = -1e9, inside = false;
   let clock = 0;
   const heard = new Map(), busWait = new WeakMap(), gait = new WeakMap();
   let sig = null, chime = null;
@@ -154,18 +155,20 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
   const stats = { crossings: 0, doors: 0, steps: 0, shops: 0, birds: 0, voices: 0, dogs: 0 };
   // ---- 장소 ---- 서울의 시장, 학교, 지하철 출입구 자리. 다른 모듈이 이미 받은 파일이라 새로 내려받지 않는다
   function findPlaces() {
-    places = { markets: [], schools: [], exits: [] };
+    places = { markets: [], exits: [] };
     const json = (f, use) => load('../data/' + f).then(b => { if (b) use(JSON.parse(new TextDecoder().decode(b))); }).catch(() => {}), X = lon => (lon - 126.978) * 88237.38, Z = lat => -(lat - 37.5665) * 110950;
-    json('market-gates-seoul.json', d => { places.markets.push(...d.m.map(([, lat, lon]) => [X(lon), Z(lat)])); }); json('seoul-markets.json', d => { places.markets.push(...d.flatMap(m => [m.c, ...m.a || [], ...m.m || []]).map(q => [X(q[1]), Z(q[0])])); }); json('school-zones.json', d => { places.schools = d; });
+    json('market-gates-seoul.json', d => { places.markets.push(...d.m.map(([, lat, lon]) => [X(lon), Z(lat)])); }); json('seoul-markets.json', d => { places.markets.push(...d.flatMap(m => [m.c, ...m.a || [], ...m.m || []]).map(q => [X(q[1]), Z(q[0])])); });
     json('subway-stations.json', d => { places.exits = d.stations.flatMap(q => (q.exits || []).map(e => [X(e[1]), Z(e[0])])); });
   }
   function placeSounds(g, now, P, hour, height, calm) {
     const near = (list, r) => { let best = null, bd = r; for (const p of list) { const dx = p[0] - P.x, dz = p[1] - P.z; if (abs(dx) < bd && abs(dz) < bd) { const d = hypot(dx, dz); if (d < bd) { bd = d; best = p; } } } return best && { x: best[0], z: best[1], d: bd }; };
     if (!places && hypot(P.x, P.z) < 32000) findPlaces();
+    // school grounds: Seoul first, the rest of the country once the player is there (lib/school-zones.js, shared with the street props)
+    unwatch ||= watchZones(a => { schools = a; });
     const low = max(0, 1 - height / 60), Y = new Date(Date.now() + 324e5), month = g.month || Y.getUTCMonth() + 1, tempC = g.weather?.liveData?.tempC;
     const M = places && near(places.markets, 110); bed('market', M ? marketLevel(M.d, hour) * low * calm * .26 : 0, { at: M?.d > 25 ? M : null, tau: 1.5, lp: 5200 });
-    let S = null; const play = places ? playTime(hour, Y.getUTCDay(), month, g.month ? 15 : Y.getUTCDate()) : 0;
-    if (play) for (const q of places.schools) if (abs(q[0] - P.x) < 320 && abs(q[1] - P.z) < 320) { const e = zoneDist(q, P.x, P.z); if (e.d < 140 && !(S?.d <= e.d)) S = e; }
+    let S = null; const play = schools ? playTime(hour, Y.getUTCDay(), month, g.month ? 15 : Y.getUTCDate()) : 0;
+    if (play) for (const q of Array.isArray(schools) ? schools : zonesNear(schools, P.x, P.z, 320, true)) if (abs(q[0] - P.x) < 320 && abs(q[1] - P.z) < 320) { const e = zoneDist(q, P.x, P.z); if (e.d < 140 && !(S?.d <= e.d)) S = e; }
     const sf = S && behind(hidden(S.x, ears.y, S.z), airCut(S.d)); bed('children', S ? play * distGain(max(S.d, 6), 16, 140) * sf.gain * low * calm * .22 : 0, { at: S?.d > 8 ? S : null, tau: 1.5, lp: sf?.lp });
     let E = metroOpen(hour) && height < 4 ? places && near(places.exits, 22) : null; if (metroOpen(hour) && height < 4) for (const m of g.scene?.userData?.mx || []) { const d = hypot(m.mx - P.x, m.mz - P.z); if (d < (E?.d ?? 22)) E = { x: m.mx, z: m.mz, d }; }
     bed('metro_gate', E ? distGain(max(E.d, 2), 4, 22) * .13 : 0, { at: E?.d > 1.5 ? E : null, lp: 2600, tau: .8 });
@@ -266,5 +269,5 @@ export function createStreet({ ctx, out, sample, edges, load, touch = false, rnd
   // 자리에서 듣는 크기, 낮은 통과, 좌우(건물에 가린 만큼까지). street-reacts.js 가 쓴다
   const place = (x, z, ref, reach) => { const d = hypot(x - ears.x, z - ears.z), far = behind(hidden(x, ears.y, z), airCut(d)); return { k: distGain(d, ref, reach) * far.gain, lp: far.lp, pan: panOf(x - ears.x, z - ears.z, ears.rx, ears.rz) }; };
   return { update, where, place, shot, ears, get inside() { return inside; }, stats, get voices() { return voices; }, get loops() { return loops; }, get heard() { return heard; }, get lights() { return lights; }, get green() { return green; }, get water() { return water; }, get room() { return room; }, get shade() { return shade(); }, get echoes() { return echoes; }, bus,
-    dispose() { silence(); setTimeout(() => { for (const k in loops) { stop(loops[k].s); delete loops[k]; } bus.disconnect(); for (const k in echoes) echoes[k].c.disconnect(); mute.disconnect(); comp?.disconnect(); }, 700); } };
+    dispose() { unwatch?.(); silence(); setTimeout(() => { for (const k in loops) { stop(loops[k].s); delete loops[k]; } bus.disconnect(); for (const k in echoes) echoes[k].c.disconnect(); mute.disconnect(); comp?.disconnect(); }, 700); } };
 }

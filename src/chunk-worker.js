@@ -1057,4 +1057,8 @@ self.onmessage = async ({ data: m }) => {
   } catch ({ message }) {
     self.postMessage({ type: 'error', id, key, message });
   }
+  // The files of this job are copies the page made for it, and the answer has gone: emptied here they leave at once instead of
+  // waiting in every worker for its next big clean up (75 MB over all workers in a flight). Only in a real worker, where a
+  // message is always this worker's own copy.
+  self.WorkerGlobalScope && Object.values(m).flat().map(b => b?.transfer?.(0));
 };
