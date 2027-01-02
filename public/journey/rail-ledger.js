@@ -2,12 +2,20 @@ import { read } from '../app-ext/regional/lookup.js';
 import { button, element, navigation, openDirectory, tr } from './directory-controls.js';
 import { chooseStation, displayStation, stationPicker } from './rail-transfer-picker.js';
 import { formatDay, nextStamp, unpackLedger } from './rail-ledger-core.js';
+import { attachRailExpeditionArrivals } from './rail-expedition-bridge.js';
+import { expeditions } from './rail-expedition-routes.js';
 
 const source = new URL('./rail-ledger.json', import.meta.url);
 
 function mount(view, options, rail, profiles, root) {
   const stamps = rail.saved;
   const stations = [...profiles.keys()];
+  // Keep live station stamps and the expedition atlas on the same visit stream.
+  // The bridge is attached once per rail core and also backfills stamps earned
+  // before the station book was opened.
+  if (!rail.__railExpeditionArrivals) {
+    try { rail.__railExpeditionArrivals = attachRailExpeditionArrivals(rail, expeditions(rail, profiles)); } catch (error) { console.warn('[rail-expedition-bridge]', error); }
+  }
   const picker = stationPicker(stations, options.position, window.__i18n);
   const labels = [tr('영업 개시'), tr('역사 준공'), tr('역명 변경')];
   const passengers = new Intl.NumberFormat(window.__i18n?.on ? 'en' : 'ko');
