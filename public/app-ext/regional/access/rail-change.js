@@ -50,7 +50,7 @@ export function connections(out, incoming, day) {
 
 // Keep at most three examples per interchange in one timetable pass.
 // Different rankings can share the same immutable journey.
-export function connectionChoices(out, incoming, day, alternatives = true) {
+export function connectionChoices(out, incoming, day, alternatives = true, after = -Infinity) {
   if (!Number.isInteger(day) || day < 0 || day > 6 || coordinate(out.from) === coordinate(incoming.from)) {
     throw Error('Invalid transfer endpoints');
   }
@@ -77,7 +77,7 @@ export function connectionChoices(out, incoming, day, alternatives = true) {
   });
   if (!matches) return alternatives ? [[], [], []] : [[]];
   for (const trip of out.trips) {
-    if (!(trip[0] & (1 << day))) continue;
+    if (!(trip[0] & (1 << day)) || trip[3] < after) continue;
     for (let i = 4; i < trip.length; i += 2) {
       const id = trip[i];
       if (id === destination) break;
@@ -126,7 +126,12 @@ export function connectionChoices(out, incoming, day, alternatives = true) {
       if (!early && !fast && !late) continue;
       const item = {
         via, leave, at, change, arrive, wait,
-        firstType: trip[1], firstNo: trip[2], secondType: next[1], secondNo: next[2]
+        firstType: trip[1], firstNo: trip[2], secondType: next[1], secondNo: next[2],
+        // Keep service-day information for the UI: a +1 arrival is a real
+        // post-midnight connection, not a clock-time sort artifact.
+        crossesMidnight: arrive >= DAY,
+        lateDeparture: leave % DAY >= 23 * 60,
+        serviceDay: day
       };
       if (early) best[via] = item;
       if (fast) fastest[via] = item;
