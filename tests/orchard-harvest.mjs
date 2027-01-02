@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { begin, step, cancel, summary, growth, weather, HARVEST } from '../public/grounds/orchards/harvest.js';
+import { begin, step, cancel, summary, growth, weather, choiceText, HARVEST } from '../public/grounds/orchards/harvest.js';
 
 let save;
 const best = { sunny:'careful', rain:'shelter', wind:'steady', frost:'warm' };
@@ -26,6 +26,9 @@ assert.equal(summary(save, 200).farm.visits, 4);
 assert.equal(summary(save, 200).farm.history.length, 4);
 assert.equal(summary(save, 200).nextSeason, null);
 assert.equal(weather(80).id, 'rain');
+assert.deepEqual(weather(80).choices, ['Pick under shelter','Wait for a break']);
+assert.equal(choiceText('warm', false), '서리 난 열매를 덥히기');
+assert.equal(begin(null, 160, true).weatherName, 'Wind');
 assert.equal(growth(300).season, 3);
 assert.equal(growth(300,true).hint.includes('Pick'), true);
 
@@ -52,5 +55,6 @@ assert.equal(step(paused, resumed, 'bad', 40).state.active.phase, 'pick');
 const cancelled = cancel(paused, resumed, false);
 assert.equal(cancelled.state.active.phase, 'pick');
 assert.match(cancelled.message, /저장/);
+assert.match(cancel(paused, resumed, true).message, /saved/);
 assert.equal(step(paused, resumed, 'careful', 80).message.includes('계절'), true);
 console.log('Weather-aware harvest: four seasons, save/resume, quality, farm records and idempotent rewards passed');
