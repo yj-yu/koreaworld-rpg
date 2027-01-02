@@ -242,6 +242,21 @@
 이웃 지형의 높이를 쓰되 본관과 함께 꺼집니다. 이 건물의 소나무에만 북쪽으로 8m까지 허용합니다.
 계단 아래 경사와 분수 둘레는 공유 지면 조회와 장애물 목록을 사용합니다. 떠났다가 돌아와도 이전 목록이 남으면 안 됩니다.
 
+#### 분수의 물길
+
+[웹 분수](../../public/app-ext/fountains.js)의 수반 33개와 청동상 8개 노즐을 읽습니다.
+수반은 랜드마크 좌표, 청동상은 실측 모델과 정렬한 정원 좌표입니다. [변환기](../../tools/pc/world/palace-jets.mjs)가
+포물선을 따라 원형 단면을 만들고 물줄기 41개와 착수면 35개를 반투명 메시 하나로 묶습니다.
+반지름과 기포는 연출용 추정입니다. 이 메시는 삼각형 27,080개이고 그림자를 만들지 않습니다.
+기본 모델이나 다른 팀의 전용 모델에 따로 붙이지 마세요.
+
+[셰이더](Source/KOOPWorldEditor/KoopGardenSpray.h)는 세 가지 압력 주기와 각 노즐의 위상, 낙차에 따른 비행 시간을 사용합니다.
+각 물줄기마다 프레임 패킷을 만들지 않습니다. UV0은 원통 둘레와 진행률 또는 착수면 좌표입니다.
+UV1의 첫 값은 가시 거리의 정수부에 `(phase+16)/64`를 더합니다. 둘째 값은 양수면 비행 시간, 음수면
+수직 물살의 최대 높이, 0이면 착수면입니다. 정점 색은 원래 조명색, 알파는 일정한 압력의 비율입니다.
+70m부터 작은 물방울 변화만 부드럽게 없애고 원래 거리 한계 160m와 200m에서 전체를 숨깁니다.
+`node tests/pc-unreal.mjs`에서 두 좌표계와 이음매, 면 방향, 물이 닿는 곳을 확인합니다.
+
 ### 대한문과 돈화문
 
 | 브라우저 방문 ID | 같은 자리의 기본 모델 | 기본 삼각형 | 근접 실측 삼각형 | 근접 부품 |
@@ -717,6 +732,21 @@ The [garden](../../public/palaces/grounds.js) supplies 528 shrubs and the bronze
 Reuse the eight zelkovas and eight pines. Sample the adjacent terrain for the two northern pines and retire
 them with the hall. Only this host's pines may extend 8 m beyond the north edge. Check the web landing blend
 and basin obstacles on the first visit, after leaving and on return.
+
+#### Fountain paths
+
+Read the 33 bowl nozzles and eight figure nozzles from the [web fountain](../../public/app-ext/fountains.js).
+The bowl uses landmark coordinates. The figures use the garden frame aligned to the survey.
+The [cook](../../tools/pc/world/palace-jets.mjs) sweeps circular sections along the original curves and combines
+41 streams and 35 impact patches into one translucent mesh of 27,080 triangles without cast shadows.
+Radius and aeration are estimates. Keep the mesh inside this variant so base and authored replacements stay intact.
+
+The [shader](Source/KOOPWorldEditor/KoopGardenSpray.h) uses the three original pressure frequencies, nozzle phase
+and flight time including the drop. Jets require no per-frame messages. UV0 stores turn and progress or the
+impact position. UV1.x stores the integer range plus `(phase+16)/64`. Positive UV1.y gives seconds of flight,
+negative gives the plume height in metres, zero marks an impact. Vertex RGB carries lamp colour and alpha
+the steady fraction. Fade the fine moving detail by 70 m and the spray at the original 160 m and 200 m limits.
+Check both coordinate frames, seams, winding and impact centres with `node tests/pc-unreal.mjs`.
 
 ### Daehanmun and Donhwamun
 

@@ -18,11 +18,11 @@ SHARED = {
     "Wetness": "float", "SnowCover": "float",
 }
 VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys", "Skyline span"}
-VERTEX_STAGE = VERTEX | {"Star motion", "Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals",
+VERTEX_STAGE = VERTEX | {"Fountain pressure", "Star motion", "Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals",
                          "Bridge spread", "Banpo launch", "Sports motion", "Sports normals",
                          "Sports body", "Sports facing"}
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
-PACKED = {"Channel masonry", "Garden waterline", "Gyeonghoeru rain", "Lunar disc", "Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
+PACKED = {"Fountain droplets", "Channel masonry", "Garden waterline", "Gyeonghoeru rain", "Lunar disc", "Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
           "Lobby trace", "Office trace", "Office horizontal", "Office vertical",
           "Turned grain", "Turned pigment", "Turned finish",
           "Shop weather", "Shop pigment", "Shop finish",
@@ -31,6 +31,9 @@ PACKED = {"Channel masonry", "Garden waterline", "Gyeonghoeru rain", "Lunar disc
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
 FACADE = {"Eye": "float3", "ClassCode": "float"}
 EXTRA = {
+    "Fountain pressure": {"JetUV":"float2", "JetFlow":"float2", "JetTime":"float", "JetStill":"float"},
+    "Fountain droplets": {"JetUV":"float2", "JetFlow":"float2", "JetTime":"float", "JetEye":"float3",
+                          "JetNight":"float", "JetWet":"float", "JetSnow":"float"},
     "Star motion": {"Corner":"float2", "Profile":"float2", "Facing":"float3", "Across":"float3", "Above":"float3"},
     "Star light": {"Corner":"float2", "Profile":"float2", "Flicker":"float2", "Cadence":"float2", "Night":"float3", "Tint":"float3"},
     "Lunar disc": {"DiscUV":"float2", "Sunward":"float3", "Spin":"float3", "Ready":"float"},
@@ -294,6 +297,7 @@ def expressions(header=HEADER):
     text += header.with_name("KoopObservatoryWash.h").read_text(encoding="utf-8")
     text += header.with_name("KoopGateStoneFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopChannelFinish.h").read_text(encoding="utf-8")
+    text += header.with_name("KoopGardenSpray.h").read_text(encoding="utf-8")
     text += header.with_name("KoopLakeFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopGardenFinish.h").read_text(encoding="utf-8")
     text += header.with_name("KoopYeouidoFinish.h").read_text(encoding="utf-8")
@@ -321,7 +325,7 @@ def expressions(header=HEADER):
                 else SHARED | EXTRA.get(name, {}))
         if name.startswith("Weather "):
             args = {k:v for k,v in SHARED.items() if k == "Ribbon" or (k == "RoadTag" and name == "Weather motion")} | EXTRA[name]
-        if name in ("Channel masonry", "Survey pine", "Survey granite", "Carved relief", "Lake optics", "Lunar disc", "Rainbow dispersion", "Garden waterline", "Gyeonghoeru rain", "Jeongjeon bounce", "Injeongjeon tablet", "Injeongjeon pigments", "Observatory wash", "Jeongjeon pine", "Jeongjeon giwa", "Gate granite", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
+        if name in ("Channel masonry", "Survey pine", "Survey granite", "Carved relief", "Lake optics", "Lunar disc", "Rainbow dispersion", "Garden waterline", "Gyeonghoeru rain", "Jeongjeon bounce", "Injeongjeon tablet", "Injeongjeon pigments", "Observatory wash", "Jeongjeon pine", "Jeongjeon giwa", "Gate granite", "Yeouido glazing", "Cloud water", "Supporter atlas", "Tower wash", "Jamsil coating", "Jamsil lens", "Lantern optic", "Jamsil room") or name.startswith(("Fountain ", "Star ", "Skyline ", "Windbreak ", "Banpo ", "Bridge ", "Sports ")):
             args = EXTRA[name]
         if name == "Gate timber":
             swatches = re.search(r"GateDyes\[\]=\{([^;]+)\};", text)

@@ -327,7 +327,19 @@ def check_garden_grounds(slot, grounds, shell):
         check_palace_trees(rows, 800 if key == "pine" else 0)
         ensure(len(rows) == 8, "Incomplete garden planting")
     names = ["palace-" + key + "-" + slot for key in ("bronze", "shrubs")]
-    ensure(grounds["names"] == names and len(shell) > len(names), "Incomplete garden")
+    spray = "palace-spray-" + slot
+    if grounds["names"] == names + [spray]:
+        ensure(len(shell) > len(names) + 1, "Missing fountain")
+        part = shell[-1]
+        ensure(part.get("sourceNode") == spray and part.get("material") == "prop" and part.get("twoSided") is False
+               and part.get("nanite") is False and part.get("alpha") == "Blend"
+               and part.get("vertices") == 15758 and part.get("indices") == 81240
+               and not ({"maps", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
+                         "vertexLight"} & part.keys()), "Unexpected garden spray")
+        shell = shell[:-1]
+    else:
+        ensure(grounds["names"] == names, "Unknown garden fixtures")
+    ensure(len(shell) > len(names), "Incomplete garden")
     for name, part in zip(names, shell[-len(names):]):
         ensure(part.get("sourceNode") == name and part.get("material") == "prop" and part.get("twoSided") is True
                and part.get("nanite") is True and part["indices"] >= 1536

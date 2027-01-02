@@ -474,7 +474,8 @@ try {
             }
             if (/Wall|Ceiling|Floor/.test(m.getName())) assert.equal(m.getEmissiveTexture(),m.getBaseColorTexture());
           }
-          parts.push({name:m.getName(),sourceNode:n.getName(),indices:p.getIndices().getCount(),metal:m.getMetallicFactor()});
+          parts.push({name:m.getName(),sourceNode:n.getName(),indices:p.getIndices().getCount(),metal:m.getMetallicFactor(),
+                      mesh:n.getName()==='palace-spray-seokjojeon'?p:null});
         }
       });
       if (parts.some(p=>p.name.startsWith('MI_SJJ_')))
@@ -484,7 +485,7 @@ try {
     const variants=[base],always={get(){}};
     const detail=await addSurvey(id,variants,()=>glb,record,always);
     const {grounds}=detail.palaceSurvey;
-    assert.deepEqual(grounds.names,['palace-bronze-seokjojeon','palace-shrubs-seokjojeon']);
+    assert.deepEqual(grounds.names,['palace-bronze-seokjojeon','palace-shrubs-seokjojeon','palace-spray-seokjojeon']);
     const {pine,zelk}=grounds.trees;
     assert.equal(pine.length,8);
     assert.equal(zelk.length,8);
@@ -510,6 +511,58 @@ try {
     assert.equal(shell.reduce((q,p)=>q+p.indices/3,0)+detail.palaceSurvey.removed,count);
     assert.equal(createHash('sha256').update(glb).digest('hex'),entry.sha256);
     const {palaces,palaceGarden}=await import('../tools/pc/world/landmarks.mjs');
+    // Compare both sets of water features against the original browser
+    // coordinates, including the two different spaces used at this site.
+    const water=await import('../public/app-ext/fountains.js');
+    const {jets,reach,arc,gravity}=water.gardenBowl();
+    const [cx,cz]=palaceGarden.poolC;
+    const figures=water.gardenJets(cx,palaceGarden.poolTop-.29,cz);
+    const sources=[...jets,...figures];
+    assert.equal(sources.length,41);
+    assert.equal(sources.filter(j=>j.splash).length,35);
+    const spray=extra[2].mesh;
+    const position=spray.getAttribute('POSITION'),flow=spray.getAttribute('TEXCOORD_1');
+    const normal=spray.getAttribute('NORMAL'),tint=spray.getAttribute('COLOR_0');
+    const faces=spray.getIndices().getArray();
+    assert.equal(spray.getMaterial().getAlphaMode(),'BLEND');
+    assert.equal(spray.getMaterial().getDoubleSided(),false);
+    assert.equal(position.getCount(),15758);
+    assert.equal(faces.length,81240);
+    const vec=(attr,k)=>new T.Vector3().fromArray(attr.getElement(k,[]));
+    let first=0;
+    for (const [i,j] of sources.entries()) {
+      const arch=j.kind===arc,local=i>=jets.length;
+      const flight=arch ? Math.sqrt((8*j.h+2*j.drop)/gravity) : -j.h;
+      for (let a=0;a<=32;++a) {
+        const s=a/32,point=new T.Vector3(...j.at);
+        if (arch) point.add(new T.Vector3(j.to[0]*s,j.h*4*s*(1-s)-j.drop*s*s,j.to[1]*s));
+        else point.y+=j.h*s*1.06;
+        if (local) point.applyAxisAngle(new T.Vector3(0,1,0),palaceGarden.ry);
+        const k=first+a*11;
+        assert.ok(vec(position,k).lerp(vec(position,k+5),.5).distanceTo(point)<.00001);
+        assert.ok(vec(position,k).equals(vec(position,k+10)));
+        const [tag,f]=flow.getElement(k,[]);
+        assert.equal(Math.floor(tag),local?200:reach);
+        assert.ok(Math.abs((tag%1)*64-16-j.phase)<.00051 && Math.abs(f-flight)<1e-6);
+        assert.ok(tint.getElement(k,[]).every((v,n)=>Math.abs(v-(n===3?j.still??0:j.glow[n]))<1e-6));
+      }
+      first+=33*11;
+      if (j.splash) {
+        const hit=new T.Vector3(...j.at);
+        if (arch) hit.add(new T.Vector3(j.to[0],-j.drop,j.to[1]));
+        hit.y+=.03;
+        if (local) hit.applyAxisAngle(new T.Vector3(0,1,0),palaceGarden.ry);
+        assert.ok(vec(position,first).distanceTo(hit)<.00001);
+        assert.equal(flow.getElement(first,[])[1],0);
+        assert.ok(Math.abs(vec(position,first+1).distanceTo(hit)-j.splash)<.00001);
+        first+=25;
+      }
+    }
+    assert.equal(first,position.getCount());
+    for (let k=0;k<faces.length;k+=3) {
+      const [a,b,c]=[0,1,2].map(n=>vec(position,faces[k+n]));
+      assert.ok(b.sub(a).cross(c.sub(a)).dot(vec(normal,faces[k]))>1e-9,'outward spray faces');
+    }
     const {palaceFloors}=await import('../tools/pc/world/palace-contact.mjs');
     const {avoidPalaceProps}=await import('../public/palaces/grounds.js');
     const visit=palaces.find(p=>p.row.id==='seokjojeon');

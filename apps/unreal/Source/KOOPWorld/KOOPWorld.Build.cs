@@ -168,6 +168,7 @@ public class KOOPWorld : ModuleRules
             EditorSource("KoopGateStoneFinish.h") + EditorSource("KoopGardenFinish.h") +
             EditorSource("KoopGardenStone.h")) + "ULL");
         string Survey = EditorSource("KoopSurveyFinish.h");
+        PublicDefinitions.Add("KOOP_GARDEN_SPRAY_KEY=0x" + SourceKey(EditorSource("KoopGardenSpray.h")) + "ULL");
         PublicDefinitions.Add("KOOP_CHANNEL_KEY=0x" + SourceKey(Granite +
             EditorSource("KoopSurveyGranite.h") + EditorSource("KoopChannelFinish.h")) + "ULL");
         PublicDefinitions.Add("KOOP_SURVEY_KEY=0x" + SourceKey(Survey) + "ULL");

@@ -766,6 +766,16 @@ class LocalTools(unittest.TestCase):
             variant = dict(detail, palaceSurvey=dict(survey, grounds=g), parts=[shell, *extra, lamp])
             prepare.check_palace_survey(group, variant)
         verify(grounds, parts)
+        wet = dict(grounds, names=names + ["palace-spray-seokjojeon"])
+        spray = dict(sourceNode=wet["names"][-1], material="prop", vertices=15758, indices=81240,
+                     alpha="Blend", twoSided=False, nanite=False)
+        verify(wet, parts + [spray])
+        for broken in (dict(spray, vertices=15757), dict(spray, indices=1000), dict(spray, nanite=True),
+                       dict(spray, alpha="Mask500000"), dict(spray, twoSided=True), dict(spray, maps={})):
+            with self.assertRaises(ValueError):
+                verify(wet, parts + [broken])
+        with self.assertRaises(ValueError):
+            verify(wet, parts)
         for broken in (dict(trees, pine=pine[:-1]), dict(trees, zelk=pine),
                        dict(trees, pine=[[801, 120, 3500, 12, 40]] + [plant]*7)):
             with self.assertRaises(ValueError):

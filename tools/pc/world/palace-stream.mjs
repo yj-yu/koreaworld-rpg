@@ -86,6 +86,10 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
       prim.setAttribute('TEXCOORD_1',doc.createAccessor().setType('VEC2').setArray(flow));
       if (kind==='stream') prim.getMaterial().setDoubleSided(false);
     }
+    if (kind==='spray') {
+      prim.setAttribute('COLOR_0',doc.createAccessor().setType('VEC4').setArray(geometry.attributes.spray.array));
+      prim.getMaterial().setAlphaMode('BLEND').setDoubleSided(false);
+    }
     if (image) {
       const tex=doc.createTexture(mesh.name).setMimeType('image/png').setImage(image);
       prim.getMaterial().setBaseColorTexture(tex);
@@ -104,6 +108,10 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
   for (const g of solids) g.dispose();
   if (layout.indices.length) put('path',dressPath(layout),.94);
   if (buckets.shrub) put('shrubs',instances('shrub',buckets.shrub),.82);
+  if (layout.fountainSource) {
+    const {sprayGeometry}=await import('./palace-jets.mjs');
+    put('spray',sprayGeometry(layout),.14,null,new T.Matrix4());
+  }
   if (plan) {
     const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));
     put('stream',water,.135);

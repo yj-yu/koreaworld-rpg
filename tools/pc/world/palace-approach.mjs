@@ -75,7 +75,11 @@ export async function fitApproach(id,obj,name) {
     if ((gate || garden)===!!channel) throw Error('Unexpected palace waterway');
     const plan=gate || garden ? null : planChannel(layout,row,heightAt,origin);
     const grounds={trees:grove(layout,row.tile)};
-    if (garden && !layout.fountainSource) throw Error('Missing garden basin');
+    if (garden) {
+      if (!layout.fountainSource) throw Error('Missing garden basin');
+      for (const path of ['./palace-jets.mjs','../../../public/app-ext/fountains.js'])
+        key.update(readFileSync(new URL(path,import.meta.url)));
+    }
     if (plan) {
       Object.assign(grounds,{channel,axis:[c,s],cut:plan.cut,level:plan.level+origin.y});
       key.update(JSON.stringify(plan.sides));

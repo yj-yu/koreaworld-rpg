@@ -342,6 +342,16 @@ inline bool BridgeFace(const FJsonObject& Part,const TCHAR* Role)
 
 // Only on the shared palace stone batches. Leave the signs, plaster,
 // trees, alt packages and painted surveys on their own finishes.
+inline bool GardenSpray(const FJsonObject& Part)
+{
+    FString Name,Alpha;
+    return Part.TryGetStringField(TEXT("sourceNode"),Name) && Name==TEXT("palace-spray-seokjojeon") &&
+        Part.TryGetStringField(TEXT("alpha"),Alpha) && Alpha==TEXT("Blend") &&
+        Part.GetStringField(TEXT("material"))==TEXT("prop") && !Part.GetBoolField(TEXT("twoSided")) &&
+        !Part.GetBoolField(TEXT("nanite")) && !Part.HasField(TEXT("maps")) &&
+        !Part.HasField(TEXT("bridgeSurface")) && !Part.HasField(TEXT("surveyPaint"));
+}
+
 inline bool PalacePaving(const FJsonObject& Part)
 {
     FString Name;
@@ -446,6 +456,11 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
         for (const TCHAR C:CastKey) if (!FChar::IsHexDigit(C)) return FString();
         constexpr uint64 Fit=KOOP_STAND_KEY;
         return FString::Printf(TEXT("_Supporters%08X%08X_"),uint32(Fit>>32u),uint32(Fit))+CastKey+Suffix();
+    }
+    if (GardenSpray(Part))
+    {
+        constexpr uint64 Stamp=KOOP_GARDEN_SPRAY_KEY;
+        return FString::Printf(TEXT("_Spray%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (PalacePaving(Part))
     {

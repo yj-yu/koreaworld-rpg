@@ -63,6 +63,7 @@
 #include "KoopSurveyGrain.h"
 #include "KoopSurveyTimber.h"
 #include "KoopChannelFinish.h"
+#include "KoopGardenSpray.h"
 #include "KoopJeongjeon.h"
 #include "KoopJeongjeonRoof.h"
 #include "KoopJeongjeonFinish.h"
@@ -341,6 +342,10 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     if (Kind==TEXT("match") && Suffix==KoopSurfaces::RosterKey())
     {
         if (!KoopRosterSkin::Paint(Material)) return nullptr;
+    }
+    else if (KoopSurfaces::GardenSpray(*Part))
+    {
+        KoopGardenSpray::Paint(Material);
     }
     else if (KoopSurfaces::Fans(*Part))
     {
@@ -1184,6 +1189,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         KoopSurfaces::FShrineLight Fit;
         if (Group.GetStringField(TEXT("id"))!=TEXT("models/heroes/jongmyo") || !Fit.Read(*Part)) return false;
     }
+    if (KoopSurfaces::GardenSpray(*Part) &&
+        Group.GetStringField(TEXT("id"))!=TEXT("models/procedural/seokjojeon")) return false;
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
     const FString Path = ContentRoot + PackageName;
