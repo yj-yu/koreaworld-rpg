@@ -27,7 +27,7 @@ const ROUTES = [
 
 const PORTS = {
   mokpo: { id: 'mokpo-passenger-terminal', busStop: 'mokpo-terminal', walkMinutes: 12, lat: 34.7898, lon: 126.3922, stop: { lat: 34.7891, lon: 126.3914, label: '목포여객선터미널 정류장' } },
-  wando: { id: 'wando-passenger-terminal', busStop: 'wando-terminal', walkMinutes: 10, lat: 34.3102, lon: 126.7542, stop: { lat: 34.3099, lon: 126.7539, label: '완도여객선터미널 정류장' } },
+  wando: { id: 'wando-passenger-terminal', busStop: 'wando-terminal', walkMinutes: 10, lat: 34.3108, lon: 126.7550, stop: { lat: 34.3099, lon: 126.7539, label: '완도여객선터미널 정류장' } },
   pohang: { id: 'pohang-passenger-terminal', busStop: 'pohang-terminal', walkMinutes: 14, lat: 36.0190, lon: 129.3650, stop: { lat: 36.0184, lon: 129.3642, label: '포항여객선터미널 정류장' } },
   donghae: { id: 'donghae-passenger-terminal', busStop: 'donghae-terminal', walkMinutes: 11, lat: 37.5030, lon: 129.1300, stop: { lat: 37.5024, lon: 129.1293, label: '동해항 여객터미널 정류장' } },
   heuksando: { id: 'heuksando-passenger-terminal', busStop: 'heuksando-terminal', walkMinutes: 9, lat: 34.6850, lon: 125.4300, stop: { lat: 34.6846, lon: 125.4296, label: '흑산도항 정류장' } },

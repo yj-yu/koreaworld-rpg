@@ -103,11 +103,11 @@ assert.equal(autoSelected.plan.reason, 'alternative-route');
 // A delay crossing midnight must not add the day index twice when selecting
 // the first bus at the arrival port.
 const midnightBuses = { 'jeju-port-gate': [{ id: 'midnight-bus', to: 'home', departures: [60], rideMinutes: 35 }] };
-const midnightRoutes = [{ ...routes[0], services: [{ ...routes[0].services[0], delayMinutes: 600 }] }];
+const midnightRoutes = [{ ...routes[0], services: [{ ...routes[0].services[0], delayMinutes: 900 }] }];
 const midnight = createIslandReturn({ routes: midnightRoutes, ports, buses: midnightBuses });
 midnight.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
 midnight.depart(8 * 60);
-const midnightState = midnight.arrive(8 * 60 + 90 + 600, 600);
+const midnightState = midnight.arrive(8 * 60 + 90 + 900, 900);
 assert.equal(midnightState.plan.arrivalDay, 4);
 assert.equal(midnightState.plan.bus.day, 4);
 assert.equal(midnightState.plan.bus.at, 24 * 60 + 60);
