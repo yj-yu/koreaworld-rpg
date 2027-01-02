@@ -44,14 +44,14 @@ test('normal service clears the detour and duplicate reward remains blocked afte
 
 
 test('playthrough API keeps selection, boarding reason and recovery contract together', () => {
-  const service = createHampyeongMarketDay({ day: 12, minute: 1280 });
+  const service = createHampyeongMarketDay({ day: 12, minute: 1280, layout: { closure: { start: 300, end: 1290 } } });
   const selected = service.selectReplacement('hampyeong-market-east');
   assert.equal(selected.selected, true);
   const board = service.boardingDecision({ arrivalMinute: 1280 });
   assert.equal(board.selected, true);
   assert.equal(board.canBoard, true);
   const saved = service.save();
-  const resumed = createHampyeongMarketDay({ day: 12, minute: 1280 });
+  const resumed = createHampyeongMarketDay({ day: 12, minute: 1280, layout: { closure: { start: 300, end: 1290 } } });
   assert.equal(resumed.restore(saved), true);
   assert.equal(resumed.routePlan().recovery.normalizesAfterClosure, true);
   resumed.tick({ day: 12, minute: 900 });
