@@ -27,7 +27,7 @@ const card = async (title, body, choices) => {
 const choicesFor = station => {
   if (state.phase === 'off-duty') return [...(station?.shifts || []).map(shift => ({ label: text(`${shift.label} · ${shift.departure}`, `${shift.en} · ${shift.departure}`), action: 'sign', shiftId: shift.id })), { label: text('취소', 'Cancel'), action: 'cancel' }];
   if (state.phase === 'signed-on') return [{ label: text('열차 인수', 'Accept the train'), action: 'accept' }, { label: text('취소', 'Cancel'), action: 'cancel' }];
-  if (state.phase === 'on-board') return [{ label: text(`第 ${state.segmentIndex + 1} 구간 개찰`, `Section ${state.segmentIndex + 1} ticket check`), action: 'check' }, { label: text('오승객 안내', 'Guide passenger'), action: 'guide' }, { label: text('근무 취소', 'Cancel duty'), action: 'cancel' }];
+  if (state.phase === 'on-board') return [{ label: text(`제 ${state.segmentIndex + 1} 구간 개찰`, `Section ${state.segmentIndex + 1} ticket check`), action: 'check' }, { label: text('오승객 안내', 'Guide passenger'), action: 'guide' }, { label: text('근무 취소', 'Cancel duty'), action: 'cancel' }];
   if (state.phase === 'section-review') return [{ label: text('구간 인계 후 다음 구간', 'Handover section and continue'), action: 'advance' }, { label: text('오승객 안내', 'Guide passenger'), action: 'guide' }, { label: text('근무 취소', 'Cancel duty'), action: 'cancel' }];
   if (state.phase === 'service-check') return [{ label: text('오승객 안내', 'Guide passenger'), action: 'guide' }, { label: text('지연 보고', 'Report delay'), action: 'delay' }, { label: text('근무 취소', 'Cancel duty'), action: 'cancel' }];
   if (state.phase === 'delay-report') return [{ label: text('최종 인계 메모 작성', 'Write final handover note'), action: 'handover' }, { label: text('근무 취소', 'Cancel duty'), action: 'cancel' }];
