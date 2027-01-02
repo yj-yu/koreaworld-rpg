@@ -62,4 +62,21 @@ test('revisiting the same county on the same day cannot duplicate the reward', (
   assert.ok(labels.some(x => /Afternoon work errand|Evening neighbor meal|Revisit/.test(x)));
   assert.equal(rewards.length, 1);
 });
+test('handoff resident remains in the final schedule branch', () => {
+  let available = false; const at = Date.UTC(2027, 0, 2, 12); const rewards = [];
+  const life = fakeLife();
+  life.start = (kind, county) => { life.started.push({ kind, county: county.name }); if (!available) return false; life.current = () => ({ stage: 'active' }); return true; };
+  const schedule = createCountyLifeSchedule({ life, g: { reward: x => rewards.push(x) }, storage: storage(), now: () => at });
+  schedule.start({ county: { name: '순천시' }, role: 'job' });
+  schedule.step({ hour: 12, at });
+  assert.equal(schedule.current().stage, 'handoff');
+  assert.equal(schedule.handoff({ assignee: '박정자' }), true);
+  available = true; schedule.step({ hour: 12, at });
+  life.current = () => ({ stage: 'idle' }); schedule.step({ hour: 13, at });
+  schedule.step({ hour: 19, at }); life.current = () => ({ stage: 'idle' }); schedule.step({ hour: 20, at });
+  schedule.step({ hour: 19, at }); life.current = () => ({ stage: 'idle' }); schedule.step({ hour: 20, at });
+  assert.equal(schedule.current().branchPath, 'handoff-박정자');
+  assert.equal(rewards.length, 1);
+});
+
 console.log('[PASS] county life schedule handoff, restore, branches and reward guard');
