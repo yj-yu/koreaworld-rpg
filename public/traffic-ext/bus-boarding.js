@@ -167,7 +167,12 @@ export function createBusBoarding(c) {
     for (const [k, tree] of T3) for (const a of buses) {
       if (k >= 0 && a.krt !== k || !usable(a) || guided(a) || !fits(a) || a.edge === e && a.servedStop || recovery.blocked(retryId(a), e.sn || e.id)) continue;
       const d = left(a, tree, e) + (tree.get(a.edge)?.q || 0) * RED;
-      if (d >= 0 && d < bd && !(call?.bad === a)) { bd = d; best = [a, tree, k]; }
+      // After a failed transfer, the selected replacement is a real dispatch
+      // preference, not just a label in the HUD. Keep the normal distance
+      // ranking for every other coach and give the chosen one a strong tie break.
+      const preferred = recovery.selection?.replacement;
+      const score = preferred && String(retryId(a)) === preferred ? d - 1e6 : d;
+      if (score >= 0 && score < bd && !(call?.bad === a)) { bd = score; best = [a, tree, k]; }
     }
     if (S) { if (!best) { gap = 1; return; } } else if (bd > FAR) best = send(e, T3) || best;
     if (!best) { gap = 4; none = !fleet().some(a => a.active && !a.off) && ++idle > 2; return; }
@@ -574,6 +579,7 @@ export function createBusBoarding(c) {
 
   // ---- 안내 막대 ----
   let bar, style, text, row, btn, jump, dest, shown = '';
+  let recoveryPanel = null;
   function build() {
     const D = document, css = D.createElement('style');
     css.textContent = `#bus-bar{position:fixed;left:50%;bottom:max(52px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:grid;gap:8px;width:max-content;min-width:min(260px,calc(100vw - 24px));max-width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:9px 10px 10px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.4 system-ui,sans-serif;color:#f5fbff;background:#0b1d30ed;box-shadow:0 4px 16px #0003}
@@ -592,6 +598,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     dest.addEventListener('click', e => {
       e.stopPropagation(); dest.blur();
       if (c.rider()) return fly();
+      const recoveryState = recovery.status();
+      if ((recoveryState.transfer?.status === 'missed' || recoveryState.transfer?.status === 'rebooked') && openRecoveryPanel()) return;
       // Retry expired timetable reads on an explicit open, never on HUD refresh.
       if (!picker.open) {
         if (CR) CR.sweep();
@@ -602,6 +610,69 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     });
     row = D.createElement('div'); row.append(jump, dest, btn); bar.append(text, row); D.body.append(bar);
   }
+  function closeRecoveryPanel() {
+    recoveryPanel?.remove?.();
+    recoveryPanel = null;
+  }
+
+  // A missed connection is actionable in the game, not only in localStorage:
+  // open an accessible, touch-sized choice list and feed the selected coach
+  // back into the same recovery state used by boarding and restore.
+  function openRecoveryPanel() {
+    const rs = recovery.status();
+    const transfer = rs.transfer;
+    if (!stop || !transfer) return false;
+    const list = recovery.rebookOptions(recoveryDue(stop), {
+      stop: transfer.toStop || stop.sn || stop.id,
+      target: rs.target || transfer.target,
+      clock: now(),
+    });
+    if (!list.length) {
+      c.toast?.(tr('지금 선택할 수 있는 대체편이 없어요'));
+      return false;
+    }
+    closeRecoveryPanel();
+    const dialog = document.createElement('dialog');
+    dialog.setAttribute('aria-labelledby', 'kw-rebook-title');
+    dialog.className = 'kw-rebook';
+    Object.assign(dialog.style, {
+      maxWidth: 'min(420px, calc(100vw - 24px))', width: 'calc(100vw - 32px)',
+      padding: '16px', border: '1px solid #b2def6', borderRadius: '16px',
+      color: '#f5fbff', background: '#0b1d30',
+    });
+    const title = document.createElement('h2');
+    title.id = 'kw-rebook-title'; title.textContent = tr('대체편 선택');
+    title.style.margin = '0 0 6px';
+    const note = document.createElement('p');
+    note.textContent = tr('환승에 실패했습니다. 다음 버스를 선택하세요.');
+    note.style.margin = '0 0 12px';
+    const listBox = document.createElement('div');
+    listBox.style.display = 'grid'; listBox.style.gap = '8px';
+    list.forEach((candidate, index) => {
+      const id = candidate.bus ?? candidate.id ?? candidate.key;
+      const button = document.createElement('button');
+      button.type = 'button'; button.dataset.rebookIndex = String(index);
+      button.textContent = String(id) + ' · ' + String(candidate.min ?? 0) + '분';
+      Object.assign(button.style, { minHeight: '46px', padding: '8px 12px', border: '0', borderRadius: '10px', color: '#fff', background: '#1b715d', font: 'inherit' });
+      listBox.append(button);
+    });
+    const cancel = document.createElement('button');
+    cancel.type = 'button'; cancel.textContent = tr('취소');
+    Object.assign(cancel.style, { marginTop: '12px', minHeight: '42px', width: '100%', border: '0', borderRadius: '10px', color: '#fff', background: '#324963', font: 'inherit' });
+    dialog.append(title, note, listBox, cancel);
+    dialog.addEventListener('click', event => {
+      const button = event.target.closest?.('[data-rebook-index]');
+      if (button) {
+        const candidate = list[Number(button.dataset.rebookIndex)];
+        const result = recovery.rebook([candidate], { stop: transfer.toStop || stop.sn || stop.id, target: rs.target || transfer.target, clock: now() });
+        if (result.status === 'rebooked') { closeRecoveryPanel(); armed = false; gap = 0; c.toast?.(tr('대체편을 선택했어요')); view(); }
+      } else if (event.target === cancel) closeRecoveryPanel();
+    });
+    document.body.append(dialog); recoveryPanel = dialog;
+    if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+    return true;
+  }
+
   const brief = s => place(shortStop(s)); // 단추에는 '시외버스터미널' 같은 뒷말을 뺀다
   const placed = s => s ? place(s) : tr(T.stop);
   function view() {
@@ -759,6 +830,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       clearPlaces();
       btn?.remove?.();
       dest?.remove?.();
+      closeRecoveryPanel();
       bar?.remove();
       style?.remove?.();
       picker.close();

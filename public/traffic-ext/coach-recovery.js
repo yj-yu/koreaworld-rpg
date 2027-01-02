@@ -181,6 +181,13 @@ export function createCoachRecovery({
         || (a.distance ?? 0) - (b.distance ?? 0));
   }
 
+  // Expose the same filtered/ranked candidates used by rebook so the game can
+  // present an explicit choice after a missed connection. Returning copies keeps
+  // the saved recovery state independent from timetable objects.
+  function rebookOptions(list = [], context = {}) {
+    return alternatives(list, context).slice(0, 6).map(row => ({ ...row }));
+  }
+
   function rebook(list, context = {}) {
     const choice = alternatives(list, context)[0] || null;
     if (choice) {
@@ -342,6 +349,7 @@ export function createCoachRecovery({
     blocked,
     alternatives,
     rebook,
+    rebookOptions,
     failAndRebook,
     beginTransfer,
     boardTransfer,
