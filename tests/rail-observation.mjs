@@ -32,6 +32,20 @@ test('단서는 방문 후 1회만 보상하고 놓친 단서를 복원한다', 
   assert.equal(restored.observe(first.id, 13).duplicate, true);
 });
 
+test('다음 행동은 놓친 단서를 먼저 안내하고 코스 요약을 저장 복원한다', () => {
+  const o = createRailObservations(data);
+  assert.equal(o.nextAction().kind, 'visit');
+  o.visit('서울');
+  assert.equal(o.nextAction().kind, 'revisit');
+  const clue = o.missed('서울').clues[0];
+  o.observe(clue.id, 11);
+  assert.equal(o.nextAction().kind, 'revisit');
+  assert.equal(o.journeySummary().completion > 0, true);
+  const restored = createRailObservations(data, o.saved);
+  assert.equal(restored.journeySummary().clues, 1);
+  assert.equal(restored.journeySummary().courses.length, 2);
+});
+
 test('다음 목적지 선택은 인접 역으로 제한되고 이력이 저장된다', () => {
   const o = createRailObservations(data);
   assert.throws(() => o.chooseDestination('서울', 'a:대전'), /먼저 역에 방문/);

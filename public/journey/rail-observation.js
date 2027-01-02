@@ -40,6 +40,15 @@ export function openRailObservation(options = {}, cd = {}) {
     select.onchange = () => render(select.value);
     const current = obs.visit(selected);
     save();
+    const plan = obs.nextAction();
+    const guidance = element('section', root);
+    element('b', guidance, tr('이번 여행의 다음 행동'));
+    element('small', guidance, plan.reason);
+    if (plan.station && plan.station !== selected) {
+      button(guidance, tr(plan.kind === 'revisit' ? '놓친 단서가 있는 역으로 이동' : '다음 관찰역 열기') + ' · ' + plan.station, () => render(plan.station));
+    }
+    const summary = obs.journeySummary();
+    element('small', guidance, tr('전체 단서 진행률') + ' · ' + summary.clues + '/' + summary.totalClues + ' (' + summary.completion + '%)');
     const visit = element('section', root);
     element('div', visit, `${current.revisit ? tr('재방문') : tr('첫 방문')} · ${current.station.name}`, 'ro-head');
     element('small', visit, current.revisit ? tr('놓친 단서는 다시 관찰할 수 있습니다.') : tr('단서를 눌러 현장 관찰을 기록하세요.'));
@@ -110,3 +119,4 @@ export function openRailObservation(options = {}, cd = {}) {
   render(initial);
   return view;
 }
+
