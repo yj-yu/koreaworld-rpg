@@ -27,3 +27,24 @@ export const giveUp = g => {
   for (const a of [...Object.values(g.attributes), g.index]) if (a && '_a' in a) a._own = a._a;
   return g;
 };
+
+// The tree lists of one tile (16 numbers a tree). The steps that clear trees hand back the same list, a shorter view of it, a new
+// list or none. `note` after a step remembers every buffer the tile has had, `end` empties those that no handle draws from.
+// `held`: the lists that stay in use. Only for a tile whose lists nobody else holds (the worker's answer).
+export function treeLists(built, names = ['trees0Mats', 'trees1Mats']) {
+  const seen = new Set();
+  const note = (...lists) => { for (const a of lists) if (a?.buffer instanceof ArrayBuffer) seen.add(a.buffer); };
+  const step = () => note(...names.map(n => built[n]));
+  step();
+  return {
+    note: step,
+    end(all = [], held = []) {
+      note(...all);
+      for (const a of held) if (a?.length) seen.delete(a.buffer);
+      for (const b of seen) if (b.byteLength) b.transfer?.(0);
+      seen.clear();
+    },
+  };
+}
+// The tile is taken away: crown, trunk and distant trees drew from the same list, and all of them are detached by now.
+export const treesGone = handles => { for (const h of handles || []) if (h.mine) { h.mine = false; spent(h.a); } };
