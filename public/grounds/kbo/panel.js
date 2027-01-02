@@ -66,6 +66,7 @@ export function panel(match,actions){
   });
   zoom.setAttribute('aria-label',tr('관람석 확대'));
   const ticker=add(screen,'div','kb-play');
+  const income=add(ticker,'div','kb-income');
   const who=add(ticker,'div','kb-who');
   const call=add(ticker,'strong','kb-call');
   const how=add(ticker,'div','kb-how');
@@ -141,6 +142,34 @@ export function panel(match,actions){
       if(p.exit)add(row,'small','',tr('타구')+'   '+p.exit.speed+' km/h   '+p.exit.angle+'°   '+p.exit.metres+' m');
     }
   }
+  function contract(){
+    const job=match.career?.(), player=job?.player;
+    if(!player)return;
+    const {club,order}=player,team=teams[club],s=match.s;
+    const id=job.role(match),mine=id&&id===match.role;
+    const card=add(dialog,'div','kb-contract');
+    const title=teams[club].code+'   /   '+label(slot(0,order))+(order?'   '+positions[team.order[order-1]]:'');
+    const heading=add(card,'div','',title);
+    add(heading,'small','',tr('통산 기록')+'   '+player.games+' G   /   '+(order?
+      player.hits+' H   '+player.hr+' HR   '+player.rbi+' RBI':player.bf+' BF   '+player.so+' K'));
+    if(!s.over&&id){
+      const busy=!mine&&match.owners.has(id);
+      const join=btn(card,'',mine?'출전 중':busy?'참여 중':'계약 선수로 출전',()=>pick(id));
+      join.disabled=!!(busy||mine);
+      if(busy)add(card,'small','',tr('다른 사람이 맡고 있어요'));
+    }else if(!match.online||match.leader&&(match.count===1||s.over)){
+      const home=team.park===match.park.id?club:s.clubs[1];
+      const away=home!==club?club:s.clubs[0]===club?s.clubs[1]:s.clubs[0];
+      const target=slot(home===club?1:0,order);
+      const start=btn(card,'','1회부터 출전',()=>{
+        if(match.owners.has(target)&&match.role!==target)return;
+        if(actions.restart(away,home))pick(target);
+      });
+      start.disabled=match.owners.has(target)&&target!==match.role;
+      if(start.disabled)add(card,'small','',tr('다른 사람이 맡고 있어요'));
+      else if(!s.over)add(card,'small','',tr('진행 중인 경기를 새 경기로 바꿉니다.'));
+    }else add(card,'small','',tr('다음 경기에서 소속 구단이 출전하면 합류하세요.'));
+  }
   function rebuild(){
     dialog.hidden=!page;
     if(!page){dialog.replaceChildren();return;}
@@ -162,6 +191,7 @@ export function panel(match,actions){
       dialog.scrollTop=scroll;
       return;
     }
+    contract();
     const tabs=add(dialog,'div','kb-tabs');
     s.clubs.forEach((id,i)=>{
       const b=btn(tabs,'',tr(teams[id].name)+'  '+tr(i?'홈':'원정'),()=>{current=i;rebuild();});
@@ -322,12 +352,18 @@ export function panel(match,actions){
         const val=String(match.target===i);
         if(el.getAttribute('aria-pressed')!==val)el.setAttribute('aria-pressed',val);
       });
+      const career=match.career?.();
+      const receipt=career?.paid(match),contractRole=career?.role(match);
+      hide(income,!receipt);
+      if(receipt)write(income,receipt);
       const event=result&&t>=result.call?result.kind:match.last;
       const playing=p&&t>=-p.pitch.flight;
       const speedText=p?.pick?tr('견제'):playing?tr(types[p.pitch.type])+'  '+p.pitch.speed+' km/h':'';
       write(live,match.online?digits('함께하기 {n}명',match.count):tr('모의 경기'));
       write(job,(role?teams[s.clubs[sideOf(role)]].code+'  ':'')+label(role)+' '+badge(number(match.book.roster,role)));
       write(roster,tr(role?'역할 변경':'선수 참여'));
+      const pro=!!role&&role===contractRole;
+      if(job.classList.contains('kb-pro')!==pro)job.classList.toggle('kb-pro',pro);
       if(speed.hidden!==match.online)speed.hidden=match.online;
       write(speed,actions.speed()+'×');
       if(drawn!==shown){
@@ -375,7 +411,7 @@ export function panel(match,actions){
           grid.forEach((el,i)=>el.classList.toggle('kb-pitch',i===(y-1)*3+x-1&&x>0&&x<4&&y>0&&y<4));
         }else for(const el of grid)el.classList.remove('kb-pitch');
       }
-      const members=[...s.clubs,packStaff(match.book.roster),+!!match.pitch,match.count,+match.leader,+match.online,+s.over,...match.owners.keys()].join();
+      const members=[contractRole,...s.clubs,packStaff(match.book.roster),+!!match.pitch,match.count,+match.leader,+match.online,+s.over,...match.owners.keys()].join();
       const posted=match.t+'-'+Number(shown!==s);
       if(members!==listing||bookKey!==posted){
         const changed=members!==listing;

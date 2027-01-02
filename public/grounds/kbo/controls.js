@@ -16,6 +16,9 @@ const slotTime=t=>Math.round(t*100)/100;
 export class Controls {
   resetControls(){
     this.actions={gloves:{},runs:{}};
+    // Actions also contain inputs received from other players. Keep
+    // local credit separate when a seat changes hands during a play.
+    this.localRun=this.localCatch=0;
     this.positions={};
     this.revision=0;
     this.reviewAt=null;
@@ -112,6 +115,7 @@ export class Controls {
     if(run.at===bound&&dir<=0)run.dir=0;
     run.goal=clamp(Math.max(next,bound),i,4);
     if(run.dir>0&&next>4||old?.dir===run.dir&&Math.abs(at-old.at)<.005)return false;
+    this.localRun=this.role;
     this.actions.runs[i]=run;
     this.revision++;
     return true;
@@ -184,6 +188,7 @@ export class Controls {
       this.positions[i]=ball.slice(0,2);this.revision++;
       break;
     }
+    if(hand.grab)this.localCatch=this.role;
     this.sinceMove=end;
   }
   actionPacket(now){

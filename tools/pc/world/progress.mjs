@@ -25,6 +25,8 @@ function validQuest(k,value) {
   // quests.js initializes jumps even on a new game. Both it and the job
   // streak belong to the player, while the wallet stays with the citizen.
   if (['visited','jobsDone','jumps','gates','career'].includes(k)) return records(value,count);
+  if (k==='baseball') return fields(value,['club','order','games','pa','hits','hr','rbi','walks','bf','pitches','so','steals','catches','earned']) &&
+    Object.values(value).every(count) && value.club<10 && value.order<10;
   if (k==='shift') return fields(value,['n','at']) && count(value.n) && value.n>0 && count(value.at);
   if (k==='photos') return records(value,x=>fields(x,['name','takenAt'])&&text(x.name)&&count(x.takenAt));
   // The walk writes one ordered prefix per season. Reject any row the

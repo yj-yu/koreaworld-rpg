@@ -7,6 +7,7 @@
 // A new activity adds its row here in the same change, and both texts get their English in public/i18n/en.json.
 // Places are those of the modules that hold the activity (visit/places.js, visit/east/list.js, visit/west/list.js, skywalks/places.js, museums/places.js, caves/places.js, stages/list.js, rides/index.js, sights/,
 // interact/rooms/, jobs/, data/ski/); an activity that is open only in a season or at certain hours says so.
+import { parks } from '../grounds/kbo/parks.js';
 import { arrive, requestActivity } from './activity-arrival.js';
 import { REGIONS } from '../visit/reserve/regions/index.js';
 export const THINGS = [
@@ -18,14 +19,7 @@ export const THINGS = [
     ['서핑 해변', '해변을 고르고 도착하면 하루 쓸 보드와 슈트를 빌려 파도를 타세요.', [['송지호', 38.338830, 128.519944, 'songjiho'], ['기사문', 38.012313, 128.731454, 'gisamun'], ['망상', 37.596015, 129.087712, 'mangsang'], ['용한리', 36.117294, 129.420486, 'yonghan'], ['월포', 36.205846, 129.372212, 'wolpo'], ['남열해돋이', 34.578690, 127.478571, 'namyeol']]],
     ['스카이다이빙', '충주 앙성. 낮에 강하 높이를 고르면 교관과 함께 비행기에 올라요.', [['', 'dive']]],
     ['패러글라이딩', '단양과 보령. 낮에 체험 비행을 선택하면 교관과 함께 이륙해요.', [['단양 양방산', 'para'], ['보령 옥마산', 'para-okmasan']]],
-    // Outdoor parks start on the first entrance tread. The street-map pin stops just outside.
-    ['KBO 야구 경기', '구장 안에서 야구 경기 보기를 누르세요. 관람석에서 9이닝을 보거나 투수와 타자 중 한 자리를 맡으세요. 함께하기에서 같은 방과 구장에 모이면 같이 경기합니다.', [
-      ['잠실야구장', 37.51332069, 127.0721705, 'ballpark-jamsil-baseball'], ['고척스카이돔', 37.4990899, 126.8670877, 'gocheok'],
-      ['인천 SSG 랜더스필드', 37.43798223, 126.69319155, 'ground-incheon-munhak-ballpark'], ['수원 KT 위즈파크', 37.30072169, 127.00956495, 'ground-suwon-baseball-stadium'],
-      ['대전 한화생명 볼파크', 36.3167256, 127.43004153, 'ballpark-daejeon-d-daejeon-hanwha-life-ballpark'], ['대구 삼성 라이온즈 파크', 35.84021482, 128.68035223, 'ground-daegu-suseong-baseball'],
-      ['광주 기아 챔피언스 필드', 35.16746192, 126.88793321, 'ground-gwangju-bukgu-baseball'], ['창원NC파크', 35.22331818, 128.58130473, 'ground-changwon-masan-baseball'],
-      ['부산 사직야구장', 35.19531106, 129.06187117, 'ground-busan-sajik-baseball'],
-    ]],
+    ['KBO 야구 경기', '구장 안에서 야구 경기 보기를 누르세요. 관람석에서 9이닝을 보거나 투수와 타자 중 한 자리를 맡으세요. 함께하기에서 같은 방과 구장에 모이면 같이 경기합니다.', Object.values(parks)],
     ['고척돔 구장 투어', '고척스카이돔 정문으로 들어가 관중석에 앉거나 중앙 계단을 따라 그라운드로 내려가세요.', [['', 37.4990899, 126.8670877, 'gocheok']]],
     ['경기장 구경', '전국 축구장, 야구장, 벨로드롬 50곳. 시즌 중 경기 날에는 선수와 관중이 모이고, 겨울에는 시민들이 트랙을 달려요. 경기장에서 소식을 보면 점수나 다음 경기를 알려 줘요.', [['전주 월드컵경기장', 'ground-jeonju-worldcup-stadium'], ['수원 야구장', 'ground-suwon-baseball-stadium'], ['논산공설운동장', 'ground-nonsan-stadium']]],
     ['스키, 스노보드', '겨울에 장비를 고르면 눈 위에서 바로 신어요. 리프트권은 따로 살 수 있어요.', [['용평', 37.6442, 128.6805, 'ski'], ['휘닉스 평창', 37.58361, 128.32492, 'ski-phoenix'], ['비발디파크', 37.64406, 127.68214, 'ski-vivaldi'], ['하이원', 37.20406, 128.83898, 'ski-high1'], ['무주 덕유산', 35.88838, 127.74516, 'ski-muju'], ['곤지암', 37.33742, 127.29163, 'ski-konjiam'], ['지산', 37.21711, 127.34407, 'ski-jisan'], ['오크밸리', 37.40656, 127.80936, 'ski-oakvalley'], ['엘리시안 강촌', 37.82024, 127.5893, 'ski-elysian'], ['에덴밸리', 35.42828, 128.98438, 'ski-edenvalley'], ['알펜시아', 37.65618, 128.67315, 'ski-alpensia'], ['웰리힐리파크', 37.49004, 128.24918, 'ski-wellihilli']]],

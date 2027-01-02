@@ -19,7 +19,7 @@ function hour(kind, sec, base, done = 0, extra = {}) {
   for (; t < 3600 * 3; done++) { t += sec; const r = settle({ base, xp: 0, ...extra, shift, done: start, now: 1e12 + t * 1e3 }); won += r.won; shift = r.shift; }
   return won / t * 3600;
 }
-const mean = { sanitation: SEC.sanitation(), tow: .45 * SEC.tow(1000) + .28 * SEC.battery() + .27 * SEC.flat(), police: .3 * SEC.hitrun() + .15 * SEC.drunk() + .3 * SEC.snatch() + .25 * SEC.quarrel(),
+const mean = { baseball: SEC.baseball('bat'), sanitation: SEC.sanitation(), tow: .45 * SEC.tow(1000) + .28 * SEC.battery() + .27 * SEC.flat(), police: .3 * SEC.hitrun() + .15 * SEC.drunk() + .3 * SEC.snatch() + .25 * SEC.quarrel(),
   amb: SEC.amb(215, 1028), fire: SEC.fire(215), bus: 5 * SEC.bus(430), metro: 134, ktx: 309, air: SEC.air(9800), pilot: SEC.pilot(), doctor: SEC.doctor(), fish: SEC.fish(), aquaculture: SEC.aquaculture() };
 const per = {};
 for (const k of DUTY) {

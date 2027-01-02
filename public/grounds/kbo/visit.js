@@ -86,6 +86,7 @@ function game(g,T,parent,park,hall,appTrip,atGate){
   const clock=serviceClock();
   let time=Date.now(), rate=1, eye=null, can=false, dead=false, net=false;
   const match=new Match(park,time,Math.floor((time+32400000)/86400000));
+  match.career=()=>eye&&g.st.duty?.role==='baseball'?g.st.duty.job:null;
   let paused=resumeGame(match,time),savedRole=match.role,lastSaved=match.s;
   if(paused)match.choose(0);
   const score=board(park),voice=createVoice();

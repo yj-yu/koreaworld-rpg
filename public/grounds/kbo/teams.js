@@ -39,6 +39,12 @@ export const teams = [
     '로드리게스 레이예스 손호영 윤동희 전준우 유강남 노진혁 한태양 전민재 장두성',
     'Rodriguez Reyes Son_Ho-young Yoon_Dong-hee Jeon_Jun-woo Yoo_Kang-nam Noh_Jin-hyuk Han_Tae-yang Jeon_Min-jae Jang_Du-seong'),
 ];
+const hex=n=>'#'+n.toString(16).padStart(6,'0');
+export function playerKit(club,home){
+  const outfit={wear:['track-pants '+(home?'#f5f3eb':'#bdc5cd'),'polo '+(home?'#f6f4eb':hex(club.away))],shoes:'runners '+hex(club.trim)};
+  if(home&&['LG','KIW'].includes(club.code))outfit.pattern={polo:'pin'};
+  return {outfit,hat:['cap',hex(club.cap)]};
+}
 export const hosts = id => teams.flatMap((t,i) => t.park === id ? [i] : []);
 // A slot belongs to one person for the game, even after an inning change.
 // Zero watches. 1..10 away, 11..20 home. The first is the pitcher.

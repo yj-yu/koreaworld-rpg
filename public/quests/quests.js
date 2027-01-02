@@ -73,6 +73,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     if (sv.shift?.n > 0 && Number.isFinite(sv.shift.at)) state.shift = { n: sv.shift.n, at: sv.shift.at };
     state.jumps = obj(sv.jumps);
     state.career = career.read(sv.career, state.jobsDone); // 열린 직업(jobs/career.js)
+    if (sv.baseball && typeof sv.baseball === 'object' && !Array.isArray(sv.baseball)) state.baseball = sv.baseball;
     if (typeof sv.lastMeal === 'string') state.lastMeal = sv.lastMeal;
     const offer = sv.returnTrip;
     // A shop can ask for one favour on the way back. Only the latest
@@ -383,7 +384,11 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     // 아직 열리지 않은 직업은 일감 창에서 남은 조건을 보인다. 지금 하는 근무의 퇴근은 막지 않는다
     if (!jobLook(kind).open && globalThis.__koopDuty?.role !== kind) return showJob(kind);
     const token = ++request;
-    if (DUTY.includes(kind)) return (await import('../jobs/duty.js')).clockIn(kind);
+    if (DUTY.includes(kind)) {
+      const started = await (await import('../jobs/duty.js')).clockIn(kind);
+      if (started && actM?.setup) showDuty();
+      return started;
+    }
 
     if (kind === QI[15]) {
       const far = tripScale(rankOf(direct(kind))), [a, b] = pickPair(500, 2200 * far, 950 * far);
@@ -620,7 +625,14 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   /** 아직 닫힌 직업의 카드 내용: 채운 경력, 남은 시험, 실제 요건 */
   function lockedCard(k, desc, s) {
     const R = career.RULES[k];
+    if (!R.n) return desc + `<span class="q-need"><span class="q-real">${R.real}</span></span>`;
     return desc + `<span class="q-need"><span>${R.what} ${s.n}번 중 ${s.have}번</span><i><u style="width:${s.have / s.n * 100}%"></u></i><span>${s.wait ? `먼저 열어야 하는 직업: ${career.nameOf(s.wait)}` : s.ready ? `경력을 채웠어요. ${R.lic}에 붙으면 열려요` : `그다음 ${R.lic}에 붙으면 열려요`}</span><span class="q-real">${R.real}</span><span class="q-real">경력 횟수는 게임에 맞게 줄인 추정이에요</span></span>`;
+  }
+  // A job can use the same sheet as its qualifying exam for setup and records.
+  let dutySheet = null;
+  function showDuty() {
+    if (!actM?.duty || !actM.panel) return;
+    dutySheet = actM; exam = null; tab = QI[22]; toggle(true);
   }
   function renderModal() {
     const screens = window.__game?.screens;
@@ -635,6 +647,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     }
     if (bodyEl.dataset) bodyEl.dataset.section = tab;
     bodyEl.replaceChildren();
+    if (tab === QI[22] && dutySheet && dutySheet === actM && !exam) {
+      bodyEl.dataset.section = EX;
+      return dutySheet.panel(bodyEl, () => toggle(false));
+    }
     if (tab === QI[22] && exam) { if (bodyEl.dataset) bodyEl.dataset.section = EX; return renderExam(); }
     if (tab === QI[22]) {
       const rank = k => { const i = career.ORDER.indexOf(k); return i < 0 ? 99 : i; };
@@ -1059,7 +1075,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const toggle = force => {
     const was = open; open = force != null ? !!force : !open; modalEl.style.display = open ? 'flex' : 'none';
     if (open) { D.pointerLockElement && D.exitPointerLock(); renderModal(); if (!was) { qReturn = D.activeElement; (tabBtns.find(b => b.dataset.qtab === tab) || tabBtns[0])?.focus?.(); } }
-    else if (was) { exam = null; try { qReturn?.focus?.(); if (D.activeElement && D.activeElement !== D.body && modalEl.contains?.(D.activeElement)) D.activeElement.blur?.(); } catch {} qReturn = null; }
+    else if (was) { dutySheet = exam = null; try { qReturn?.focus?.(); if (D.activeElement && D.activeElement !== D.body && modalEl.contains?.(D.activeElement)) D.activeElement.blur?.(); } catch {} qReturn = null; }
     if (was && !open) {
       // Every tab rebuilds from game state. Detach images, SVGs and handlers
       // after focus returns, and invalidate pending city, guide or map renders.
@@ -1071,7 +1087,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     return open;
   };
 
-  tabBtns.forEach(b => { b.onclick = () => { exam = null; tab = b.dataset.qtab; renderModal(); bodyEl.scrollTop = 0; }; });
+  tabBtns.forEach(b => { b.onclick = () => { dutySheet = exam = null; tab = b.dataset.qtab; renderModal(); bodyEl.scrollTop = 0; }; });
   modalEl.querySelector(QI[8]).onclick = () => toggle(false); modalEl.onclick = e => { if (e.target === modalEl) toggle(false); };
   const qb = D.getElementById(QI[9]); if (qb) qb.onclick = () => { toggle(); qb.blur(); };
   visitDistrictAt(st.pos.x, st.pos.z);
@@ -1084,7 +1100,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     // 길거리 택시와 119 (public/carjack): 하는 동안 한 줄, 마치면 셈. rank는 갈 거리를 정할 때
     finishJob: (kind, o) => { const r = finishJob(kind, o); upHud(true); return r; },
     // 근무: 일감 칸을 맡기고(m), 돌려받는다(null)
-    duty: m => { if (m) { if (actM !== m) { request++; aft = null; actM = m; setExpanded(!D.body.classList.contains('mb-land')); if (open) toggle(false); } } else if (actM?.duty) actM = null; upMark(); upHud(true); },
+    duty: m => { if (m) { if (actM !== m) { request++; aft = null; actM = m; setExpanded(!D.body.classList.contains('mb-land')); if (open) toggle(false); } } else if (actM?.duty) { if (dutySheet) toggle(false); actM = null; } upMark(); upHud(true); },
+    showDuty, saveBaseball: data => { state.baseball = data; save(); },
     get dutyNow() { return actM?.duty ? actM : null; },
     side: o => { if (!o && !side) return; side = o || null; if (side) aft = null; if (!o) upHud(true); },
     rank: k => rankOf(direct(k)),
