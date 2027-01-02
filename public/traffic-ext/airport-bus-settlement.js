@@ -4,7 +4,7 @@
 const KEY = 'seoulworld-rpg.airport-bus-settlement.v1';
 const DAY = 24 * 60 * 60 * 1000;
 const minutes = n => Math.max(0, Math.round(Number(n) || 0));
-const localHour = ms => new Date(ms).getHours();
+const localHour = ms => new Date(ms + 9 * 60 * 60 * 1000).getUTCHours();
 const windowMinutes = (ms, rules) => {
   const h = localHour(ms);
   return (h >= rules.night[0] || h < rules.night[1]) ? rules.nightMin : rules.dayMin;
