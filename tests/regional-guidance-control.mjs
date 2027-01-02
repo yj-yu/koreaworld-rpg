@@ -90,3 +90,33 @@ test('normalises object turn records without changing the stable pair key', () =
   assert.equal(g.isBlocked(incoming, left), true);
   assert.deepEqual(g.snapshot().activeControls[0].turns, [[1, 3], [1, 4]]);
 });
+
+
+test('control feed accepts scheduled controls, rejects malformed rows, and localises the live state', () => {
+  let now = Date.parse('2027-01-02T03:00:00Z');
+  const g = createRegionalGuidance({ now: () => now });
+  const result = g.applyControlFeed({ controls: [
+    { id: 'roadwork-hampyeong', kind: 'construction', label: '함평 농촌 교차로', active: true, turns: [[1, 2]] },
+    { label: 'missing-id', active: true, turns: [[1, 2]] },
+    { id: 'future-market', kind: 'market', start: '2027-01-02T05:00:00Z', turns: [[1, 3]] },
+  ] });
+  assert.equal(result.accepted.length, 2);
+  assert.equal(result.rejected.length, 1);
+  assert.equal(g.describeControl(result.accepted[0]).messageKo, '함평 농촌 교차로: 통제 중, 합법 우회 안내');
+  assert.equal(g.describeControl({ id: 'future-market', start: '2027-01-02T05:00:00Z', turns: [] }).phase, 'scheduled');
+});
+
+test('decisionFor returns a user-facing result for reroute and restore transitions', async () => {
+  const g = createRegionalGuidance({
+    graph: { tb: new Set([1 * PAIR + 2]) },
+    reroute: async () => ({ routeId: 'legal-detour' }),
+  });
+  g.publish({ id: 'works', label: '지방 공사', active: true, turns: [[1, 2]] });
+  const rerouted = await g.decisionFor({ routeId: 'main', arriving: incoming }, [straight]);
+  assert.equal(rerouted.status, 'rerouted');
+  assert.match(rerouted.messageKo, /합법 우회/);
+  g.remove('works');
+  const restored = await g.decisionFor({ routeId: 'main', arriving: incoming }, [straight]);
+  assert.equal(restored.status, 'restored');
+  assert.equal(restored.messageKo, '통제 해제: 기존 안내가 복구됨');
+});

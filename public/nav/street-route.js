@@ -57,6 +57,19 @@ export function follow(G) {
       plan();
       return snapshot;
     },
+    applyRegionalControlFeed(feed) {
+      const result = guidance.applyControlFeed(feed);
+      guidance.persist();
+      discard();
+      const first = result.accepted.find(control => control.active) || result.accepted[0];
+      api.notice = first?.messageKo || (result.rejected.length ? '일부 지역 통제 데이터를 적용하지 못함' : null);
+      map.streetChanged?.();
+      plan();
+      return result;
+    },
+    regionalDecision(context, exits) {
+      return guidance.decisionFor(context, exits);
+    },
     removeControl(id) {
       const changed = guidance.remove(id);
       if (changed) {

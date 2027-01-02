@@ -93,6 +93,57 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     return permanent.has(keyOf(from, to)) || temporaryPairs(time).has(keyOf(from, to));
   }
 
+  function describeControl(control, time = now()) {
+    const start = control?.start == null ? null : new Date(timeOf(control.start)).toISOString();
+    const end = control?.end == null ? null : new Date(timeOf(control.end)).toISOString();
+    const active = activeWindow(control, time);
+    const kind = control?.kind || control?.type || 'construction';
+    return {
+      id: control?.id ?? null,
+      kind,
+      label: controlLabel(control),
+      active,
+      phase: active ? 'active' : (start && timeOf(time) < timeOf(control.start) ? 'scheduled' : 'cleared'),
+      start,
+      end,
+      messageKo: active ? `${controlLabel(control)}: 통제 중, 합법 우회 안내` : `${controlLabel(control)}: 통제 해제 후 기존 안내 복구`,
+      messageEn: active ? `${controlLabel(control)}: controlled, taking a legal detour` : `${controlLabel(control)}: control cleared, restoring the normal route`,
+    };
+  }
+
+  function applyControlFeed(feed, time = now()) {
+    const rows = Array.isArray(feed) ? feed : feed?.controls;
+    if (!Array.isArray(rows)) throw new TypeError('Regional control feed requires an array');
+    const accepted = [], rejected = [];
+    for (const row of rows) {
+      try {
+        const control = normalizeControl(row);
+        publish(control);
+        accepted.push(describeControl(control, time));
+      } catch (error) {
+        rejected.push({ id: row?.id ?? null, reason: error.message });
+      }
+    }
+    return { accepted, rejected, snapshot: snapshot(time) };
+  }
+
+  async function decisionFor(context = {}, exits, time = now()) {
+    const result = await chooseRoute(context, exits, time);
+    const active = activeControls(time);
+    const control = active[0];
+    const label = control ? controlLabel(control) : null;
+    const messageKo = result.status === 'rerouted'
+      ? `${label || '통제 구간'}: 합법 우회 경로로 재탐색됨`
+      : result.status === 'restored'
+        ? '통제 해제: 기존 안내가 복구됨'
+        : result.status === 'closed'
+          ? '진입 가능한 합법 경로가 없어 정차 후 재탐색 필요'
+          : null;
+    return { ...result, messageKo, messageEn: result.status === 'rerouted'
+      ? 'Control ahead: recalculated with a legal detour'
+      : result.status === 'restored' ? 'Control cleared: normal guidance restored' : null };
+  }
+
   function publish(control) {
     works.set(control.id, normalizeControl(control));
     state.revision++;
@@ -252,7 +303,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   return {
-    publish, remove, clear, sync, isBlocked, legalExits, chooseRoute, recover, restore, restoreNormal, persist, snapshot,
+    publish, remove, clear, sync, isBlocked, legalExits, chooseRoute, decisionFor, applyControlFeed, describeControl, recover, restore, restoreNormal, persist, snapshot,
     get state() { return clone(state); },
   };
 }
