@@ -68,3 +68,23 @@ test('closed HUD persists for the same selected Seoul date and minute, then reop
   assert.equal(isMarketUiDismissed(saved, { ...clock, minute: 361 }), false);
   assert.equal(isMarketUiDismissed(saved, { ...clock, date: new Date('2027-01-17T12:00:00+09:00'), day: 17 }), false);
 });
+
+test('playthrough restores the selected stop and normalizes exactly at the extended closure boundary', () => {
+  const service = createHampyeongMarketDay({
+    day: 12,
+    minute: 1280,
+    layout: { closure: { start: 300, end: 1290 } }
+  });
+  assert.equal(service.selectReplacement('hampyeong-market-east').selected, true);
+  const saved = service.save();
+  const resumed = createHampyeongMarketDay({
+    day: 12,
+    minute: 1280,
+    layout: { closure: { start: 300, end: 1290 } }
+  });
+  assert.equal(resumed.restore(saved), true);
+  assert.equal(resumed.routePlan().recovery.normalizesAfterClosure, true);
+  resumed.tick({ day: 12, minute: 1290 });
+  assert.equal(resumed.state.selectedReplacement, null);
+  assert.equal(resumed.routePlan().active, false);
+});

@@ -169,7 +169,8 @@ export function createHampyeongMarketDay(options = {}) {
       selectedReplacement: selected ? { ...selected } : null,
       walking: transfer,
       lastBus: connection,
-      resumesAt: detouring ? layout.closure.end : state.minute
+      resumesAt: detouring ? layout.closure.end : state.minute,
+      recovery: { normalizesAfterClosure: true, resumesAt: layout.closure.end }
     };
   }
 
