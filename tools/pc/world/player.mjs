@@ -19,6 +19,7 @@ import { control } from './control.mjs';
 import { openPhysics } from './physics.mjs';
 import { driverReferences } from './models.mjs';
 import { regionQueue } from './link.mjs';
+import { walks,startWalk } from './palace-walk.mjs';
 import { places } from './visits.mjs';
 import { landmarks } from './landmarks.mjs';
 import { locate } from './terrain.mjs';
@@ -51,7 +52,11 @@ export function origin({place,lat,lon}) {
   // Keep the province aliases. A browser landmark ID goes straight to
   // the existing street spawn, without a second list of coordinates.
   const site=landmarks.find(row=>row.id===place);
-  if (!site) throw Error('Unknown place');
+  if (!site) {
+    const visit=startWalk(place);
+    if (visit) return visit;
+    throw Error('Unknown place');
+  }
   return {x:site.x,z:site.z,street:true,faceLandmark:true};
 }
 
@@ -67,6 +72,7 @@ export async function drive(argv=process.argv.slice(2)) {
   if (values.list) {
     console.log('장소 / Places', ['campus',...places.map(p=>p.key)].join(' '));
     console.log('웹 랜드마크 ID도 사용 가능 / Also accepts browser landmark IDs',landmarks.length);
+    console.log('다리 앞에서 출발 / Palace walks',walks.join(' '));
     console.log('차량 / Vehicles',Object.keys(refs).join(' '));
     return;
   }

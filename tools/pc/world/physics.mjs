@@ -53,7 +53,7 @@ function fleetAdapter(pack,context) {
   }
 }
 
-export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=false,faceLandmark=false,city=false,flight,body,
+export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=false,onFoot=false,faceLandmark=false,city=false,flight,body,
   energy=fleetStorage(),airC,wind,quality='shared' }) {
   if (globalThis.__koopDetail || globalThis.__game || globalThis.document)
     throw Error('Use a dedicated Node worker for one simulation');
@@ -85,6 +85,9 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
     installDetail({budget:profile(quality)});
     await ground.load(x,z);
     const pos=new Vector3(x,heightAt(x,z),z);
+    // A palace walk starts at the authored path. The closest public
+    // street can be across a wall and the pond bed can be metres below.
+    if (onFoot) pos.y=surfaceAt(pos.x,pos.z);
     if (street) {
       const road=ground.streamer.nearestRoad(x,z,240);
       if (road) {
@@ -98,7 +101,7 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
     }
     const car={pos:pos.clone(), yaw, id:'sedan_c', speed:0,steer:0,pitch:0,roll:0,vy:0};
     detach=energy.attach(car);
-    const st={mode:'walk',pos,vy:0,yaw,onGround:true,walkPhase:0,car,camYaw:street?yaw-pi:pi*.95,camPitch:.28,flyVel:new Vector3()};
+    const st={mode:'walk',pos,vy:0,yaw,onGround:true,walkPhase:0,car,camYaw:(street||onFoot) ? yaw-pi : pi*.95,camPitch:onFoot ? .13 : .28,flyVel:new Vector3()};
     if (faceLandmark && street && Math.hypot(pos.x-x,pos.z-z)>1) {
       st.camYaw=Math.atan2(pos.x-x,pos.z-z);
       st.camPitch=-.08;

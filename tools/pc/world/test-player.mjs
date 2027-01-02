@@ -8,6 +8,7 @@ import { Worker,isMainThread,parentPort,workerData } from 'node:worker_threads';
 import { places } from './visits.mjs';
 import { landmarks } from './landmarks.mjs';
 import { origin,previewClient } from './player.mjs';
+import { walks } from './palace-walk.mjs';
 import { openPhysics } from './physics.mjs';
 import { driverReferences } from './models.mjs';
 import { control } from './control.mjs';
@@ -41,6 +42,23 @@ async function visit({place,vehicle,weather,index,capture}) {
     }
     const first=await game.tick(now);
     const before=play.st.pos.clone();
+    if (start.onFoot) {
+      assert.ok(Math.abs(play.st.camYaw-(start.yaw-Math.PI))<1e-6);
+      let rise=0;
+      const frames=place==='deoksu-bridge' ? 32 : place==='hyangwonjeong' ? 28 : 18;
+      for (let i=0;i<frames;++i) {
+        const y=play.st.pos.y;
+        await step(10,'KeyW','ShiftLeft');
+        rise=Math.max(rise,Math.abs(play.st.pos.y-y));
+      }
+      const p=play.st.pos,dx=p.x-before.x,dz=p.z-before.z;
+      const walk=dx*Math.sin(start.yaw)+dz*Math.cos(start.yaw);
+      assert.ok(Math.abs(walk-frames*5/6)<.12 && Math.abs(dx*Math.cos(start.yaw)-dz*Math.sin(start.yaw))<.2);
+      assert.ok(play.st.onGround && rise<.42,JSON.stringify({place,walk,rise,p,onGround:play.st.onGround}));
+      assert.ok(Math.abs(p.y-play.ground.surfaceAt(p.x,p.z,p.y,1.2))<.05);
+      save('walk');
+      return {place,tile:first.tile,walk,rise};
+    }
     if (start.faceLandmark) {
       const east=before.x-start.x,south=before.z-start.z;
       assert.ok(Math.hypot(east,south)>1);
@@ -134,7 +152,7 @@ else {
   // Explicit identifiers exercise one actual site. Keep --all limited to
   // the existing inspection route unless a site was requested by name.
   for (const key of process.argv.slice(2)) if (!key.startsWith('--') && !routes.includes(key)) {
-    assert.ok(landmarks.some(row=>row.id===key),'Unknown browser landmark '+key);
+    assert.ok(walks.includes(key) || landmarks.some(row=>row.id===key),'Unknown browser landmark '+key);
     routes.push(key);
   }
   const selected=all?routes:routes.filter(k=>process.argv.slice(2).includes(k));

@@ -231,6 +231,24 @@
 
 `node tests/palace-grounds.mjs`와 `npm run test:unreal`로 높이와 교체 범위를 확인하세요. 현장에서는 양쪽에서 걸어 들어가며 첫 석판과 상판 사이의 틈, 발 높이와 돌난간을 살핍니다. 멀어졌다 다시 돌아올 때 다리가 겹치거나 사라지는지도 확인하세요.
 
+#### 다리 앞에서 바로 시작하기
+
+```sh
+npm run pc:dev -- --direct --graphics cinematic --place deoksu-bridge --weather rain --at 2026-09-12T17:15:00+09:00
+```
+
+첫 준비 뒤에는 `--place` 값만 바꿔서 같은 시간대와 날씨로 확인합니다. W를 누르면 다리 안쪽으로 들어갑니다. 기존 도시와 랜드마크 ID는 원래 도로 진입 지점을 유지합니다. 저장 슬롯이나 위경도와 함께 쓰지 않습니다.
+
+| 시작점 | `--place` | 가까이서 확인할 곳 |
+|---|---|---|
+| 덕수궁 금천교 | `deoksu-bridge` | 제방 끝과 석판, 돌짐승의 음각 |
+| 창덕궁 금천교 | `changdeok-bridge` | 양쪽 난간과 서쪽 경사 |
+| 창경궁 옥천교 | `okcheongyo` | 홍화문 쪽 진입로와 상판 |
+| 경복궁 경회루 | `gyeonghoeru` | 가운데 돌다리와 누각 아래 기둥 |
+| 경복궁 향원정 | `hyangwonjeong` | 취향교의 아치와 연못 수면 |
+
+[시작 위치](../../tools/pc/world/palace-walk.mjs)는 원본의 배치와 연못의 다리 끝에서 계산합니다. 위치를 바꿀 때 별도의 위경도 목록을 만들지 마세요.
+
 ### 궁궐과 종묘의 연못
 
 [연못 변환기](../../tools/pc/world/palace-ponds.mjs)는 선택한 궁궐과 종묘에 한해 브라우저의 [배치표](../../public/palaces/pond-plan.js)와 [생성기](../../public/palaces/ponds.js)를 오프라인 페인트 페이지에서 실행합니다. 바닥과 난간을 직접 복제하지 마세요. 현재 10곳에 34,248개 삼각형, 화강석 지도 한 장과 소나무 24그루를 씁니다. 경회루, 향원정, 춘당지는 원래 지형의 물을 이용합니다. 창덕궁 후원의 네 곳과 덕수궁 한 곳, 종묘 두 곳은 생성기가 제공하는 수면을 씁니다.
@@ -595,6 +613,14 @@ The [shared platform query](../../src/landmarks/platforms.js) reads the western 
 Inspect the guardians, turtle and balusters at arm's length in Unreal. The [stone material](Source/KOOPWorldEditor/KoopSurveyGranite.h) reorients the gate granite grain around the survey normal. The 40 cm repeat fades first. When a pixel spans 2.15 cm, the 125 cm layer also skips sampling. Keep the survey tint, normal and contact shading throughout. Share the grain on Gyeonghoeru’s lower stone columns and masonry. Skip the painted red posts and the sand at Deoksugung. Rain softens the relief and snow on horizontal faces masks the grain. Walk across the district boundary and back to check for sliding patterns or glints at seams and on oblique faces.
 
 Run `node tests/palace-grounds.mjs` and `npm run test:unreal` to check height and replacement. Walk both directions and inspect the first joint, foot clearance and rails. Leave and return to the district to check for a gap or a second bridge.
+
+#### Start on a bridge approach
+
+```sh
+npm run pc:dev -- --direct --graphics cinematic --place deoksu-bridge --weather rain --at 2026-09-12T17:15:00+09:00
+```
+
+Use `deoksu-bridge`, `changdeok-bridge` or `okcheongyo` for the surveyed crossings. Use `gyeonghoeru` for the middle stone bridge or `hyangwonjeong` for Chwihyanggyo. Hold W to approach along the deck. Existing landmark IDs keep their street starts. Choose one place without a save slot or coordinates. Derive new [starts](../../tools/pc/world/palace-walk.mjs) from the original survey placement or pond bridge endpoints. Avoid a second set of map coordinates.
 
 ### Palace and shrine ponds
 

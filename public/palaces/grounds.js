@@ -33,10 +33,14 @@ export function avoidPalaceProps(p){
 const ranks=['正一品','從一品','正二品','從二品','正三品','從三品','正四品','正五品','正六品','正七品','正八品','正九品'];
 const both=[-1,1];
 const front={donhwamun:-Math.PI/2,heungnyemun:Math.PI,injeongmun:-Math.PI/2,'deoksu-bridge':Math.PI/2,'changdeok-bridge':-.24};
+// The surveyed axes are not always aligned to the footpath.
+export function approachYaw(w,name){
+  return Math.atan2(w[8],w[10])+(front[name]||0);
+}
 export function surround(T,obj,name,source,surface,garden){
   obj.updateWorldMatrix(true,false);
   const w=obj.matrixWorld.elements,ox=w[12],oz=w[14],oy=w[13];
-  const yaw=Math.atan2(w[8],w[10])+(front[name]||0),c=Math.cos(yaw),s=Math.sin(yaw);
+  const yaw=approachYaw(w,name),c=Math.cos(yaw),s=Math.sin(yaw);
   const group=new T.Group();group.name='grounds-'+name;
   group.matrixAutoUpdate=false;
   group.matrix.copy(obj.matrixWorld).invert().multiply(new T.Matrix4().makeRotationY(yaw).setPosition(ox,oy,oz));
