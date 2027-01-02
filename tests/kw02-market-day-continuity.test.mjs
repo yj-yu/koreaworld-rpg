@@ -54,7 +54,7 @@ test('playthrough API keeps selection, boarding reason and recovery contract tog
   const resumed = createHampyeongMarketDay({ day: 12, minute: 1280, layout: { closure: { start: 300, end: 1290 } } });
   assert.equal(resumed.restore(saved), true);
   assert.equal(resumed.routePlan().recovery.normalizesAfterClosure, true);
-  resumed.tick({ day: 12, minute: 900 });
+  resumed.tick({ day: 12, minute: 1290 });
   assert.equal(resumed.state.selectedReplacement, null);
   assert.equal(resumed.routePlan().active, false);
   assert.equal(resumed.boardingDecision().requiresSelection, true);
