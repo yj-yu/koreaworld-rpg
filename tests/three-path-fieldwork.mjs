@@ -8,6 +8,7 @@ import {
   reviewEntry,
   routeSignature,
   sectionTitle,
+  choiceTitle,
   threePathJournal,
   rewardSummary,
 } from '../public/journey/local-quiz/expedition/three-path.js';
@@ -112,7 +113,21 @@ const reviewed = reviewEntry(log.completed[0]);
 assert.equal(reviewed.rows.length, SECTION_COUNT);
 for (const row of reviewed.rows) {
   assert.equal(row.title, sectionTitle(row.sectionId));
+  assert.equal(row.choice, choiceTitle(row.sectionId, row.choiceId));
 }
+
+// The device journal is a real reload boundary, not just an in-memory log.
+const reloaded = threePathJournal(storage);
+assert.equal(reloaded.completed.length, 1);
+assert.equal(reloaded.rewards.length, 1);
+reloaded.begin(meta);
+const partial = createThreePath(meta, reloaded.active);
+const partialChoice = partial.choices()[0];
+assert(partial.observe(partialChoice.id, partialChoice.siteKey));
+assert.equal(reloaded.save(partial.state), true);
+assert.equal(threePathJournal(storage).active.section, 1);
+reloaded.discard();
+assert.equal(threePathJournal(storage).active, null);
 
 // A different route can be started after completion without erasing the
 // previous ending; its reward and collection entry are independently keyed.

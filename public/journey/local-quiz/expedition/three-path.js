@@ -211,7 +211,7 @@ export function reviewEntry(entry, en = false) {
     description: endings[entry.ending][2], signature: entry.signature,
     rows: observations.map(row => ({section: row.section, sectionId: row.sectionId ?? row.section,
       title: sectionTitle(row.sectionId ?? row.section, en),
-      choice: choiceTitle(row.section, row.choice, en), siteKey: row.siteKey, tags: row.tags.slice()})),
+      choiceId: row.choice, choice: choiceTitle(row.sectionId ?? row.section, row.choice, en), siteKey: row.siteKey, tags: row.tags.slice()})),
   };
 }
 
