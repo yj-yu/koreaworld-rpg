@@ -362,7 +362,7 @@ export async function createCityInteract(g) {
     const xs = xferOf(free ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : kind || (rf ?? J.fare.bus), false, no, sido);
     return { nt, af, ez, fw, free, std, xs, fare: xs.n, sido };
   }
-  async function busEnter(no, active, coach, stop, vehicle, boardService) {
+  async function busEnter(no, active, coach, stop, vehicle, boardService, destination) {
     // 고속, 시외, 공항버스: 거리, 나이, 시각으로 셈한 운임 { n, night }(bus-net.js coachQuote). 환승할인과 K-패스가 없다
     if (coach) {
       let broke = false;
@@ -370,11 +370,11 @@ export async function createCityInteract(g) {
       if (!ok && broke) g.toast(T.busPoor);
       if (!ok) return false;
       const S = boardService;
-      const r = S?.of?.(vehicle), airportFare = S?.air?.fare(r?.from, coach?.to) || 0;
+      const r = S?.of?.(vehicle), to = destination || coach?.to || '', airportFare = S?.air?.fare(r?.from, to) || 0;
       if (airportFare || r?.kind === 'airport') {
-        const key = [r?.id || no, vehicle?.spawnN || 'coach', r?.from || '', coach?.to || ''].join(':');
-        const receipt = airportLedger.board({ key, route: r?.id || '', no, origin: r?.from || '', destination: coach?.to || '', fare: coach.n, transfer: { eligible: false, reason: 'airport-coach' } });
-        if (receipt.ok || receipt.duplicate) busLeg = { paid: coach.n, k: 0, nos: [], airport: { key, destination: coach?.to || '', fare: coach.n } };
+        const key = [r?.id || no, vehicle?.spawnN || 'coach', r?.from || '', to].join(':');
+        const receipt = airportLedger.board({ key, route: r?.id || '', no, origin: r?.from || '', destination: to, fare: coach.n, transfer: { eligible: false, reason: 'airport-coach' } });
+        if (receipt.ok || receipt.duplicate) busLeg = { paid: coach.n, k: 0, nos: [], airport: { key, destination: to, fare: coach.n } };
       }
       return true;
     }
