@@ -41,7 +41,7 @@ function cleanEndings(source) {
   return [...new Set(source.filter(id => Object.hasOwn(endings, id)))];
 }
 export function readFieldbook(book) {
-  const source = book?.expedition;
+  const source = book?.expedition ?? (book?.choices ? book : null);
   return { version: 1, choices: cleanChoices(source?.choices), endings: cleanEndings(source?.endings) };
 }
 export function fieldFor(chapterId, index) { return choices[index] ?? choices[0]; }
