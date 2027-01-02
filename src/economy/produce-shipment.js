@@ -89,7 +89,7 @@ function apiFor(s) {
       };
     },
     listMarketDays() {
-      return s.markets.map(m => ({ ...m, reserved: Object.values(s.shipments).filter(x => x.marketId === m.id && openStatus(x)).reduce((n, x) => n + x.remaining, 0), remainingCapacity: capacity(s, m.id) }));
+      return s.markets.map(m => ({ ...m, reserved: Object.values(s.shipments).filter(x => x.marketId === m.id && openStatus(x)).reduce((n, x) => n + x.remaining, 0), remainingCapacity: m.open ? capacity(s, m.id) : 0 }));
     },
     reserve({ marketId, cropId, quantity, unitPrice, sellerId = s.actorId, note = '' }) {
       const m = findMarket(s, marketId), lot = s.lots[String(cropId)];
@@ -218,13 +218,17 @@ function apiFor(s) {
     getWeeklyPlanReport() {
       const api = apiFor(s);
       return s.markets.map(m => {
-        const report = api.getMarketDayReport(m.id);
+        const rows = Object.values(s.shipments).filter(x => x.marketId === m.id);
+        const openRows = rows.filter(openStatus);
+        const reservedQuantity = openRows.reduce((n, x) => n + x.remaining, 0);
+        const deliveredQuantity = rows.reduce((n, x) => n + x.delivered, 0);
+        const dueAmount = cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0));
+        const settledAmount = cash(rows.filter(x => x.status === STATUS.SETTLED).reduce((n, x) => n + x.paid, 0));
+        const cancelledQuantity = rows.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0);
         return {
-          id: report.id, day: report.day, label: report.label, countyId: report.countyId,
-          open: report.open, reservedQuantity: report.reservedQuantity,
-          deliveredQuantity: report.deliveredQuantity, dueAmount: report.dueAmount,
-          settledAmount: report.settledAmount, cancelledQuantity: report.cancelledQuantity,
-          remainingCapacity: capacity(s, m.id),
+          id: m.id, day: m.day, label: m.label, countyId: m.countyId, open: m.open,
+          reservedQuantity, deliveredQuantity, dueAmount, settledAmount, cancelledQuantity,
+          remainingCapacity: m.open ? capacity(s, m.id) : 0,
         };
       });
     },
