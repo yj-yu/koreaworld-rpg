@@ -6,6 +6,7 @@ const active = options => createHampyeongMarketDay({
   day: 12,
   dateKey: '2027-01-12',
   minute: 780,
+  layout: { closure: { start: 300, end: 1290 } },
   ...options
 });
 
