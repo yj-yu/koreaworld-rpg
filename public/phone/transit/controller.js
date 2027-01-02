@@ -344,7 +344,7 @@ export function createRegional(ui) {
     if (state.ride?.busy) return;
     if (state.ride) {
       const result = settlement.cancel({ at: gameMillis() });
-      state.fare = result.refunded ? { ...result, airport: true, canceled: true } : null;
+      state.fare = { ...result, airport: true, canceled: true, charged: state.fare?.charged || 0 };
     }
     if (state.transfer) forgetTransfer();
     state.ride = null;

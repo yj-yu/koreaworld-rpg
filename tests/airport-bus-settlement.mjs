@@ -23,7 +23,9 @@ test('reboarding inside the window is free and after expiry is charged again', (
   s.board({ route, from: '김해국제공항', to: '동대구', air: fare(7000), at: now }); s.alight({ to: '동대구', at: now });
   now += (TRANSFER_WINDOW_MIN - 1) * 60000;
   const free = s.board({ route, from: '동대구', to: '구미', air: fare(8000), at: now });
-  assert.equal(free.transfer, true); assert.equal(free.charged, 0); s.cancel({ at: now });
+  assert.equal(free.transfer, true); assert.equal(free.charged, 0); assert.equal(free.balance, 43000);
+  const canceled = s.cancel({ at: now });
+  assert.equal(canceled.refunded, 0); assert.equal(canceled.balance, 43000);
   now += 2 * 60000;
   const paid = s.board({ route, from: '구미', to: '대구', air: fare(8000), at: now });
   assert.equal(paid.transfer, false); assert.equal(paid.charged, 8000);
