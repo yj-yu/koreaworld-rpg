@@ -74,6 +74,35 @@ function apiFor(s) {
   return {
     get state() { return clone(s); },
     listInventory() { return Object.values(s.lots).map(pub); },
+    syncInventory(items = []) {
+      if (!Array.isArray(items)) throw new TypeError('inventory sync must be an array');
+      const changes = [];
+      for (const item of items) {
+        const id = String(item.id || item.cropId || '');
+        if (!id) throw new Error('inventory sync item needs an id');
+        const target = int(item.available ?? item.quantity ?? 0, id + '.available', 0);
+        let lot = s.lots[id];
+        if (!lot) {
+          const unitPrice = Number(item.unitPrice ?? item.price ?? 0);
+          if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new RangeError(id + '.unitPrice must be non-negative');
+          lot = s.lots[id] = { id, cropId: String(item.cropId || id), name: String(item.name || id), unit: String(item.unit || 'box'), available: 0, initial: 0, unitPrice };
+        }
+        const delta = target - lot.available;
+        if (!delta) continue;
+        lot.available = target;
+        lot.initial += delta;
+        if (item.name != null) lot.name = String(item.name);
+        if (item.unit != null) lot.unit = String(item.unit);
+        if (item.unitPrice != null || item.price != null) {
+          const price = Number(item.unitPrice ?? item.price);
+          if (!Number.isFinite(price) || price < 0) throw new RangeError(id + '.unitPrice must be non-negative');
+          lot.unitPrice = cash(price);
+        }
+        changes.push({ id, delta, available: target });
+      }
+      if (changes.length) event(s, 'inventory-synced', null, { changes });
+      return changes.map(pub);
+    },
     listShipments() { return Object.values(s.shipments).map(pub); },
     getSettlementSummary() {
       const shipments = Object.values(s.shipments);
@@ -82,8 +111,10 @@ function apiFor(s) {
       return {
         cash: s.cash,
         reservedQuantity: shipments.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
+        reservedAmount: cash(shipments.filter(openStatus).reduce((n, x) => n + x.remaining * x.unitPrice, 0)),
         deliveredUnsettledQuantity: deliveredUnsettled.reduce((n, x) => n + x.delivered, 0),
         deliveredUnsettledAmount: cash(deliveredUnsettled.reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        settledQuantity: settled.reduce((n, x) => n + x.delivered, 0),
         settledAmount: cash(settled.reduce((n, x) => n + x.paid, 0)),
         cancelledQuantity: shipments.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
       };
@@ -153,6 +184,9 @@ function apiFor(s) {
           reserved: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
           delivered: rows.reduce((n, x) => n + x.delivered, 0),
           returned,
+          reservedValue: cash(rows.filter(openStatus).reduce((n, x) => n + x.remaining * x.unitPrice, 0)),
+          deliveredValue: cash(rows.reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+          settledValue: cash(rows.filter(x => x.status === STATUS.SETTLED).reduce((n, x) => n + x.paid, 0)),
           valueAtListPrice: cash(lot.available * lot.unitPrice),
         };
       });
@@ -177,6 +211,7 @@ function apiFor(s) {
         reservedQuantity: rows.filter(openStatus).reduce((n, x) => n + x.remaining, 0),
         deliveredQuantity: rows.reduce((n, x) => n + x.delivered, 0),
         dueAmount: cash(rows.filter(x => x.status === STATUS.DELIVERED).reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        openValue: cash(rows.filter(openStatus).reduce((n, x) => n + x.remaining * x.unitPrice, 0)),
         settledAmount: cash(rows.filter(x => x.status === STATUS.SETTLED).reduce((n, x) => n + x.paid, 0)),
         cancelledQuantity: rows.filter(x => x.status === STATUS.CANCELLED).reduce((n, x) => n + x.reserved, 0),
       };
