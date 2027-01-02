@@ -89,17 +89,21 @@ export async function railGuide(command, value, state, context) {
   if (list) {
     if (options.length) html += button('railx', '한 번 갈아타기');
     html += '<b>환승 없이 가는 역과 열차 편수</b>';
-  } else if (options.length) {
+  } else {
     const saved = readRecovery(rail);
     if (saved?.destination === to) html += button('railnightrestore', '저장한 막차 대안 복원');
     html += button('railnight', '막차 대안·경유지 선택');
-    const [, x, z] = rail.places[to];
-    if (stops.length < MAX_STOPS && !stops.some(row => (row[3] === x && row[4] === z) || sameStation(rail.places[to], row))) html += button('railadd', '도착역을 일정에 추가');
-    html += '<b>출발 → 도착, (+1)은 다음 날</b>';
+    if (!options.length) html += '<b>현재 요일에 직행편이 없어도 다음 서비스일 대안을 계산할 수 있습니다.</b>';
+    else {
+      const [, x, z] = rail.places[to];
+      if (stops.length < MAX_STOPS && !stops.some(row => (row[3] === x && row[4] === z) || sameStation(rail.places[to], row))) html += button('railadd', '도착역을 일정에 추가');
+      html += '<b>출발 → 도착, (+1)은 다음 날)</b>';
+    }
   }
   if (!list && (command === 'railnight' || command === 'railnightrestore' || command === 'railnightpick' || command === 'railnightcancel')) {
     const recovery = state.recovery || planRecovery(rail, { day, now: 21 * 60, destination: to });
-    html += '<b>' + (recovery.missed ? '막차를 놓쳐 다음 서비스일 대안을 계산했습니다.' : '환승 여유시간을 반영한 다음 열차 대안입니다.') + '</b>';
+    html += '<b>' + (recovery.missed ? '막차를 놓쳐 다음 서비스일 대안을 계산했습니다.' : '현재 시각 이후의 다음 열차 대안입니다.') + '</b>';
+    html += '<b>환승 여유시간 기본 ' + recovery.transferMinutes + '분 · 경유지는 실제 정차역만 선택할 수 있습니다.</b>';
     html += recovery.options.map((option, i) => button('railnightpick:' + i, formatRecovery(option), recovery.selected?.key === option.key)).join('');
     if (recovery.selected) html += '<b>선택: ' + formatRecovery(recovery.selected) + '</b>';
     html += button('railnightcancel', '저장한 대안 취소');

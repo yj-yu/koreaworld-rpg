@@ -3,6 +3,8 @@
 // same service record; a missed departure rolls to the next service day.
 export const RECOVERY_KEY = 'koop:regional-rail-recovery:1';
 const DAY = 1440;
+const defaultStorage = () => globalThis.localStorage || globalThis.sessionStorage;
+const stationSignature = page => Array.isArray(page?.from) ? page.from.slice(0, 3).join('|') : '';
 const validDay = day => Number.isInteger(day) && day >= 0 && day < 7;
 const maskHas = (trip, day) => validDay(day) && Number.isInteger(trip?.[0]) && !!(trip[0] & (1 << day));
 const nextServiceDay = day => (day + 1) % 7;
@@ -62,7 +64,7 @@ export function planRecovery(page, { day = 1, now = 21 * 60, destination, transf
     });
   }
   return {
-    day, now, destination, transferMinutes,
+    day, now, destination, transferMinutes, from: stationSignature(page),
     missed: !direct.length,
     options: alternatives,
     selected: alternatives[0] || null,
@@ -81,8 +83,10 @@ export function formatRecovery(option) {
 export function saveRecovery(plan, storage) {
   if (!plan?.selected || !Number.isInteger(plan.destination)) return false;
   try {
-    (storage || globalThis.sessionStorage).setItem(RECOVERY_KEY, JSON.stringify({
-      day: plan.day, now: plan.now, destination: plan.destination, key: plan.selected.key,
+    const target = storage || defaultStorage();
+    target.setItem(RECOVERY_KEY, JSON.stringify({
+      version: 2, from: plan.from || '', day: plan.day, now: plan.now,
+      destination: plan.destination, key: plan.selected.key,
       trip: plan.selected.trip?.[2] ?? null
     }));
     return true;
@@ -91,15 +95,19 @@ export function saveRecovery(plan, storage) {
 
 export function readRecovery(page, storage) {
   try {
-    const raw = (storage || globalThis.sessionStorage).getItem(RECOVERY_KEY);
+    const target = storage || defaultStorage();
+    const raw = target.getItem(RECOVERY_KEY);
     if (!raw || raw.length > 512) return null;
     const saved = JSON.parse(raw);
-    if (!Number.isInteger(saved.destination) || typeof saved.key !== 'string') return null;
+    if (saved.version !== 2 || typeof saved.from !== 'string' || saved.from !== stationSignature(page) ||
+        !Number.isInteger(saved.day) || !validDay(saved.day) || !Number.isInteger(saved.now) ||
+        saved.now < 0 || saved.now >= DAY * 2 || !Number.isInteger(saved.destination) ||
+        typeof saved.key !== 'string') return null;
     if (!page?.trips?.some(trip => String(trip[2]) === String(saved.trip))) return null;
     return saved;
   } catch { return null; }
 }
 
 export function clearRecovery(storage) {
-  try { (storage || globalThis.sessionStorage).removeItem(RECOVERY_KEY); return true; } catch { return false; }
+  try { (storage || defaultStorage()).removeItem(RECOVERY_KEY); return true; } catch { return false; }
 }
