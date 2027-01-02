@@ -145,6 +145,13 @@ export function createCountyLifeSchedule({
     const loaded = read(storage);
     if (!loaded || loaded.version !== 1) return false;
     state = { ...state, ...loaded };
+    // Migrate saves created before branch and handoff trails were introduced.
+    state.completed = Array.isArray(state.completed) ? state.completed : [];
+    state.rewarded = Array.isArray(state.rewarded) ? state.rewarded : [];
+    state.handoffTrail = Array.isArray(state.handoffTrail) ? state.handoffTrail : [];
+    state.branchTrail = Array.isArray(state.branchTrail) ? state.branchTrail : [];
+    state.outcome = state.outcome || null;
+    state.branchPath = state.branchPath || null;
     active = null;
     refresh();
     return true;
