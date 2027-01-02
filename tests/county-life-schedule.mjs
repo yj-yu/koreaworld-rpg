@@ -30,13 +30,14 @@ test('three time windows connect family, job and meal with one schedule reward',
 });
 test('job branch result flows into the schedule ending', () => {
   const at = Date.UTC(2027, 0, 2, 12); const rewards = [];
-  const life = fakeLife({ outcome: 'work-market', jobPath: 'market' });
+  const life = fakeLife({ outcome: 'work-market', jobPath: 'market', branchPath: 'work-market' });
   const schedule = createCountyLifeSchedule({ life, g: { reward: x => rewards.push(x) }, storage: storage(), now: () => at });
   schedule.start({ county: { name: '남원시' }, role: 'job' });
   schedule.step({ hour: 12, at }); life.finish(); schedule.step({ hour: 13, at });
   schedule.step({ hour: 19, at }); life.finish(); schedule.step({ hour: 20, at });
   assert.equal(schedule.current().outcome, 'work-market');
   assert.equal(schedule.current().jobPath, 'market');
+  assert.equal(schedule.current().branchPath, 'work-market');
   assert.equal(rewards.length, 1);
 });
 test('absence can be handed to another resident and cancellation pays nothing', () => {
