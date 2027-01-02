@@ -45,6 +45,44 @@ function deliveryPoint(row, areas, buildingName) {
   return { x, z };
 }
 
+// Match the original pin and tenant. Keep just a pavement point,
+// never the streamed sign mesh.
+function shopPickups(g, x, z, target) {
+  const doors = g?.scene?.userData?.shopEntrances;
+  if (!doors) return;
+  const near = new Map();
+  for (const block of g.streamer?.root?.children || []) for (const mesh of block.children) {
+    const signs = mesh.userData?.signInfo;
+    if (!signs) continue;
+    for (const s of signs) {
+      if (target && (s?.pinX !== x || s?.pinZ !== z || s[3] !== target)) continue;
+      const leaves = s?.[7] === 1 && s.pinX != null && doors.get(s);
+      if (!leaves) continue;
+      const key = [s.pinX, s.pinZ, s[3]].join(',');
+      for (const leaf of leaves) {
+        const px = leaf.x + .9 * leaf.nx, pz = leaf.z + .9 * leaf.nz, d = Mh(px - x, pz - z);
+        if (d < (near.get(key)?.d ?? Infinity))
+          near.set(key, { x: px, z: pz, d, entrance: { yaw: Mat(leaf.nx, leaf.nz), sill: leaf.y } });
+      }
+    }
+  }
+  return near;
+}
+
+function canHandOver(st, point, entrance, d, radius, ground) {
+  if (d > radius) return false;
+  const g = window.__game;
+  if (st.metro || st.stay || st.home?.active || st.airRide || g?.traffic?.riding || g?.interact?.inside) return false;
+  if (st.mode === 'drive') return true;
+  if (st.mode !== 'walk' || st.seat || st.swimP) return false;
+  if (!entrance) return true;
+  // The walker's final search accepts 3 m. Keep a wider apron at a
+  // building's shared door, but never collect upstairs or behind glass.
+  const shop = entrance.sill != null;
+  if (d > (shop ? 3 : 5) || Ma(st.pos.y - (entrance.sill ?? ground(point.x, point.z))) > 2) return false;
+  return !shop || (st.pos.x - point.x) * Ms(entrance.yaw) + (st.pos.z - point.z) * Math.cos(entrance.yaw) > -.95;
+}
+
 export function createQuestManager({ scene, manifest, st, fleet, traffic, zones, env, heightAt, assetUrl, teleport, onToast, renderNow, renderer, getRoofProgress }) {
   const QI = getSh().ui.q, { toast: QT, btn: QB, hud: QH, titles: QTI, fallback: QF, codex: QC } = Q, P = st.pos;
   const O = manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
@@ -446,11 +484,22 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     else if (a === 'go') {
       const entrance = actM.phase === QI[18] ? actM.entrance : actM.toEntrance;
       const offset = entrance || actM.id === walkId ? 0 : 12;
-      if (st.mode === 'walk' && Number.isFinite(entrance?.yaw)) {
-        st.camYaw = entrance.yaw; st.camPitch = -.04; st.yaw = st.camYaw - PI;
+      let yaw = entrance?.yaw, x = actM.x + offset, z = actM.z + offset;
+      if (offset && st.mode === 'walk' && actM.kind === QI[14]) {
+        // A diagonal step from an indoor pin can land in the next
+        // building. Where the walls are loaded, step out of this one.
+        const g = window.__game, at = { x: actM.x, z: actM.z };
+        const y = g?.surfaceAt?.(at.x, at.z) ?? heightAt(at.x, at.z);
+        if (g?.streamer?.collider?.push?.(at, .8, y + .5) && Mh(at.x - actM.x, at.z - actM.z) <= 24) {
+          x = at.x; z = at.z;
+          yaw = Mat(x - actM.x, z - actM.z);
+        }
+      }
+      if (st.mode === 'walk' && Number.isFinite(yaw)) {
+        st.camYaw = yaw; st.camPitch = -.04; st.yaw = st.camYaw - PI;
       }
       if (actM.phase === QI[19]) actM.skipStep = true;
-      teleport(actM.x + offset, actM.z + offset); onToast?.(fmt(QT.go, { t: actM.targetName }));
+      teleport(x, z); onToast?.(fmt(QT.go, { t: actM.targetName }));
     }
     else if (a === 'snap') capturePhoto(); else if (a === 'tm') toggleTimeMachineEra();
     else if (a === 'cancel') { actM = null; upMark(); upHud(true); onToast?.(QT.cancel); }
@@ -504,6 +553,28 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       }
     } catch {}
   }
+  // A return order can start while the first block is unloaded. Only
+  // look again on approach and when the drawn doors change. Keep the
+  // public entrance for a building and never save a streamed door.
+  let checkedDoors;
+  function followShop(m) {
+    const pickup = m.phase === QI[18];
+    if (pickup ? m.entrance : !m.back || m.toEntrance) return;
+    const g = window.__game, doors = g?.scene?.userData?.shopEntrances;
+    if (!doors || checkedDoors === doors || Mh(m.x - P.x, m.z - P.z) > 90) return;
+    checkedDoors = doors;
+    const at = shopPickups(g, m.x, m.z, m.targetName)?.get([m.x, m.z, m.targetName].join(','));
+    if (!at) return;
+    m.x = at.x; m.z = at.z; m.walkTo = { x: m.x, z: m.z };
+    if (pickup) m.entrance = at.entrance;
+    else {
+      m.toX = m.x; m.toZ = m.z; m.toEntrance = at.entrance;
+      // A pin shifting towards the player earns no carried metres.
+      m.closest = Mn(m.closest, Mx(26, Mh(m.x - m.px, m.z - m.pz)));
+    }
+    upMark();
+  }
+
   async function startJob(kind, returning = false) {
     const back = returning === true ? state.returnTrip : returning;
     if (returning && !checkReturn(back)) return;
@@ -545,6 +616,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (file) tiles.push({ file, distance: i === tx && j === tz ? -1 :
           Mh(Mx(0, Ma(x - i * 500 - 250) - 250), Mx(0, Ma(z - j * 500 - 250) - 250)) });
       }
+      const pickups = shopPickups(window.__game, x, z);
       let shop, snack, missing = false;
       for (const { file, distance } of tiles.sort((a, b) => a.distance - b.distance)) {
         if (back && distance > 160) break;
@@ -555,10 +627,11 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // Rank by the walkable collection point, not by the interior sign.
         // At a shared door vary the shop without sending the player away.
         const areas = Q.pickupAreas?.[file], local = [], here = [];
-        let best = Infinity;
+        let best = Infinity, atDoor;
         for (const s of rows) {
           if (!Number.isFinite(s?.[0]) || !Number.isFinite(s[1])) continue;
-          const point = deliveryPoint(s, areas);
+          const publicDoor = deliveryPoint(s, areas);
+          const point = publicDoor.entrance ? publicDoor : pickups?.get([s[0], s[1], s[4]].join(',')) || publicDoor;
           const d = Mh(point.x - x, point.z - z);
           if (back) {
             if (d > 160 || !s[4] || Mh(point.x - home.x, point.z - home.z) < 200) continue;
@@ -568,12 +641,13 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
                 (!snack || d < snack.d)) snack = { name: s[4], ...point, d };
             if (s[3] !== 0 || /스터디|무인|독서실/.test(s[4])) continue;
           }
+          if (point.entrance?.sill != null && d <= 2 && (!atDoor || d < atDoor[1].d)) atDoor = [s, point];
           if (d < best) best = d;
           if (d <= 10 && point.entrance) here.push([s, point]);
           else if (d <= best + 35) local.push([s, point, d]);
         }
         if (!Number.isFinite(best)) continue;
-        const [s, point] = pkA(here.length ? here : local.filter(a => a[2] <= best + 35));
+        const [s, point] = atDoor || pkA(here.length ? here : local.filter(a => a[2] <= best + 35));
         shop = { name: s[4] || QF.shop, ...point };
         if (!back && s[4] && s[3] !== 6) shop.from = { shop: s[4], x: s[0], z: s[1], file };
         break;
@@ -597,7 +671,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       const trip = from && db && destTile?.sFile && (!state.lastMeal || state.lastMeal === shopKey(from) ||
         (Mr(from.x * 10) + Mr(from.z * 10) + from.shop.length + (state.jobsDone.delivery || 0)) % 3 === 0)
         ? { ...from, atX: dst.x, atZ: dst.z } : null;
-      return activate({ kind, trip, offer, back: !!back, phase: QI[18], title: QTI.delivery, shopName: shop.name, toName: dst.name, targetName: shop.name, entrance: shop.entrance, toEntrance: dst.entrance, x: shop.x, z: shop.z, toX: dst.x, toZ: dst.z, fare: 4200 + Mr(Mh(dst.x - shop.x, dst.z - shop.z) * .011) * 100 }, fmt(QT.delStart, { shop: shop.name, to: dst.name }));
+      checkedDoors = null;
+      return activate({ kind, trip, offer, back: !!back, phase: QI[18], title: QTI.delivery, shopName: shop.name, toName: dst.name, targetName: shop.name, walkTo: shop.entrance && { x: shop.x, z: shop.z }, entrance: shop.entrance, toEntrance: dst.entrance, x: shop.x, z: shop.z, toX: dst.x, toZ: dst.z, fare: 4200 + Mr(Mh(dst.x - shop.x, dst.z - shop.z) * .011) * 100 }, fmt(QT.delStart, { shop: shop.name, to: dst.name }));
     }
     return actM;
   }
@@ -665,9 +740,11 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     if (!actM) { hudT = 0; if (aft || side || hSig) restHud(); return; }
     const stepTime = hudT; hudT = 0;
     if (actM.duty) return upHud();
-    const m = actM, d = Mh(m.x - P.x, m.z - P.z);
+    const m = actM;
     // A flight can pass over a target before it reaches the pavement.
     if (window.__game?.map?.flyingTo?.(m)) return upHud();
+    if (m.kind === QI[14] && st.mode === 'walk') followShop(m);
+    const d = Mh(m.x - P.x, m.z - P.z);
     if (m.kind === QI[15] || m.kind === QI[14]) {
       const isT = m.kind === QI[15];
       if (m.back && m.offer !== state.returnTrip) {
@@ -678,8 +755,11 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         onToast?.('가게에서 부탁을 거뒀어요. 다른 주문을 받을 수 있어요.');
         return;
       }
-      if (m.phase === QI[18] && d <= (isT ? 26 : 24)) {
-        m.phase = QI[19]; m.targetName = m.toName; m.x = m.toX; m.z = m.toZ; upMark();
+      if (m.phase === QI[18] && (isT ? d <= 26 : canHandOver(st, m, m.entrance, d, 24, heightAt))) {
+        m.phase = QI[19]; m.targetName = m.toName; m.x = m.toX; m.z = m.toZ;
+        checkedDoors = null;
+        if (!isT) m.walkTo = m.toEntrance && { x: m.x, z: m.z };
+        upMark();
         m.closest = Mh(m.x - P.x, m.z - P.z);
         m.route = Mx(0, m.closest - 26);
         m.carried = 0; m.px = P.x; m.pz = P.z;
@@ -694,7 +774,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (!m.skipStep && Mh(P.x - m.px, P.z - m.pz) <= 300 * stepTime + 2)
           m.carried += m.closest - left;
         m.closest = left; m.px = P.x; m.pz = P.z; m.skipStep = false;
-        if (d > 26) { upHud(); return; }
+        if (isT ? d > 26 : !canHandOver(st, m, m.toEntrance, d, 26, heightAt)) { upHud(); return; }
         const xp = isT ? 200 + (st.mode === QI[26] ? 80 : 0) : 180 + (m.route > 0 && m.carried >= .8 * m.route ? 60 : 0);
         const regular = m.back && state.lastMeal === shopKey(m.offer);
         if (!isT && m.offer !== state.returnTrip) m.trip = null;

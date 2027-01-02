@@ -22,6 +22,69 @@ const people = Object.keys(rigs).map(person), posers = people.map(p => createPos
 const where = (p, n) => { p.group.updateMatrixWorld(true); return new THREE.Vector3().setFromMatrixPosition(p.bones[n].matrixWorld).toArray(); };
 const each = f => people.forEach((p, i) => f(p, (n, t = 1, o = {}, state = {}) => { posers[i].apply({ clip: 'stand', phase: .3, ...state }, [at(n, t, o)]); return p; }));
 
+// Carry only the accepted parcel. A drink, umbrella or two-handed
+// purchase still belongs to its owner when the order goes away.
+{
+  const body = { acts: createActor(), driver: posers[0] }, carried = new Map();
+  const order = { kind: 'delivery', phase: 'pickup' };
+  const up = { key: 'pole', do: 'umbrella', need: 'umbrella', side: 'L' };
+  const cup = { key: 'coffee', do: 'cup', need: 'cup', side: 'R' };
+  const show = (goods, street = true) => {
+    carryGoods(body, carried, null, goods, .05, street, order);
+    body.acts.advance(.05);
+    return body.acts.needs().map(h => h.side + ':' + h.name).sort();
+  };
+  assert.deepEqual(show(null), []);
+  order.phase = 'dropoff';
+  assert.deepEqual(show(null), ['L:shopping-bag']);
+  const rain = Object.freeze([up]);
+  assert.deepEqual(show(rain), ['L:umbrella', 'R:shopping-bag']);
+  assert.deepEqual(show(rain), ['L:umbrella', 'R:shopping-bag']);
+  assert.deepEqual(show([up, cup]), ['L:umbrella', 'R:cup']);
+  assert.deepEqual(show([cup]), ['L:shopping-bag', 'R:cup']);
+  assert.deepEqual(show([cup], false), ['R:cup']);
+  assert.deepEqual(show([cup]), ['L:shopping-bag', 'R:cup']);
+  order.kind = 'taxi';
+  assert.deepEqual(show([cup]), ['R:cup']);
+  order.kind = 'delivery';
+  assert.deepEqual(show([{ ...cup, grip: 'both' }]), ['R:cup']);
+}
+
+// Check the rendered bag, including its swing. The idle clip clasps
+// the hands behind the back. Blending it into the grip hides the load
+// between the legs even when the player has stopped at the right door.
+{
+  const props = createProps({ THREE }), order = { kind: 'delivery', phase: 'dropoff' };
+  const cup = { key: 'tea', do: 'cup', need: 'cup', side: 'L' };
+  const pack = { key: 'paid', do: 'bag', need: 'grocery-bag', side: 'L' };
+  const basket = { ...pack, need: 'shop-basket' };
+  for (const p of people) for (const goods of [null, [cup], [pack], [basket]]) {
+    const pose = createPoser(bank, p), acts = createActor(), hands = new Map(), kit = props.attach(p);
+    const body = { acts, driver: pose }, dt = 1 / 24, bounds = new THREE.Box3();
+    const side = goods?.[0] === cup ? 'R' : 'L', sign = side === 'L' ? 1 : -1;
+    const shopping = goods && goods[0] !== cup;
+    for (const clip of ['standBehind', 'plain', 'jog']) {
+      let low = Infinity, high = -Infinity;
+      for (let i = 0; i < 36; i++) {
+        carryGoods(body, hands, null, goods, dt, true, shopping ? null : order);
+        pose.apply({ clip, phase: (i % 24) / 24 }, acts.step(dt));
+        kit.hold(acts.needs()); kit.update(dt);
+        if (i < 12) continue;
+        const bag = Array.from(kit.held.values()).find(h => h.side === side).object;
+        bounds.setFromObject(bag, true);
+        const knee = where(p, 'LowerLeg.' + side)[0];
+        const edge = side === 'L' ? bounds.min.x : -bounds.max.x;
+        assert.ok(edge > sign * knee + .06 * p.marks.size, [p.name, clip, side, 'knee', edge - sign * knee].join(' '));
+        assert.ok(bounds.min.y > .06, 'bag hit the floor');
+        assert.ok(bag.position.distanceTo(new THREE.Vector3(...where(p, 'Middle2.' + side))) < .06, 'lost handle');
+        low = Math.min(low, bag.position.z); high = Math.max(high, bag.position.z);
+      }
+      if (clip === 'plain') assert.ok(high - low > .05, 'no arm swing');
+    }
+    kit.dispose();
+  }
+}
+
 // A customer turns through the rainy doorway, the shower stops, then
 // starts again while the umbrella is still closing. Also try an occupied hand.
 {

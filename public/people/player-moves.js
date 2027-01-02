@@ -33,7 +33,17 @@ function liftPole(a, dt, open, spare, unit) {
 
 // What the hands hold while the player walks about: st.seat.hands in a shop (interact/till.js), st.hands in the street. Entries
 // { key, do, side, need, colour, arg, at }, at: a spot of the world the hand is at instead of an arg. The body walks on as usual.
-export function carryGoods(body, carried, host, list, dt, street) {
+const movement = x => x.do === 'bag' && !x.at &&
+  (x.need === 'shopping-bag' || x.need === 'grocery-bag' || x.need === 'shop-basket') ? 'shop_load' : x.do;
+const parcel = side => ({ key: 'delivery.' + side, side, do: 'bag', need: 'shopping-bag', colour: '#ce8a3e', grip: 'hang' });
+const left = parcel('L'), right = parcel('R'), alone = [left];
+
+export function carryGoods(body, carried, host, list, dt, street, order) {
+  if (street && order?.kind === 'delivery' && order.phase === 'dropoff') {
+    if (!list?.length) list = alone;
+    else if (list.length === 1 && list[0].grip !== 'both')
+      list = [list[0], list[0].side === 'L' ? right : left];
+  }
   for (const [key, a] of carried) {
     if (a.to?.span != null) {
       if (street && list?.some(x => pole(x) && x.side === a.side)) continue;
@@ -45,8 +55,8 @@ export function carryGoods(body, carried, host, list, dt, street) {
       }
       a.k = 0;
     } else {
-      if (!a.ending && list?.some(x => x.key === key && x.do === a.g.name && !(street && pole(x)))) continue;
-      if (a.need === 'umbrella-closed') a.k = 0;
+      if (!a.ending && list?.some(x => x.key === key && movement(x) === a.g.name && !(street && pole(x)))) continue;
+      if (a.need === 'umbrella-closed' || key === left.key || key === right.key) a.k = 0;
     }
     a.ending = true;
     carried.delete(key);
@@ -59,13 +69,23 @@ export function carryGoods(body, carried, host, list, dt, street) {
       liftPole(a, dt, x.need === 'umbrella', list.length === 1, body.driver.marks.size);
       continue;
     }
-    const g = gesture(x.do); if (!g) continue; const a = body.acts.start(x.do, { key: x.key, side: x.side || 'R', need: x.need, colour: x.colour, seconds: 1e9 }); carried.set(x.key, a);
+    const move = movement(x), g = gesture(move);
+    if (!g) continue;
+    const a = body.acts.start(move, { key: x.key, side: x.side || 'R', need: x.need, colour: x.colour, seconds: 1e9 }); carried.set(x.key, a);
     if (g.seconds && a.t > g.seconds) a.t -= g.seconds;
     if (x.at) { const p = host.position, s = Math.sin(host.rotation.y), k = Math.cos(host.rotation.y), z = 1 / (body.obj.scale.y || 1), dx = x.at.x - p.x, dz = x.at.z - p.z; a.arg = { p: [(dx * k - dz * s) * z, (x.at.y - p.y) * z, (dx * s + dz * k) * z], how: x.how, lean: x.lean }; } else a.arg = x.arg || null;
   }
 }
 
 const LIST = {
+  // Keep a suspended load outside the thigh, even in the hands-behind
+  // idle. Counter the near leg so the bag follows the walking cadence.
+  shop_load: [o => {
+    const s = o.side, k = s === 'L' ? 1 : -1, hip = o.joint('UpperLeg.' + s), knee = o.joint('LowerLeg.' + s);
+    const x = k * (max(.08 * o.scale, k * hip[0], k * knee[0]) + .22 * o.scale);
+    const point = [x, hip[1] - .07 * o.scale, hip[2] + .06 * o.scale - .34 * (knee[2] - hip[2])];
+    o.hand(s, { point, palm: [-1, 0, .1], fingers: [.02, -1, .05], pole: [.5, -.3, -1], hand: 'bag', via: 'grip' });
+  }, .16],
   // ---- in the air. kind: 0 both feet, 1 off one foot while running, 2 arms up. v: 1 leaving the ground, 0 at the top, -1 coming down
   leap: [(o) => {
     const v = max(-1, Math.min(1, o.arg?.v ?? 0)), up = smooth((v + 1) / 2), a = o.arg?.lead ? 'L' : 'R', b = a === 'L' ? 'R' : 'L', kind = o.arg?.kind || 0;
