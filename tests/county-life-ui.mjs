@@ -10,6 +10,9 @@ test('county life UI exposes role choice, saved-role restore and absence handoff
   assert.match(source, /countyRole\.value = countySchedule\.current\(\)\.window\?\.role/);
   assert.match(source, /npc-county-handoff-btn/);
   assert.match(source, /countySchedule\.handoff\(\{ assignee: 'neighbor' \}\)/);
+  assert.match(source, /npc-county-job-path/);
+  assert.match(source, /county\.interact\(countyJob\.value\)/);
+  assert.match(source, /countyJob\.hidden = !visible/);
   assert.match(source, /countyHandoff\.remove\(\)/);
 });
 
