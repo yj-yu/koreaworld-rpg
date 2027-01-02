@@ -16,9 +16,14 @@ test('job selection reaches the job follow-up and rewards once', () => {
   assert.equal(life.current().stage, 'meet');
   life.interact();
   assert.equal(life.current().stage, 'job');
+  life.interact('market');
+  assert.equal(life.current().jobPath, 'market');
+  assert.equal(life.current().jobOutcome, 'work-market');
   life.interact();
   assert.equal(life.current(), null);
   assert.deepEqual(rewards.map(x => x.points), [30]);
+  assert.equal(rewards[0].jobPath, 'market');
+  assert.equal(rewards[0].outcome, 'work-market');
   delete globalThis.localStorage;
 });
 
