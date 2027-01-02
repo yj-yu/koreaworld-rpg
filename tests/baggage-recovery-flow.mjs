@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createBaggageRecovery } from '../public/airports/baggage-recovery.js';
-import { createBaggageRecoveryFlow, baggageHandoffTarget } from '../public/airports/baggage-recovery-flow.js';
+import { baggageHandoffTarget, baggageLocationLabel, createBaggageRecoveryFlow } from '../public/airports/baggage-recovery-flow.js';
 
 let now = 1000;
 const recovery = createBaggageRecovery({ clock: () => now, defaultReward: 30 });
@@ -28,6 +28,9 @@ const moved = flow.choose('KW12-SEOUL-01', 'move', {
 assert.equal(moved.step, 'choice');
 assert.deepEqual(moved.record.handoffAt, [44, 55]);
 assert.deepEqual(baggageHandoffTarget(moved.record).point, [44, 55]);
+assert.equal(baggageLocationLabel('baggage-desk'), '수하물 인수 데스크');
+assert.equal(baggageLocationLabel('baggage-desk', true), 'baggage recovery desk');
+assert.equal(baggageLocationLabel('unknown'), 'unknown');
 
 const saved = recovery.exportState();
 const restored = createBaggageRecovery({ clock: () => now });

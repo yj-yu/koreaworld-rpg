@@ -4,7 +4,7 @@
 import { GROUND, UPPER, DEPTH, within, level } from './hubs.js';
 import { SHUT, hubOf, upcoming, nextDomestic, flight as flightOf } from './hub-flights.js';
 import { createBaggageRecovery } from './baggage-recovery.js';
-import { canClaimAtScene, createBaggageRecoveryFlow } from './baggage-recovery-flow.js';
+import { baggageHandoffTarget, canClaimAtScene, createBaggageRecoveryFlow } from './baggage-recovery-flow.js';
 import { local } from './layout.js';
 const { abs, max, min, hypot, atan2, sin, cos, round, ceil, floor } = Math;
 const turns = [[.77, .64, .77], [.77, -.64, .77], [.26, .97, .5], [.26, -.97, .5]];
@@ -427,12 +427,12 @@ export function hubs(field, api) {
       if (J.bag === 'sent' && view.S.bag?.at) {
         const b = view.S.bag;
         const record = J.tag ? baggage.revisit(J.tag, api.time.now()).record : null;
-        const handoff = record?.handoffAt;
-        const restored = Array.isArray(handoff) && handoff.length >= 2 &&
-          Number.isFinite(handoff[0]) && Number.isFinite(handoff[1]);
-        const goal = restored
-          ? [handoff[0], handoff[1], GROUND]
-          : [...b.f.to(3.4, 0), GROUND];
+        const target = baggageHandoffTarget(record, {
+          location: 'arrival-belt',
+          point: b.f.to(3.4, 0),
+        });
+        const restored = target?.restored === true;
+        const goal = target ? [...target.point, GROUND] : [...b.f.to(3.4, 0), GROUND];
         const close = y < 1 && hypot(goal[0] - d, goal[1] - k) < 12;
         if (close && !b.near) { b.near = true; b.t = 28; } // the case comes round a few seconds after its owner
         return {

@@ -27,6 +27,17 @@ const result = (step, action, data = {}) => ({
 });
 
 const currentRecord = (recovery, tag, now) => recovery.revisit(tag, { now });
+const LOCATION_LABELS = Object.freeze({
+  'arrival-belt': { ko: '도착 수하물 벨트', en: 'arrival baggage belt' },
+  'baggage-desk': { ko: '수하물 인수 데스크', en: 'baggage recovery desk' },
+  'alternate-terminal': { ko: '대체 터미널', en: 'alternate terminal' },
+});
+
+/** Return a stable bilingual label instead of leaking save-format location keys into UI. */
+export function baggageLocationLabel(location, english = false) {
+  return LOCATION_LABELS[location]?.[english ? 'en' : 'ko'] || location || (english ? 'unknown location' : '알 수 없는 장소');
+}
+
 /** Human-facing route metadata for the active handoff; kept pure for save/reload and mobile UI. */
 export function baggageHandoffTarget(record, fallback = null) {
   const point = record?.handoffAt;

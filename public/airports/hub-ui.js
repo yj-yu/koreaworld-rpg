@@ -1,6 +1,7 @@
 // Panels of the big terminals: the check-in screen, the boarding pass, and one line that says where to go next.
 import { card } from '../life/carried.js';
 import { cabinSafetyBriefing, transferNotice } from './transfer-safety.js';
+import { baggageLocationLabel } from './baggage-recovery-flow.js';
 const tr = s => globalThis.__i18n?.tr?.(s) ?? s, en = () => document.documentElement?.lang === 'en';
 const CSS = `.hub-desk{box-sizing:border-box;margin:auto;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:1px solid #d1e6ff42;border-radius:18px;background:#0b1a2bf7;color:#f6f9fd;box-shadow:0 18px 60px #000a;font:500 15px/1.4 "Pretendard Variable",system-ui,sans-serif;overflow:hidden}
 .hub-desk[open]{display:flex;flex-direction:column}.hub-desk::backdrop{background:#07142470}
@@ -116,8 +117,13 @@ export function hubUi() {
           ? '이 수하물 인수는 취소되었습니다.'
           : '수하물표와 신원을 확인한 뒤 인수 방법을 선택하세요.'
     )));
-    const meta = make('p', '', `${tr('수하물표')}: ${tag} · ${tr('현재 장소')}: ${record.location}`);
+    const meta = make('p', '', `${tr('수하물표')}: ${tag} · ${tr('현재 장소')}: ${baggageLocationLabel(record.location, en())}`);
     body.append(meta);
+    if (Array.isArray(record.handoffAt) && record.handoffAt.length >= 2) {
+      body.append(make('p', '', en()
+        ? 'The saved physical handoff point is restored; follow the route to this desk.'
+        : '저장된 실제 인수 지점을 복원했습니다. 이 데스크까지 안내를 따라오세요.'));
+    }
     const stateLabel = {
       accepted: en() ? 'Ready for collection' : '인수 가능',
       delayed: en() ? 'Delayed' : '지연 중',
