@@ -56,7 +56,7 @@ export function reduce(state,action,p={}) {
   }
   if(action===ACTIONS.GUIDE){
     if(!['on-board','service-check'].includes(s.phase))return note(s,'승객 안내는 열차 안에서만 할 수 있습니다.');
-    const q=current(s), answer=p.destination==='transfer'?'transfer':'board', ok=answer===q.destination;
+    const q=passengers(Math.min(2,s.guided),s.guided%3), answer=p.destination==='transfer'?'transfer':'board', ok=answer===q.destination;
     return note({...s,guided:s.guided+1,correctGuidance:s.correctGuidance+(ok?1:0),score:s.score+(ok?8:-6)},ok?'오승객을 맞는 승강장으로 안내했습니다.':'안내가 어긋나 승객이 다시 물었습니다.',{type:'guide',passenger:q.id,correct:ok});
   }
   if(action===ACTIONS.REPORT_DELAY){
