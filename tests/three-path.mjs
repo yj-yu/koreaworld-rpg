@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import {createTrip, decode, SEGMENTS, STORAGE_KEY} from '../public/journey/local-quiz/expedition/three-path.js';
+import {createTrip, decode, routeIndex, SEGMENTS, STORAGE_KEY} from '../three-path.js';
 
 const storage = {value: null, getItem(k) { assert.equal(k, STORAGE_KEY); return this.value; }, setItem(k, v) { assert.equal(k, STORAGE_KEY); this.value = v; }};
 const trip = createTrip(storage);
+assert.notEqual(routeIndex([0], 1), routeIndex([2], 1));
 for (let i = 0; i < SEGMENTS; i++) assert.equal(trip.choose(i % 3, i % 2), true);
 assert.equal(trip.choose(0, 0), false);
 const first = trip.finish();

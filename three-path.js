@@ -4,6 +4,12 @@
 export const STORAGE_KEY = 'seoulworld.journey.three-path.v1';
 export const SEGMENTS = 9;
 
+export function routeIndex(route, segment) {
+  let index = segment;
+  for (let i = 0; i < segment; i++) index = (index + route[i] * 2 + 1) % regions.length;
+  return index;
+}
+
 const regions = [
   ['강원 영월군', 'Yeongwol, Gangwon'], ['충북 단양군', 'Danyang, North Chungcheong'],
   ['전남 완도군', 'Wando, South Jeolla'], ['경북 안동시', 'Andong, North Gyeongsang'],
@@ -75,7 +81,7 @@ export function createTrip(storage, seed = null) {
     finish() {
       if (active.segment !== SEGMENTS) return null;
       const counts = {water: 0, people: 0, heritage: 0};
-      active.route.forEach((choice, i) => { counts[choices[i][choice][2]]++; });
+      active.route.forEach((choice, i) => { counts[choices[routeIndex(active.route, i)][choice][2]]++; });
       const ending = endings.find(e => Object.entries(e.need).every(([kind, count]) => counts[kind] >= count)) || endings[3];
       if (!state.endings.includes(ending.id)) state.endings.push(ending.id);
       const firstReward = !state.rewards.includes(ending.id);
@@ -104,13 +110,14 @@ export function openThreePath(ui, storage) {
   function play() {
     const trip = createTrip(storage), i = trip.active.segment;
     if (i >= SEGMENTS) return result(trip.finish());
-    const [ko, english] = regions[i]; const act = screen((en ? english : ko) + '  ·  ' + t('구간 ', 'Segment ') + (i + 1) + '/' + SEGMENTS);
+    const place = routeIndex(trip.active.route, i);
+    const [ko, english] = regions[place]; const act = screen((en ? english : ko) + '  ·  ' + t('구간 ', 'Segment ') + (i + 1) + '/' + SEGMENTS);
     note(t('현장에서 무엇을 먼저 볼까요?', 'What will you look at first on site?'));
-    choices[i].forEach((choice, index) => act({label: (en ? choice[1] : choice[0]), run: () => observe(trip, index)}));
+    choices[place].forEach((choice, index) => act({label: (en ? choice[1] : choice[0]), run: () => observe(trip, index, place)}));
     act({label: t('‹ 답사 메뉴', '‹ Field trip menu'), run: home});
   }
-  function observe(trip, choice) {
-    const act = screen(t('관찰 기록', 'Observation record')); const kind = choices[trip.active.segment][choice][2];
+  function observe(trip, choice, place) {
+    const act = screen(t('관찰 기록', 'Observation record')); const kind = choices[place][choice][2];
     note(t('선택한 현장: ', 'Selected site: ') + (en ? choices[trip.active.segment][choice][1] : choices[trip.active.segment][choice][0]));
     observations[kind].forEach((item, index) => act({label: en ? item[1] : item[0], run: () => { trip.choose(choice, index); play(); }}));
     act({label: t('‹ 현장 선택', '‹ Choose site'), run: play});
