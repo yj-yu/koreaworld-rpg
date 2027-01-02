@@ -53,12 +53,13 @@ export async function railGuide(command, value, state, context) {
     page = listPage;
   } else if (command === 'railnight' || command === 'railnightrestore' || command === 'railnightpick' || command === 'railnightcancel') {
     if (to === undefined) throw Error('Choose a destination first');
+    const saved = command === 'railnightrestore' ? readRecovery(rail) : null;
     const now = Number.isInteger(state.now) ? state.now :
+      Number.isInteger(saved?.now) ? saved.now :
       Number.isInteger(context.gameMinute) ? context.gameMinute :
       Number.isInteger(context.minute) ? context.minute : 21 * 60;
-    const recovery = planRecovery(rail, { day, now, destination: to });
+    const recovery = planRecovery(rail, { day: saved?.day ?? day, now, destination: to });
     if (command === 'railnightrestore') {
-      const saved = readRecovery(rail);
       const restored = recovery.options.find(option => option.key === saved?.key && String(option.trip?.[2]) === String(saved?.trip));
       if (restored) recovery.selected = restored;
     } else if (command === 'railnightpick') {
