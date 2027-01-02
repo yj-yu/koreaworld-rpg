@@ -2,6 +2,7 @@
 // (app-ext/large-map.js). It is found again when the player leaves it, and forgotten with the place.
 import { along } from './street-graph.js';
 import { createRegionalRoadControls } from './road-controls.js';
+import { createRegionalDrivingSession } from '../traffic-ext/regional-driving-session.js';
 
 const TILE = 16000, ON_FOOT = 3000; // farther than this the line shows the way of a car, for the taxi
 const { hypot, floor, min, max } = Math;
@@ -31,6 +32,19 @@ export function follow(G) {
   const controls = inherited?.snapshot && inherited?.blocked ? inherited :
     createRegionalRoadControls({ storage: typeof localStorage === 'undefined' ? null : localStorage });
   if (!map.routeControls) map.routeControls = controls;
+  // The session is the single input/state boundary for phone, map and HUD.
+  // It survives reloads independently from the streamed worker graph.
+  let api;
+  const drivingSession = createRegionalDrivingSession({
+    controls,
+    storage: typeof localStorage === 'undefined' ? null : localStorage,
+    onStatus: journey => {
+      if (!api) return;
+      api.status = { ...api.status, journey };
+      map.vehicleGuidance = journey;
+      map.streetChanged?.();
+    },
+  });
   const controlSnapshot = () => {
     const external = G.traffic?.regionalControls || G.traffic?.roadControls;
     if (external?.snapshot && external !== controls) return external.snapshot();
@@ -43,7 +57,49 @@ export function follow(G) {
     worker = roads = null;
     busy = false;
   }
-  const api = active = { goal, map, way: null, status: { phase: 'idle', revision: 0, controls: [], rerouted: false }, controls, stop() {
+  api = active = { goal, map, way: null, status: { phase: 'idle', revision: 0, controls: [], rerouted: false }, controls,
+    drivingSession,
+    startDrivingJourney(options) {
+      const result = drivingSession.start(options);
+      discard();
+      plan();
+      return result;
+    },
+    async previewDrivingTurn(options) {
+      const result = await drivingSession.previewTurn(options);
+      if (result.state.phase === 'safe-turnaround') G.toast?.(result.messageKo, 'tip');
+      map.streetChanged?.();
+      return result;
+    },
+    chooseDrivingExit(exitId) {
+      const result = drivingSession.chooseExit(exitId);
+      if (result.state.phase === 'guiding') { discard(); plan(); }
+      else G.toast?.('합법 출구만 선택할 수 있습니다.', 'tip');
+      return result;
+    },
+    async recoverDrivingRoute(options) {
+      const result = await drivingSession.recover(options);
+      discard();
+      if (result.state.phase === 'detour' || result.state.phase === 'guiding') plan();
+      else G.toast?.(result.messageKo, 'tip');
+      return result;
+    },
+    cancelDrivingJourney(reason) {
+      const result = drivingSession.cancel(reason);
+      discard();
+      return result;
+    },
+    resumeDrivingJourney() {
+      const restored = drivingSession.resume();
+      if (restored) { discard(); plan(); }
+      return restored;
+    },
+    completeDrivingJourney(options) {
+      const result = drivingSession.complete(options);
+      if (result.completed !== false) map.streetChanged?.();
+      return result;
+    },
+    stop() {
     clearInterval(timer);
     release();
     api.way = null;
@@ -52,6 +108,8 @@ export function follow(G) {
   // map.street(goal): the line for the maps, `rev` changes with every new line.
   let rev = 0;
   const street = map.street = g => g && g === goal && api.way && st.mode !== 'fly' ? api.way : null;
+  map.vehicleGuidance = drivingSession.snapshot();
+  drivingSession.resume();
 
   const drives = p => st.mode === 'drive' || hypot(goal.x - p.x, goal.z - p.z) > ON_FOOT;
   const place = () => st.mode === 'drive' && st.car?.pos || st.pos;
