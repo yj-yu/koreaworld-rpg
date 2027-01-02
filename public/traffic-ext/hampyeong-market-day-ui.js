@@ -29,7 +29,7 @@ export function createHampyeongMarketDayController(options = {}) {
   const clock = options.clock || (() => new Date());
   const toast = options.toast || (() => {});
   const layout = options.layout || {};
-  const supplied = options.service?.() || options.service;
+  const supplied = typeof options.service === 'function' ? options.service() : options.service;
   const service = supplied?.tick && supplied?.routePlan ? supplied : createHampyeongMarketDay({
     day: dayOf(clock()),
     minute: minuteOf(clock()),
