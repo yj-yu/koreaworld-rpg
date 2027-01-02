@@ -1575,10 +1575,10 @@
   </script>
 
   <script>
-    // KW24 railway crew-duty v2: load the regional job only after the world is interactive.
+    // KW24 railway crew-duty v3: load the regional job only after the world is interactive.
     (function () {
       let loaded = false;
-      const load = () => { if (loaded) return; loaded = true; import(new URL('railway/crew-duty-v2.js', document.baseURI).href).then(m => m.start()).catch(e => console.warn('[railway-crew-duty-v2]', e)); };
+      const load = () => { if (loaded) return; loaded = true; import(new URL('railway/crew-duty-v3.js', document.baseURI).href).then(m => m.start()).catch(e => console.warn('[railway-crew-duty-v3]', e)); };
       (function wait(n) { const game = window.__game; if (game?.st?.pos && game?.interact) load(); else if (n < 240) setTimeout(() => wait(n + 1), 1500); })(0);
     })();
   </script>

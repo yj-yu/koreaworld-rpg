@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { ACTIONS, STATIONS, freshState, encode, decode, reduce, canReward, evaluation, stationAt, shiftFor, rosterFor } from '../public/railway/crew-duty-core-v3.js';
+
+const run = (stationId = 'daejeon', shiftId) => {
+  let state = freshState(stationId);
+  const shift = shiftFor(STATIONS.find(s => s.id === stationId), shiftId);
+  state = reduce(state, ACTIONS.SIGN_ON, { shiftId: shift.id });
+  state = reduce(state, ACTIONS.ACCEPT);
+  return state;
+};
+let state = run('daejeon', 'daejeon-evening');
+assert.equal(state.phase, 'on-board');
+assert.equal(state.shiftId, 'daejeon-evening');
+assert.equal(rosterFor(STATIONS[0]).length, 2);
+const expected = ['general', 'transfer', 'child', 'transfer', 'general', 'child', 'child', 'general', 'transfer'];
+for (const ticket of expected) state = reduce(state, ACTIONS.CHECK_TICKET, { ticket });
+assert.equal(state.phase, 'service-check');
+assert.equal(state.checked, 9);
+assert.equal(state.correctChecks, 9);
+assert.equal(state.guidanceQueue.length, 3);
+for (let i = 0; i < 3; i++) state = reduce(state, ACTIONS.GUIDE, { destination: 'transfer' });
+assert.equal(state.phase, 'delay-report');
+assert.equal(state.guided, 3);
+assert.equal(state.correctGuidance, 3);
+state = reduce(state, ACTIONS.REPORT_DELAY, { minutes: 20 });
+state = reduce(state, ACTIONS.HANDOVER, { note: '지연 시간과 승객 상황을 인계함' });
+assert.equal(state.phase, 'complete');
+assert.equal(state.handedOver, true);
+state = reduce(state, ACTIONS.FINISH);
+assert.equal(state.phase, 'off-duty');
+assert.equal(state.completed, 1);
+assert.equal(state.history.length, 1);
+assert.equal(canReward(state), true);
+const rewarded = { ...state, rewardedShifts: [state.shiftId] };
+assert.equal(canReward(rewarded), false);
+assert.equal(decode(encode(state)).history.length, 1);
+
+let wrong = run('busan', 'busan-late');
+wrong = reduce(wrong, ACTIONS.CHECK_TICKET, { ticket: 'transfer' });
+assert.equal(wrong.correctChecks, 0);
+const cancelled = reduce(wrong, ACTIONS.CANCEL);
+assert.equal(cancelled.phase, 'off-duty');
+assert.equal(cancelled.completed, 0);
+assert.equal(cancelled.guidanceQueue.length, 0);
+
+let restore = run('suncheon', 'suncheon-morning');
+restore = reduce(restore, ACTIONS.CHECK_TICKET, { ticket: 'general' });
+const restored = decode(encode(restore));
+assert.equal(restored.v, 3);
+assert.equal(restored.phase, 'on-board');
+assert.equal(restored.checked, 1);
+assert.equal(restored.segmentIndex, 0);
+
+let noReport = run();
+for (const ticket of expected) noReport = reduce(noReport, ACTIONS.CHECK_TICKET, { ticket });
+noReport = reduce(noReport, ACTIONS.GUIDE, { destination: 'board' });
+assert.equal(noReport.correctGuidance, 0);
+assert.equal(noReport.guidanceQueue.length, 2);
+noReport = reduce(noReport, ACTIONS.HANDOVER, { note: 'too early' });
+assert.equal(noReport.phase, 'service-check');
+assert.equal(decode('{bad-json'), null);
+assert.equal(stationAt(36.3327, 127.4348).id, 'daejeon');
+assert.equal(stationAt(0, 0), null);
+assert.equal(evaluation(state).checks, '9/9');
+console.log('railway crew duty v3: roster selection, train acceptance, section tickets, guidance queue, delay handover, cancel, restore and reward guards OK');
