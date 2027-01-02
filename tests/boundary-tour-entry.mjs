@@ -40,7 +40,8 @@ assert.equal(handoff.schema, 1);
 const autoResumed = createBoundaryTourSession({ routes, storage, key: 'game' });
 assert.equal(autoResumed.snapshot().active.id, routes[0].id);
 assert.equal(autoResumed.snapshot().active.direction, 1);
-assert.equal(autoResumed.snapshot().next.stop.name, '경계 마을');
+assert.equal(autoResumed.snapshot().next.stop.name, '중간 거점');
+assert.equal(autoResumed.snapshot().missing.includes('경계 마을'), true);
 
 const restored = createBoundaryTourSession({ routes, storage, key: 'game' });
 assert.ok(restored.restore(handoff));
