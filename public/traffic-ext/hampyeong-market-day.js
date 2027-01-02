@@ -102,6 +102,8 @@ export function createHampyeongMarketDay(options = {}) {
     if (state.phase === 'normal') {
       state.selectedReplacement = null;
       state.connectedToLastBus = false;
+      state.walkingStarted = false;
+      state.walkingCompleted = false;
     }
     return snapshot();
   }
