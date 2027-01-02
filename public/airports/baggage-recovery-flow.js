@@ -171,6 +171,7 @@ export function createBaggageRecoveryFlow({
           ? 'already-claimed'
           : 'cancelled',
         record: before.record,
+        rewardGranted: false,
       });
     }
 
