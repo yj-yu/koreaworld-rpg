@@ -3,6 +3,7 @@
 // footbridges follow from the lines in data/road-structures.bin, one every 30 cm as public/structs/road-structs.js draws them. Numbers: middle, direction (unit), half length, half width, height.
 import { get } from './fetch.js';
 import { decodeRoadStructures } from '../lib/road-structures.js';
+import { addWalk } from '../lib/handrails.js';
 const MOST = 6000, SIZE = 2, PART = 64, { floor, abs, hypot } = Math;
 export const rows = [], waiting = globalThis.__koopTreads ||= []; const cells = new Map(), key = (i, j) => i * 73856093 ^ j * 19349663; let next = 0, total = 0;
 const each = (r, f) => { const R = hypot(r[4], r[5]); for (let i = floor((r[0] - R) / SIZE); i <= floor((r[0] + R) / SIZE); i++) for (let j = floor((r[1] - R) / SIZE); j <= floor((r[1] + R) / SIZE); j++) f(key(i, j)); };
@@ -63,15 +64,17 @@ function near(x, z) { // the flights around, once somebody comes by
     f.at = total; treadsOf(f);
   }
 }
-export function flightsOf(buffer) { // kind 1 of the records described in public/structs/road-structs.js
+// The two walks of the Nodeul footbridge with rails that are partly open (structs/road-structs.js) are left to the eye.
+const open = P => P[0][0] === -1712.6 && P[0][1] === 5400.5 || P[0][0] === -1656.4 && P[0][1] === 5427.7;
+export function flightsOf(buffer, rails) { // kind 1 of the records described in public/structs/road-structs.js
   const v = new DataView(buffer), out = []; for (let k = 0, n = v.getUint32(4, true), o = 8; k < n; k++) {
     const t = v.getUint8(o), w = v.getUint8(o + 1) / 10, m = v.getUint16(o + 2, true), P = [], Y = []; o += 4;
-    if (t === 1) for (let i = 0; i < m; i++) { const q = o + i * 10; P.push([v.getInt32(q, true) / 10, v.getInt32(q + 4, true) / 10]); Y.push(v.getInt16(q + 8, true) / 10); }
-    if (t === 1) out.push({ P, Y, w, at: undefined }); o += m * 10;
+    if (t === 1 || !t && rails) for (let i = 0; i < m; i++) { const q = o + i * 10; P.push([v.getInt32(q, true) / 10, v.getInt32(q + 4, true) / 10]); Y.push(v.getInt16(q + 8, true) / 10); }
+    if (t === 1) out.push({ P, Y, w, at: undefined }); if (rails && m > 1 && t < 2 && !open(P)) rails({ P, Y, w, stair: t === 1 }); o += m * 10;
   }
   return out;
 }
 export async function loadStairs(url) {
   if (asked) return; asked = true;
-  try { flights = indexFlights(flightsOf(decodeRoadStructures(await get(url)))); } catch { asked = false; }          // without them the feet follow the slope
+  try { flights = indexFlights(flightsOf(decodeRoadStructures(await get(url)), addWalk)); } catch { asked = false; }          // without them the feet follow the slope
 }

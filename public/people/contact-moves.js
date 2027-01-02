@@ -208,6 +208,14 @@ const LIST = {
     o.height(a.L[1] - o.arm * .97 - neck + o.arm * .80 * k); o.spine(-.10 * k); o.head(-.22 * k); both((s, q) => { o.knee(s, .30 + .20 * k + .04 * q, .85 + .25 * k); o.hand(s, { point: a[s], palm: [0, .1, 1], fingers: [-.05, 1, .1], pole: [1, -.6, -.1], hand: 'shaft', via: 'grip' }); }); o.mood({ frown: .7 * k, blink: .3 * k });
   }, .25],
   // Seated under the closed shoulder bars of a ride
+  // One hand on the rail at their side, on a stair: arg.point is the top of the bar there, arg.rise how steep it runs the way they go.
+  // The palm lies on it and the fingers go round its far side. With arg.both they stand at it and look over: both hands on the bar, a little weight on the arms.
+  hold_rail: [(o, t) => {
+    const a = o.arg || {}, r = a.rise || 0; if (a.both) {
+      if (!a.L || !a.R) return; o.spine(.07 + .012 * sin(t * .9)); o.head(.04); both(s => o.hand(s, { point: a[s], palm: [0, -1, .12], fingers: [-.22, -.12, 1], pole: [.9, -.7, -.5], hand: 'shaft', via: 'grip' })); return;
+    }
+    if (!a.point) return; o.spine(r < 0 ? .03 : .05); o.hand(o.side, { point: a.point, palm: [.12, -1, r * .9], fingers: [.55, r * .8 - .1, .85], pole: [.55, -.6, -1], hand: 'shaft', via: 'grip' });
+  }, .22],
   hold_bars: [(o) => { o.spine(-.14); o.head(.05); both((s, q) => { const S = o.joint('UpperArm.' + s); o.hand(s, { point: [.2 * q, S[1] - .13, .37], palm: [-.35, -.1, 1], fingers: [-.5, .8, .3], pole: [.9, -1, -.2], hand: 'shaft', via: 'grip' }); }); }, .3],
   // Between two bars, on straight arms (k 0) and let down (k 1)
   dip: [(o) => {

@@ -103,7 +103,7 @@ function Citizen() {
   this.placeLabel = undefined; this._escort = undefined; this.hl = undefined; this._gk = undefined; this._at = undefined; this._nk = undefined;
   this._jog = undefined; this._rush = undefined; this._brisk = undefined; this.pCh = undefined; this.sit = undefined; this.job = undefined;
   this._sd = undefined; this._wt0 = undefined; this._wh = undefined; this._esc = undefined; this._ed = undefined; this._ex = undefined;
-  this._ez = undefined; this.grT = undefined; this.grW = undefined; this.grCd = undefined; this._gr = undefined; this.grBow = undefined; this._np = undefined;
+  this._ez = undefined; this.grT = undefined; this.grW = undefined; this.grCd = undefined; this._gr = undefined; this.grBow = undefined; this._np = undefined; this._led = undefined; this.rl = undefined;
   this.xg = undefined; this.lrT = undefined; this.hurN = undefined; this.hur = undefined; this.wsP = undefined; this.wsB = undefined;
   this._bus = undefined; this.buskLift = undefined; this.sbS = undefined; this._arc = undefined; this.wv = undefined; this.waveAge = undefined; this._lodT = undefined;
   this.mo = undefined; this.soloCanopy = undefined; this.coverAt = undefined; this.coverOwner = undefined; this.coverPhase = undefined;
@@ -1977,6 +1977,12 @@ export function createNpcManager(
     } else if (a.ln && nV > 1) {
       let j = cl(vi - (a.d || 1), 0, nV - 1) * 2; if (j === i) j = cl(vi + (a.d || 1), 0, nV - 1) * 2;
       const dx = (j < i ? vx - P[j] : P[j] - vx) * (a.d || 1), dz = (j < i ? vz - P[j + 1] : P[j + 1] - vz) * (a.d || 1), L = hy(dx, dz);
+      if (L > .1 && a.ch?.bridge && P === a.ch.p) {
+        // Over a footbridge on the right side, in a few steps, then along the rail. Recheck within 1 m of the interim point (arc 3).
+        const ux = dx / L, uz = dz / L, o = bridgeM.keepRight(a, a.ln, simT - a._led < 2), was = (vz - a.z) * -ux + (vx - a.x) * uz, along = ux * (vx - a.x) + uz * (vz - a.z), drift = abs(o - was) * 2;
+        const before = along <= L && drift > .3 && along > drift + 2 ? along - drift : 0; tx = vx - ux * before - uz * o; tz = vz - uz * before + ux * o;
+        a._tx = tx; a._tz = tz; a._tv = vi; a._arc = before ? 3 : false; return;
+      }
       if (L > .1) {
         const ux = dx / L, uz = dz / L, far = hy(vx - a.x, vz - a.z), was = (vz - a.z) * -ux + (vx - a.x) * uz;
         let o = asideOf(a.ch, vx, vz, ux, uz, a.ln, vx - ux * min(L, far) * .5, vz - uz * min(L, far) * .5, a);
@@ -3128,6 +3134,7 @@ export function createNpcManager(
       for (let i = 12; i < 15; i++) if (a[NK[i]] > 0) a[NK[i]] = max(0, a[NK[i]] - dt);
       if (a.chatGap > 0) a.chatGap -= dt;
       const rw = !ride?.m && ride?.ag === a, g = !cr && (a.cmp || isKid(a.npc) && a.npc.guardianUuid) ? liveAct.get(a.cmp || a.npc.guardianUuid) : null, nV = a.pts.length >> 1;
+      if (g) g._led = simT;
       // A companion knows the way of the one they walk with, so that they can walk on when the two part.
       if (g && a.cmp && !g._np && !a._np && g.pts === g.ch?.p) { if (a.vi !== g.vi || a.pts !== g.pts) a._tv = -1; a.ch = g.ch; a.pts = g.pts; a.vi = g.vi; a.d = g.d; a.ln = g.ln; a.zone = g.zone; }
       let tx, tz;
@@ -3778,6 +3785,7 @@ export function createNpcManager(
       // 유모차 미는 사람 (walk-style.js pushesStroller, 추정). 가게 일 하는 사람과 앉은 사람은 빼고, 정해지면 그 사람은 계속 민다
       a.xl = a.sit && !a.stall && a.st?.tableYaw == null ? seatCross(a.hs0, n?.age ?? 30, n?.sex !== T.ch.sx[0], simT) : 0; // 벤치에서 다리 꼬기 (추정)
       a.sph = a.sit && !a.stall && seatPhoneOn(a.hs0, n?.age ?? 30, simT); // 벤치에 앉으면 꽤 많은 시간 휴대폰을 본다 (추정, 두 손으로 든다)
+      a.rl = !!a.ch?.bridge && a.pts === a.ch.p && bridgeM.takesRail(a); // a hand on the rail (people/habits.js)
       a.strl = !a.stall && !a.ch?.bridge && (a.sit ? !!a.strl : a.arch !== 'kr-senior-m' && pushesStroller(a.hs0, n?.age ?? 0, h, isR, a.activity, curSido)); // 앉아 쉬는 동안에도 유모차는 옆에 세워 둔다
       a.wet = isR && !(a.soloCanopy || a.sharedCanopy || a.passGrip || a.liftGrip) && !a.sit; // 우산 없이 비를 맞는 중 (손으로 머리를 가린다)
       // 낮은 해 눈부심 (추정): 맑은 날 해가 3~18도 높이에 있고 그쪽으로 35도 안을 보고 걸으면 25%가 몇 초씩 손 차양을 한다 (사람마다 해시, 15초 주기 가운데 6초)
@@ -3815,6 +3823,7 @@ export function createNpcManager(
         if (a.stall && (a.wsN === STY.call || a.wsN === STY.screen)) a.wsN = 0;
       }
       // 바꿀 스타일은 팔다리가 몸 옆을 지날 때(switchOk) 적용해 팔 폭과 보폭이 튀지 않게 한다. 서 있거나 앉았거나 뛰면 바로
+      if (a.rl && (a.wsN === STY.call || a.wsN === STY.screen || a.wsN === STY.pocket || a.wsN === STY.behind)) a.wsN = 0; // the hand is for the rail
       if (a.wsN !== undefined && a.wsN !== a.ws && (a.sit || a.ws === undefined || switchOk(phase, a.gaitMode === 1))) { if (a.ws !== undefined) { a.wsP = a.ws; a.wsB = 1; } a.ws = a.wsN; a.wsPh = a.ws === STY.call || a.ws === STY.screen; }
       // 직전 스타일과 0.4초 동안 섞는다
       if (a.wsB > 0) a.wsB = Math.max(0, a.wsB - dt * 2.5);

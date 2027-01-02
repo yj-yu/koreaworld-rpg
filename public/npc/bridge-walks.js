@@ -119,3 +119,9 @@ export function stairPace(a) {
   const { p, wy } = a.ch, i = a.vi, j = i - a.d; if (a.pts !== p || !(j >= 0 && j < wy.length) || !(i >= 0 && i < wy.length)) return 1;
   const rise = (wy[i] - wy[j]) / (hypot(p[2 * i] - p[2 * j], p[2 * i + 1] - p[2 * j + 1]) || 1); return rise > .2 ? .44 : rise < -.2 ? .55 : 1;
 }
+// Who takes the hand rail of a stair: most of the oldest, few of the young, children for their short legs; somebody with a full right hand has none for it
+// (people/habits.js). Shares are estimates.
+export function takesRail(a) { const age = +a.npc?.age || 40, share = age >= 75 ? 90 : age >= 65 ? 70 : age >= 50 ? 32 : age < 13 ? 45 : 12; return ((a.hs0 >>> 9) + 7) % 100 < share; }
+// How far to the right of the middle somebody goes over a bridge, so that people who meet pass each other: close to the rail with a hand on it, else anywhere
+// on the right half. Whoever leads others stays in the middle, as those walk beside them.
+export const keepRight = (a, share, leads) => leads ? 0 : takesRail(a) ? a.ch.bridge : max(0, a.ch.bridge - .12) * (.95 - .75 * share);

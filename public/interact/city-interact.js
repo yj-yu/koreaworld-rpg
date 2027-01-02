@@ -43,6 +43,7 @@ import { createKnock, SHOP } from './knock.js';
 import { createHands, shopUmbrella, shopWeather, THINGS, GYM, spotOf } from './hands.js';
 import { createContact } from './contact.js';
 import { createVault } from './vault.js';
+import { createRail } from './rail.js';
 export { restEv };
 export { lunarLate };
 const { busEtaMin, crowdDayMul, eventMul, dayType, hoursFor, inCore, roadKmh, isOpenAt, LUNCH, lunchOf, martOff, martRuleOf, subKind, weeklyOff } = shopHours;
@@ -208,7 +209,7 @@ export async function createCityInteract(g) {
   panel.onclick = e => { if (e.target === panel) close(); };
   const providers = [], st = g.st;
   // 몸으로 하는 일: 손이 물건에 닿고(hands.js) 사람과 부딪히면 서로 밀린다(contact.js). 다른 모듈은 __game.hands, __game.contact로 쓴다
-  const hands = createHands(g), contact = createContact(g), vault = createVault(g);
+  const hands = createHands(g), contact = createContact(g), vault = createVault(g), rail = createRail(g);
   if (window.__game) { window.__game.hands = hands; window.__game.contact = contact; window.__game.vault = vault; }
   // 말을 걸면 그 사람 쪽으로 돌아 가볍게 고개를 숙이고, 한마디 할 때마다 손짓을 한다
   let talker = null;
@@ -2301,7 +2302,7 @@ export async function createCityInteract(g) {
     critic: async () => (await indoor()).critic(['.ci-prompt', '#ci-prompt', '#life-pill']), // run: 다른 모듈,테스트가 상호작용 하나를 바로 실행
     update(dt) {
       sites?.step(dt); window.__game?.places?.step?.(dt);
-      if (!inside) door.tick(dt); hands.step(dt); contact.step(dt); vault.step(); loose.step(dt, !!inside || !!st.home?.active || !!st.stay); knock.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); keeper?.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); talking();
+      if (!inside) door.tick(dt); hands.step(dt); contact.step(dt); vault.step(); rail.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); loose.step(dt, !!inside || !!st.home?.active || !!st.stay); knock.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); keeper?.step(dt, !!inside || !!st.home?.active || !!st.stay || !!st.metro); talking();
       cleaners.step(dt, inside || st.home?.active || st.stay || st.metro, open);
       if (st.metro || st.stay) { st.rainHands = null; cur = waitBus = null; prompt.style.display = 'none'; lastPh = null; rooms?.drop(); return; }
       if (inside && st.mode !== 'walk') exit();

@@ -63,6 +63,8 @@ UI를 바꿨으면 [디자인 원칙](../../../design-principle/ui-ux/README.en.
 
 환선굴 입구에서 안내가 안 뜨면 `node tests/activity-phone.mjs`로 버튼을 누르기 전 4,500원 입장 안내와 잔액 100,000원을 확인한다. `public/ui/things-to-do.js`의 실제 이동을 거쳐 발판과 지형이 모두 로드된 뒤 거리와 발 높이를 확인한다. 지형 높이만 대입하면 매표소 발판 아래에 서서 입장 범위 밖으로 밀릴 수 있다.
 
+난간을 잡는 손은 `node tests/handrails.mjs`로 그려진 손잡이와 손이 닿는 선의 차이를 잰다. 육교 계단을 걸어 오르내리고, 상판 난간을 보고 1초 서 본다. 뛰거나 오른손에 짐이 있으면 손을 놓아야 한다.
+
 환선굴은 `public/caves/room.js`에서 터치 조작을 처리한다. `node tests/activity-phone.mjs`에서 입장권 한 장으로 두 번 들어가고 두 번째 방문에 조이스틱과 점프 버튼으로 난간에 올랐다가 내려온다. 발 높이는 탐방로에서 0cm, 난간에서 105cm, 내려온 뒤 0cm다. 관람 보상은 `public/caves/site.js`에서 관람 구간의 90%를 넘어 정상 퇴장할 때 따로 확인한다.
 
 ## English
@@ -105,6 +107,7 @@ For a missing street prompt, trace the following steps.
 
 For a regional activity, call `kit.fun()` from `public/journey/visit/kit.js` once at the point of success. Multiple `kit.done()` calls can record XP, money and milestones from one action.
 
+- For a hand on a rail, `node tests/handrails.mjs` measures the drawn bar against the line the hand follows. Walk up and down a footbridge stair, then face the deck rail for a second. A run or a full right hand lets go.
 - Use `node tests/journey-visit.mjs` for jumping waves, sunrise, stone towers, stairs, the Bulguksa pig and pagoda walks. Count the first jump of each streak and each finished tower once. Switch citizen or take another seat mid-play.
 - Check a hanbok rental and a souvenir photo with `node scripts/ci-tests.mjs only journey-visit-hanbok.mjs journey-visit-photo.mjs`. Changing clothes and finishing one print are two actions, including the outfit bonus.
 - Run `node tests/visit-tour-pins.mjs` for route stamps. A new stamp counts once. Asking for directions again and the last stop's completion bonus give no additional fun. At Paldalmun, ask again with F and touch. Facing the pad within reach should give directions priority over a conversation. Turn away to talk to a passer-by.

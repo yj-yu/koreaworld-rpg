@@ -834,6 +834,7 @@ const owners = [
   [/^public\/traffic-ext\/turn-round\.js$/, ['traffic-uturn-standoff', 'turn-round', 'alleys', 'traffic-box-yield', 'emergency-rush', 'autopilot-drive']],
   [/^public\/traffic-ext\/(alleys|dispatch)\.js$/, ['turn-round']],
   [/^(?:public\/traffic-ext\/(?:alleys|turn-round)|src\/traffic\/index)\.js$|^tests\/helpers\/real-traffic\.mjs$/, ['alley-giveway']],
+  [/^public\/(?:lib\/(?:handrails|road-structures)|interact\/rail|npc\/bridge-walks|people\/(?:treads|habits)|structs\/(?:footbridge-detail|road-structs)|nature\/hill-walks)\.js$|^public\/data\/road-structures\.bin$/, ['handrails']],          // hands on the rails of stairs
   [/^public\/(?:people\/(?:treads|feet)|lib\/road-structures|nature\/hill-walks)\.js$|^public\/data\/road-structures\.bin$/, ['loose-things']],          // where the feet find the steps of stairs
   [/^(?:public\/(?:places\/(?:express-terminal(?:-\w+)?|sites|shapes)|traffic-ext\/moving-solids)\.js|scripts\/fit-express-terminal\.mjs|data\/express-terminal\/.+|public\/chunks\/(?:c_[45]_13|height_2_[67])\.bin)$/, ['express-terminal']],
   [/^public\/nature\/(?:jeju(?:-[a-z]+)?|canola-field|kit|surfaces|index)\.js$/, ['jeju-rocks', 'nature-details', 'gardens-shapes']],
