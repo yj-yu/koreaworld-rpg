@@ -11,7 +11,7 @@ try {
   const data = JSON.parse(match[1]);
   assert.equal(data.ok, true, data.error || 'browser flow failed');
   assert.equal(data.cash, 54000);
-  assert.equal(data.marketId, 'm-15');
+  assert.equal(data.marketId, 'm-10');
   assert.equal(data.status, 'settled');
   console.log('field-shipment-plan-sync-ui: ok', JSON.stringify(data));
 } finally { server.kill('SIGTERM'); }

@@ -35,3 +35,6 @@ The panel keeps a fully delivered lot visible as **인도 완료·정산 대기 
 When the county radio publishes a new weekly schedule, `createFieldShipment` now reconciles the saved book instead of replacing its market list. `public/economy/shipment-plan-sync.js` keeps retired market cards closed for historical receipts, moves open reservations to a live market with enough capacity, and returns only the undelivered remainder when no target can accept it. The UI reports the automatic reallocation or inventory return.
 
 Verification: `node tests/shipment-plan-sync.mjs` and `node tests/field-shipment-plan-sync-run.mjs`. The browser flow opens the phone panel, reserves and partially delivers, replaces the weekly plan, revisits the panel, settles the remaining four crates, and asserts the saved cash, market, status and inventory.
+
+
+The automatic target is deterministic: among live market days with enough capacity, the earliest day in the normalized weekly plan is selected. Call `reconcileShipmentPlan(book, plan, { fallbackMarketId })` when a county-specific priority day is known.

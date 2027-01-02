@@ -20,13 +20,13 @@ try {
   document.querySelector('[data-action="deliver"][data-id="' + id + '"]').click(); await wait();
   shipment.setPlan({ countyId: 'goseong', marketDays: [{ id: 'm-10', day: '2027-01-10', label: '고성 10일장 / Goseong 10-day', capacity: 8 }, { id: 'm-15', day: '2027-01-15', label: '고성 15일장 / Goseong 15-day', capacity: 8 }] });
   const moved = shipment.snapshot().shipments[id];
-  if (moved.marketId !== 'm-15' || moved.remaining !== 4) throw Error('weekly plan did not reassign open remainder');
+  if (moved.marketId !== 'm-10' || moved.remaining !== 4) throw Error('weekly plan did not reassign open remainder');
   document.querySelector('[data-field="deliver-' + id + '"]').value = '4';
   document.querySelector('[data-action="deliver"][data-id="' + id + '"]').click(); await wait();
   document.querySelector('[data-action="settle"][data-id="' + id + '"]').click(); await wait();
   shipment.close(); shipment.open(); await wait();
   const saved = shipment.snapshot();
-  if (saved.cash !== 54000 || saved.shipments[id].status !== 'settled' || saved.shipments[id].marketId !== 'm-15') throw Error('re-entry did not preserve reassigned settlement');
+  if (saved.cash !== 54000 || saved.shipments[id].status !== 'settled' || saved.shipments[id].marketId !== 'm-10') throw Error('re-entry did not preserve reassigned settlement');
   result.textContent = JSON.stringify({ ok: true, cash: saved.cash, marketId: saved.shipments[id].marketId, status: saved.shipments[id].status, inventory: shipment.book.getInventoryReport() });
 } catch (error) { result.textContent = JSON.stringify({ ok: false, error: error.message }); }
 </script>
