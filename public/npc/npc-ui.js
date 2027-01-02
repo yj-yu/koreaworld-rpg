@@ -24,7 +24,7 @@ import { regionText, GIVEN, SUR } from './regional-citizen.js';
 import { citizenAvatar } from './citizen-avatar.js';
 import { canResume } from './named-citizen.js';
 import { sunPhase } from '../lib/sun-times.js';
-import { PARK_ACT, parksReady, loadParks, parkFor } from './leisure-places.js';
+import { PARK_ACT, parksReady, loadParks, parkFor, parkOk, parkWx, parkDice, PARK_WHY } from './leisure-places.js';
 import { skipStop, atWork } from './skip-stop.js';
 import { isAway, skipCredits, awayNote, awayActs, awayPlanned, awayTask, lowNeed, LOW_TIP, goHome, homeNote, homeBound, durText } from './skip-away.js';
 import { setGameDay, nextGameDay, gameDay, dayLabel, gameNow, realKey, carryDay, addDays } from '../lib/game-day.js';
@@ -1372,7 +1372,16 @@ export function create(X) {
     if (PARK_ACT.test(b[2]) && !parksReady()) loadParks();
     if (life.nlK !== b[0] + b[2]) { life.nlK = b[0] + b[2]; life.nl = {}; const [la, lo] = toLL(px, pz); life.nlP = { lat: la, lon: lo, label: S.curGu }; }
     const work = b[3] === 'work' && life.workplace;
-    const an0 = rest || nearLeisure(n, b[2], work || (life.caK === b[0] + b[2] ? life.ca : (life.caK = STNS ? b[0] + b[2] : '', life.ca = commuteAt(n, b))), life.nlP, life.nl) || n.anchors.home, an = !rest && goalFor(b, an0, h, px, pz) || an0, tx = rest?.x ?? toX(an.lon), tz = rest?.z ?? toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
+    const an1 = rest || nearLeisure(n, b[2], work || (life.caK === b[0] + b[2] ? life.ca : (life.caK = STNS ? b[0] + b[2] : '', life.ca = commuteAt(n, b))), life.nlP, life.nl) || n.anchors.home;
+    // 공원 일과(산책, 달리기, 반려견 산책)는 폭우, 폭염, 한파, 한밤의 동네 공원이면 나가지 않고 집에서 쉰다 (leisure-places.js parkOk, 기상청 특보 기준과 추정).
+    //   칸마다 한 번만 정한다 (공원 자료가 실리면 한 번 더): 도중에 날씨가 바뀌어도 목표가 오락가락하지 않는다 (단순화). 보상과 욕구는 집에서 쉬기 몫
+    let stay = null;
+    if (!rest && PARK_ACT.test(b[2]) && n.anchors.home) {
+      const pk = b[0] + b[2] + gameDay() + (parksReady() ? 'P' : '');
+      if (life.pkK !== pk) { life.pkK = pk; const why = parkOk({ act: b[2], hour: h, ...parkWx(g?.weather, effW() === NK[26]), area: an1.area, name: an1.label || '', u: parkDice(n.uuid || n.displayName || '', gameDay(), b[2]) }); life.pk = why ? { ...n.anchors.home, pre: PARK_WHY[why], why } : null; }
+      stay = life.pk;
+    }
+    const an0 = stay || an1, an = !rest && goalFor(b, an0, h, px, pz) || an0, tx = rest?.x ?? toX(an.lon), tz = rest?.z ?? toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
     // 폰 택시 앱이 맨 위에 '지금 할 일' 자리를 둔다 (11차 비평: 택시가 시민이 가야 할 곳을 모름)
     life.goal = { name: an.label || rest?.label || '', x: tx, z: tz, act: b[2], est: an.est, shop: an.shop, clockId: an.clockId, cat: an.cat, talk: an.talk, sx: an.sx, sz: an.sz };
     life.atBed = life.sleeping && (d <= 45 || skipping && !outH); // 빨리 감는 동안의 밤은 집 침대에서 잔 것으로 (28차: 집에 있을 때만)
@@ -1390,7 +1399,7 @@ export function create(X) {
       life.slot = orderSlot(b);
       // 18차 비평: 틀과 칸(일과 이름, 장소)을 따로 옮긴다. 빨리 감기 중에는 요약에만 센다
       if (ffNote({ miss: missed && !riding ? 1 : 0 }) && !skipping && !life.ffHold) ffFlush(h);
-      else if (!life.done.has(k) && !life.qk) onToast?.(miss + trTpl(homeFood ? L.now : suggestions[b[2]] || L.now, [fmtClk(h), ak, an.label], [2]));
+      else if (!life.done.has(k) && !life.qk) onToast?.(miss + (stay ? trTpl('{0} {1} 쉬는 날. {2} {3}', [fmtClk(h), ak, stay.pre, an.label], [3]) : trTpl(homeFood ? L.now : suggestions[b[2]] || L.now, [fmtClk(h), ak, an.label], [2])));
       else if (miss) onToast?.(miss.trim());
     }
     if (life.srcJump && life.wk) life.wk.h = null; // 시계 출처가 바뀐 걸음은 일한 시간에도 넣지 않는다
@@ -1424,13 +1433,13 @@ export function create(X) {
         // 대화나 음료도 fxd에 남는다. 한 끼를 실제 결제한 경우에만 집밥을 대신한다.
         if (!label) homeMeal(life, true);
       }
-      const rw = slotReward(b[2], { name: ak, place: label || an.label, price, manual: !!label });
+      const rw = slotReward(stay ? 'home_rest' : b[2], { name: ak, place: label || an.label, price, manual: !!label });
       if (label) {
         const [lat,lon] = toLL(st.pos.x,st.pos.z);
         pay(rw.xp, rw.won, n, fmtTpl('{0}에서 보낸 시간, {1} ({2})', [S.curGu || '동네',ak,label]), lat, lon);
       } else pay(rw.xp, rw.won, n, fmtTpl(L.mem, [an.label, ak]), an.lat, an.lon);
       // 19차 비평: 시간으로 마친 칸(공원, 수다, 집에서 쉬기)은 욕구를 채우지 않아 재미, 친구가 7시간 0이었다. 그 칸에서 효과가 없었으면 칸의 몫을 준다
-      const sfx = SLOT_FX[b[2]]; if (sfx && (!life.fxd?.has(k) || b[2] === 'cafe_break')) dispatchEvent(new CustomEvent('koop:act', { detail: { fx: sfx, slot: 1 } }));
+      const sfx = SLOT_FX[stay ? 'home_rest' : b[2]]; if (sfx && (!life.fxd?.has(k) || b[2] === 'cafe_break')) dispatchEvent(new CustomEvent('koop:act', { detail: { fx: sfx, slot: 1 } }));
       if (ffNote({ done: ak, spent: price || 0, xp: rw.xp }) || life.qk === k && !label) return;
       onToast?.(trTpl(rw.t, rw.a, rw.a.length === 1 ? [0] : [1]));
     };

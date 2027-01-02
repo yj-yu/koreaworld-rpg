@@ -539,12 +539,12 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     // 걸리는 분: 잡는 데 4분 + 도로 거리(직선 x 1.3) / 그 시각 도로 속도(city-interact.json taxiSpeed, 서울시 2024 통행속도). 개찰구 쪽 택시와 같은 셈
     const S = CIJ?.taxiSpeed, h = gameHour() ?? 12, kmh = !S ? 22 : SH?.roadKmh ? SH.roadKmh(S, h, Date.now(), !!SH.inCore && (SH.inCore(S, O.lat - p.z / O.kz, O.lon + p.x / O.kx) || SH.inCore(S, ...llNow().map(Number)))) : S.peak.find(([a, b]) => a <= h && h < b)?.[2] ?? S.wd;
     destination = null;
-    trip = { p, fare, here: visitor({ G: () => G }), base: N(fare, info.base || FA.taxi), plate, min: given?.min ?? Math.round(4 + dd(p) * 1.3 / 1e3 / kmh * 60) }; close(); toast(f('taxiOk', { p: plate })); // 폰을 닫고 배차 답은 화면 알림으로
+    trip = { p, fare, here: visitor({ G: () => G }), base: N(fare, info.base || FA.taxi), plate, tariff: { base: info.base || FA.taxi, baseM: info.baseM || 1600, stepM: info.stepM || 131, nightRate: info.nightRate || 1 }, min: given?.min ?? Math.round(4 + dd(p) * 1.3 / 1e3 / kmh * 60) }; close(); toast(f('taxiOk', { p: plate })); // 폰을 닫고 배차 답은 화면 알림으로
     ride(trip); return true;
   };
   // 내릴 때 낸다. 도중에 내리면 온 만큼(기본요금부터), 그사이 돈을 써서 모자라면 있는 만큼만
   const payTaxi = (tp, share = 1) => {
-    const q = data.q, w = N(q?.state.won ?? 0, X(tp.base, R(tp.fare * share / 100) * 100)); if (w > 0 && q.addWon(-w)) SL?.logSpend('🚕', T.taxi, w); return w;
+    const q = data.q, w = N(q?.state.won ?? 0, tp.due ?? X(tp.base, R(tp.fare * share / 100) * 100)); if (w > 0 && q.addWon(-w)) SL?.logSpend('🚕', T.taxi, w); return w;
   };
   const fl = mkEl('div', { id: 'ph-fl' }, D.body);
   // The screen is black meanwhile: a file that never answers must not keep it so
@@ -561,6 +561,14 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const finishTaxi = async (tp, result, share) => {
     if (trip !== tp) return;
     const { p, plate, min } = tp, left = dd(p);
+    // 여럿이 함께 하는 세계에서 실제로 달린 택시: 미터(phone/taxi-meter.js)로 달린 만큼. 길이 끊겨 건너뛰는 나머지는 예상 요금과 같은 셈(직선거리 x 1.3),
+    //   시계외 할증 몫 k는 보여 준 예상 요금과 미터로 다시 셈한 예상의 비(단순화). 보여 준 예상 요금보다 더 받지 않는다
+    const mt = tp.live && tp.meter && TM ? tp.meter : null;
+    if (mt) {
+      mt.hopM = result === 'arrived' && left > 150 ? left * 1.3 : 0;
+      const e0 = TM.meterFare({ m: (tp.d0 || 0) * 1.3 }, tp.tariff);
+      tp.due = TM.meterFare(mt, { ...tp.tariff, k: N(1.6, X(1, tp.fare / e0)), cap: tp.fare });
+    }
     tp.live = tp.job = null;
     const hop = result === 'hop';
     if (hop) { tp.fading = true; fl.style.background = '#000'; fl.style.opacity = 1; close(); }
@@ -589,7 +597,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       if (trip !== tp) return;
       settleFare();
       if (result !== 'exit' && nav && H(nav.x - p.x, nav.z - p.z) < 60) setNav(null);
-      msg('🚕 ' + T.taxi, result === 'exit' ? f('taxiOff', { p: plate, n: p.name, d: dist(left), f: won(paid) }) : f('taxiDone', { p: plate, n: p.name, f: won(paid) }));
+      const km = mt && T.taxiOffM ? dist(mt.m + mt.hopM) : null; // 미터로 낸 탑승: 달린 거리도 알린다
+      msg('🚕 ' + T.taxi, result === 'exit' ? f(km ? 'taxiOffM' : 'taxiOff', { p: plate, n: p.name, d: dist(left), f: won(paid), m: km }) : f(km ? 'taxiDoneM' : 'taxiDone', { p: plate, n: p.name, f: won(paid), m: km }));
       if (result !== 'exit') toast(f('taxiPaid', { n: p.name, f: won(paid) }));
       if (result === 'walk' && left > 40 && !nav) setNav(p); // 내린 길가에서 문 앞까지는 걷는다
     } finally {
@@ -616,6 +625,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (!tp.job) await oldRide(tp); else refresh();
   };
   const p2 = p => ({ x: p.x, z: p.z });
+  let TM = null; // phone/taxi-meter.js: 여럿이 함께 하는 세계의 실제 주행에서만 받는다
+  const carPos = () => st.mode === 'drive' && st.car?.pos || P;
   const oldRide = async tp => {
     if (!waiting(tp)) return;
     tp.job = null;
@@ -623,6 +634,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     close();
     if (G.online?.hour != null) {
       const taxi = await import(/* @vite-ignore */ U('phone/taxi.js')).catch(() => null);
+      TM ||= await import(/* @vite-ignore */ U('phone/taxi-meter.js')).catch(() => null);
       if (!waiting(tp)) return;
       // An unavailable driver can still fall back to a jump. Undo only
       // this automatic pause if neither way of leaving succeeds.
@@ -630,6 +642,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         () => { tp.retryBike = sv.bikeParked; });
       if (boarded === false) { if (trip === tp) trip = null; return; } // refused, not a reason to teleport
       tp.live = boarded;
+      if (boarded && TM) { const c = carPos(); tp.d0 = dd(tp.p); tp.meter = TM.newMeter(c.x, c.z, performance.now() / 1e3); }
       if (trip !== tp) { tp.live?.(true); return; }
     }
     if (!tp.live && waiting(tp)) await finishTaxi(tp, 'hop');
@@ -1954,6 +1967,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }
     if (bikeM && st.mode !== 'walk') bikeM.visible = false;
     if (trip?.live) {
+      if (trip.meter && st.mode === 'drive') { const c = carPos(); TM.meterTick(trip.meter, c.x, c.z, performance.now() / 1e3, trip.tariff.stepM); } // 내린 뒤 걸은 길은 미터에 넣지 않는다
       const result = trip.live();
       if (result !== 'riding') finishTaxi(trip, result, result === 'exit' ? 1 - Math.min(1, dd(trip.p) / X(1, trip.d0 ||= dd(trip.p))) : 1);
     }

@@ -61,6 +61,38 @@ assert.ok(small <= runs.length * .25, 'runs in pocket parks ' + small + '/' + ru
   P.setParks(parks);
 }
 
+// 4b. 공원에 나갈 만한 날씨와 시각 (parkOk): 폭염, 한파는 기상청 주의보 기준, 비와 눈, 한밤의 동네 공원. 평소에는 그대로 간다
+{
+  const ok = o => P.parkOk({ act: 'park_leisure', hour: 15, area: 2e4, name: '신림근린공원', ...o });
+  for (const act of ['park_leisure', 'dog_walk', 'exercise_run', 'night_fountain']) assert.equal(ok({ act, tempC: 18 }), '', act + ' on a mild afternoon');
+  assert.equal(ok({}), '', 'unknown weather does not keep people in');
+  assert.equal(ok({ tempC: 33 }), 'heat'); assert.equal(ok({ tempC: 32.9 }), '');
+  assert.equal(ok({ tempC: -12 }), 'cold'); assert.equal(ok({ tempC: -11.9 }), '');
+  assert.equal(ok({ rain: true }), 'rain', 'rain of unknown strength'); assert.equal(ok({ rain: true, mm: 6, act: 'dog_walk' }), 'rain');
+  assert.equal(ok({ rain: true, mm: .4, act: 'dog_walk', u: .9 }), '', 'the dog still goes out in a drizzle');
+  assert.equal(ok({ rain: true, mm: .4, u: .2 }), ''); assert.equal(ok({ rain: true, mm: .4, u: .7 }), 'rain');
+  assert.equal(ok({ snow: true, act: 'exercise_run' }), 'snow'); assert.equal(ok({ snow: true }), ''); assert.equal(ok({ snow: true, snowCm: 2 }), 'snow');
+  for (const hour of [23, 0, 2.5, 4.9, 24.5]) assert.equal(ok({ hour }), 'night', 'small park at ' + hour);
+  for (const hour of [5, 6, 21, 22.9]) assert.equal(ok({ hour }), '', 'small park at ' + hour);
+  assert.equal(ok({ hour: 0, area: 1424389, name: '여의도한강공원' }), '', 'night run by the Han');
+  assert.equal(ok({ hour: 0, area: 16220, name: '반포한강공원' }), '', 'a small Hangang park piece by name');
+  assert.equal(ok({ hour: 0, area: 4e5, name: '보라매공원' }), '', 'large park at night');
+  assert.equal(ok({ hour: 0, area: null, name: '관악구 동네' }), 'night'); assert.equal(ok({ hour: 0, act: 'night_fountain' }), '');
+  assert.equal(ok({ hour: 0, area: 1424389, name: '여의도한강공원', rain: true }), 'rain', 'weather still counts at a large park');
+  // 같은 사람, 같은 날은 같은 답. 약한 비에는 절반쯤 나간다
+  assert.equal(P.parkDice('u1', '2027-01-02', 'park_leisure'), P.parkDice('u1', '2027-01-02', 'park_leisure'));
+  const go = cz.filter(c => !P.parkOk({ hour: 15, rain: true, mm: .4, u: P.parkDice(c.uuid, '2027-01-02', 'park_leisure') })).length;
+  assert.ok(go > cz.length * .35 && go < cz.length * .65, 'drizzle walkers ' + go + '/' + cz.length);
+  // 날씨 읽기: 실황이 아니면 강수량을 모른다, 체감온도 먼저
+  assert.deepEqual(P.parkWx({ mode: 'rain', liveOn: true, feelsC: 21, liveData: { precipMm: .2, tempC: 19 } }), { rain: true, snow: false, mm: .2, snowCm: null, tempC: 21 });
+  assert.deepEqual(P.parkWx({ mode: 'rain', liveData: { precipMm: .2 } }), { rain: true, snow: false, mm: null, snowCm: null, tempC: null });
+  assert.deepEqual(P.parkWx({ mode: 'clear', liveOn: true, liveData: { precipMm: 0, tempC: 34 } }, true), { rain: true, snow: false, mm: null, snowCm: null, tempC: 34 });
+  assert.deepEqual(P.parkWx(undefined), { rain: false, snow: false, mm: null, snowCm: null, tempC: null });
+  for (const k of ['rain', 'snow', 'heat', 'cold', 'night']) assert.match(P.PARK_WHY[k], /집에서:$/);
+  // 밤 23시 ~ 5시에 갈 수 있는 공원이 있는 시민 (참고 수치)
+  globalThis.__night = cz.filter(c => { const p = P.parkFor(c.anchors.home, c.age >= 75 ? 1000 : 2000, c.uuid, 'exercise_run'); return p && !P.parkOk({ act: 'exercise_run', hour: 0, area: p.area, name: p.label }); }).length;
+}
+
 // 5. 카페: 실제 청크 가게 목록에서, 문 연 곳만, 한 사람은 같은 단골
 {
   assert.equal(P.cafeNear(0, 0, 14, 'u1', () => []), undefined, 'waits for the shop rules');
@@ -121,5 +153,6 @@ for (const [mode, extra, passenger, aircraft, how] of [
 ]) assert.equal(L.lifeTravel({ mode, ...extra }, passenger, aircraft), how);
 assert.match(ui, /d <= \(an\.r \|\| 45\)/); assert.match(ui, /!rest && goalFor\(b, an0, h, px, pz\)/);
 assert.match(ui, /LG\.track\(life\.sg, act,/);
+assert.match(ui, /parkOk\(\{ act: b\[2\], hour: h, \.\.\.parkWx\(g\?\.weather, effW\(\) === NK\[26\]\)/); assert.match(ui, /const an0 = stay \|\| an1/);
 
-console.log(`[PASS] real leisure places: ${parks.length} parks, ${cz.length - none}/${cz.length} citizens have one in walking range (median ${Math.round(med)} m), Boramae resident goes to ${bp.label}; cafes ${globalThis.__cafe[1]}/${globalThis.__cafe[0]} sampled blocks (${globalThis.__cafe[2]} shut at 4 am), lunch ${globalThis.__cafe[3]} and errands ${globalThis.__cafe[4]} of ${globalThis.__cafe[5]}; car 10 km at 30 km/h ${car.toFixed(1)} min, bike 3 km ${bike.toFixed(1)} min`);
+console.log(`[PASS] real leisure places: ${parks.length} parks, ${cz.length - none}/${cz.length} citizens have one in walking range (median ${Math.round(med)} m), Boramae resident goes to ${bp.label}; cafes ${globalThis.__cafe[1]}/${globalThis.__cafe[0]} sampled blocks (${globalThis.__cafe[2]} shut at 4 am), lunch ${globalThis.__cafe[3]} and errands ${globalThis.__cafe[4]} of ${globalThis.__cafe[5]}; car 10 km at 30 km/h ${car.toFixed(1)} min, bike 3 km ${bike.toFixed(1)} min; park weather and night rule ok, ${globalThis.__night}/${cz.length} citizens can still run in their park at midnight`);

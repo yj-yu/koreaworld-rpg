@@ -80,3 +80,30 @@ export function shopNear(x, z, h, id, rowsAt, kinds = PLAN_KINDS.cafe_break, now
   return wait ? undefined : best ? { x: best[0], z: best[1], label: best[4], kind: bk, shop: 1 } : null;
 }
 export const cafeNear = (x, z, h, id, rowsAt, now) => shopNear(x, z, h, id, rowsAt, PLAN_KINDS.cafe_break, now);
+
+// 공원에 나갈 만한 날씨와 시각인가 (공원 경계와 밤 닫는 시간 남은 일 가운데 밤과 날씨): 산책, 달리기, 반려견 산책 칸이
+//   폭우, 폭염, 한파, 한밤의 동네 공원에도 그대로 공원으로 갔다. 나가지 않는 까닭을 돌려주고 ('' 이면 간다), 부르는 쪽(npc-ui.js)이 집에 머문다.
+//   - 폭염, 한파: 기상청 폭염주의보(체감온도 33도 이상), 한파주의보(아침 최저 -12도 이하) 기준을 지금 체감온도에 그대로 쓴다 (npc-places.js HARSH_T 와 같은 값, 지금 기온에 쓰는 것은 추정).
+//   - 비: 강수량을 모르거나 시간당 1 mm 이상이면 쉰다. 그 아래 약한 비는 반려견 산책은 나가고 나머지는 절반만 (1 mm와 절반은 추정, 우산 몫 umbShare 와 같은 경계).
+//   - 눈: 달리기는 쉰다 (미끄러운 길, 추정). 산책은 시간당 1 cm 이상 쌓일 때만 쉰다 (추정).
+//   - 밤 23시 ~ 5시: 10만 m2 아래 동네 공원은 가지 않는다 (시각과 넓이 경계는 추정). 한강공원처럼 큰 공원과 물가 공원은 밤에도 걷고 뛴다.
+//     넓이를 모르는 자리(기록된 여가 장소, 동네 자리)는 이름으로만 본다 (단순화). 밤 분수(night_fountain)는 밤 일과라 시각은 보지 않는다.
+//   u: 사람과 날짜로 정한 0 ~ 1 (parkDice), 같은 날 같은 사람은 같은 답.
+export const PARK_WX = { hot: 33, cold: -12, rainMm: 1, snowCm: 1, lightGo: .5, night: [23, 5], bigArea: 1e5, nightName: /한강|강변|수변|호수/ };
+export const parkDice = (id, day, act = '') => (h32(id + '|' + day + '|' + act) % 1000) / 1000;
+export function parkOk({ act = 'park_leisure', hour, rain = false, snow = false, mm = null, snowCm = null, tempC = null, area = null, name = '', u = 0 } = {}) {
+  const K = PARK_WX;
+  if (Number.isFinite(tempC) && tempC >= K.hot) return 'heat';
+  if (Number.isFinite(tempC) && tempC <= K.cold) return 'cold';
+  if (rain && (mm == null || mm >= K.rainMm || act !== 'dog_walk' && u >= K.lightGo)) return 'rain';
+  if (snow && (act === 'exercise_run' || snowCm >= K.snowCm)) return 'snow';
+  if (act !== 'night_fountain' && Number.isFinite(hour) && (hour % 24 >= K.night[0] || hour % 24 < K.night[1]) && !(area >= K.bigArea) && !K.nightName.test(name)) return 'night';
+  return '';
+}
+// 지금 날씨를 parkOk 가 받는 값으로 (__game.weather: mode, feelsC, 실황이나 평년 날씨일 때만 liveData 의 강수량과 눈)
+export function parkWx(W = globalThis.__game?.weather, rain = W?.mode === 'rain') {
+  const L = (W?.liveOn || W?.climOn) && W.liveData || {}, num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return { rain: !!rain, snow: !rain && W?.mode === 'snow', mm: W?.mode === 'rain' ? num(L.precipMm) : null, snowCm: num(L.snowCm), tempC: num(W?.feelsC) ?? num(W?.liveData?.tempC) };
+}
+// 장소 카드 한 줄에 붙는 까닭 (npc-ui.js an.pre)
+export const PARK_WHY = { rain: '비가 와서 집에서:', snow: '눈이 와서 집에서:', heat: '폭염이라 집에서:', cold: '한파라 집에서:', night: '밤이 깊어 집에서:' };
