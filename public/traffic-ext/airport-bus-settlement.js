@@ -1,9 +1,17 @@
 // Airport-bus fare settlement: one small, save-safe ledger shared by the phone UI and the ride controller.
 // It deliberately owns only airport coach money; municipal and rail rides keep their existing journal.
-export const TRANSFER_WINDOW_MIN = 90;
+export const TRANSFER_WINDOW_MIN = 30;
+export const NIGHT_TRANSFER_WINDOW_MIN = 60;
+export const NIGHT_TRANSFER_START = 21;
+export const NIGHT_TRANSFER_END = 7;
 const MAX_LEDGER = 24;
 const INITIAL_BALANCE = 50000;
 const safeMoney = n => Number.isSafeInteger(n) && n >= 0;
+const transferMinutesFor = (at, hour = null) => {
+  const h = Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : new Date(at).getHours();
+  return h >= NIGHT_TRANSFER_START || h < NIGHT_TRANSFER_END ? NIGHT_TRANSFER_WINDOW_MIN : TRANSFER_WINDOW_MIN;
+};
+const transferExpiry = transfer => transfer ? transfer.at + transfer.minutes * 60000 : null;
 const text = (v, max = 140) => typeof v === 'string' && v.length <= max ? v : '';
 const validRow = r => r && text(r.id, 80) && text(r.route, 100) && text(r.from, 160) && text(r.to, 160) &&
   safeMoney(r.charged) && safeMoney(r.refunded) && Number.isSafeInteger(r.at) && r.at > 0;
@@ -13,7 +21,8 @@ function read(value) {
     return { version: 1, balance: INITIAL_BALANCE, ledger: [], transfer: null, active: null };
   const ledger = value.ledger.slice(0, MAX_LEDGER).filter(validRow).map(r => ({ ...r }));
   const transfer = value.transfer && Number.isSafeInteger(value.transfer.at) && text(value.transfer.to, 160)
-    ? { at: value.transfer.at, to: value.transfer.to } : null;
+    ? { at: value.transfer.at, to: value.transfer.to,
+      minutes: Number.isSafeInteger(value.transfer.minutes) && value.transfer.minutes > 0 ? value.transfer.minutes : TRANSFER_WINDOW_MIN } : null;
   const active = value.active && validRow({ ...value.active, refunded: value.active.refunded ?? 0 })
     ? { ...value.active, refunded: value.active.refunded ?? 0 } : null;
   return { version: 1, balance: value.balance, ledger, transfer, active };
@@ -30,13 +39,13 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
   const snapshot = () => {
     const at = now();
     clearExpired(at);
-    const transferValid = !!state.transfer && at - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000;
+    const transferValid = !!state.transfer && at <= transferExpiry(state.transfer);
     return {
       balance: state.balance,
       transfer: transferValid,
       transferTo: transferValid ? state.transfer.to : '',
       transferStartedAt: transferValid ? state.transfer.at : null,
-      transferExpiresAt: transferValid ? state.transfer.at + TRANSFER_WINDOW_MIN * 60000 : null,
+      transferExpiresAt: transferValid ? transferExpiry(state.transfer) : null,
       transferRemainingMin: transferValid ? Math.max(0, Math.ceil((state.transfer.at + TRANSFER_WINDOW_MIN * 60000 - at) / 60000)) : 0,
       active: state.active ? {
         id: state.active.id,
@@ -83,7 +92,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     if (!route || route.kind !== 'airport') return { ok: true, airport: false, charged: 0, transfer: false };
     if (state.active) return { ok: false, reason: 'duplicate' };
     const fare = quote({ route, air });
-    const transfer = !!state.transfer && at - state.transfer.at <= TRANSFER_WINDOW_MIN * 60000;
+    const transfer = !!state.transfer && at <= transferExpiry(state.transfer);
     const charged = transfer ? 0 : fare;
     if (state.balance < charged) return { ok: false, reason: 'insufficient', fare, balance: state.balance };
     state.balance -= charged;
@@ -92,14 +101,15 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     persist();
     return { ok: true, airport: true, charged, transfer, balance: state.balance, fare };
   };
-  const alight = ({ to, at = now() }) => {
+  const alight = ({ to, at = now(), hour = null }) => {
     const active = state.active;
     if (!active) return { ok: true, airport: false, charged: 0 };
     active.to = String(to || active.to);
     state.ledger.unshift({ ...active, status: 'completed', alightAt: at,
-      transferTo: active.to, transferExpiresAt: at + TRANSFER_WINDOW_MIN * 60000 });
+      transferTo: active.to, transferExpiresAt: at + minutes * 60000, transferMinutes: minutes });
     state.ledger = state.ledger.slice(0, MAX_LEDGER);
-    state.transfer = { at, to: active.to };
+    const minutes = transferMinutesFor(at, hour);
+    state.transfer = { at, to: active.to, minutes };
     state.active = null;
     persist();
     return { ok: true, airport: true, charged: active.charged, transfer: active.transfer,

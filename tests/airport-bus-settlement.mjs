@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAirportBusSettlement, TRANSFER_WINDOW_MIN } from '../public/traffic-ext/airport-bus-settlement.js';
+import { createAirportBusSettlement, TRANSFER_WINDOW_MIN, NIGHT_TRANSFER_WINDOW_MIN } from '../public/traffic-ext/airport-bus-settlement.js';
 
 const route = { kind: 'airport', name: '공항리무진 1', from: '김해국제공항', to: '동대구', km: 120 };
 
@@ -12,7 +12,7 @@ test('airport boarding charges once and alighting publishes a transfer window', 
   assert.equal(first.charged, 11600);
   assert.equal(s.snapshot().balance, 38400);
   assert.equal(s.board({ route, from: '김해국제공항', to: '동대구' }).reason, 'duplicate');
-  const exit = s.alight({ to: '동대구', at: now });
+  const exit = s.alight({ to: '동대구', at: now, hour: 12 });
   assert.equal(exit.transferExpiresAt, now + TRANSFER_WINDOW_MIN * 60000);
   assert.equal(s.snapshot().ledger[0].status, 'completed');
   assert.ok(saved.length >= 2);
@@ -84,6 +84,24 @@ test('saved settlement restores active ride, ledger, and balance without a secon
   assert.equal(restored.snapshot().balance, 50000);
 });
 
+
+test('airport transfer window follows the game hour and persists its expiry', () => {
+  const sv = {};
+  let now = 12000000;
+  const s = createAirportBusSettlement(sv, null, () => now);
+  s.board({ route, from: route.from, to: route.to, air: { fare: () => 9000 }, at: now });
+  const day = s.alight({ to: route.to, at: now, hour: 12 });
+  assert.equal(day.transferExpiresAt, now + TRANSFER_WINDOW_MIN * 60000);
+  now += (TRANSFER_WINDOW_MIN + 1) * 60000;
+  assert.equal(s.board({ route, from: route.to, to: '구미', air: { fare: () => 8000 }, at: now }).charged, 8000);
+  s.cancel({ at: now });
+  now += 1000;
+  s.board({ route, from: route.to, to: '구미', air: { fare: () => 8000 }, at: now });
+  const night = s.alight({ to: '대구', at: now, hour: 22 });
+  assert.equal(night.transferExpiresAt, now + NIGHT_TRANSFER_WINDOW_MIN * 60000);
+  assert.equal(s.snapshot().ledger[0].transferMinutes, NIGHT_TRANSFER_WINDOW_MIN);
+});
+
 console.log('[PASS] airport bus settlement charge, transfer, cancellation, refund, persistence');
 
 
@@ -128,7 +146,7 @@ test('completed receipt keeps alighting and transfer-expiry metadata after reloa
   const alightAt = boardAt + 18 * 60000;
   const first = createAirportBusSettlement(sv, null, () => alightAt);
   first.board({ route, from: route.from, to: route.to, air: { fare: () => 11600 }, at: boardAt });
-  first.alight({ to: '동대구역', at: alightAt });
+  first.alight({ to: '동대구역', at: alightAt, hour: 12 });
   const row = first.snapshot().ledger[0];
   assert.equal(row.alightAt, alightAt);
   assert.equal(row.transferTo, '동대구역');
@@ -166,10 +184,10 @@ test('snapshot exposes a bounded transfer countdown and clears it after expiry',
   let now = 9000000;
   const s = createAirportBusSettlement(sv, null, () => now);
   s.board({ route, from: route.from, to: route.to, air: { fare: () => 9000 }, at: now });
-  s.alight({ to: route.to, at: now });
+  s.alight({ to: route.to, at: now, hour: 22 });
   now += 31 * 60000;
-  assert.equal(s.snapshot().transferRemainingMin, 59);
-  now += 60 * 60000;
+  assert.equal(s.snapshot().transferRemainingMin, 29);
+  now += 30 * 60000;
   assert.equal(s.snapshot().transferRemainingMin, 0);
   assert.equal(s.snapshot().transfer, false);
 });

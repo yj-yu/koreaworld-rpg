@@ -16,6 +16,7 @@ export function createRegional(ui) {
   const { G, P, toXZ, toast, sv, save, redraw } = ui;
   const state = { screen: 'loading', page: 0 };
   const gameMillis = () => Math.round((G.clockH?.() ?? (Date.now() / 3600000 + 9)) * 3600000);
+  const gameHour = () => { const h = G.clockH?.(); return Number.isFinite(h) ? ((h % 24) + 24) % 24 : new Date().getHours(); };
   const settlement = createAirportBusSettlement(sv, save, gameMillis);
   settlement.bindWallet({
     async balance() {
@@ -384,7 +385,7 @@ export function createRegional(ui) {
     }
     const time = Date.now();
     sv.regional = record(sv.regional, state.pack, { ...finished, transfer: state.transfer }, time);
-    const fareResult = settlement.alight({ to: state.pack.stops[finished.to]?.name, at: gameMillis() });
+    const fareResult = settlement.alight({ to: state.pack.stops[finished.to]?.name, at: gameMillis(), hour: gameHour() });
     state.fare = fareResult.airport ? fareResult : null;
     state.origin = finished.to;
     state.boardLine = null;
