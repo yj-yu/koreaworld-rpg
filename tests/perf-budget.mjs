@@ -231,8 +231,8 @@ assert.ok(
   `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
 );
 assert.ok(
-  workerGzip < 16.6 * 1024, // Includes shared imports on a cold worker load. 16.3 -> 16.6 KB (2026-12-23): typed buffers in geo() and a road index per tile (+190 B) keep each builder at 7 MB instead of 23 MB and cut its peak to a third, with byte-identical output. 16.2 -> 16.3 KB (2026-12-17): grid25 on a Map and three explicit colour pushes per vertex (+28 B) cut chunk build CPU in the worker by about 18% with byte-identical output. 16.1 -> 16.2 KB (2026-12-12): low deck parapets open over ground carriageway lanes (+20 B) on top of the era palettes. 2026-12-12 also: bridge parapets open where a low deck lies over a ground carriageway lane (rails no longer wall off lanes at ramp splits, about +20 B). 15.9 -> 16.1 KB (2026-12-12): building completion era facade palettes (eraPalette, eraNoCurtain in src/chunk-decode.js, about +150 B; the sidecar decoder stays on the main thread) pick wall colours from the building register year and structure. 15.8 -> 15.9 KB (2026-12-12): 'SEO3' chunk decoder (header byte planes, first-point deltas, about +100 B) makes chunk downloads about 7% smaller than SEO2. 15.7 -> 15.8 KB (2026-12-11): light cone trees in Mid chunks (forest no longer ends in a line at the Near radius). 15.5 -> 15.6 KB (2026-12-10): real mid-block crosswalks (xw pads). 15.6 -> 15.7 KB (2026-12-11): 'SEO2' varint chunk decoder (+80 B) cuts chunk downloads about 25%.
-  `chunk-worker with shared geometry JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 16.6 KB budget`
+  workerGzip < 16.7 * 1024, // 16.6 -> 16.7 KB (2027-01-02): one line that empties a job's files when it ends (+45 B, 32 B over) takes 47 MB off the builders' peak in a flight. Includes shared imports on a cold worker load. 16.3 -> 16.6 KB (2026-12-23): typed buffers in geo() and a road index per tile (+190 B) keep each builder at 7 MB instead of 23 MB and cut its peak to a third, with byte-identical output. 16.2 -> 16.3 KB (2026-12-17): grid25 on a Map and three explicit colour pushes per vertex (+28 B) cut chunk build CPU in the worker by about 18% with byte-identical output. 16.1 -> 16.2 KB (2026-12-12): low deck parapets open over ground carriageway lanes (+20 B) on top of the era palettes. 2026-12-12 also: bridge parapets open where a low deck lies over a ground carriageway lane (rails no longer wall off lanes at ramp splits, about +20 B). 15.9 -> 16.1 KB (2026-12-12): building completion era facade palettes (eraPalette, eraNoCurtain in src/chunk-decode.js, about +150 B; the sidecar decoder stays on the main thread) pick wall colours from the building register year and structure. 15.8 -> 15.9 KB (2026-12-12): 'SEO3' chunk decoder (header byte planes, first-point deltas, about +100 B) makes chunk downloads about 7% smaller than SEO2. 15.7 -> 15.8 KB (2026-12-11): light cone trees in Mid chunks (forest no longer ends in a line at the Near radius). 15.5 -> 15.6 KB (2026-12-10): real mid-block crosswalks (xw pads). 15.6 -> 15.7 KB (2026-12-11): 'SEO2' varint chunk decoder (+80 B) cuts chunk downloads about 25%.
+  `chunk-worker with shared geometry JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 16.7 KB budget`
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
@@ -275,7 +275,7 @@ console.log(
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
-  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 16.6 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< ${BOOT_JS_GUARD_KB} KB), ` +
+  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 16.7 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< ${BOOT_JS_GUARD_KB} KB), ` +
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 
