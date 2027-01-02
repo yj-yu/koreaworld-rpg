@@ -107,6 +107,24 @@ press('truck');
 travel(1);
 assert.equal(st.mode, 'drive');
 assert.equal(st.doing, null);
+// Thin lying snow after the fall has ended pays the truck like the shovel,
+// and the cleared strip stays. A bare road pays nothing.
+Object.assign(weather, { mode: 'clear', lying: .25 });
+travel(1);
+assert.ok(!nightServices.plowing, 'the city trucks have gone home');
+car.pos.set(0, 0, car.pos.z + 500);
+car.speed = 5;
+travel(260, .25);
+assert.equal(paid.length, 3, 'lying snow the job accepts pays the truck');
+assert.ok(sweptAt({x:0, y:0, z:car.pos.z}, paths));
+weather.lying = .2;
+car.pos.z += 500;
+travel(260, .25);
+assert.equal(paid.length, 3, 'bare road');
+assert.ok(!paths.some(Boolean));
+car.speed = 0;
+weather.lying = 1;
+travel(2);
 press('off');
 assert.equal(scene.userData.snowShovel, undefined);
 assert.equal(fleet.currentId, 'sedan_c');

@@ -33,19 +33,30 @@ const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul
 const mix = h => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ h >>> 16) >>> 0; }, mh = s => mix(hash(s));
 const nextArr = (seed, h) => h - (Date.now() / 1e3 + hash(seed) % h) % h;
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const JONG = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ';
 const norm = s => s.toLowerCase().replace(/\s+/g, '');
 
-// Compare projected code units in place, including untouched punctuation,
-// Latin text and lone jamo. Overlapping prefixes may start at any position.
+// Compare code units in place, including untouched punctuation, Latin text
+// and lone jamo. Each position accepts the syllable itself or its initial.
+// Overlapping prefixes may start at any position.
 function initials(name, q) {
   if (q.length > name.length) return false;
   // Bound repeated prefix scans on unusually long pasted queries.
   if (q.length > 32) return name.replace(/[가-힣]/g, c => CHO[F((c.charCodeAt(0) - 44032) / 588)]).includes(q);
+  const end = q.length - 1;
   scan: for (let i = 0; i <= name.length - q.length; i++) {
-    for (let j = 0; j < q.length; j++) {
-      const c = name.charCodeAt(i + j);
-      const initial = c >= 44032 && c <= 55203 ? CHO.charCodeAt(Math.floor((c - 44032) / 588)) : c;
-      if (initial !== q.charCodeAt(j)) continue scan;
+    for (let j = 0; j <= end; j++) {
+      const c = name.charCodeAt(i + j), k = q.charCodeAt(j);
+      if (c === k) continue;
+      const s = c - 44032, t = k - 44032;
+      if (s < 0 || s > 11171) continue scan;
+      if (k === CHO.charCodeAt(Math.floor(s / 588))) continue;
+      // A syllable still being typed: 처 finds 철, and 간 finds 가 before 나.
+      if (j !== end || t < 0 || t > 11171 || Math.floor(t / 28) !== Math.floor(s / 28)) continue scan;
+      if (!(t % 28)) continue;
+      const next = name.charCodeAt(i + j + 1) - 44032;
+      if (s % 28 || !(next >= 0 && next <= 11171) ||
+          JONG.charCodeAt(t % 28) !== CHO.charCodeAt(Math.floor(next / 588))) continue scan;
     }
     return true;
   }
@@ -54,7 +65,7 @@ function initials(name, q) {
 export function match(t, q) {
   if (!q) return true;
   const name = norm(t);
-  return name.includes(q) || (/[ㄱ-ㅎ]/.test(q) && initials(name, q));
+  return name.includes(q) || (/[ㄱ-ㅎ가-힣]/.test(q) && initials(name, q));
 }
 // Nearby lists show only a few rows. Reject distant points before computing
 // exact distances or checking shop hours. Equal distances keep source order.

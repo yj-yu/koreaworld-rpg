@@ -20,12 +20,21 @@ test('every precomposed Hangul syllable keeps its initial in mixed queries', () 
   }
 });
 
+test('a syllable or its initial matches at each position, and so does a syllable still being typed', () => {
+  for (const q of ['김ㅊㅅ', '김ㅊ', '김철ㅅ', 'ㄱ철수', '철ㅅ', '기', '김처', '김철수', '처']) assert.ok(match('김철수 회사원', q), q);
+  for (const q of ['간', '가낟', '가ㄴㄷ']) assert.ok(match('가나다', q), q);
+  for (const q of ['김ㅈㅅ', '김초', '처ㅅ', '김청', '김철사', '수김', '간ㄷ', '갈', '가난', '간다', '낟ㄷ']) assert.ok(!match('김철수 가나다', q), q);
+  assert.ok(!match('가', '간'));
+  assert.ok(!match('가a', '간'));
+  assert.ok(match('Paik (빽다방)', '(빽ㄷ'));
+});
+
 test('literal jamo, foreign names, punctuation and noninitial queries match the original rules', () => {
   const initials = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
   for (const label of ['7-2번 (학교)', 'ㄱㄴ 마을', 'Busan Station', '강릉역 2번', '여수 EXPO🚆', '마을']) {
     const text = label.toLowerCase().replace(/\s+/g, '');
     const converted = text.replace(/[가-힣]/g, c => initials[Math.floor((c.charCodeAt(0) - 44032) / 588)]);
-    for (const q of ['', 'ㄱㄴ', '2ㅂ', 'ㄹㅇ2', '🚆', '역', 'expo', '7-2', 'school', 'busan', '마ㅇ', 'ᄆ']) {
+    for (const q of ['', 'ㄱㄴ', '2ㅂ', 'ㄹㅇ2', '🚆', '역', 'expo', '7-2', 'school', 'busan', 'ᄆ']) {
       assert.equal(match(label, q), text.includes(q) || converted.includes(q), label + ' / ' + q);
     }
   }

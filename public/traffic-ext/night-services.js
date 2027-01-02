@@ -16,6 +16,9 @@ export const collectDay = (t = Date.now()) => dayType(t) !== 'rest';
 // Dedicated winter body on the municipal slots. Keep the other shifts' vehicles unchanged.
 import { winterSize, snowFleet } from './snow-truck.js';
 export const PLOW_V = 9, PLOW_COVER = 0.3;
+// Enough lying snow for a player on snow duty, by truck or by shovel (jobs/snow.js).
+export const CREW_COVER = 0.22;
+export const crewSnow = (W = globalThis.__game?.weather) => (W?.lying ?? W?.snowCover ?? 0) >= CREW_COVER;
 export const snowDuty = (W = globalThis.__game?.weather) => W?.mode === 'snow' || Math.max(W?.lying ?? 0, W?.snowCover ?? 0) >= PLOW_COVER && (W?.snowAge ?? 0) < 1;
 // Heat duty (도로 물 뿌리기): under heat-wave conditions (체감온도 feelsC 33 or more, the 폭염주의보 threshold) the same trucks spray the
 // arterials in the hottest hours HEAT_H, 12:00 to 16:00 (서울시 폭염 대책 물청소: 낮 기온이 가장 높은 12~16시에 집중 살수; other cities
@@ -133,7 +136,7 @@ export function createNightServices({ THREE, scene, paths }) {
     paths.fill(0,i);
   }
   const stats = { garbage: 0, sweepers: 0, stops: 0, moved: 0, swept: 0, plows: 0, sprays: 0 };
-  let onG = false, onS = false, plow = false, heat = false, brush = null, fan = null;
+  let onG = false, onS = false, plow = false, crewed = false, heat = false, brush = null, fan = null;
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1);
   function brushes() {
     if (brush) return brush;
@@ -218,7 +221,8 @@ export function createNightServices({ THREE, scene, paths }) {
   return {
     // The player's blade and salt disc use the same strips and refill clock.
     clearLane(driver, car, fx, fz, bladeY) {
-      if (!paths || !plow) return false;
+      if (!paths || !(plow || crewSnow())) return false;
+      crewed = true;
       const { x, y, z } = car.pos;
       sweep(driver, x + fx * winterSize.blade, bladeY, z + fz * winterSize.blade);
       salt(x + fx * winterSize.disc, y, z + fz * winterSize.disc);
@@ -238,6 +242,8 @@ export function createNightServices({ THREE, scene, paths }) {
           sampleTraffic(ctx.agents, px, pz, now);
           sampleIn = .4;
         }
+      } else if (crewed &&= crewSnow()) {
+        // Keep the player's strips after the city trucks have gone home.
       } else if (runs.length || traffic.size) {
         runs.length = 0;
         traffic.clear();

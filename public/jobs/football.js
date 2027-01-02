@@ -24,7 +24,9 @@ export function profile(data) {
 export function create(c,D) {
   const g = globalThis.__game, q = g.quests, duty = athlete(g,D);
   const gate = duty.home('잠실 주경기장 동문',37.51594482,127.07407353);
-  let row = profile(q.state.football), previous, receipt, until = 0;
+  // Played and not yet paid, in ticks. It belongs to the citizen who played
+  // it, so it never enters the shared career record or the next body.
+  let row = profile(q.state.football), previous, receipt, until = 0, unpaid = 0;
   const save = () => q.saveFootball(row);
   function kit() {
     if (!row) return;
@@ -102,26 +104,46 @@ export function create(c,D) {
     row.through = s.tick;
     const before = row.ticks;
     row.ticks += delta;
+    unpaid += delta;
     for (const k of stats) row[k] += play[k]-old[k];
     row.bonus = Math.min(100,row.bonus + 50*(play.goals-old.goals) + 5*(play.passes-old.passes)
       + 15*(play.tackles-old.tackles) + 25*(play.saves-old.saves));
-    const due = before%period + delta >= period;
-    if (due) {
-      D.here();
-      const base = worth('football',SEC.football());
-      const r = D.done({base,tip:base*row.bonus/100,xp:150});
-      row.bonus = 0;
-      if (r) {
-        row.earned += r.won;
-        receipt = '+'+won(r.won)+'   /   +'+r.xp+' XP';
-        until = performance.now()+4200;
-      }
-    }
+    const due = unpaid >= period;
+    if (due) pay(period);
     if (first || due || stats.some(k=>old[k]!==play[k]) || Math.floor(before/(10*HZ))!==Math.floor(row.ticks/(10*HZ))) save();
   }
+  function pay(ticks) {
+    unpaid -= ticks;
+    const base = worth('football',SEC.football()*ticks/period);
+    if (!(base>0)) return;
+    D.here();
+    const r = D.done({base,tip:base*row.bonus/100,xp:Math.round(150*ticks/period)});
+    row.bonus = 0;
+    if (r) {
+      row.earned += r.won;
+      receipt = '+'+won(r.won)+'   /   +'+r.xp+' XP';
+      until = performance.now()+4200;
+    }
+  }
+  // Pay a started minute to the citizen who played it: before the wallet
+  // changes hands and at clocking out. Once it has changed, drop the rest.
+  function settle() {
+    if (unpaid>0 && row && !duty.stopped && q.dutyNow===D.mission) { pay(unpaid); save(); }
+    unpaid = 0;
+  }
+  const drop = () => { unpaid = 0; };
   return {rest,panel,sign,post,leave,get player(){return row;},
-    start(){ kit(); duty.start(); },
-    stop(){ leave(); duty.stop(); },
-    status(now) { return now<until ? receipt : tr('다음 보수까지 {n}초').replace('{n}',Math.ceil((period-row.ticks%period)/HZ)); }
+    start() {
+      kit();
+      globalThis.addEventListener?.('koop:body-save',settle);
+      globalThis.addEventListener?.('koop:body',drop);
+      duty.start();
+    },
+    stop() {
+      leave(); settle(); duty.stop();
+      globalThis.removeEventListener?.('koop:body-save',settle);
+      globalThis.removeEventListener?.('koop:body',drop);
+    },
+    status(now) { return now<until ? receipt : tr('다음 보수까지 {n}초').replace('{n}',Math.ceil((period-unpaid)/HZ)); }
   };
 }
