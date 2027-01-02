@@ -33,5 +33,13 @@ short=reduce(short,ACTIONS.HANDOVER,{note:'짧음'});assert.equal(short.handedOv
 const duplicate={...s,rewardedShifts:[s.shiftId]};assert.equal(canReward(duplicate),false);
 assert.equal(STATIONS.flatMap(x=>x.shifts).length,7);
 assert.equal(stationAt(36.3327,127.4348).id,'daejeon');assert.equal(stationAt(0,0),null);
-assert.equal(evaluation(s).checks,'11/16');assert.equal(decode('{bad'),null);
+assert.equal(evaluation(s).checks,'11/16');assert.equal(evaluation(s).completed,1);assert.equal(decode('{bad'),null);
+let nextShift=reduce(s,ACTIONS.SIGN_ON,{shiftId:'daejeon-night'});
+assert.equal(nextShift.phase,'signed-on');assert.equal(canReward(nextShift),true);
+let delayedCancel=checkAll(run());
+delayedCancel=reduce(delayedCancel,ACTIONS.REPORT_DELAY,{minutes:20,reason:'선로 조정'});
+delayedCancel=reduce(delayedCancel,ACTIONS.CANCEL);
+assert.equal(delayedCancel.phase,'off-duty');assert.equal(delayedCancel.delayReported,false);
+assert.equal(delayedCancel.history.length,0);
+
 console.log('railway crew duty v3: roster choice, boarding, 4 sections, ticket checks, guidance, delay reason, handover, cancel, restore and duplicate reward guards OK');

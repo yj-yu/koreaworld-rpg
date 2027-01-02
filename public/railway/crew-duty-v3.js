@@ -11,8 +11,10 @@ const route=()=>shiftFor(activeStation(),state.shiftId)?.route[state.segmentInde
 const card=async(title,body,choices)=>{const visit=await import('../god/visit.js');return new Promise(done=>visit.sideCard(
   `<div class="k" translate="no">${esc(title)}</div><p class="t" translate="no">${esc(body)}</p>`,
   choices.map(c=>({t:c.label,aria:c.aria||c.label})),done,tx('나가기','Leave')));};
-const status=()=>{const e=evaluation(state);return tx(`개찰 ${e.checks} · 안내 ${e.guidance} · 지연 ${e.delay} · 인계 ${e.handover}`,
-  `Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover}`);};
+const status=()=>{const e=evaluation(state), section=Math.min(state.segmentIndex+1,4);
+  const progress=state.phase==='off-duty'?'':tx(`구간 ${section}/4 · ${state.passengerIndex}/4명 확인`,`Section ${section}/4 · ${state.passengerIndex}/4 checked`);
+  return tx(`${progress} · 개찰 ${e.checks} · 안내 ${e.guidance} · 지연 ${e.delay} · 인계 ${e.handover}`,
+    `${progress} · Tickets ${e.checks} · Guidance ${e.guidance} · Delay ${e.delay} · Handover ${e.handover}`);};
 const menu=()=>({
  'off-duty':[{label:tx('근무표 선택','Choose roster'),action:'sign'},{label:tx('최근 평가 보기','Review history'),action:'history'},{label:tx('취소','Cancel'),action:'cancel'}],
  'signed-on':[{label:tx('열차 인수','Accept train'),action:'accept'},{label:tx('취소','Cancel'),action:'cancel'}],
@@ -38,8 +40,9 @@ async function open(station){
  if(pick<0)return;
  const action=menu()[pick]?.action;
  if(action==='history'){
-   const h=state.history.slice(-5).map(x=>`${x.grade} ${x.score} · ${x.checks} · ${x.guidance}`).join(' / ')||tx('아직 평가가 없습니다.','No evaluations yet.');
-   G()?.toast?.(h); return setTimeout(()=>open(station),0);
+   const h=state.history.slice(-5).reverse().map((x,i)=>`${i+1}. ${x.grade} ${x.score}점 · 개찰 ${x.checks} · 안내 ${x.guidance}`).join('\n')||tx('아직 평가가 없습니다.','No evaluations yet.');
+   await card(tx('최근 근무 평가','Recent duty evaluations'),h,[{label:tx('닫기','Close')}]);
+   return setTimeout(()=>open(station),0);
  }
  if(action==='cancel')state=reduce(state,ACTIONS.CANCEL);
  if(action==='sign'){const shift=await chooseShift(station);if(shift)state=reduce(state,ACTIONS.SIGN_ON,{shiftId:shift.id});}
@@ -60,7 +63,15 @@ async function open(station){
    if(n>=0&&n<3){const [minutes,reason]=['0|운행 정상','5|선로 조정','20|승객 승하차'][n].split('|');state=reduce(state,ACTIONS.REPORT_DELAY,{minutes,reason});}
  }
  if(action==='close')state=reduce(state,ACTIONS.CLOSE_SEGMENT);
- if(action==='handover')state=reduce(state,ACTIONS.HANDOVER,{note:tx('다음 승무원에게 지연 사유와 승객 상황을 인계했습니다.','Delay reason and passenger situation handed to the next crew.')});
+ if(action==='handover'){
+   const n=await card(tx('다음 승무원에게 인계','Handover to next crew'),tx('인계 메모의 완성도를 선택하세요.','Choose the handover note quality.'),[
+     {label:tx('지연 사유·승객 상황 모두 기록','Record delay and passenger situation'),aria:'complete'},
+     {label:tx('짧은 메모만 기록','Record a short note'),aria:'short'},
+     {label:tx('취소','Cancel')}
+   ]);
+   if(n===0)state=reduce(state,ACTIONS.HANDOVER,{note:tx('다음 승무원에게 지연 사유와 승객 상황을 인계했습니다.','Delay reason and passenger situation handed to the next crew.')});
+   if(n===1)state=reduce(state,ACTIONS.HANDOVER,{note:tx('지연 있음','Delay noted')});
+ }
  if(action==='finish'){
    const reward=canReward(state), before=state.completed;state=reduce(state,ACTIONS.FINISH);
    if(reward&&state.completed>before){const q=await G()?.ensureQuests?.().catch(()=>null);q?.addXp?.(evaluation(state).grade==='우수'?40:20);}
