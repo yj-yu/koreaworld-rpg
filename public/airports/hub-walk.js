@@ -152,6 +152,7 @@ export function hubs(field, api) {
         J.arrived = true;
         J.stage = 3;
         J._restoredBaggage = true;
+        J._handoffAt = Array.isArray(saved.handoffAt) ? [...saved.handoffAt] : null;
       }
     }
     return J;
@@ -175,8 +176,8 @@ export function hubs(field, api) {
     if (J._restoredBaggage && !api.view(on).S.bag) {
       const loops = api.view(on).loops;
       if (loops.length) {
-        const point = Array.isArray(saved?.handoffAt) && saved.handoffAt.length >= 2
-          ? saved.handoffAt
+        const point = Array.isArray(J._handoffAt) && J._handoffAt.length >= 2
+          ? J._handoffAt
           : null;
         api.view(on).S.bag = point
           ? { on: 'loop', f: loops[0], t: 28, at: [point[0], point[1]] }
@@ -274,7 +275,7 @@ export function hubs(field, api) {
       checkInClosesAt: (J.flight.at - SHUT) * 1000,
       delegateExpiresAt: (J.flight.at + 3600) * 1000,
       location: 'arrival-belt',
-      handoffAt: [a[0], a[1]],
+      handoffAt: [spot.d, spot.k],
       rewardAmount: 30,
     });
     persistBaggage(); aimKey = '';
