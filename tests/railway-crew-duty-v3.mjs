@@ -28,9 +28,13 @@ noReason=reduce(noReason,ACTIONS.HANDOVER,{note:'충분한 인계 메모입니�
 assert.equal(noReason.handedOver,true);
 let short=run();for(const t of types)short=reduce(short,ACTIONS.CHECK_TICKET,{ticket:t});
 short=reduce(short,ACTIONS.REPORT_DELAY,{minutes:0,reason:'운행 정상'});
-short=reduce(short,ACTIONS.HANDOVER,{note:'짧음'});assert.equal(short.handedOver,false);
+short=reduce(short,ACTIONS.HANDOVER,{note:'짧음'});assert.equal(short.handedOver,false);assert.equal(short.phase,'reeducation');
+short=reduce(short,ACTIONS.RETRAIN);assert.equal(short.phase,'delay-report');assert.equal(short.trainingPassed,true);
+short=reduce(short,ACTIONS.HANDOVER,{note:'재교육 후 지연 사유와 승객 상황을 다시 인계합니다'});assert.equal(short.handedOver,true);assert.equal(short.phase,'complete');
+short=reduce(short,ACTIONS.FINISH);assert.equal(short.phase,'off-duty');assert.equal(short.completed,1);
 const duplicate={...s,rewardedShifts:[s.shiftId]};assert.equal(canReward(duplicate),false);
 assert.equal(STATIONS.flatMap(x=>x.shifts).length,7);
 assert.equal(stationAt(36.3327,127.4348).id,'daejeon');assert.equal(stationAt(0,0),null);
 assert.equal(evaluation(s).checks,'11/16');assert.equal(decode('{bad'),null);
-console.log('railway crew duty v3: roster choice, boarding, 4 sections, ticket checks, guidance, delay reason, handover, cancel, restore and duplicate reward guards OK');
+assert.equal(decode(encode(short)).trainingPassed,true);
+console.log('railway crew duty v3: roster choice, boarding, 4 sections, ticket checks, guidance, delay reason, failed handover -> reeducation -> retry, cancel, restore and duplicate reward guards OK');
