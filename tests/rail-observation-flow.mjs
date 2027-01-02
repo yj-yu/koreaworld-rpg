@@ -5,7 +5,7 @@ const stations = Array.from({ length: 51 }, (_, i) => [`역${i + 1}`, 36 + i / 1
 const lines = Array.from({ length: 9 }, (_, line) => [
   `course-${line + 1}`,
   `지방 철도 코스 ${line + 1}`,
-  Array.from({ length: 7 }, (_, stop) => (line * 5 + stop) % 51),
+  Array.from({ length: line === 8 ? 11 : 7 }, (_, stop) => line * 5 + stop),
 ]);
 const data = { stations, lines };
 const journal = createRailObservations(data);
