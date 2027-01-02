@@ -266,9 +266,22 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       return { status: 'rerouted', ...decision, route, rerouted: true, restored: false, deviation };
     }
     // A failed route service must still choose a legal local exit rather than
-    // silently driving into the old route. This also makes the failure visible.
-    const fallback = await chooseRoute(context, exits, time);
-    return { ...fallback, deviation, rerouteFailed: true };
+    // silently driving into the old route. Do not call the remote planner twice:
+    // the first failure is already a visible, actionable navigation result.
+    if (decision.legal.length) {
+      state.routeId = context.routeId ?? state.routeId;
+      state.lastDecision = { kind: 'turn', edge: decision.legal[0].id, revision: state.revision };
+      state.recovered = false;
+      state.phase = 'guiding';
+      state.reason = null;
+      emit(time);
+      return { status: 'ok', ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true };
+    }
+    state.recovered = false;
+    state.phase = 'closed';
+    state.reason = 'no-legal-exit';
+    emit(time);
+    return { status: 'closed', ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true };
   }
 
   function restore() {

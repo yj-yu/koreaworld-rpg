@@ -119,3 +119,23 @@ test('status callback publishes live control lifecycle to the game surface', asy
   assert.equal(expired.messageKo, '통제 해제: 기존 안내가 복구됨');
   assert.ok(updates.some(x => x.state.phase === 'restored'));
 });
+
+
+test('failed deviation reroute does not retry and keeps a legal local exit', async () => {
+  let calls = 0;
+  const updates = [];
+  const g = createRegionalGuidance({
+    graph: { tb: new Set() },
+    onStatus: snapshot => updates.push(snapshot),
+    reroute: async () => { calls++; return null; },
+  });
+  g.publish({ id: 'local-work', active: true, turns: [[11, 12]] });
+  await g.chooseRoute({ routeId: 'main', arriving: incoming }, [turn]);
+  const local = edge(13, 2, 4);
+  const result = await g.recover({ routeId: 'off-route' }, [local]);
+  assert.equal(result.status, 'ok');
+  assert.equal(result.rerouteFailed, true);
+  assert.equal(calls, 2);
+  assert.equal(g.state.phase, 'guiding');
+  assert.equal(updates.at(-1).state.phase, 'guiding');
+});
