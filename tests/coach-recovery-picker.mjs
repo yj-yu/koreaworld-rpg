@@ -24,17 +24,20 @@ const picked = [];
 const picker = createRecoveryPicker({
   tr: text => text,
   choose: candidate => picked.push(candidate.bus),
+  cancel: () => picked.push('cancelled'),
 });
 const list = [
   { bus: 'CJU-2', target: '김해공항', min: 5, available: true },
   { bus: 'CJU-3', target: '김해공항', min: 8, available: false },
+  { bus: 'CJU-2', target: '김해공항', min: 7, available: true },
+  { bus: 'CJU-4', target: '제주공항', min: 1, available: true },
 ];
 picker.open(list, '김해공항');
 const dialog = document.body.children.at(-1);
 assert.equal(dialog.attrs.role, 'dialog');
 assert.equal(dialog.children[1].textContent, '{to}행 결행 대체편을 고르세요'.replace('{to}', '김해공항'));
 const rows = dialog.children[2];
-assert.equal(rows.children.length, 1, 'unavailable vehicles never enter the rebooking screen');
+assert.equal(rows.children.length, 1, 'unavailable, wrong-target, and duplicate vehicles never enter the rebooking screen');
 const button = rows.children[0].children[0];
 assert.match(button.textContent, /CJU-2/);
 button.onclick();
@@ -42,6 +45,13 @@ assert.deepEqual(picked, ['CJU-2']);
 assert.equal(picker.active, false);
 assert.equal(events.get('keydown').size, 0);
 assert.equal(events.get('pointerdown').size, 0);
+
+picker.open([{ bus: 'CJU-5', target: '김해공항', available: true }], '김해공항');
+const cancelDialog = document.body.children.at(-1);
+assert.equal(cancelDialog.children.length, 4, 'rebooking exposes an explicit cancel action');
+cancelDialog.children[3].onclick();
+assert.equal(picked.at(-1), 'cancelled');
+assert.equal(picker.active, false);
 
 picker.open([], '김해공항');
 assert.match(document.body.children.at(-1).children[2].children[0].textContent, /선택할 수 있는/);
