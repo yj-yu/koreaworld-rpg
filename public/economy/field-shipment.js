@@ -19,6 +19,13 @@ const statusText = status => ({
 const byId = (root, prefix, id) => root.querySelector('[data-field="' + prefix + id.replace(/[^\w-]/g, '') + '"]');
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const publishGameState = book => {
+  const game = globalThis.__game;
+  if (!game || !book) return;
+  game.fieldInventory = book.listInventory();
+  game.fieldShipmentLedger = book.listLedger?.() || [];
+  game.fieldShipmentCash = book.state.cash;
+};
 const defaultPlan = {
   countyId: 'county',
   marketDays: [5, 10, 15, 20, 25].map(day => ({
@@ -41,10 +48,10 @@ function style() {
   document.head.appendChild(Object.assign(document.createElement('style'), { id: 'koop-field-shipment-style', textContent: css }));
 }
 
-export function createFieldShipment({ toast = () => {}, inventory = null } = {}) {
+export function createFieldShipment({ toast = () => {}, inventory = null, wallet = null } = {}) {
   let plan = planFrom(), book = null, panel = null, selectedMarket = '';
   const seedInventory = () => inventory || globalThis.__game?.fieldInventory || read('seoulworld-rpg.field-inventory.v1', defaultInventory);
-  const save = () => write(SAVE_KEY, book.serialize());
+  const save = () => { write(SAVE_KEY, book.serialize()); publishGameState(book); };
   const rebuildForPlan = nextPlan => {
     const old = book?.state;
     if (old) {
@@ -62,8 +69,8 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     return book;
   };
   const notify = message => { try { toast(message); } catch {} };
-  const act = (fn, success) => { try { fn(); save(); render(); notify(success); } catch (error) { notify(error.message || '출하 작업을 완료하지 못했어요.'); } };
-  const marketOptions = () => ensure().listMarketDays().map(m => '<option value="' + esc(m.id) + '"' + (m.id === selectedMarket ? ' selected' : '') + '>' + esc(m.label + ' · ' + m.day) + '</option>').join('');
+  const act = (fn, success) => { try { const before = book.state.cash; fn(); const delta = Math.max(0, book.state.cash - before); if (delta && typeof wallet === 'function') wallet(delta); save(); render(); notify(success); } catch (error) { notify(error.message || '출하 작업을 완료하지 못했어요.'); } };
+  const marketOptions = (selected = selectedMarket) => ensure().listMarketDays().map(m => '<option value="' + esc(m.id) + '"' + (m.id === selected ? ' selected' : '') + '>' + esc(m.label + ' · ' + m.day) + '</option>').join('');
   function render() {
     if (!panel) return;
     const b = ensure(), inv = b.listInventory(), days = b.listMarketDays(), shipments = b.listShipments(), summary = b.getSettlementSummary(), conservation = b.getConservationReport?.() || [], marketReport = selectedMarket ? b.getMarketDayReport(selectedMarket) : null;
@@ -78,11 +85,11 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
       '<div>' + (open.length ? open.map(x => '<div class="card"><strong>' + esc(x.cropName) + '</strong><span class="pill">' + esc(x.status) + '</span><br><span class="muted">' + esc(x.marketId) + ' · 예약 ' + x.reserved + ' · 인도 ' + x.delivered + ' · 잔여 ' + x.remaining + ' · 단가 ' + won(x.unitPrice) + '</span><div class="actions">' +
         (x.remaining ? '<input data-field="deliver-' + esc(x.id) + '" inputmode="numeric" type="number" min="1" max="' + x.remaining + '" value="' + x.remaining + '" aria-label="인도 수량"><button data-action="deliver" data-id="' + esc(x.id) + '">부분 인도 / Deliver</button>' : '') +
         (x.status === STATUS.DELIVERED ? '<button data-action="settle" data-id="' + esc(x.id) + '">대금 정산 / Settle ' + won(x.delivered * x.unitPrice) + '</button>' : '') +
-        '<select data-field="reassign-' + esc(x.id) + '" aria-label="재배정 장날">' + marketOptions() + '</select><button class="secondary" data-action="reassign" data-id="' + esc(x.id) + '">재배정</button>' +
+        '<select data-field="reassign-' + esc(x.id) + '" aria-label="재배정 장날">' + marketOptions(x.marketId) + '</select><button class="secondary" data-action="reassign" data-id="' + esc(x.id) + '">재배정</button>' +
         '<button class="danger" data-action="cancel" data-id="' + esc(x.id) + '">취소</button></div></div>') : '<div class="card muted">진행 중인 출하가 없습니다. 다음 장날 물량을 예약해 보세요.</div>') + '</div>' +
       '<div class="card"><strong>완료·정산 기록</strong>' + (shipments.filter(x => x.status === STATUS.SETTLED || x.status === STATUS.CANCELLED).slice(-5).reverse().map(x => '<br><span class="muted">' + esc(x.cropName) + ' · ' + esc(x.status) + ' · ' + (x.paid ? won(x.paid) : '재고 반환') + '</span>').join('') || '<br><span class="muted">아직 기록이 없습니다.</span>') + '</div>';
   }
-  function open() { ensure(); style(); if (!panel) { panel = document.createElement('section'); panel.id = 'koop-field-shipment'; document.body.appendChild(panel); panel.addEventListener('click', onClick); panel.addEventListener('change', e => { if (e.target.dataset.field === 'market') selectedMarket = e.target.value; }); } panel.hidden = false; render(); return api; }
+  function open() { ensure(); publishGameState(book); style(); if (!panel) { panel = document.createElement('section'); panel.id = 'koop-field-shipment'; document.body.appendChild(panel); panel.addEventListener('click', onClick); panel.addEventListener('change', e => { if (e.target.dataset.field === 'market') { selectedMarket = e.target.value; render(); } }); } panel.hidden = false; render(); return api; }
   function onClick(event) {
     const button = event.target.closest('button[data-action]'); if (!button) return;
     const action = button.dataset.action;

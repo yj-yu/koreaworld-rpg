@@ -15,7 +15,9 @@ const wait = () => new Promise(resolve => setTimeout(resolve, 20));
 
 try {
   localStorage.clear();
-  const shipment = createFieldShipment({ toast: message => { result.dataset.toast = message; } });
+  let wallet = 0;
+  globalThis.__game = { fieldInventory: [{ id: 'cabbage', name: '배추', unit: '상자', available: 10, unitPrice: 9000 }], quests: { addWon: amount => { wallet += amount; } } };
+  const shipment = createFieldShipment({ toast: message => { result.dataset.toast = message; }, wallet: amount => globalThis.__game.quests.addWon(amount) });
   shipment.setPlan(plan);
   shipment.setInventory([{ id: 'cabbage', name: '배추', unit: '상자', available: 10, unitPrice: 9000 }]);
   shipment.open();
@@ -31,7 +33,8 @@ try {
   }
   click('[data-action="settle-all"]'); await wait();
   const settled = shipment.snapshot();
-  if (settled.cash !== 36000 || ids.some(id => settled.shipments[id].status !== 'settled')) throw Error('bulk settlement did not reach saved game state');
+  if (settled.cash !== 36000 || wallet !== 36000 || ids.some(id => settled.shipments[id].status !== 'settled')) throw Error('bulk settlement did not reach saved game state');
+  if (globalThis.__game.fieldShipmentCash !== 36000 || globalThis.__game.fieldShipmentLedger.filter(x => x.type === 'settled').length !== 2) throw Error('game state publication lost settlement ledger');
   click('[data-action="close"]'); shipment.open(); await wait();
   const reopened = shipment.snapshot();
   if (reopened.cash !== 36000 || !document.querySelector('#koop-field-shipment') || shipment.book.getSettlementSummary().deliveredUnsettledQuantity !== 0) throw Error('re-entry lost shipment ledger');

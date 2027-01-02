@@ -327,7 +327,7 @@ const ensureEcon = () => econRequest ||= import(/* @vite-ignore */ new URL('econ
 // 오일장 농산물 출하: 경제 모듈과 분리된 예약/인도/정산 활동. 패널을 실제로 열 때만 받는다.
 let fieldShipmentRequest;
 const ensureFieldShipment = () => fieldShipmentRequest ||= import(/* @vite-ignore */ new URL('economy/field-shipment.js', D.baseURI).href)
-  .then(m => m.createFieldShipment({ toast }))
+  .then(m => m.createFieldShipment({ toast, wallet: amount => window.__game?.quests?.addWon?.(amount) }))
   .catch(() => { fieldShipmentRequest = null; return null; });
 
 // 지방 도시 도착 배너,발견 목록,도장: 번들 밖 모듈(public/journey), 서울 밖에 처음 나갔을 때 한 번 받음
