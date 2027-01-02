@@ -1,6 +1,6 @@
-// 역 현장 관찰 여행: 방문·단서·다음 목적지·배지 상태를 DOM 없이 관리한다.
-// saved는 게임 저장 객체의 railObservation 필드에 그대로 넣을 수 있는 JSON 형태다.
-export const OBSERVATION_VERSION = 1;
+// 지방 철도 현장 관찰 여행 상태 코어.
+// 역 방문 이벤트는 철도 도장과 별도로 저장하며, 재방문 때 미수집 단서를 다시 열 수 있다.
+export const OBSERVATION_VERSION = 2;
 const CLUE_KINDS = ['platform', 'neighborhood', 'landscape'];
 const BADGE_NAMES = ['철길의 시작', '강변의 창', '산마을 기록', '항구의 시간', '옛 역사의 흔적', '생활선 탐방', '환승의 기억', '느린 여행자', '전국 철도 수첩'];
 
@@ -27,19 +27,20 @@ function makeRoutes(data, stations) {
   })).filter(route => route.stops.length >= 2);
 }
 
-function defaultSaved() {
-  return { version: OBSERVATION_VERSION, visits: {}, clues: {}, choices: {}, badges: {}, current: null };
+function copyMap(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {};
 }
 
 function copySaved(input) {
   const s = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   return {
     version: OBSERVATION_VERSION,
-    visits: { ...(s.visits || {}) },
-    clues: { ...(s.clues || {}) },
-    choices: { ...(s.choices || {}) },
-    badges: { ...(s.badges || {}) },
-    current: s.current || null,
+    visits: copyMap(s.visits),
+    revisits: copyMap(s.revisits),
+    clues: copyMap(s.clues),
+    choices: copyMap(s.choices),
+    badges: copyMap(s.badges),
+    current: typeof s.current === 'string' ? s.current : null,
   };
 }
 
@@ -52,8 +53,7 @@ export function createRailObservations(data, saved = {}) {
   if (!routes.length) throw Error('관찰 코스가 없습니다');
   const byName = new Map(stations.map(s => [s.name, s]));
   const state = copySaved(saved);
-  const allClues = [];
-  const routeFor = new Map();
+  const allClues = [], routeFor = new Map();
   for (const route of routes) {
     for (const station of route.stops) {
       const s = byName.get(station.name) || stations[station.i];
@@ -73,49 +73,70 @@ export function createRailObservations(data, saved = {}) {
       for (const offset of [-2, -1, 1, 2]) {
         const s = route.stops[at + offset];
         if (!s || seen.has(s.name) || s.name === name) continue;
-        seen.add(s.name); out.push({ id: `${route.id}:${s.name}`, station: s.name, routeId: route.id, direction: offset > 0 ? 'next' : 'previous' });
+        seen.add(s.name);
+        out.push({ id: `${route.id}:${s.name}`, station: s.name, routeId: route.id, direction: offset > 0 ? 'next' : 'previous' });
       }
     }
     return out.slice(0, 6);
   };
   const progress = () => ({
     stations: Object.keys(state.visits).length,
+    revisits: Object.values(state.revisits).reduce((n, v) => n + Math.max(0, Number(v) || 0), 0),
     clues: Object.keys(state.clues).length,
     totalClues: allClues.length,
     badges: Object.keys(state.badges).length,
     totalBadges: BADGE_NAMES.length,
+    routes: routes.length,
   });
-  const award = () => {
+  const award = now => {
+    const earned = [];
     for (const route of routes) {
       const stops = route.stops.map(s => s.name);
-      if (stops.length >= 2 && stops.every(name => state.visits[name])) state.badges[route.id] ||= { name: BADGE_NAMES[route.index] || `${route.name} 기록`, at: Date.now() };
+      if (stops.length >= 2 && stops.every(name => state.visits[name]) && !state.badges[route.id]) {
+        state.badges[route.id] = { name: BADGE_NAMES[route.index] || `${route.name} 기록`, at: now || Date.now() };
+        earned.push(state.badges[route.id]);
+      }
     }
-    if (allClues.every(c => state.clues[c.id])) state.badges.complete ||= { name: BADGE_NAMES.at(-1), at: Date.now() };
+    if (allClues.length && allClues.every(c => state.clues[c.id]) && !state.badges.complete) {
+      state.badges.complete = { name: BADGE_NAMES.at(-1), at: now || Date.now() };
+      earned.push(state.badges.complete);
+    }
+    return earned;
   };
   const visit = (name, now = Date.now()) => {
     const station = byName.get(clean(name));
-    if (!station) throw Error('알 수 없는 역입니다');
+    if (!station || !routeFor.has(station.name)) throw Error('알 수 없는 관찰 역입니다');
     const first = !state.visits[station.name];
-    state.visits[station.name] = state.visits[station.name] || now || 1;
+    state.visits[station.name] ||= now || 1;
+    state.revisits[station.name] = (Number(state.revisits[station.name]) || 0) + (first ? 0 : 1);
     state.current = station.name;
-    award();
-    return { first, station, revisit: !first, pending: pendingFor(station.name), destinations: destinationOptions(station.name), progress: progress() };
+    const pending = pendingFor(station.name);
+    const event = {
+      type: first ? 'station-visited' : 'station-revisited',
+      station: station.name,
+      first,
+      revisit: !first,
+      missed: pending.length,
+      recovered: pending.length > 0,
+    };
+    const badges = award(now);
+    return { ...event, station, pending, destinations: destinationOptions(station.name), selected: state.choices[station.name] || null, badges, progress: progress() };
   };
   const observe = (clueId, now = Date.now()) => {
     const clue = clueById.get(clueId);
     if (!clue) throw Error('알 수 없는 관찰 단서입니다');
     if (!state.visits[clue.station.name]) throw Error('먼저 역에 방문해야 합니다');
     const duplicate = !!state.clues[clue.id];
-    state.clues[clue.id] = state.clues[clue.id] || now || 1;
-    award();
-    return { clue, duplicate, newlyCollected: !duplicate, progress: progress(), badges: Object.values(state.badges) };
+    state.clues[clue.id] ||= now || 1;
+    const badges = award(now);
+    return { type: duplicate ? 'clue-duplicate' : 'clue-collected', clue, duplicate, newlyCollected: !duplicate, badges, progress: progress() };
   };
-  const chooseDestination = (from, destinationId) => {
-    const options = destinationOptions(from);
+  const chooseDestination = (from, destinationId, now = Date.now()) => {
+    const origin = clean(from), options = destinationOptions(origin);
     const option = options.find(o => o.id === destinationId);
     if (!option) throw Error('선택할 수 없는 다음 목적지입니다');
-    state.choices[clean(from)] = { ...option, at: Date.now() };
-    return { from: clean(from), ...option, pending: pendingFor(option.station), progress: progress() };
+    state.choices[origin] = { ...option, at: now || Date.now() };
+    return { type: 'destination-selected', from: origin, ...option, pending: pendingFor(option.station), progress: progress() };
   };
   const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
   const serialize = () => JSON.parse(JSON.stringify(state));
