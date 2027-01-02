@@ -120,9 +120,20 @@ export function createRailObservations(data, saved = {}) {
     return { from: origin, ...option, pending: pendingFor(option.station), progress: progress() };
   };
   const stationClues = name => allClues.filter(c => c.station.name === clean(name));
+  const routeProgress = () => routes.map(route => {
+    const stopNames = route.stops.map(s => s.name);
+    const clues = allClues.filter(c => c.routeId === route.id);
+    const visited = stopNames.filter(name => state.visits[name]).length;
+    const collected = clues.filter(clue => state.clues[clue.id]).length;
+    return {
+      id: route.id, name: route.name, stations: stopNames.length, visited,
+      clues: clues.length, collected, complete: visited === stopNames.length,
+      badge: state.badges[route.id]?.name || null,
+    };
+  });
   const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, stationClues, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  return Object.freeze({ routes, stations, allClues, stationClues, routeProgress, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
 }
 
 export { BADGE_NAMES, CLUE_KINDS };

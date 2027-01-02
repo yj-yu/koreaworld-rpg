@@ -77,3 +77,16 @@ test('9개 코스는 각자의 역 방문 배지를 중복 없이 누적한다',
   assert.equal(o.progress().badges, 9);
   assert.equal(o.progress().totalBadges, 10);
 });
+
+
+test('코스 도감은 방문·단서·배지 진행률을 분리해 제공한다', () => {
+  const o = createRailObservations(data);
+  o.visit('서울', 10);
+  const route = o.routeProgress().find(item => item.id === 'a');
+  assert.equal(route.visited, 1);
+  assert.equal(route.stations, 4);
+  assert.equal(route.collected, 0);
+  assert.equal(route.complete, false);
+  for (const clue of o.stationClues('서울')) o.observe(clue.id, 11);
+  assert.equal(o.routeProgress().find(item => item.id === 'a').collected, 3);
+});

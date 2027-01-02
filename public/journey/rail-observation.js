@@ -5,7 +5,7 @@ import { createRailObservations } from './rail-observation-core.js';
 const css = `
 .rail-observe{display:grid;gap:12px;max-width:680px}.rail-observe section{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;background:rgba(255,255,255,.04)}
 .rail-observe .ro-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.rail-observe .ro-head b{font-size:16px}.rail-observe small{color:#aeb8c7}.rail-observe select{width:100%;padding:10px;border-radius:9px;background:#101722;color:inherit;border:1px solid rgba(255,255,255,.2);font:inherit}
-.rail-observe .ro-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.rail-observe button{width:100%;text-align:left}.rail-observe .ro-clue{display:grid;gap:5px;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:9px}.rail-observe .ro-clue.done{opacity:.55}.rail-observe .ro-badges{display:flex;flex-wrap:wrap;gap:6px}.rail-observe .ro-badge{padding:6px 8px;border-radius:999px;background:#244d4a;color:#c8fff0;font-size:12px}
+.rail-observe .ro-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.rail-observe button{width:100%;text-align:left}.rail-observe .ro-clue{display:grid;gap:5px;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:9px}.rail-observe .ro-clue.done{opacity:.55}.rail-observe .ro-badges{display:flex;flex-wrap:wrap;gap:6px}.rail-observe .ro-routes{display:grid;gap:7px;margin-top:8px}.rail-observe .ro-route{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.04)}.rail-observe .ro-badge{padding:6px 8px;border-radius:999px;background:#244d4a;color:#c8fff0;font-size:12px}
 @media(max-width:560px){.rail-observe{font-size:14px}.rail-observe .ro-grid{grid-template-columns:1fr}}
 `;
 
@@ -63,6 +63,12 @@ export function openRailObservation(options = {}, cd = {}) {
     const earned = new Set(Object.values(obs.saved.badges).map(b => b.name));
     for (const name of earned) element('span', badgeGrid, `✓ ${name}`, 'ro-badge');
     if (!earned.size) element('small', badgeGrid, tr('코스 전체를 방문하면 배지가 기록됩니다.'));
+    const routeGrid = element(badges, 'div', null, 'ro-routes');
+    for (const route of obs.routeProgress()) {
+      const row = element(routeGrid, 'div', null, 'ro-route');
+      element(row, 'span', route.name);
+      element(row, 'small', `${route.visited}/${route.stations}역 · ${route.collected}/${route.clues}단서 · ${route.badge ? '✓' : '○'}`);
+    }
     root.focus({ preventScroll: true });
   };
   render();
