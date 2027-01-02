@@ -13,7 +13,7 @@ book.deliver({ shipmentId: first.id, quantity: 6 });
 book.inspectQuality({ shipmentId: first.id, quantity: 6, rejectedQuantity: 2, note: '외관 흠집' });
 assert.equal(book.listInventory()[0].available, 6);
 assert.equal(book.getSettlementSummary().rejectedQuantity, 2);
-assert.throws(() => book.settle({ shipmentId: first.id }), /Only fully delivered/); // status remains delivered, but inspection permits settlement below
+// Inspection makes only accepted units payable; the rejected two are returned to inventory.
 book.settle({ shipmentId: first.id });
 assert.equal(book.state.cash, 36000);
 assert.equal(book.getSettlementReceipt(first.id).quantity, 4);
