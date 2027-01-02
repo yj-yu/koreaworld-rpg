@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { createBoundaryTourSession } from '../public/journey/boundary-tour-session.js';
+import { boundaryTourCard } from '../public/journey/boundary-tour-map.js';
+
+const stop=(name,x,z)=>({name,x,z,kind:'l',icon:'📍'});
+const route={id:'경계-A ↔ 경계-B',stops:['서','중','동','북'].map((name,i)=>stop(name,i*200,0))};
+const bag=new Map();
+const storage={getItem:k=>bag.get(k)||null,setItem:(k,v)=>bag.set(k,v),removeItem:k=>bag.delete(k)};
+const first=createBoundaryTourSession({routes:[route],storage,key:'kw15'});
+let seen=0;
+const unsubscribe=first.subscribe(state=>{ seen++; assert.equal(state.routes.length,1); });
+first.open(route.id,{hub:'서'});
+first.step(0,0,10);
+first.close(1,'교량 통제',[{id:'ridge',label:'능선 우회',stops:[stop('우회-중',200,100)]},{id:'village',label:'마을길 우회',stops:[stop('우회-남',200,-100)]}]);
+assert.equal(first.snapshot().next.type,'closure');
+first.choose('ridge');
+first.step(200,100,20);
+const checkpoint=first.checkpoint();
+assert.equal(checkpoint.schema,2);
+assert.equal(checkpoint.closed[1].options[0].id,'ridge');
+first.core.stop();
+
+const second=createBoundaryTourSession({routes:[route],storage,key:'kw15'});
+const card=boundaryTourCard(second,route.id);
+assert.equal(card.status,'⏸ 3/4 · 1개 남음');
+assert.equal(card.primary.label,'▶ 이어가기');
+const resume=second.resumeOrStart(route.id);
+assert.equal(resume.id,route.id);
+assert.equal(second.snapshot().next.stop.name,'동');
+const map=second.mapState().routes[0];
+assert.equal(map.closures[0].options.find(option=>option.selected).id,'ridge');
+assert.equal(map.stops.find(stop=>stop.name==='우회-중').visited,true);
+assert.ok(seen>=5);
+unsubscribe();
+console.log('Boundary session map resume, detour persistence, and subscription passed');
