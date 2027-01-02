@@ -102,7 +102,10 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     actions.replaceChildren(); routes.replaceChildren();
     text(status, '상태: ' + (koStatus[s.status] || s.status));
     const p = s.plan;
-    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
+    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.portId || '항구') + ' · ' +
+      (p.bus ? '연계버스 ' + p.bus.departure + '분' : '연결편 재계산 필요') +
+      (p.arrivalDay != null && p.day != null && p.arrivalDay > p.day ? ' · 다음 날 도착' : '')) :
+      (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
     if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {
       for (const route of ROUTES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name; b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#f8fafc';
@@ -111,8 +114,20 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
       }
     }
     if (s.status === RETURN_STATUS.BOARDING) button('여객선 승선', () => controller.depart(s.plan.departure), true);
-    if (s.status === RETURN_STATUS.SAILING) button('항구 도착', () => { controller.arrive(s.plan.arrival, s.plan.delayMinutes); move(G, PORTS[s.plan.to], toast); }, true);
-    if (s.status === RETURN_STATUS.PORT_WALK) button('정류장까지 걷기', () => controller.reachStop(s.plan.arrival + s.plan.walkMinutes), true);
+    if (s.status === RETURN_STATUS.SAILING) {
+      for (const delay of [0, 10, 45]) {
+        const label = delay ? '항구 도착 · ' + delay + '분 지연' : '항구 도착 · 정시';
+        button(label, () => {
+          const arrival = s.plan.arrival + delay;
+          controller.arrive(arrival, delay);
+          move(G, PORTS[s.plan.to], toast);
+        }, delay === 0);
+      }
+    }
+    if (s.status === RETURN_STATUS.PORT_WALK) {
+      const walk = Math.max(0, Number(s.plan.walkMinutes || 0));
+      button('정류장까지 걷기 · ' + walk + '분', () => controller.reachStop(s.plan.arrival + walk), true);
+    }
     if (s.status === RETURN_STATUS.BUS_WAIT) button('연계버스 탑승', () => controller.boardBus(s.plan.bus.at), true);
     if (s.status === RETURN_STATUS.BUS_RIDE) button('귀환 완료', () => { controller.complete(s.now + s.plan.bus.rideMinutes); toast?.('연계버스 여정을 마쳤습니다.'); }, true);
     if (s.status === RETURN_STATUS.INTERRUPTED) {

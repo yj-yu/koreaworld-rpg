@@ -137,8 +137,11 @@ export function createIslandReturn(config = {}) {
   function arrive(at = state.plan?.arrival, delayMinutes = 0) {
     if (state.status !== RETURN_STATUS.SAILING || !state.plan) return fail('항해 중인 여정이 없습니다.');
     const p = { ...state.plan, arrival: Number(at), delayMinutes: Math.max(0, Number(delayMinutes || state.plan.delayMinutes || 0)) };
-    const arrivalDay = p.arrivalDay ?? state.plan.arrivalDay ?? (state.day || 0);
-    const bus = chooseBus(buses, p.busStop, p.arrival, p.walkMinutes, arrivalDay, p.finalStop);
+    // arrival is an absolute minute offset from the selected day. Recompute the
+    // calendar day after delay: a late ferry can cross midnight and must not
+    // look for a bus on the previous date.
+    const arrivalDay = (state.day || 0) + Math.floor(p.arrival / DAY);
+    const bus = chooseBus(buses, p.busStop, p.arrival, p.walkMinutes, state.day || 0, p.finalStop);
     p.arrivalDay = arrivalDay;
     p.sameDay = !!bus && bus.day === arrivalDay;
     p.bus = bus;
