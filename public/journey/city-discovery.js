@@ -4039,6 +4039,29 @@ body.photo-mode #view-hint{display:none}`;
     toast?.(`▶️ ${route.name || id} 도 경계 탐방 재개: ${record.visited.length}/${route.stops.length}, 다음 거점 ${next?.stop?.name || '누락 구간'}`);
     return route;
   }
+  function nearestBoundaryHub(route, x, z) {
+    if (!route?.stops?.length || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+    return route.stops.reduce((best, stop) => {
+      const d = Math.hypot(stop.x - x, stop.z - z);
+      return !best || d < best.distance ? { stop, distance: d } : best;
+    }, null)?.stop || null;
+  }
+  function reverseBoundaryAt(x, z) {
+    if (tour.active || !boundary.core.active) return null;
+    const route = boundary.core.active, hub = nearestBoundaryHub(route, x, z);
+    if (!hub || !boundary.resumeAt(hub.name, -1)) return null;
+    tourDest(); save();
+    toast?.(`↩️ ${hub.name} 거점에서 역방향으로 재개합니다`);
+    return hub;
+  }
+  function revisitBoundary() {
+    if (tour.active || !boundary.core.active) return null;
+    const snap = boundary.snapshot();
+    if (!snap.missing.length || !boundary.revisit(boundary.core.active.id)) return null;
+    tourDest(); save();
+    toast?.(`🔁 누락 구간 ${boundary.snapshot().missing.length}곳을 재탐방합니다`);
+    return boundary.snapshot();
+  }
   function boundaryPicker(x, z) {
     const routes = boundaryRoutes.slice().sort((a, b) => {
       const da = Math.hypot(a.stops[0].x - x, a.stops[0].z - z);
@@ -4138,7 +4161,11 @@ body.photo-mode #view-hint{display:none}`;
       return {
         got: false, title: `🧭 ${route.name || route.id} (${visited.size}/${route.stops.length})`,
         desc: route.stops.map(s => `${visited.has(s.name) ? '✅' : boundaryState.next?.stop?.name === s.name ? '➡️' : '⬜'} ${s.icon} <span>${s.name}</span>`).join(SEP),
-        btns: [['🧭 다음 거점 표시', () => tourDest()], [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary]],
+        btns: [
+          ['🧭 다음 거점 표시', () => tourDest()],
+          ...(visited.size ? [['↩️ 현재 위치에서 역방향 재개', () => reverseBoundaryAt(x, z)], ['🔁 누락 구간 재탐방', revisitBoundary]] : []),
+          [visited.size ? '⏸ 저장하고 멈추기' : '🛑 탐방 그만두기', stopBoundary],
+        ],
       };
     }
     if (tourSelection?.boundary) return boundaryPicker(x, z);
