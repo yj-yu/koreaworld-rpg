@@ -222,7 +222,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     const raw=readBase();
     if (digest(raw)!==base.sourceHash) throw Error('Stale palace host');
     const shell=await readModel(raw,id);
-    const removed=cutPalace(shell,[slot],gate??host,!!gate);
+    const removed=cutPalace(shell,[slot],gate??host,!!gate)+(await approach?.refine(shell)??0);
     const grounds=await approach?.appendTo(shell,doc);
     const court=await parts(id,'detail',entry,'prop',null,shell);
     if (grounds?.cut) {

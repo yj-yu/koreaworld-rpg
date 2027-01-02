@@ -249,13 +249,26 @@
 [물개상 자료](https://www.kmib.co.kr/article/20110720500451)를 참고해
 [자세와 지느러미, 눈꺼풀, 수염 자국, 노즐](../../tools/pc/world/palace-bronze.mjs)을 추정했습니다.
 실측 자료의 범위는 본관입니다. 받침과 물개 네 마리는 Nanite 메시 하나에 삼각형 120,256개입니다.
-석조전 상세 모델은 현재 삼각형 1,400,018개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
+같은 메시에 수반과 수직 노즐을 더하면 삼각형 205,536개입니다.
+석조전 상세 모델은 현재 삼각형 1,485,142개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
 
 [청동 재질](Source/KOOPWorldEditor/KoopGardenBronze.h)의 UV0은 물개 기준 가로 위치와
 수면 위 높이(m), UV1은 깊이(m)와 마찰로 드러난 금속 비율입니다. 수면은 원본 수반의 유리 면에서 읽습니다.
 현재 가장자리보다 16cm 낮습니다. 눈은 물 위로 드러난 윗면에만 쌓이고 젖은 곳은 광택이 남습니다.
 중거리부터 잔흠과 물자국을 픽셀 크기에 맞춰 줄입니다. 노즐 목과 입술은 1/32cm 정밀도를 유지합니다.
 브라우저 배치 변경 뒤에는 `npm run test:unreal`로 여덟 노즐의 위치와 면 방향을 확인합니다.
+
+#### 분수의 두 층 수반
+
+[수반 변환기](../../tools/pc/world/palace-bowl.mjs)는 원본의 `SEOKJOJEON_SPEC.fnt` 반지름과
+높이를 읽습니다. 배치 후 돌 부분에서 단면과 꼭짓점이 일치하는 삼각형 156개만 교체합니다.
+수반을 다시 변환하거나 원본이 불완전하면 이 단계에서 중단합니다. 그 외 부분과
+수반 주위의 물개상은 각각 원래 자리를 유지해야 합니다.
+
+두 접시와 기둥은 단면을 한 바퀴에 320구간씩 연결합니다. 기둥의 홈과 말아 올린 가장자리는 추정입니다.
+아래 접시 16곳과 위 접시 10곳의 출수 방향, 수직 노즐 7개의 중심은 공유 분수에서 정합니다.
+좌표는 `gardenBowl()`의 랜드마크 기준점에서 정원 기준점으로 한 번만 변환합니다.
+수반 때문에 추가되는 메시나 재질은 없습니다.
 
 #### 석조전 화단과 잎
 
@@ -769,7 +782,8 @@ Rebuild from the four plinths, bodies, heads and muzzles in the [shared garden l
 and eight original [jet starts](../../public/app-ext/fountains.js).
 The [sculpt](../../tools/pc/world/palace-bronze.mjs) estimates pose, fins, eyelids, whisker pores and fittings
 from the [documented subject](https://www.kmib.co.kr/article/20110720500451). The survey covers the hall.
-Plinths and figures share a single Nanite mesh of 120,256 triangles. The current detail scene has 1,400,018
+Plinths and figures contribute 120,256 triangles. With the bowls and vertical nozzles the same Nanite mesh
+has 205,536 triangles. The current detail scene has 1,485,142
 triangles. Retain the 17,034 triangle base and the existing priority of custom packages.
 
 The [bronze material](Source/KOOPWorldEditor/KoopGardenBronze.h) reads local width and height above water
@@ -777,6 +791,16 @@ in metres from UV0, depth in metres and exposed copper fraction from UV1. Get th
 glass triangles, currently 16 cm below the rim. Snow settles on exposed upper faces. Wet areas retain a sheen.
 Fade pits and streaks by pixel footprint. Preserve the socket lips at 1/32 cm.
 Run `npm run test:unreal` after layout edits to check all eight socket centres and face orientations.
+
+#### Two raised fountain bowls
+
+The [bowl cook](../../tools/pc/world/palace-bowl.mjs) reads the radii and heights of `SEOKJOJEON_SPEC.fnt`.
+Match corners against the assembled stone and remove just the 156 faces of these sections. Reject an
+incomplete or already trimmed host. Other stone and the surrounding seals stay in place.
+
+Turn the connected drum, shaft and dishes in 320 angular steps. Fluting and rolled lips are estimates.
+Use the 16 lower and ten upper outlets and the exact centres of the seven vertical jets in `gardenBowl()`.
+Convert their positions from landmark space to garden space once. Reuse the same mesh and material.
 
 #### Seokjojeon beds and leaves
 

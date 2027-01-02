@@ -2,6 +2,7 @@
 // muzzle. Sculpt in their local frame. The two real jet starts own the
 // lip positions. No new world transforms, collision volumes or emitters.
 import * as T from 'three';
+import { spinBowl } from './palace-bowl.mjs';
 import { gardenJets } from '../../../public/app-ext/fountains.js';
 import { palaceGarden } from './landmarks.mjs';
 
@@ -38,7 +39,7 @@ function waterline(scene) {
   return level;
 }
 
-export function gardenBronze({buckets:{round,arch,block},fountainSource},scene) {
+export function gardenBronze({buckets:{round,arch,block},fountainSource,bowl},scene) {
   const level=waterline(scene);
   const streams=gardenJets(...fountainSource.centre);
   if (!round?.length || block?.length || arch?.length!==3*round.length || streams.length!==2*round.length)
@@ -211,6 +212,11 @@ export function gardenBronze({buckets:{round,arch,block},fountainSource},scene) 
     }
   }
   if (used.size!==streams.length) throw Error('Ambiguous garden spout');
+  // The stacked bowls and the seals share a single opaque metal batch.
+  const [u,v]=palaceGarden.poolC;
+  frame=new T.Matrix4().makeTranslation(u,0,v);
+  base.setHex(round[0][1]).lerp(new T.Color(bowl.tiers[1][6]),.095);
+  spinBowl(bowl,surface,vertex);
   const geometry=new T.BufferGeometry();
   for (const [key,values,size] of [['position',pos,3],['color',rgb,3],['uv',uv,2],['uv1',patina,2]])
     geometry.setAttribute(key,new T.Float32BufferAttribute(values,size));

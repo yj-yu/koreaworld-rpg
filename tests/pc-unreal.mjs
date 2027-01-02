@@ -618,6 +618,35 @@ try {
       closed(x,y);closed(y,z);closed(z,x);
     }
     assert.equal(edgesOut.size,0);
+    // Every shared vertical plume has a turned collar. Its top circle
+    // must remain centred at the original height after garden rotation.
+    for (const j of jets.filter(j=>j.kind!==arc)) {
+      const start=new T.Vector3(...j.at),sum=new T.Vector3();
+      let seen=0;
+      for (let i=0;i<vertices;++i) {
+        const p=vec(stone,i);
+        if (Math.abs(p.y-start.y)>.00005) continue;
+        p.applyAxisAngle(turn,palaceGarden.ry);
+        if (Math.abs(start.distanceTo(p)-.023)>.00005) continue;
+        ++seen;
+        sum.add(p);
+      }
+      assert.equal(seen,24);
+      assert.ok(sum.divideScalar(seen).distanceTo(start)<.00001);
+    }
+    // A second pass must decline the already trimmed host. Its remaining
+    // faces include other stone at overlapping heights.
+    const {detachBowl}=await import('../tools/pc/world/palace-bowl.mjs');
+    const {cutPalace}=await import('../tools/pc/world/palace-survey.mjs');
+    const sample=await readModel(glb,id);
+    const hero=cutPalace(sample,[{obj:model.parent,spec:heritageSites.seokjojeon[0]}],'seokjojeon');
+    const before=sample.getRoot().listMeshes().flatMap(m=>m.listPrimitives()).map(p=>[p,p.getIndices()]);
+    const trim=detachBowl(sample);
+    assert.equal(trim.removed,3*palaceGarden.fnt.filter(f=>f[0]==='stone').reduce((n,r)=>n+r[5],0));
+    assert.equal(trim.removed+hero,detail.palaceSurvey.removed);
+    assert.equal(before.filter(([p,idx])=>p.getIndices()!==idx).length,1);
+    assert.ok(before.every(([p,idx])=>p.getIndices()===idx || p.getMaterial().getName()==='stone'));
+    assert.throws(()=>detachBowl(sample),/Missing fountain foot|Incomplete garden vessel/);
     let first=0;
     for (const [i,j] of sources.entries()) {
       const arch=j.kind===arc,local=i>=jets.length;
