@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { createIslandReturn, planReturn, RETURN_STATUS } from '../public/traffic-ext/island-return.js';
+
+const routes = [{ id: 'island-main', from: 'island', to: 'port-a', alternatives: ['island-alt'], services: [{ id: 'cancelled', departures: [6 * 60], cancelled: true, cancelledReason: '풍랑 / rough sea' }] }, { id: 'island-alt', from: 'island', to: 'port-b', services: [{ id: 'safe', departures: [7 * 60], sailMinutes: 30 }] }];
+const ports = { 'port-a': { id: 'a', busStop: 'a-stop', walkMinutes: 10 }, 'port-b': { id: 'b', busStop: 'b-stop', walkMinutes: 8 } };
+const buses = { 'b-stop': [{ id: 'b-last', to: 'home', departures: [8 * 60 + 30], rideMinutes: 20 }] };
+
+const cancelled = planReturn({ routes, ports, buses, routeId: 'island-main', now: 0, day: 10, finalStop: 'home' });
+assert.equal(cancelled.reason, 'cancelled');
+assert.equal(cancelled.cancelledServices[0].reason, '풍랑 / rough sea');
+const events = [];
+const c = createIslandReturn({ routes, ports, buses, onEvent: e => events.push(e.event) });
+let s = c.select({ routeId: 'island-main', now: 0, day: 10, finalStop: 'home' });
+assert.equal(s.status, RETURN_STATUS.BOARDING);
+assert.equal(s.fallbackFrom, 'island-main');
+assert.equal(s.plan.routeId, 'island-alt');
+s = c.depart(s.plan.departure);
+assert.equal(s.status, RETURN_STATUS.SAILING);
+s = c.arrive(s.plan.arrival);
+assert.equal(s.status, RETURN_STATUS.PORT_WALK);
+s = c.reachStop(s.plan.arrival + s.plan.walkMinutes);
+assert.equal(s.status, RETURN_STATUS.BUS_WAIT);
+s = c.boardBus(s.plan.bus.at);
+assert.equal(s.status, RETURN_STATUS.BUS_RIDE);
+s = c.complete(s.now + s.plan.bus.rideMinutes);
+assert.equal(s.status, RETURN_STATUS.COMPLETE);
+assert.equal(s.rewardGranted, true);
+const saved = c.save();
+const restored = createIslandReturn({ routes, ports, buses });
+assert.equal(restored.restore(saved).status, RETURN_STATUS.COMPLETE);
+assert.equal(restored.complete(), restored.snapshot());
+assert.equal(restored.snapshot().rewardGranted, false);
+assert.deepEqual(events, ['selected', 'depart', 'arrive', 'reach-stop', 'board-bus', 'complete']);
+console.log('island-return-journey: ok');

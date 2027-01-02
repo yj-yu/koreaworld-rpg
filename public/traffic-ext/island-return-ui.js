@@ -1,6 +1,6 @@
 // Player-facing island return flow. It mounts only after the real game has exposed window.__game.
 // The coordinator remains pure; this adapter supplies routes, buttons, storage and world teleports.
-import { createIslandReturn, RETURN_STATUS } from './island-return.js';
+import { createIslandReturn, RETURN_STATUS, planReturn } from './island-return.js';
 
 const SAVE_KEY = 'koop.island-return.v2';
 const DAY = 24 * 60;
@@ -80,12 +80,14 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
   const title = document.createElement('h2'); title.style.margin = '0 0 8px'; title.textContent = '섬 귀환 여행 / Island return';
   const status = document.createElement('p'); status.style.margin = '0 0 10px'; status.setAttribute('role', 'status');
   const detail = document.createElement('p'); detail.style.cssText = 'margin:0 0 10px;color:#bae6fd';
+  detail.setAttribute('aria-live', 'polite');
   const actions = document.createElement('div'); actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:7px;margin:8px 0';
   const routes = document.createElement('div'); routes.style.cssText = 'display:grid;gap:7px';
   const close = document.createElement('button'); close.type = 'button'; close.textContent = '닫기'; close.style.cssText = 'float:right;padding:4px 8px';
   panel.append(close, title, status, detail, actions, routes);
   const controller = createIslandReturn({
     routes: ROUTES, ports: PORTS, buses, onToast: toast,
+    onEvent: (event, next) => { if (event?.event === 'cancelled') toast?.('결항: 대체 항로도 없습니다. 다음 날 귀환을 안내합니다.', true); if (event?.event === 'selected' && next?.fallbackFrom) toast?.('선택 항로 결항으로 대체 항로를 예약했습니다.'); },
     onChange: render,
   });
   const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } })();
@@ -102,11 +104,21 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     actions.replaceChildren(); routes.replaceChildren();
     text(status, '상태: ' + (koStatus[s.status] || s.status));
     const p = s.plan;
-    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
+    const fallback = s.fallbackFrom ? ' · 결항 대체: ' + s.fallbackFrom : '';
+    const nextDay = p?.bus?.day != null && p?.arrivalDay != null && p.bus.day > p.arrivalDay ? ' · 다음 날 연결' : '';
+    const walk = p?.walkMinutes != null ? ' · 항구→정류장 ' + p.walkMinutes + '분' : '';
+    text(detail, p ? (p.from + ' → ' + p.to + fallback + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요') + walk + nextDay) : (s.reason === 'cancelled' ? '선택 항로와 대체 항로가 모두 결항했습니다. 다음 날 다시 선택하세요.' : (s.reason || '출발 섬과 귀환 항구를 선택하세요.')));
     if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {
+      const c = nowClock();
       for (const route of ROUTES) {
-        const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name; b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#f8fafc';
-        b.onclick = () => { const c = nowClock(); controller.select({ routeId: route.id, now: c.now, day: c.day, finalStop }); save(); render(); };
+        const preview = planReturn({ routes: ROUTES, ports: PORTS, buses, routeId: route.id, now: c.now, day: c.day, finalStop });
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name;
+        b.setAttribute('aria-label', route.name + ' · ' + (preview.reason === 'connected' ? '당일 버스 연결' : preview.reason === 'cancelled' ? '결항, 대체 항로 확인' : '다음 날 연결 가능'));
+        b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid ' + (preview.reason === 'cancelled' ? '#f59e0b' : '#475569') + ';background:#0f172a;color:#f8fafc';
+        const meta = document.createElement('small'); meta.style.cssText = 'display:block;margin-top:4px;color:#bae6fd';
+        meta.textContent = preview.reason === 'connected' ? '항구 도착 후 당일 연계버스' : preview.reason === 'cancelled' ? '결항 · 대체 항로 자동 안내' : preview.reason === 'port-arrival-no-connection' ? '항구 도착 후 연결편 재계산' : '다음 날 첫 운항/버스 안내';
+        b.append(meta);
+        b.onclick = () => { const now = nowClock(); controller.select({ routeId: route.id, now: now.now, day: now.day, finalStop }); save(); render(); };
         routes.append(b);
       }
     }

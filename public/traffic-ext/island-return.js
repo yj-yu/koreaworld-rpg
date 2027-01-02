@@ -38,7 +38,7 @@ function normalizeRoute(route) {
     services: services.map((s, i) => ({
       id: String(s.id || `${route.id}-${i}`), from: s.from || route.from,
       to: s.to || route.to, departures: s.departures || route.departures || [],
-      cancelled: !!s.cancelled, delayMinutes: Math.max(0, Number(s.delayMinutes || 0)),
+      cancelled: !!s.cancelled, cancelledReason: s.cancelledReason || route.cancelledReason || null, disruptionNote: s.disruptionNote || route.disruptionNote || null, delayMinutes: Math.max(0, Number(s.delayMinutes || 0)),
       sailMinutes: Math.max(1, Number(s.sailMinutes || route.sailMinutes || route.duration || 1)),
     })),
     alternatives: [...(route.alternatives || [])].map(String),
@@ -80,8 +80,9 @@ export function planReturn({ routes = [], ports = {}, buses = {}, routeId, now =
   const all = routes.map(normalizeRoute);
   const wanted = routeId ? all.filter(r => r.id === routeId) : all;
   const candidates = [];
+  const cancelledServices = [];
   for (const route of wanted) for (const service of route.services) {
-    if (service.cancelled) continue;
+    if (service.cancelled) { cancelledServices.push({ routeId: route.id, serviceId: service.id, reason: service.cancelledReason || '운항 취소 / Service cancelled' }); continue; }
     const port = ports[service.to] || ports[route.to];
     if (!port?.busStop) continue;
     const walkMinutes = Math.max(0, Number(port.walkMinutes || 0));
@@ -101,7 +102,10 @@ export function planReturn({ routes = [], ports = {}, buses = {}, routeId, now =
   if (usable) return { ...usable, reason: usable.departureDay > day ? 'next-day-ferry' : (usable.sameDay ? 'connected' : 'next-day-connection'), candidates };
   const ferryOnly = candidates[0];
   if (ferryOnly) return { ...ferryOnly, reason: 'port-arrival-no-connection', bus: null, candidates };
-  return { reason: 'next-day-ferry', candidates: [] };
+  if (wanted.length && cancelledServices.length === wanted.reduce((n, route) => n + route.services.length, 0)) {
+    return { reason: 'cancelled', cancelled: true, cancelledServices, candidates: [] };
+  }
+  return { reason: 'next-day-ferry', cancelledServices, candidates: [] };
 }
 
 function labels(status, en) {
@@ -117,17 +121,36 @@ export function createIslandReturn(config = {}) {
   const emit = (event, extra = {}) => {
     state.history = [...state.history.slice(-31), { event, at: state.now ?? null }];
     state = { ...state, rewardGranted: false, ...extra };
-    config.onChange?.(snapshot());
-    return snapshot();
+    const next = snapshot();
+    config.onEvent?.(next.history[next.history.length - 1], next);
+    config.onChange?.(next);
+    return next;
   };
   const snapshot = () => copy(state);
   const fail = message => { state.rewardGranted = false; config.onToast?.(message, true); return snapshot(); };
   const routePlan = input => planReturn({ routes, ports, buses, ...input });
 
   function select(input) {
-    const plan = routePlan(input);
+    let plan = routePlan(input);
+    let fallbackFrom = null;
+    const requested = routes.map(normalizeRoute).find(r => r.id === input.routeId);
+    // A cancelled selected service is a playable decision, not a dead end:
+    // follow the route's ordered alternatives and preserve the reason in the save.
+    if (plan.reason === 'cancelled' && requested?.alternatives?.length) {
+      for (const alternativeId of requested.alternatives) {
+        const alternative = routePlan({ ...input, routeId: alternativeId });
+        if (alternative.candidates?.length && alternative.reason !== 'cancelled') {
+          plan = alternative;
+          fallbackFrom = requested.id;
+          break;
+        }
+      }
+    }
+    if (plan.reason === 'cancelled' && !plan.candidates?.length) {
+      return emit('cancelled', { status: RETURN_STATUS.INTERRUPTED, now: input.now, day: input.day || 0, reason: 'cancelled', cancelledServices: plan.cancelledServices || [], plan: null });
+    }
     if (plan.reason === 'next-day-ferry' && !plan.candidates?.length) return fail('오늘 귀환선이 없습니다. 다음 날 첫 배를 안내합니다.');
-    return emit('selected', { status: RETURN_STATUS.BOARDING, now: input.now, day: plan.departureDay ?? (input.day || 0), plan, interruptedFrom: null });
+    return emit('selected', { status: RETURN_STATUS.BOARDING, now: input.now, day: plan.departureDay ?? (input.day || 0), plan, interruptedFrom: fallbackFrom, fallbackFrom, reason: fallbackFrom ? 'cancelled-alternative' : plan.reason });
   }
   function depart(at = state.plan?.departure) {
     if (state.status !== RETURN_STATUS.BOARDING || !state.plan) return fail('승선할 귀환 여정이 없습니다.');
