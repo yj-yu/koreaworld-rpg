@@ -76,6 +76,15 @@ export function follow(G) {
     regionalDecision(context, exits) {
       return guidance.decisionFor(context, exits);
     },
+    // All navigation surfaces use the same junction verdict. A phone card must
+    // not offer a surveyed or construction-blocked turn that the route worker
+    // has already excluded.
+    async inspectJunction(context, exits) {
+      const result = await guidance.decisionFor(context, exits);
+      api.notice = result.messageKo || null;
+      map.streetChanged?.();
+      return result;
+    },
     removeControl(id) {
       const changed = guidance.remove(id);
       if (changed) {
@@ -89,12 +98,14 @@ export function follow(G) {
       return changed;
     },
     clearRegionalControls() {
-      guidance.clear();
+      const changed = guidance.clear();
       guidance.persist();
+      if (!changed) return false;
       discard();
       api.notice = '통제 해제: 기존 안내를 복구하는 중';
       map.streetChanged?.();
       plan();
+      return true;
     },
     status() {
       const snapshot = guidance.sync();
@@ -108,6 +119,7 @@ export function follow(G) {
         routeId: snapshot.state.routeId,
         controlIds: snapshot.controlIds,
         activeControlLabels: snapshot.activeControlLabels, // activeControlLabels: snapshot.activeControls.map(control => control.label || control.name || control.id)
+        instruction: snapshot.instruction,
         nextTransition: snapshot.nextTransition,
         messageKo: snapshot.messageKo,
         messageEn: snapshot.messageEn,

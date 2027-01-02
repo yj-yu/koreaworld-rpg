@@ -3,6 +3,7 @@
 // The returned state is deliberately serialisable so the phone, map and
 // browser save can render the same detour/recovery decision.
 import { PAIR } from './turn-rules/resolve.js';
+import { guideTurn } from './turn-rules/guidance.js';
 
 const keyOf = (a, b) => a.id * PAIR + b.id;
 const clone = value => value == null ? value : JSON.parse(JSON.stringify(value));
@@ -225,19 +226,32 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   function legalExits(arriving, exits, time = now()) {
-    const blocked = [], legal = [], blockedBy = [];
-    for (const exit of exits || []) {
-      if (!exit || exit.dead || exit.u !== arriving?.v) continue;
-      if (isBlocked(arriving, exit, time)) {
-        blocked.push(exit);
-        blockedBy.push(...activeControls(time).filter(control =>
-          (control.turns || []).some(pair => { const normalized = turnPair(pair); return Array.isArray(normalized)
-            ? normalized[0] === arriving.id && normalized[1] === exit.id
-            : normalized === arriving.id * PAIR + exit.id; })
-        ).map(control => ({ id: control.id, label: controlLabel(control) })));
-      } else legal.push(exit);
+    if (!arriving || arriving.dead) {
+      return { legal: [], blocked: [], blockedBy: [], blockedReasons: [], revision: state.revision, status: 'no-arrival' };
     }
-    return { legal, blocked, blockedBy, revision: state.revision };
+    const result = guideTurn(arriving, exits, permanent, {
+      temporary: temporaryPairs(time),
+      allowUTurn: false,
+    });
+    const blockedBy = [];
+    for (const item of result.blockedReasons || []) {
+      if (item.reason !== 'temporary-control' && item.reason !== 'surveyed-and-temporary') continue;
+      const controls = activeControls(time).filter(control => (control.turns || []).some(pair => {
+        const normalized = turnPair(pair);
+        return Array.isArray(normalized)
+          ? normalized[0] === arriving.id && normalized[1] === item.edge
+          : normalized === item.key;
+      }));
+      blockedBy.push(...controls.map(control => ({ id: control.id, label: controlLabel(control) })));
+    }
+    return {
+      legal: result.exits,
+      blocked: result.blocked,
+      blockedBy,
+      blockedReasons: result.blockedReasons || [],
+      status: result.status,
+      revision: state.revision,
+    };
   }
 
   async function chooseRoute(context = {}, exits, time = now()) {
@@ -250,7 +264,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.phase = restored ? 'restored' : 'guiding';
       state.reason = restored ? 'control-cleared' : null;
       emit(time);
-      return { status: restored ? 'restored' : 'ok', ...decision, rerouted: false, restored };
+      return { ...decision, rerouted: false, restored, status: restored ? 'restored' : 'ok' };
     }
 
     const controls = activeControls(time);
@@ -268,7 +282,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     state.phase = route ? 'rerouted' : 'closed';
     state.reason = route ? 'temporary-control' : 'no-legal-exit';
     emit(time);
-    return { status: route ? 'rerouted' : 'closed', ...decision, route, rerouted: !!route, restored: false };
+    return { ...decision, route, rerouted: !!route, restored: false, status: route ? 'rerouted' : 'closed' };
   }
 
   function observeDeviation(context = {}) {
@@ -299,7 +313,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.recovered = true;
       state.phase = 'rerouted';
       state.reason = 'route-deviation';
-      return { status: 'rerouted', ...decision, route, rerouted: true, restored: false, deviation };
+      return { ...decision, route, rerouted: true, restored: false, deviation, status: 'rerouted' };
     }
     // A failed route service must still choose a legal local exit rather than
     // silently driving into the old route. Do not call the remote planner twice:
@@ -311,13 +325,13 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.phase = 'guiding';
       state.reason = null;
       emit(time);
-      return { status: 'ok', ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true };
+      return { ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true, status: 'ok' };
     }
     state.recovered = false;
     state.phase = 'closed';
     state.reason = 'no-legal-exit';
     emit(time);
-    return { status: 'closed', ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true };
+    return { ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true, status: 'closed' };
   }
 
   function acceptRoute(routeId) {
@@ -395,6 +409,13 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
 
   function snapshot(time = now()) {
     const active = activeControls(time);
+    const instruction = active.length
+      ? { phase: 'detour', action: 'reroute', labelKo: '통제 구간을 피해 합법 우회', labelEn: 'Reroute via a legal detour' }
+      : state.phase === 'restored'
+        ? { phase: 'restored', action: 'resume', labelKo: '통제 해제, 기존 안내 복구', labelEn: 'Control cleared, resume normal guidance' }
+        : state.phase === 'deviated'
+          ? { phase: 'deviated', action: 'reroute', labelKo: '경로 이탈, 다시 탐색', labelEn: 'Off route, recalculating' }
+          : { phase: 'normal', action: 'follow', labelKo: '현재 경로를 따라 이동', labelEn: 'Follow the current route' };
     return {
       state: clone(state),
       activeControls: active,
@@ -408,6 +429,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       nextTransition: nextTransition(time),
       temporaryPairs: [...temporaryPairs(time)],
       activeControlLabels: active.map(control => controlLabel(control)),
+      instruction,
       messageKo: active.length
         ? `${controlLabel(active[0])}: 통제 중, 합법 우회 안내`
         : state.phase === 'restored' ? '통제 해제: 기존 안내가 복구됨' : null,
