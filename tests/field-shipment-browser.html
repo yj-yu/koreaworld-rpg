@@ -21,6 +21,8 @@ try {
   shipment.open();
   document.querySelector('[data-field="qty"]').value = '2';
   click('[data-action="reserve"]'); await wait();
+  shipment.setInventory([{ id: 'cabbage', name: '배추', unit: '상자', available: 8, unitPrice: 9000 }]);
+  if (Object.keys(shipment.snapshot().shipments).length !== 1) throw Error('inventory sync dropped existing reservation');
   const ids = Object.keys(shipment.snapshot().shipments);
   document.querySelector('[data-field="qty"]').value = '2';
   click('[data-action="reserve"]'); await wait();

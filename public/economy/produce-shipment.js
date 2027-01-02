@@ -196,6 +196,40 @@ function apiFor(s) {
       ids.forEach(id => apiFor(s).settle({ shipmentId: id }));
       return ids.map(id => pub(s.shipments[id]));
     },
+    updateInventory(nextInventory = []) {
+      if (!Array.isArray(nextInventory)) throw new TypeError('inventory must be an array');
+      for (const item of nextInventory) {
+        const id = String(item.id || item.cropId);
+        const available = int(item.available ?? item.quantity ?? 0, id + '.available', 0);
+        const unitPrice = Number(item.unitPrice ?? item.price ?? 0);
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new RangeError(id + '.unitPrice must be non-negative');
+        const current = s.lots[id];
+        if (current) {
+          current.cropId = String(item.cropId || current.cropId || id);
+          current.name = String(item.name || current.name || id);
+          current.unit = String(item.unit || current.unit || 'box');
+          current.available = available;
+          current.unitPrice = cash(unitPrice);
+        } else {
+          s.lots[id] = { id, cropId: String(item.cropId || id), name: String(item.name || id), unit: String(item.unit || 'box'), available, unitPrice: cash(unitPrice) };
+        }
+      }
+      event(s, 'inventory-synced', null, { lots: nextInventory.map(item => String(item.id || item.cropId)) });
+      return Object.values(s.lots).map(pub);
+    },
+    getSettlementManifest(marketId = null) {
+      const rows = Object.values(s.shipments).filter(x => marketId == null || x.marketId === marketId);
+      const due = rows.filter(x => x.status === STATUS.DELIVERED);
+      const settled = rows.filter(x => x.status === STATUS.SETTLED);
+      return {
+        marketId,
+        rows: rows.map(x => ({ shipmentId: x.id, cropId: x.cropId, status: x.status, delivered: x.delivered, due: x.status === STATUS.DELIVERED ? cash(x.delivered * x.unitPrice) : 0, paid: x.paid })),
+        dueQuantity: due.reduce((n, x) => n + x.delivered, 0),
+        dueAmount: cash(due.reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+        settledAmount: cash(settled.reduce((n, x) => n + x.paid, 0)),
+        outstandingAmount: cash(due.reduce((n, x) => n + x.delivered * x.unitPrice, 0)),
+      },
+    },
     serialize() { return JSON.stringify(s); },
   };
 }
