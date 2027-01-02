@@ -68,8 +68,16 @@ async function open(station) {
   const action = menu[selected].action;
   if (action === 'cancel') state = reduce(state, ACTIONS.CANCEL);
   if (action === 'sign') {
-    const chosen = station.shifts[0];
-    state = reduce(state, ACTIONS.SIGN_ON, { shiftId: chosen.id });
+    const roster = await card(
+      text('근무표 선택', 'Choose roster'),
+      text('오늘 담당할 열차와 출발 시각을 선택하세요.', 'Choose the train and departure time for this duty.'),
+      station.shifts.map(shift => ({ label: `${shift.label} · ${shift.departure}`, aria: shift.en }))
+        .concat([{ label: text('취소', 'Cancel') }])
+    );
+    if (roster >= 0 && roster < station.shifts.length) {
+      const chosen = station.shifts[roster];
+      state = reduce(state, ACTIONS.SIGN_ON, { shiftId: chosen.id });
+    }
   }
   if (action === 'accept') state = reduce(state, ACTIONS.ACCEPT);
   if (action === 'check') {
@@ -96,12 +104,25 @@ async function open(station) {
     ]);
     if (result >= 0 && result < 3) state = reduce(state, ACTIONS.REPORT_DELAY, { minutes: [0, 5, 20][result] });
   }
-  if (action === 'handover') state = reduce(state, ACTIONS.HANDOVER, { note: '다음 승무원에게 지연과 승객 상황을 인계함' });
+  if (action === 'handover') {
+    const result = await card(
+      text('지연 인계', 'Delay handover'),
+      text('다음 승무원에게 전달할 메모를 선택하세요.', 'Choose the handover note to pass to the next crew.'),
+      [
+        { label: text('지연 시각·승객 상황 모두 기록', 'Record delay and passenger situation') },
+        { label: text('짧은 메모(불충분)', 'Short note (insufficient)') },
+        { label: text('취소', 'Cancel') }
+      ]
+    );
+    if (result === 0) state = reduce(state, ACTIONS.HANDOVER, { note: '다음 승무원에게 지연과 승객 상황을 인계함' });
+    if (result === 1) state = reduce(state, ACTIONS.HANDOVER, { note: '지연' });
+  }
   if (action === 'finish') {
     const rewardEligible = canReward(state, state.shiftId);
     state = reduce(state, ACTIONS.FINISH);
     if (rewardEligible) {
-      const quests = await G()?.ensureQuests?.().catch(() => null);
+      const questRequest = G()?.ensureQuests?.();
+      const quests = questRequest ? await Promise.resolve(questRequest).catch(() => null) : null;
       quests?.addXp?.(evaluation(state).grade === '우수' ? 30 : 15);
       state.rewardedShifts = [...new Set([...state.rewardedShifts, state.shiftId])];
     }

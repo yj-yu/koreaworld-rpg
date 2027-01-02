@@ -25,12 +25,23 @@ assert.equal(state.phase, 'off-duty');
 assert.equal(state.completed, 1);
 assert.equal(canReward(state), false);
 assert.equal(decode(encode(state)).completed, 1);
+assert.equal(decode(encode(state)).rewardedShifts.length, 1);
+assert.equal(reduce(state, ACTIONS.FINISH).completed, 1);
 
 let wrong = run('busan');
 wrong = reduce(wrong, ACTIONS.CHECK_TICKET, { ticket: 'transfer' });
 assert.equal(wrong.correctChecks, 0);
 const cancelled = reduce(wrong, ACTIONS.CANCEL);
 assert.equal(cancelled.phase, 'off-duty');
+assert.equal(cancelled.lastResult, '근무를 취소하고 교대실로 돌아왔습니다.');
+
+let incompleteHandover = run('dongdaegu');
+for (const ticket of expected) incompleteHandover = reduce(incompleteHandover, ACTIONS.CHECK_TICKET, { ticket });
+incompleteHandover = reduce(incompleteHandover, ACTIONS.REPORT_DELAY, { minutes: 5 });
+incompleteHandover = reduce(incompleteHandover, ACTIONS.HANDOVER, { note: '지연' });
+assert.equal(incompleteHandover.handedOver, false);
+assert.equal(incompleteHandover.phase, 'complete');
+assert.match(incompleteHandover.lastResult, /재교육/);
 assert.equal(cancelled.completed, 0);
 assert.equal(cancelled.rewardedShifts.length, 0);
 

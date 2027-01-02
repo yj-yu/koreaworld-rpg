@@ -8,15 +8,15 @@ export const ACTIONS = Object.freeze({
 });
 export const STATIONS = Object.freeze([
   { id: 'daejeon', name: '대전역', en: 'Daejeon', line: '경부·호남선', lat: 36.3327, lon: 127.4348,
-    shifts: [{ id: 'daejeon-morning', label: '오전 KTX 201', en: 'Morning KTX 201', departure: '07:20', route: ['대전→오송', '오송→천안아산', '천안아산→서울'] }] },
+    shifts: [{ id: 'daejeon-morning', label: '오전 KTX 201', en: 'Morning KTX 201', departure: '07:20', route: ['대전→오송', '오송→천안아산', '천안아산→서울'] }, { id: 'daejeon-late', label: '오후 ITX 117', en: 'Afternoon ITX 117', departure: '15:40', route: ['대전→조치원', '조치원→천안', '천안→서울'] }] },
   { id: 'dongdaegu', name: '동대구역', en: 'Dongdaegu', line: '경부선', lat: 35.8799, lon: 128.6284,
-    shifts: [{ id: 'dongdaegu-day', label: '낮 KTX 128', en: 'Day KTX 128', departure: '12:10', route: ['동대구→김천구미', '김천구미→대전', '대전→서울'] }] },
+    shifts: [{ id: 'dongdaegu-day', label: '낮 KTX 128', en: 'Day KTX 128', departure: '12:10', route: ['동대구→김천구미', '김천구미→대전', '대전→서울'] }, { id: 'dongdaegu-night', label: '밤 KTX 198', en: 'Night KTX 198', departure: '20:35', route: ['동대구→경주', '경주→울산', '울산→부산'] }] },
   { id: 'gwangjusongjeong', name: '광주송정역', en: 'Gwangju-Songjeong', line: '호남선', lat: 35.1379, lon: 126.7906,
-    shifts: [{ id: 'gwangju-evening', label: '저녁 SRT 612', en: 'Evening SRT 612', departure: '18:05', route: ['광주송정→익산', '익산→오송', '오송→수서'] }] },
+    shifts: [{ id: 'gwangju-evening', label: '저녁 SRT 612', en: 'Evening SRT 612', departure: '18:05', route: ['광주송정→익산', '익산→오송', '오송→수서'] }, { id: 'gwangju-noon', label: '낮 무궁화 1422', en: 'Day Mugunghwa 1422', departure: '11:25', route: ['광주송정→나주', '나주→목포', '목포→광주송정'] }] },
   { id: 'busan', name: '부산역', en: 'Busan', line: '경부선', lat: 35.1151, lon: 129.0414,
-    shifts: [{ id: 'busan-coast', label: '해안 KTX 84', en: 'Coastal KTX 84', departure: '09:40', route: ['부산→울산', '울산→신경주', '신경주→동대구'] }] },
+    shifts: [{ id: 'busan-coast', label: '해안 KTX 84', en: 'Coastal KTX 84', departure: '09:40', route: ['부산→울산', '울산→신경주', '신경주→동대구'] }, { id: 'busan-night', label: '밤 SRT 378', en: 'Night SRT 378', departure: '21:10', route: ['부산→울산', '울산→대전', '대전→수서'] }] },
   { id: 'suncheon', name: '순천역', en: 'Suncheon', line: '전라선', lat: 34.9506, lon: 127.4872,
-    shifts: [{ id: 'suncheon-rail', label: '전라선 ITX 780', en: 'Jeolla ITX 780', departure: '14:30', route: ['순천→구례구', '구례구→익산', '익산→용산'] }] }
+    shifts: [{ id: 'suncheon-rail', label: '전라선 ITX 780', en: 'Jeolla ITX 780', departure: '14:30', route: ['순천→구례구', '구례구→익산', '익산→용산'] }, { id: 'suncheon-morning', label: '아침 ITX 782', en: 'Morning ITX 782', departure: '08:15', route: ['순천→여수엑스포', '여수엑스포→구례구', '구례구→순천'] }] }
 ]);
 const TICKET_TYPES = ['general', 'transfer', 'child'];
 const passengerFor = (segment, index) => {
