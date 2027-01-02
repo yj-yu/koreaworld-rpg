@@ -192,23 +192,29 @@ export function createBaggageRecovery({
     handoffAt = null,
     at: noticeAt,
   } = {}) {
+    // Normalize an elapsed delay before another desk action mutates the
+    // record. Direct callers (including restored desk sessions) must observe
+    // the same ready state as revisit()/claim(), even when no view was read
+    // between the timer expiring and this mutation.
     const record = records.get(tag);
-    if (!record || record.state === BAGGAGE_STATES.claimed ||
-        record.state === BAGGAGE_STATES.cancelled) return null;
-    record.state = BAGGAGE_STATES.delayed;
-    record.availableAt = Math.max(record.availableAt, at(until));
-    if (location) record.location = validLocation(location);
+    if (record) status(tag, at());
+    const current = records.get(tag);
+    if (!current || current.state === BAGGAGE_STATES.claimed ||
+        current.state === BAGGAGE_STATES.cancelled) return null;
+    current.state = BAGGAGE_STATES.delayed;
+    current.availableAt = Math.max(current.availableAt, at(until));
+    if (location) current.location = validLocation(location);
     if (Array.isArray(handoffAt) && handoffAt.length >= 2) {
-      record.handoffAt = [finite(handoffAt[0]), finite(handoffAt[1])];
+      current.handoffAt = [finite(handoffAt[0]), finite(handoffAt[1])];
     }
-    record.reason = reason;
-    touch(record);
-    queue(record, 'delay', {
+    current.reason = reason;
+    touch(current);
+    queue(current, 'delay', {
       reason,
       until: record.availableAt,
       at: noticeAt,
     });
-    return copy(record);
+    return copy(current);
   }
 
   function move(tag, {
@@ -218,28 +224,33 @@ export function createBaggageRecovery({
     at: noticeAt,
     handoffAt = null,
   } = {}) {
+    // A reroute may be the first action after the delay window elapsed.
+    // Resolve that timer before checking terminal state, otherwise a direct
+    // move() call can strand an already-available bag in delayed forever.
     const record = records.get(tag);
-    if (!record || record.state === BAGGAGE_STATES.claimed ||
-        record.state === BAGGAGE_STATES.cancelled || !location) return null;
+    if (record) status(tag, at());
+    const current = records.get(tag);
+    if (!current || current.state === BAGGAGE_STATES.claimed ||
+        current.state === BAGGAGE_STATES.cancelled || !location) return null;
     const nextLocation = validLocation(location);
-    if (record.location === nextLocation && until == null) return copy(record);
-    record.location = nextLocation;
+    if (current.location === nextLocation && until == null) return copy(current);
+    current.location = nextLocation;
     if (Array.isArray(handoffAt) && handoffAt.length >= 2) {
-      record.handoffAt = [finite(handoffAt[0]), finite(handoffAt[1])];
+      current.handoffAt = [finite(handoffAt[0]), finite(handoffAt[1])];
     }
     const readyAt = until == null ? null : at(until);
     if (readyAt != null && readyAt > at()) {
-      record.state = BAGGAGE_STATES.delayed;
-      record.availableAt = Math.max(record.availableAt, readyAt);
-      record.reason = reason;
+      current.state = BAGGAGE_STATES.delayed;
+      current.availableAt = Math.max(current.availableAt, readyAt);
+      current.reason = reason;
     }
-    touch(record);
-    queue(record, 'location-change', {
+    touch(current);
+    queue(current, 'location-change', {
       reason,
       until: record.availableAt,
       at: noticeAt,
     });
-    return copy(record);
+    return copy(current);
   }
 
   function cancel(tag, {
