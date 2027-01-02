@@ -75,9 +75,14 @@ export function ridePanel(G, toast) {
   const alight = createBusAlightReservation();
   const rideState = createBusTripStateStore();
   let observedTrip = null;
-  const clearDrop = trip => { alight.cancel(trip); drop = null; };
+  const clearDrop = trip => {
+    const t = trip || trafficNow()?.busTrip;
+    alight.cancel(t);
+    drop = null;
+    if (t) rideState.write(rideState.capture(t, trafficNow()?.riding, null));
+  };
   const reserveDrop = (trip, stop) => {
-    drop = alight.reserve(trip, stop);
+    drop = alight.replace(trip, stop);
     if (drop) rideState.write(rideState.capture(trip,trafficNow()?.riding,drop));
     return drop;
   };
@@ -112,7 +117,8 @@ export function ridePanel(G, toast) {
     // passenger's old destination into the next bus; only a page reload may
     // restore the durable record below.
     if (!traffic?.busTrip && observedTrip) {
-      rideState.clear();
+      // Keep the durable reboard checkpoint across an intentional alight.
+      // The next bus is still gated by route number/name/direction/loop.
       observedTrip = null;
     }
     if (traffic?.busTrip && traffic.busTrip !== observedTrip) {
@@ -135,6 +141,21 @@ export function ridePanel(G, toast) {
       traffic.busTrip.lastArrival = arrival;
       journey?.onBusArrival?.(arrival, traffic.busTrip);
       rideState.write(rideState.capture(traffic.busTrip, rd, drop));
+      // Arrival is the authoritative game event. Consume only the same
+      // physical visit, then let the normal boarding toggle perform the
+      // actual exit. A repeated name on a later loop cannot consume this.
+      if (drop) {
+        const arrived = alight.consume(traffic.busTrip, arrival);
+        if (arrived) {
+          const name = arrived.name;
+          drop = null;
+          traffic.toggleBusRide?.();
+          rideState.clear();
+          observedTrip = null;
+          toast?.(`${name}에 도착했어요.`);
+          return checkBus(x,z,now);
+        }
+      }
     }
     const passenger = rd && G?.npc?.busSeat;
     if (drop && traffic?.busTrip) drop = alight.current(traffic.busTrip) || drop;
@@ -219,7 +240,8 @@ export function ridePanel(G, toast) {
       : drop ? `<div class="thanks">${reminder
             ? '<b>하차 알림</b> ' + (status === 'near' ? '<span class="soon">곧 내릴 곳이에요.</span>' : '<span>승객이 먼저 내렸어요.</span>')
             : '<b>' + esc(seat.name) + '</b> ' + (status === 'near' ? '<span class="soon">곧 내려요. 짐 챙기세요!</span>' : '<span>도착하면 알려 드릴게요.</span>')}</div>
-          <button type="button"><b>${esc(drop.name)}</b><span>자동 하차 취소</span><kbd>Shift+B</kbd></button>`
+          <button type="button" data-drop-action="cancel"><b>${esc(drop.name)}</b><span>자동 하차 취소</span><kbd>Shift+B</kbd></button>
+          <button class="stop change-drop" type="button" data-drop-action="change"><span>다른 정류장으로 변경</span></button>`
       : `<div class="thanks"><b>${esc(seat.name)}</b> ${picks ? '<span>고마워요. 내릴 곳 챙겨 드릴게요.</span>' : '<span>고마워요. 잠깐 눈 좀 붙일게요.</span>'}</div>`;
     const localPick = local && picks ? '<button class="stop" type="button"><span>다음 정류장에서 자동 하차</span><kbd>Shift+1</kbd></button>' : '';
     const html = local ? `<b>${esc(c.title)}</b>` + extra + localPick :
@@ -233,10 +255,16 @@ export function ridePanel(G, toast) {
       if (seat !== busSeat || !seat.offer()) toast?.('지금은 자리를 양보할 수 없어요.');
       refresh();
     };
-    else if (drop) busBox.querySelector('button').onclick = () => {
-      if (seat === busSeat) clearDrop(seat.ride);
-      refresh();
-    };
+    else if (drop) {
+      busBox.querySelector('[data-drop-action="cancel"]').onclick = () => {
+        if (seat === busSeat) clearDrop(seat.ride);
+        refresh();
+      };
+      busBox.querySelector('[data-drop-action="change"]').onclick = () => {
+        if (seat === busSeat) clearDrop(seat.ride);
+        refresh();
+      };
+    }
     else if (local && picks) busBox.querySelector('button.stop').onclick = () => {
       if (!seat.left && seat === G.npc?.busSeat && !drop && picks && seat === busSeat &&
           nextCallState(seat,traffic.riding,traffic.busTrip) === 'waiting')

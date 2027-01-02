@@ -3,7 +3,7 @@
 export const BUS_TRIP_STATE_KEY = 'koreaBusTripState';
 const finite = n => Number.isFinite(n) ? n : null;
 const int = n => Number.isInteger(n) ? n : null;
-const stopKey = s => s && { name: String(s.name || ''), raw: s.raw ?? null, at: finite(s.at), index: int(s.index) };
+const stopKey = s => s && { name: String(s.name || ''), raw: s.raw ?? null, at: finite(s.at), index: int(s.index), loop: int(s.loop) };
 const directionOf = riding => String(riding?.direction ?? riding?.headsign ?? riding?.showName ?? riding?.lineName ?? '');
 
 export function createBusTripStateStore(storage = globalThis.localStorage, key = BUS_TRIP_STATE_KEY) {
@@ -31,11 +31,13 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
       index: int(riding.i),
       raw: riding.e?.sn ?? null,
       at: finite(riding.e?.stopS),
+      loop: int(riding.loop),
     };
     return {
       v: 1, route, stops: int(trip.stops) ?? 0,
       alight: reservation ? stopKey(reservation) : null,
       arrival: trip.lastArrival ? stopKey(trip.lastArrival) : null,
+      loop: int(riding.loop),
       reboardable: true,
     };
   };
@@ -47,6 +49,7 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     if (state.route.no && no && state.route.no !== no) return false;
     if (state.route.name && name && state.route.name !== name) return false;
     if (state.route.direction && direction && state.route.direction !== direction) return false;
+    if (Number.isInteger(state.route.loop) && Number.isInteger(riding.loop) && state.route.loop !== riding.loop) return false;
     return true;
   };
   const restore = (state, trip, riding, stops, alight) => {

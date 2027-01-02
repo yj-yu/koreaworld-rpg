@@ -4,6 +4,7 @@
 function sameStop(a, b) {
   if (!a || !b) return false;
   if (Number.isInteger(a.index) && a.index !== b.index) return false;
+  if (Number.isInteger(a.loop) && Number.isInteger(b.loop) && a.loop !== b.loop) return false;
   if (a.edge && b.edge && a.edge === b.edge) return true;
   return a.at === b.at && a.raw === b.raw && a.name === b.name &&
     (!Number.isInteger(a.index) || !Number.isInteger(b.index) || a.index === b.index);
@@ -39,12 +40,24 @@ export function createBusAlightReservation() {
       name: String(stop.name || stop.edge?.sn || '다음 정류장'),
       next: !!stop.next,
       index: Number.isInteger(stop.index) ? stop.index : null,
+      loop: Number.isInteger(stop.loop) ? stop.loop : null,
     };
     return attach(t, reservation);
   }
 
   function reserveNext(trip) {
     return reserve(trip, { next: true, name: '다음 정류장' });
+  }
+
+  // Replace a reservation without exposing a half-cleared state to the UI.
+  // This is used when the passenger changes their mind before the doors open.
+  function replace(trip, stop) {
+    const t = tripOf(trip);
+    if (!t || !stop) return null;
+    const previous = current(t);
+    if (previous && sameStop(previous, stop)) return previous;
+    if (previous) cancel(t);
+    return reserve(t, stop);
   }
 
   function cancel(trip) {
@@ -69,7 +82,7 @@ export function createBusAlightReservation() {
   function snapshot(trip) {
     const r = current(trip);
     if (!r) return null;
-    return { name: r.name, raw: r.raw, at: r.at, next: r.next, index: r.index };
+    return { name: r.name, raw: r.raw, at: r.at, next: r.next, index: r.index, loop: r.loop };
   }
 
   // 저장 후 새 busTrip이 생겼을 때 현재 노선의 정류장 배열로 안전하게 재연결한다.
@@ -87,5 +100,5 @@ export function createBusAlightReservation() {
     active = null;
   }
 
-  return { reserve, reserveNext, current, cancel, consume, snapshot, restore, clear };
+  return { reserve, replace, reserveNext, current, cancel, consume, snapshot, restore, clear };
 }
