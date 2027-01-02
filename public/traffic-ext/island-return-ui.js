@@ -1,6 +1,7 @@
 // Player-facing island return flow. It mounts only after the real game has exposed window.__game.
 // The coordinator remains pure; this adapter supplies routes, buttons, storage and world teleports.
 import { createIslandReturn, RETURN_STATUS } from './island-return.js';
+import { straightPortPath } from './island-return-path.js';
 
 const SAVE_KEY = 'koop.island-return.v2';
 const DAY = 24 * 60;
@@ -54,6 +55,10 @@ const toXZ = (G, lat, lon) => {
   return null;
 };
 const move = (G, point, toast) => {
+  if (Number.isFinite(point?.x) && Number.isFinite(point?.z) && typeof G.safeTeleport === 'function') {
+    Promise.resolve(G.safeTeleport(point.x, point.z, point.label || '귀환 항구', null, null, { search: true })).catch(() => toast?.('항구 지형을 불러오지 못했습니다.', true));
+    return true;
+  }
   const v = point?.lat == null ? null : toXZ(G, point.lat, point.lon);
   if (!v || typeof G.safeTeleport !== 'function') return false;
   Promise.resolve(G.safeTeleport(v[0], v[1], point.label || '귀환 항구', point.lat, point.lon, { search: true })).catch(() => toast?.('항구 지형을 불러오지 못했습니다.', true));
@@ -84,8 +89,13 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
   const routes = document.createElement('div'); routes.style.cssText = 'display:grid;gap:7px';
   const close = document.createElement('button'); close.type = 'button'; close.textContent = '닫기'; close.style.cssText = 'float:right;padding:4px 8px';
   panel.append(close, title, status, detail, actions, routes);
+  const walkPath = port => {
+    const from = port?.x != null && port?.z != null ? port : null;
+    const stop = port?.stopX != null && port?.stopZ != null ? { x: port.stopX, z: port.stopZ } : null;
+    return from && stop ? straightPortPath(from, stop, { terminalMinutes: 2 }) : null;
+  };
   const controller = createIslandReturn({
-    routes: ROUTES, ports: PORTS, buses, onToast: toast,
+    routes: ROUTES, ports: PORTS, buses, pathForPort: walkPath, onToast: toast,
     onChange: render,
   });
   const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } })();
@@ -102,7 +112,7 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     actions.replaceChildren(); routes.replaceChildren();
     text(status, '상태: ' + (koStatus[s.status] || s.status));
     const p = s.plan;
-    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
+    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.walkMinutes ? '항구 보행 ' + p.walkMinutes + '분 · ' : '') + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
     if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {
       for (const route of ROUTES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name; b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#f8fafc';
@@ -122,7 +132,14 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     if (![RETURN_STATUS.IDLE, RETURN_STATUS.COMPLETE].includes(s.status) && s.plan) button('귀환 취소 · 대체 항로', () => controller.cancel(s.now, 'player-cancel'));
     if (s.status === RETURN_STATUS.COMPLETE) button('새 귀환 여행', () => { controller.restore({ version: 1, status: RETURN_STATUS.IDLE, history: [], completed: s.completed }); save(); render(); });
   }
-  launcher.onclick = () => { panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; render(); };
+  launcher.onclick = () => {
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+    if (panel.style.display !== 'none') {
+      const c = nowClock();
+      controller.advance(c.now);
+      render();
+    }
+  };
   close.onclick = () => { panel.style.display = 'none'; };
   window.__islandReturn = { controller, open: () => { panel.style.display = 'block'; render(); }, element: panel };
   render();
