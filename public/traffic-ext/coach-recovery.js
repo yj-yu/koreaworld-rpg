@@ -128,8 +128,9 @@ export function createCoachRecovery({
     stop,
     until,
     reason = 'failed',
+    at,
   } = {}) {
-    const clock = now();
+    const clock = finite(at) ? at : now();
     const end = finite(until) ? until : clock + 90;
     if (!bus || !stop || end <= clock) return false;
 
@@ -246,6 +247,18 @@ export function createCoachRecovery({
     transfer.status = 'missed'; transfer.reason = String(reason).slice(0, 40); transfer.failedAt = clock;
     // Do not offer the departure we just missed again from a stale arrival board.
     const missedBus = transfer.rebookedAs || selection?.replacement;
+    // The missed departure must stay out of the handoff board after a reload.
+    // Keep this quarantine scoped to the transfer stop so the same vehicle can
+    // still serve an unrelated stop in the player's saved journey.
+    if (missedBus && transfer.toStop) {
+      quarantine({
+        bus: missedBus,
+        stop: transfer.toStop,
+        until: clock + 90,
+        reason: 'transfer-failed',
+        at: clock,
+      });
+    }
     const onward = missedBus ? list.filter(row =>
       String(row?.bus ?? row?.id ?? row?.key) !== missedBus) : list;
     const result = rebook(onward, { stop: transfer.toStop, target: transfer.target, clock });
