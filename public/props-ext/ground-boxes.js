@@ -8,6 +8,15 @@
 //   the press: Jung-gu 86.9 %, Gangnam 76.7 %, Jongno 75.5 %, Songpa 72.9 %, Seocho 70.0 % down to Gangbuk 30.8 %; Seoul 58.2 %,
 //   used for districts without a published figure) scales the density. The real locations are not public data, so every position,
 //   the spacing (about 100 m per side at full share) and the cabinet sizes are estimates. No operator logo or asset number.
+//   Outside Seoul: the underground share of the province or metropolitan city (KEPCO figures as of the end of December 2021,
+//   submitted to the National Assembly audit and published in the press on 2022-09-19, kado.net article 1145249: Daejeon 57.2 %,
+//   Incheon 44.1 %, Sejong 43.6 %, Busan 43.1 %, Gwangju 36.5 %, Daegu 34.9 %, Gyeonggi 30.4 %, Ulsan 28 %, Jeju 20.5 %, Jeonbuk and
+//   Gyeongnam 12.5 %, Chungnam 11.7 %, Chungbuk 11.3 %, Gangwon 10.2 %, Jeonnam 8.9 %, Gyeongbuk 7.4 %; national 20.5 %, used for
+//   an unknown name). A province figure averages long rural overhead lines with the buried lines of the town centres, so the kind
+//   of the administrative unit at the tile centre scales it (an estimate): full in a dong (urban), half in an eup (town), none in
+//   a myeon (rural) or where no unit is known. This still understates the centres of provincial cities and does not tell a new
+//   town from an old quarter. The unit comes from public/data/kr-dong-points.json (nearest sample point, about 94 % right, the
+//   file that the place label already downloads outside Seoul), fetched here only when a tile with roads lies outside Seoul.
 //   On a slope the plinth is level and reaches down to the pavement at its low end, like a cast foundation.
 //   Drawing: one instanced mesh (+1 draw call within 300 m). Each box is solid (a rotated collider box in the streamer extra list).
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js), it follows the player by itself.
@@ -18,10 +27,14 @@ import { drawCabinetAtlas, patchCabinet } from './cabinet-wear.js';
 const R = 300, MAX = 320, SLOT = 20, BASE = 100;
 const RATE = { 중구: .869, 강남구: .767, 종로구: .755, 송파구: .729, 서초구: .7, 금천구: .48, 은평구: .467, 서대문구: .423, 관악구: .389, 구로구: .372, 도봉구: .371, 중랑구: .347, 동대문구: .329, 강북구: .308 };
 const SEOUL = .582;
+const SIDO = { 대전: .572, 인천: .441, 세종: .436, 부산: .431, 광주: .365, 대구: .349, 경기: .304, 울산: .28, 제주: .205, 전북: .125, 경남: .125, 충남: .117, 충북: .113, 강원: .102, 전남: .089, 경북: .074 };
+const KOREA = .205;
 export const BOX = { l: 1.7, d: .95, h: 1.3 };
 
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export const rateOf = gu => gu ? RATE[gu] ?? SEOUL : 0;
+// outside Seoul: area = { sido, dong } of public/app-ext/kr-dongs.js. Seoul itself is decided by its district rings only
+export const regionRate = a => a?.dong && a.sido !== '서울' ? (SIDO[a.sido] ?? KOREA) * (/동$/.test(a.dong) ? 1 : /읍$/.test(a.dong) ? .5 : 0) : 0;
 
 // district rings: the same file and encoding as src/districts.js (delta varints in 2e-5 degree units, x = lon, y = lat)
 function decodeRing(enc) {
@@ -82,6 +95,10 @@ export function createGroundBoxes({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D(), col = new THREE.Color();
   let guAt = null, mesh = null, levels = null, wear = null, key = '', dead = 0, colls = [], more = 0;
   fetch(new URL('data/seoul-district-boundaries.json', document.baseURI)).then(r => r.json()).then(j => { guAt = districtIndex(j); key = ''; }, () => {});
+  // the dong, eup and myeon points of the rest of the country: asked for once, by the first tile outside the Seoul districts
+  let krAt = null, krP = null;
+  const kr = () => krP ||= Promise.all([import('../app-ext/kr-dongs.js'), fetch(new URL('data/kr-dong-points.json', document.baseURI)).then(r => r.json())])
+    .then(([m, d]) => { const D = m.createDongs(d); krAt = (lat, lon) => D.at(lat, lon); }, () => { krAt = () => null; }).then(() => { key = ''; });
   const toLL = (x, z) => { const o = G()?.manifest?.origin; return o ? [o.lat - z / o.kz, o.lon + x / o.kx] : null; };
   // one chunk's box slots, computed once: per slot the fitting shifts [x, y, z, yaw, collider, tint], at least 30 m apart.
   //   Street trees, lamps and bus shelters are checked when drawing (their lists follow the player)
@@ -92,7 +109,9 @@ export function createGroundBoxes({ THREE }, scene) {
     if (per.has(k)) return per.get(k);
     const g = G(), st = g?.streamer, coll = st?.collider, ways = st?.roadsOfChunk?.(tx, tz);
     if (!coll?.sidewalkAt || !ways?.length || !guAt) return null;
-    const cx = tx * 500 + 250, cz = tz * 500 + 250, ll = toLL(cx, cz), rate = ll ? rateOf(guAt(ll[0], ll[1])) : 0, out = [];
+    const cx = tx * 500 + 250, cz = tz * 500 + 250, ll = toLL(cx, cz), gu = ll && guAt(ll[0], ll[1]), out = [];
+    if (ll && !gu && !krAt) { kr(); return null; }
+    const rate = gu ? rateOf(gu) : ll ? regionRate(krAt(ll[0], ll[1])) : 0;
     if (rate > 0) {
       if (lineOf !== coll) { lineOf = coll; line = coll.hasRoad ? kerbLine(coll) : null; }
       if (coll.warmAt && coll.warmAt(cx, cz, 2) === false) return null;
