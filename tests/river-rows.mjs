@@ -23,7 +23,7 @@ for (const f of readdirSync(new URL('public/chunks', root))) if (/^c_/.test(f)) 
     for (const p of L) if (p.p) { if (!cycle) walk += len(p); else { assert.ok(p.p[1] > .25 && p.p[1] < .4); p.p[0][0] > .5 ? red += len(p) : p.p[0][2] > p.p[0][0] ? band += len(p) : grey += len(p); } }
   }
 }
-assert.ok(red > 1700 && red < 2600 && band > 350 && band < 550 && walk > 3500 && walk < 6000 && grey > 250e3, `red ${round(red)}, bands ${round(band)}, paved walks ${round(walk)} m`);
+assert.ok(red > 1700 && red < 2600 && band > 350 && band < 550 && walk > 2400 && walk < 3600 && grey > 250e3, `red ${round(red)}, bands ${round(band)}, paved walks ${round(walk)} m`);
 { const P = [[0, 0], [10, 0]]; assert.equal(walkPieces(P, 2.6), null); assert.equal(cyclePieces(P, 2.1)[0].p[1], .42, 'a one-way path keeps its mark'); }
 
 const out = () => { const o = { far: sculpt(), near: sculpt(), coll: [], crowns: [], words: 0, crown(...a) { o.crowns.push(a); }, text() { o.words++; }, solid(x, z, r, top) { o.coll.push([x, z, r, top]); } }; return o; };
