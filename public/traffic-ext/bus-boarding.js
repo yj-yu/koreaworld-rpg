@@ -9,6 +9,7 @@ import { FLANK, FLOOR, SEE, doorOpen, doorPoint, drawDoors, gateZ, isCoach, onBu
 import { createPicker } from './coach-picker.js';
 import { atCoachPoint, coachImport, coachQuote, shortStop } from './bus-net.js';
 import { createCoachRecovery } from './coach-recovery.js';
+import { coachTransferPlan, transferLabel } from './coach-transfer.js';
 
 const { min, max, abs, hypot, atan2, sin, cos, ceil, floor, round, exp } = Math;
 const NEAR = 14;                  // 정류장에 서 있다고 보는 거리(m)
@@ -86,6 +87,8 @@ export function createBusBoarding(c) {
   let stop = null, call = null, step = null, armed = false, scan = 0, stay = 0, gap = 0, none = false, idle = 0, gone = 0, served = 0;
   const retryId = a => a?.spawnN ?? a?.id ?? a?.krt;
   const restoreChoice = S => { const saved = recovery.selection; if (S && saved && !S.wish && saved.target) S.select?.(saved.target, saved.point); };
+  const transferFor = bus => coachTransferPlan(c.service?.(), bus, recovery.selection);
+  const transferContext = () => recovery.recoveryStatus?.transfer || null;
 
   // ---- 정류장과 버스 부르기 ----
   function nearEdges(x, z, r) { const L = []; c.eachNear(x, z, e => { if (e.b && !e.dead) L.push(e); }, r); return L; }
@@ -494,6 +497,11 @@ export function createBusBoarding(c) {
         const [x, z] = doorPoint(bus, 0, tap && s.paid < 2 ? IN + .28 : IN), k = max(0, min(1, (OUT - lat) / (OUT - FLANK)));
         const d = stride(x, z, 1.1, dt, s.y0 + (m[5] - s.y0) * k + stepUp(lat));
         if (s.paid === 2 && d < .05) {
+          const activeTransfer = transferContext();
+          if (!activeTransfer) {
+            const plan = transferFor(bus);
+            if (plan) recovery.beginTransfer(plan);
+          }
           recovery.boardTransfer(retryId(bus));
           end(); clearPlaces(); c.ride(bus); return true;
         }
@@ -539,7 +547,16 @@ export function createBusBoarding(c) {
     P.set(x, bus.motion[5] + FLOOR, z); st.yaw = atan2(ox - x, oz - z);
     step = { kind: 'out', bus, gate, spawn: bus.spawnN, t: 0, y0, x, z };
     st.seat = control; hold(bus, 2.5);
-    c.toast?.(c.fmt(say, { no })); if (isCoach(bus) && c.service?.()) { recovery.complete(c.service().wish); c.service().wish = ''; }
+    c.toast?.(c.fmt(say, { no })); if (isCoach(bus) && c.service?.()) {
+      const transfer = transferContext();
+      if (!transfer || transfer.status === 'completed') {
+        recovery.complete(c.service().wish); c.service().wish = '';
+      } else if (transfer.status === 'boarded') {
+        const next = transfer.legs?.[transfer.legIndex + 1];
+        if (next) recovery.advanceTransfer?.(next);
+        else recovery.completeTransfer?.();
+      }
+    }
     return true;
   }
   function ring() {
@@ -573,7 +590,29 @@ export function createBusBoarding(c) {
   let spot = [0, 0];
 
   // ---- 안내 막대 ----
-  let bar, style, text, row, btn, jump, dest, shown = '';
+  let bar, style, text, row, btn, jump, dest, shown = '', rebookBox = null;
+  function closeRebook() { rebookBox?.remove(); rebookBox = null; }
+  function openRebook(list = []) {
+    closeRebook();
+    const choices = list.filter(row => row?.available !== false && (row?.bus ?? row?.id ?? row?.key) != null);
+    const D = document, box = D.createElement('div'); box.id = 'coach-rebook';
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', tr('대체편 선택'));
+    if (!D.getElementById('coach-rebook-css')) {
+      const css = D.createElement('style'); css.id = 'coach-rebook-css';
+      css.textContent = '#coach-rebook{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:48;display:grid;gap:8px;width:min(380px,calc(100vw - 24px));max-height:min(420px,calc(100dvh - 48px));overflow:auto;box-sizing:border-box;padding:12px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.35 system-ui,sans-serif;color:#f5fbff;background:#0b1d30f5;box-shadow:0 8px 28px #0007}#coach-rebook header{display:flex;gap:8px;align-items:center}#coach-rebook header b{flex:1}#coach-rebook button{min-height:42px;padding:6px 10px;border:0;border-radius:9px;color:#fff;background:#24384f;font:inherit;text-align:left}#coach-rebook button.on{background:#1b715d}#coach-rebook small{display:block;opacity:.78;font-weight:500}';
+      D.head.append(css);
+    }
+    const head = D.createElement('header'), title = D.createElement('b',); title.textContent = tr('환승에 실패했어요. 대체편을 선택하세요');
+    const close = D.createElement('button'); close.type = 'button'; close.textContent = '✕'; close.setAttribute('aria-label', tr('닫기')); close.onclick = closeRebook; head.append(title, close); box.append(head);
+    const note = D.createElement('small'); note.textContent = choices.length ? tr('같은 행선지로 갈 수 있는 다음 시외버스') : tr('지금 선택할 수 있는 대체편이 없어요'); box.append(note);
+    for (const candidate of choices.slice(0, 6)) {
+      const id = String(candidate.bus ?? candidate.id ?? candidate.key), b = D.createElement('button'); b.type = 'button'; b.className = 'on';
+      b.textContent = transferLabel(candidate, tr);
+      b.onclick = () => { const rs = transferContext(), result = recovery.rebook([candidate], { stop: stop?.sn || stop?.id, target: rs?.target || recovery.selection?.target, clock: now() }); if (result.choice) { closeRebook(); c.toast?.(tr('대체편 {no}을 선택했어요').replace('{no}', id)); view(); } };
+      box.append(b);
+    }
+    D.body.append(box); rebookBox = box;
+  }
   function build() {
     const D = document, css = D.createElement('style');
     css.textContent = `#bus-bar{position:fixed;left:50%;bottom:max(52px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:34;display:grid;gap:8px;width:max-content;min-width:min(260px,calc(100vw - 24px));max-width:min(420px,calc(100vw - 24px));box-sizing:border-box;padding:9px 10px 10px;border:1px solid #b2def64d;border-radius:14px;font:600 14px/1.4 system-ui,sans-serif;color:#f5fbff;background:#0b1d30ed;box-shadow:0 4px 16px #0003}
@@ -592,6 +631,8 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     dest.addEventListener('click', e => {
       e.stopPropagation(); dest.blur();
       if (c.rider()) return fly();
+      const transfer = transferContext();
+      if (transfer?.status === 'missed') { openRebook(recoveryDue(stop)); return; }
       // Retry expired timetable reads on an explicit open, never on HUD refresh.
       if (!picker.open) {
         if (CR) CR.sweep();
@@ -761,7 +802,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       dest?.remove?.();
       bar?.remove();
       style?.remove?.();
-      picker.close();
+      picker.close(); closeRebook();
     },
   };
 }

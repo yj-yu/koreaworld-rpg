@@ -225,11 +225,21 @@ export function createCoachRecovery({
 
   function beginTransfer({
     connectionId = '', fromStop = '', toStop = '', departAt = 0, arriveAt = 0, target = '',
+    legs = [], legIndex = 0,
   } = {}) {
     transfer = {
       connectionId: cleanName(connectionId), fromStop: cleanName(fromStop),
       toStop: cleanName(toStop), departAt: finite(departAt) ? departAt : 0,
       arriveAt: finite(arriveAt) ? arriveAt : 0, target: cleanName(target || selection?.target),
+      legs: Array.isArray(legs) ? legs.map(leg => ({
+        connectionId: cleanName(leg?.connectionId || connectionId),
+        fromStop: cleanName(leg?.fromStop || leg?.from), toStop: cleanName(leg?.toStop || leg?.to),
+        departAt: finite(leg?.departAt) ? leg.departAt : 0,
+        arriveAt: finite(leg?.arriveAt) ? leg.arriveAt : 0,
+        target: cleanName(leg?.target || target || selection?.target),
+        status: 'planned',
+      })) : [],
+      legIndex: Number.isInteger(legIndex) && legIndex >= 0 ? legIndex : 0,
       status: 'planned',
     };
     revision++; persist(); return { ...transfer };
@@ -256,6 +266,26 @@ export function createCoachRecovery({
   function checkTransfer(clock = now(), list = []) {
     if (!transfer || transfer.status !== 'planned' || !finite(transfer.departAt) || clock <= transfer.departAt) return null;
     return markTransferFailed({ clock, alternatives: list });
+  }
+
+  function advanceTransfer(next = {}) {
+    if (!transfer || transfer.status !== 'boarded') return false;
+    const index = transfer.legIndex + 1;
+    const leg = transfer.legs?.[index] || next;
+    if (!leg || (!leg.toStop && !leg.target)) return completeTransfer();
+    transfer = {
+      ...transfer,
+      connectionId: cleanName(leg.connectionId || transfer.connectionId),
+      fromStop: cleanName(leg.fromStop || transfer.toStop),
+      toStop: cleanName(leg.toStop),
+      departAt: finite(leg.departAt) ? leg.departAt : 0,
+      arriveAt: finite(leg.arriveAt) ? leg.arriveAt : 0,
+      target: cleanName(leg.target || transfer.target),
+      legIndex: index,
+      status: 'planned', rebookedAs: '', reason: '', failedAt: undefined,
+    };
+    if (selection) selection.status = 'selected';
+    revision++; persist(); return { ...transfer };
   }
 
   function completeTransfer() {
@@ -292,6 +322,12 @@ export function createCoachRecovery({
           toStop: cleanName(data.transfer.toStop), departAt: finite(data.transfer.departAt) ? data.transfer.departAt : 0,
           arriveAt: finite(data.transfer.arriveAt) ? data.transfer.arriveAt : 0, target: cleanName(data.transfer.target),
           status: ['planned', 'missed', 'rebooked', 'boarded'].includes(data.transfer.status) ? data.transfer.status : 'planned',
+          legs: Array.isArray(data.transfer.legs) ? data.transfer.legs.map(leg => ({
+            connectionId: cleanName(leg?.connectionId), fromStop: cleanName(leg?.fromStop), toStop: cleanName(leg?.toStop),
+            departAt: finite(leg?.departAt) ? leg.departAt : 0, arriveAt: finite(leg?.arriveAt) ? leg.arriveAt : 0,
+            target: cleanName(leg?.target), status: cleanName(leg?.status) || 'planned',
+          })) : [],
+          legIndex: Number.isInteger(data.transfer.legIndex) && data.transfer.legIndex >= 0 ? data.transfer.legIndex : 0,
           rebookedAs: cleanName(data.transfer.rebookedAs), reason: cleanName(data.transfer.reason),
           failedAt: finite(data.transfer.failedAt) ? data.transfer.failedAt : undefined,
         }
@@ -348,6 +384,7 @@ export function createCoachRecovery({
     markTransferFailed,
     checkTransfer,
     completeTransfer,
+    advanceTransfer,
     snapshot,
     restore,
     status,
