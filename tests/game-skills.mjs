@@ -7,6 +7,8 @@ import { check, languageIssues, exampleFiles, pathExamples, findExamples, sugges
 // A pointer to a focused check must name the exact path, even in a group of tests.
 for (const [path, test] of [
   ['public\\mobile\\mobile.js', 'mobile-gestures.mjs'],
+  ['public/app-ext/first-files.js', 'first-files-return.mjs'],
+  ['public/carjack/carjack.js', 'carjack-parked.mjs'],
   ['./public/caves/walk.js', 'caves-build.mjs'],
   [fileURLToPath(new URL('./visit-namsangol.mjs', import.meta.url)), 'visit-namsangol.mjs'],
 ]) {
@@ -23,6 +25,10 @@ const rails = findExamples('난간'.normalize('NFD'));
 const firstRail = rails.find(hit => hit.file.endsWith('koop-collision/SKILL.md'));
 assert.ok(firstRail?.example);
 assert.ok(findExamples('동굴 난간').some(hit => hit.file === firstRail.file && hit.text.includes('node tests/caves-build.mjs')));
+for (const report of ['자동차 지붕', 'car roof']) {
+  const [step] = findExamples(report);
+  assert.ok(step?.file === firstRail.file && step.text.includes('node tests/carjack-parked.mjs'), report);
+}
 assert.equal(firstRail.text, readFileSync(new URL('../' + firstRail.file, import.meta.url), 'utf8').split(/\r?\n/)[firstRail.line - 1].trim());
 assert.ok(findExamples('WEBGL').some(hit => hit.file.includes('koop-webgl-performance')));
 assert.ok(findExamples('sTuTtEr').some(hit => hit.file.includes('koop-webgl-performance')));
@@ -43,10 +49,16 @@ for (const [skill, test, ko, en] of [
   ['playtest', 'activity-phone', '환선굴 입구에서 E를 눌러도 안내가 안 떠요', 'At Hwanseon Cave I see no entrance prompt'],
   ['visit-state', 'visit-day-sales', '환선굴에서 입장권이 사라져 돈을 두 번 냈어요', 'Hwanseon ticket payment happened twice'],
   ['collision', 'caves-build', '환선굴에서 점프하면 난간 아래로 떨어져요', 'I slid off a railing inside Hwanseon Cave'],
+  ['traffic', 'riot-bus.mjs --crossings', '기동대 버스가 교차로에서 우회만 반복해요', 'The riot bus keeps taking detours at a crossing'],
+  ['traffic', 'emergency-bypass.mjs', '구급차가 길이 막혀요', 'An ambulance gets stuck at a roadblock'],
+  ['traffic', 'bullet-taxi.mjs', '택시가 다른 차와 겹쳐요', 'Taxi clips through another car'],
+  ['traffic', 'traffic-device-scale.mjs', '검사할 때마다 도로의 차가 줄어들어요', 'Traffic density drops during a test'],
   ['visit-state', 'arrival-cancel', '택시 취소했는데 요금이 빠져요', 'My wallet was charged for a cancelled taxi'],
   ['playtest', 'activity-phone', '낚시로 오른 재미가 저장이 안 돼요', 'The HUD showed fun after fishing but I lost it on reload'],
   ['game-input', 'mobile-gestures', '휴대폰에서 손가락을 떼면 카메라가 돌아요', 'Phone camera flips when I lift the other finger'],
   ['north-scenes', 'check_places.py', '평양에서 검색한 위치에 건물이 안 보여요', 'Pyongyang search pin is on the wrong building'],
+  ['webgl-performance', 'webgpu-hooks.mjs --target --frames', 'WebGPU 유리 반사', 'WebGPU hooks for glass reflections'],
+  ['webgl-performance', 'webgpu-hooks.mjs --target --models', 'WebGPU 그림자', 'WebGPU shadows'],
   ['webgl-performance', 'npm run smoke', '평양으로 돌아오면 로딩이 멈춰요', 'Pyongyang mobile loading hangs on return'],
 ]) {
   for (const report of [ko, en]) {
@@ -55,9 +67,33 @@ for (const [skill, test, ko, en] of [
     assert.ok(first.example && first.text.includes(test), report + ' -> ' + first.text);
   }
 }
-for (const unrelated of ['give me the phone number for this place', 'what time is the next train',
+for (const unrelated of ['give me the phone number for this place', 'what time is the next train', 'What time is the taxi due',
   'is this a good place to buy a ticket', '게임 만들 때 쓰는 자료 추천'])
   assert.deepEqual(findExamples(unrelated), [], unrelated);
+
+// Copy a file location or one Node frame straight from a failed check.
+for (const report of [
+  'tests/street-tops.mjs:70', './tests/street-tops.mjs:70:43',
+  'at file:///tmp/build/tests/street-tops.mjs:70:43 {',
+  'at async probe (file:///C:/my%20game/tests/street-tops.mjs:4:2)',
+  '2027-01-01T21:42:11.2960582Z     at file:///home/runner/work/koreaworld-rpg/koreaworld-rpg/tests/street-tops.mjs:70:43 {',
+  '    at check (C:\\work\\game\\tests\\street-tops.mjs:70:43)',
+]) {
+  const hits = findExamples(report);
+  assert.ok(hits[0]?.example && hits[0].text.includes('node tests/street-tops.mjs'), report);
+  assert.ok(hits.length <= 3 && hits.every(step => step.file === firstRail.file));
+}
+assert.ok(findExamples('tests/visit-namsangol.mjs:60:2').some(hit =>
+  hit.text.includes('node scripts/ci-tests.mjs only') && hit.text.includes('visit-namsangol.mjs')));
+assert.ok(findExamples('public/caves/walk.js:11:8').some(hit => hit.text.includes('node tests/caves-build.mjs')));
+const actions = findExamples('tests/nearby-actions.mjs:7:3');
+for (const name of ['koop-playtest', 'koop-visit-state'])
+  assert.ok(actions.some(hit => hit.file === '.claude/skills/' + name + '/SKILL.md' && hit.example));
+for (const other of [
+  'tests/street-tops.mjs:0:2', 'tests/street-tops.mjs:4:*', 'tests/street-tops.mjs:4:2 && echo x',
+  'file:///tmp/../tests/street-tops.mjs:7:1', 'https://example.org/tests/street-tops.mjs:7:1',
+  'at file:///tmp/node_modules/other/tests/street-tops.mjs:2:1', 'tests/unknown-street-tops.mjs:4:3',
+]) assert.deepEqual(findExamples(other), [], other);
 
 // A nightly failure names the end of a segment, not the frame that failed.
 for (const report of ['보도', 'lost paving before', 'lost paving before -21.192310004124103,101.7884868437907',
@@ -96,6 +132,9 @@ assert.deepEqual(suggest(['src/walking.js']), ['koop-playtest', 'koop-collision'
 assert.deepEqual(suggest([fileURLToPath(new URL('../src/walking.js', import.meta.url))]), ['koop-playtest', 'koop-collision']);
 assert.deepEqual(suggest(['public/interact/loose.js', 'public/interact/loose.js']), ['koop-playtest', 'koop-collision']);
 assert.deepEqual(suggest(['.\\src\\streamer.js']), ['koop-collision', 'koop-webgl-performance']);
+for (const file of ['public/traffic-ext/bypass.js', 'public/traffic-ext/rush.js', 'tests/bullet-taxi.mjs', 'tests/riot-bus.mjs'])
+  assert.deepEqual(suggest([file]), ['koop-traffic'], file);
+assert.ok(pathExamples(['public/traffic-ext/bypass.js']).some(hit => hit.text.includes('node tests/riot-bus.mjs --crossings')));
 // The benchmark appears in both skills. No special case for its name in the router.
 assert.deepEqual(suggest(['scripts/bench-street-decks.mjs']), ['koop-collision', 'koop-webgl-performance']);
 for (const test of ['visit-ikseon-pay.mjs', 'visit-namsangol.mjs'])
@@ -104,6 +143,15 @@ assert.deepEqual(suggest(['src/ui/exploration.css']), ['koop-playtest']);
 for (const file of ['public/caves/walk.js', 'public/caves/trail.js', 'tests/caves-build.mjs'])
   assert.deepEqual(suggest([file]), ['koop-collision']);
 assert.deepEqual(suggest(['tests/activity-phone.mjs']), ['koop-playtest', 'koop-collision']);
+for (const report of ['도장대 위에 못 올라가', '한복 걸이 위에 못 올라가'])
+  assert.ok(findExamples(report)[0]?.text.includes('node tests/journey-visit.mjs'), report);
+assert.ok(findExamples('드론쇼 안내판')[0]?.text.includes('node tests/visit-east.mjs'));
+for (const report of ['수리취떡', '단오제 천막', '월영교 선착장'])
+  assert.ok(findExamples(report)[0]?.text.includes('node tests/visit-east2.mjs'), report);
+assert.deepEqual(suggest(['public/visit/east/danoje/index.js']), ['koop-playtest', 'koop-visit-state', 'koop-collision']);
+assert.deepEqual(suggest(['public/journey/visit/props.js']), ['koop-playtest', 'koop-collision']);
+assert.deepEqual(suggest(['public/journey/visit/stones.js']), ['koop-playtest', 'koop-visit-state', 'koop-collision']);
+assert.deepEqual(suggest(['public/journey/visit/core.js']), ['koop-playtest']);
 assert.deepEqual(suggest(['public/caves/room.js']), ['koop-playtest', 'koop-visit-state', 'koop-collision']);
 assert.deepEqual(suggest(['tests/nearby-actions.mjs']), ['koop-playtest', 'koop-visit-state']);
 assert.deepEqual(suggest(['public/lib/visitor.js']), ['koop-visit-state']);

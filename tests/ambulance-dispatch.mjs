@@ -27,13 +27,17 @@ const A = road(0, 1, 2, 0, 0, 200, 0), B = road(1, 2, 3, 200, 0, 400, 0), side =
 
 // ---- 출동 한 번: 부르고, 달리고, 서고, 떠난다 ----
 const doc = globalThis.document; globalThis.__game = {};
-{
+function dispatchFixture() {
   const ag = { kind: 'ambulance', active: false, motion: new Float64Array(16), len: 5.3 }, ended = [], P = { x: 300, y: 0, z: 6 };
   const D = createDispatch({
     THREE, scene: new THREE.Scene(), st: { pos: P }, agents: [ag], sample, eachNear: (x, z, fn) => roads.forEach(fn), surf: () => 0, ground: () => 0, ready: () => true, closed: () => true,
     unseen: () => true, canRetire: () => true, rider: () => null, barNow() {},
     spawnAgent(a, px, pz, n, _, __, [e, s]) { a.active = true; a.edge = e; a.motion[0] = s; a.spawnN = (a.spawnN || 0) + 1; },
   });
+  return { ag, ended, P, D };
+}
+{
+  const { ag, ended, P, D } = dispatchFixture();
   assert.equal(D.call({ kind: 'firetruck', x: 300, z: 6 }), null); assert.equal(D.why, 'busy');
   let stopped = 0; const run = D.call({ kind: 'ambulance', x: 300, z: 6, along: -7, min: 3.2, onStop: () => stopped++, onEnd: (r, why) => ended.push(why) });
   assert.ok(run && ag.sr && ag.em === run && run.left > 150, '안 보이는 데서 출발한다');
@@ -70,6 +74,33 @@ const doc = globalThis.document; globalThis.__game = {};
   D.dispose();
 }
 
+// 우회 재시도와 정체 처리 시점이 같은 프레임에 겹친다. 실제 탐색을
+// 시작한 첫 프레임만 보므로 CPU 속도나 벽시계에 의존하지 않는다.
+for (const near of [false, true]) {
+  const { ag, P, D } = dispatchFixture(), m = ag.motion;
+  const r = D.call({ kind: 'ambulance', x: P.x, z: P.z }), spawn = ag.spawnN;
+  assert.ok(r && r.left > 150);
+  if (near) { ag.edge = r.plan.e; m[0] = r.plan.s - 50; r.left = r.d0 = 50; }
+  const pose = []; sample(ag.edge, m, pose); [m[4], m[6], m[7], m[8]] = pose;
+  ag.ru = true; m[1] = 0; r.rest = .01; r.jam = r.still = near ? 14 : 18;
+  if (near) r.misses = 2;
+  D.frame(.05, 20, P.x, P.z);
+  assert.equal(D.by.stats.tries, 1);
+  if (near) {
+    assert.equal(r.state, 'there');
+    assert.ok(!r.search && !r.jam, '도착한 구급차의 우회 탐색이 다음 이송에 남아 있다');
+    assert.ok(r.goTo({ x: 380, z: 0 }));
+    assert.ok(!r.search && !r.jam && !r.rest && !r.misses && !r.turn);
+  } else {
+    assert.ok(r.search && r.state === 'drive');
+    assert.equal(ag.spawnN, spawn, '우회를 찾는 중에는 정체 구간 너머로 옮기지 않는다');
+    r.search = null; ag.ru = false;
+    D.frame(.05, 20.05, P.x, P.z);
+    assert.equal(D.stats.hops, 1, '탐색 중이 아니면 시야 밖 정체 복구를 유지한다');
+  }
+  D.dispose();
+}
+
 // ---- 걷기: 벽을 돌아가고, 갇히면 가장 가까운 데까지 ----
 const wall = (x, z) => Math.abs(x - 5) < .5 && z > -4 && z < 6;
 {
@@ -77,6 +108,32 @@ const wall = (x, z) => Math.abs(x - 5) < .5 && z > -4 && z < 6;
   for (const p of way) { assert.ok(clear(at, p, wall), '벽을 뚫지 않는다'); at = p; } assert.deepEqual(at, [10, 0]);
   const box = (x, z) => Math.max(Math.abs(x - 10), Math.abs(z)) > 1.2 && Math.max(Math.abs(x - 10), Math.abs(z)) < 2.2, near = findPath([0, 0], [10, 0], box).at(-1);
   assert.ok(Math.hypot(near[0] - 10, near[1]) < 3.6 && !box(...near));
+}
+
+// Police radio a call in right away. Skip the walk to the van, keep the
+// actual dispatch, carry seat, handoff, and next call.
+for (const again of [false, true]) {
+  const { carry } = await import('../public/life/carried.js');
+  const C = globalThis.__koopCasualties = createCasualties(), st = { mode: 'walk', pos: new THREE.Vector3(), camDist: 5 };
+  globalThis.__game = { st };
+  const ag = { active: true, motion: new Float64Array(16) };
+  let active;
+  const dispatch = { custody: { job: { down: true } }, free: () => !active, call(o) {
+    return active = { state: 'drive', ag, left: 300, cancel() { active = null; this.state = 'end'; o.onEnd(this, 'cancel'); } };
+  } };
+  const S = createService({ THREE, st, dispatch, scene: new THREE.Scene(), agents: [ag], coll: { push: () => false }, ground: () => 0, surf: () => 0 });
+  const fall = () => C.collapse({ who: 'player', key: 'player', pos: st.pos }), e = fall();
+  S.frame(.01, 0); const job = S.jobs[0];
+  assert.ok(job && C.finish(e.id, job.id, { away: true }));
+  job.trip = carry({ ag, id: job.id, pose: () => ({ x: 0, y: 0, z: 0 }), onEnd: () => active?.cancel() });
+  S.frame(.01, 1); assert.equal(C.hp('player'), 40, '탑승한 환자');
+  if (!again) st.seat = null;
+  C.setHp('player', 94); const next = again ? fall() : null;
+  S.frame(.01, 2);
+  assert.equal(C.hp('player'), again ? 0 : 94, '이전 탑승객의 체력이 남지 않는다');
+  assert.equal(C.of('player'), next); assert.ok(job.trip.over && !st.seat && !active);
+  if (again) { S.frame(.2, 2.2); assert.equal(S.jobs[0]?.e, next, '같은 차가 새 환자에게 바로 출동한다'); }
+  S.dispose();
 }
 
 // ---- 뒷문: 실제 길거리 구급차 형상에서 ----

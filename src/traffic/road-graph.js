@@ -155,6 +155,51 @@ export function mkEdge(id, u, v, c, w, pts, ys, ring = 0) {
   return e;
 }
 
+// For placing signal heads off the road. Every 100 m cell has a word
+// count, then pairs of road number and coordinate offset. Count first and
+// fill in the same order, without keeping an array per cell alongside the pack.
+export function* signalRoadCells(roads) {
+  const cellAt = new Map();
+  let words = 0, wide = roads.length > 65535, pack;
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass) {
+      pack = new (wide ? Uint32Array : Uint16Array)(cellAt.size + words);
+      // Replace counts with start offsets. Each zeroed header is now a write cursor.
+      let pos = 0, n = 0;
+      for (const k of cellAt.keys()) {
+        if (!(++n & 4095)) yield;
+        const size = cellAt.get(k);
+        cellAt.set(k, pos);
+        pos += size + 1;
+      }
+    }
+    let seen = 0;
+    for (let ri = 0; ri < roads.length; ri++) {
+      const P = roads[ri];
+      for (let i = 2; i + 3 < P.length; i += 2) {
+        const x0 = Mfloor((Mmin(P[i], P[i + 2]) - 24) / 100), x1 = Mfloor((Mmax(P[i], P[i + 2]) + 24) / 100);
+        const z0 = Mfloor((Mmin(P[i + 1], P[i + 3]) - 24) / 100), z1 = Mfloor((Mmax(P[i + 1], P[i + 3]) + 24) / 100);
+        for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
+          if (!(++seen & 4095)) yield;
+          const k = cellKey(gx, gz), at = cellAt.get(k);
+          if (!pass) {
+            const size = (at || 0) + 2;
+            cellAt.set(k, size);
+            words += 2;
+            if (size > 65535 || i > 65535) wide = true;
+          } else {
+            const end = at + pack[at];
+            pack[end + 1] = ri;
+            pack[end + 2] = i;
+            pack[at] += 2;
+          }
+        }
+      }
+    }
+  }
+  return { cellAt, pack };
+}
+
 export const buildRoadGraph = (...a) => runAll(roadGraphSteps(...a));
 // The same work a piece at a time: every yield is a place where a frame may be drawn (src/frame-work.js).
 export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
@@ -475,23 +520,8 @@ export function* roadGraphSteps(mapRoads, places, zones, mapOW, mapW, opt) {
     for (let i = 1; i < n[3].length; i++) md = Mmin(md, Mabs(e0.dx0 * edges[n[3][i]].dx0 + e0.dz0 * edges[n[3][i]].dz0));
     if (md < 0.72) { candNodes.push(n); pushMap(candGrid, kF(n[0], n[1], 40), n); }
   }
-  const lights = [], used = new Uint8Array(nodes.length); let poleB = new Map();
-  for (let ri = 0; ri < roads.length; ri++) {
-    if (!(ri & 1023)) yield;
-    for (let P = roads[ri], i = 2; i + 3 < P.length; i += 2) {
-    for (let gx = Mfloor((Mmin(P[i], P[i + 2]) - 24) / 100), gx1 = Mfloor((Mmax(P[i], P[i + 2]) + 24) / 100); gx <= gx1; gx++)
-      for (let gz = Mfloor((Mmin(P[i + 1], P[i + 3]) - 24) / 100), gz1 = Mfloor((Mmax(P[i + 1], P[i + 3]) + 24) / 100); gz <= gz1; gz++)
-        pushMap(poleB, cellKey(gx, gz), ri, i);
-    }
-  }
-  // The road pieces of every 100 m cell in one list: a cell knows where its own start, and there the count comes first.
-  // About 29,000 small arrays took 4 MB for as long as the page lives, this takes 1.
-  let packN = 0;
-  for (const a of poleB.values()) packN += 1 + a.length;
-  const pack = new (roads.length > 65535 ? Uint32Array : Uint16Array)(packN), cellAt = new Map();
-  packN = 0;
-  for (const [k, a] of poleB) { cellAt.set(k, packN); pack[packN++] = a.length; for (const v of a) pack[packN++] = v; }
-  poleB = null;
+  const lights = [], used = new Uint8Array(nodes.length);
+  const { cellAt, pack } = yield* signalRoadCells(roads);
   const clearRoad = (px, pz) => {
     const at = cellAt.get(kF(px, pz, 100));
     if (at === undefined) return true;

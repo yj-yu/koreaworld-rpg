@@ -6,6 +6,7 @@
 | --- | --- |
 | 입력, 안내, 보상, 저장 / Input, prompts, rewards, saves | [플레이 검증 / Playtest](../.claude/skills/koop-playtest/SKILL.md) |
 | 터치 누락, 시점 튐, 키 고정 / Missed taps, camera jumps, stuck keys | [조작과 카메라 / Input and camera](../.claude/skills/koop-game-input/SKILL.md) |
+| 차량 겹침, 막힌 교차로, 출동 지연 / Car overlap, blocked crossings, delayed dispatch | [차량과 배차 / Traffic and dispatch](../.claude/skills/koop-traffic/SKILL.md) |
 | 중복 결제, 사라진 표, 시민 변경 / Double payment, lost tickets, player changes | [방문자와 결제 / Visits and payments](../.claude/skills/koop-visit-state/SKILL.md) |
 | 벽 통과, 낙하, 공중에 뜨는 발 / Clipping, falls, floating feet | [보행과 충돌 / Collision](../.claude/skills/koop-collision/SKILL.md) |
 | 화면 끊김, 로딩, 메모리 / Stutter, loading, memory | [WebGL 성능 / Performance](../.claude/skills/koop-webgl-performance/SKILL.md) |
@@ -28,6 +29,8 @@ node scripts/game-skills.mjs --find "모바일 비행 중 두 손가락"
 node scripts/game-skills.mjs --find "환선굴 입구에서 안내가 안 떠요"
 node scripts/game-skills.mjs --find "환선굴에서 입장권을 두 번 샀어요"
 node scripts/game-skills.mjs --find "I fell off a railing inside Hwanseon Cave"
+node scripts/game-skills.mjs --find "기동대 버스가 교차로에서 우회만 반복해요"
+node scripts/game-skills.mjs --find "taxi clips through another car"
 node scripts/game-skills.mjs --examples public/caves/walk.js
 node scripts/game-skills.mjs scripts/bench-street-decks.mjs
 node scripts/game-skills.mjs public/data/peninsula.json
@@ -43,6 +46,8 @@ node scripts/game-skills.mjs --check
 저장소 루트에서 [공통 지침](../AGENTS.md)을 읽고 필요한 절차만 고른다. 파일을 직접 주거나 `--changed`로 현재 브랜치와 작업 중인 파일을 함께 본다. `origin/main`, 로컬 `main` 순으로 공통 이력을 찾고, 둘 다 없으면 작업 중인 파일만 표시한다. 이때 이미 커밋한 경로는 직접 지정한다. 공통 지침, 이 문서, `koop-` 스킬, 추천기나 `package.json`을 바꾸면 `--changed`가 문서 연결과 명령 경로도 점검한다. 파일을 옮기거나 지우면 문서에 예전 경로가 남았는지도 확인한다. 잘못된 예제가 있으면 경로를 출력하고 실패로 종료한다. 추천기는 로컬 파일만 읽고 문서 속 명령은 실행하지 않는다.
 
 코드를 열기 전에는 `node scripts/game-skills.mjs --find 난간`처럼 짧은 증상이나 장소명으로 시작해도 된다. 스킬마다 그 문구가 있는 줄을 최대 세 개 보여 준다. 명령이 있는 줄이 먼저 나온다. 한글 네 글자 이상으로 된 문구는 정확히 일치하는 줄이 없을 때 띄어쓰기를 무시하고 다시 찾는다. 문장 전체가 없으면 서로 다른 단서가 같은 줄에 두 개 이상 있어야 추천한다. 여러 문단에 흩어진 단어는 합치지 않는다. 절반 넘는 스킬에 나오는 단어는 빼고, 단서가 많이 겹치는 줄 중 검사 명령이 있는 줄을 먼저 보여 준다. 파일과 줄 번호를 열어 실행 조건을 확인한다. 본문에 재현 예를 고치면 다음 검색에 바로 반영된다.
+
+오류에 파일과 줄 번호가 보이면 `node scripts/game-skills.mjs --find 'tests/street-tops.mjs:70:43'`처럼 위치를 검색한다. Node가 출력한 `at file:///...` 한 줄도 쓸 수 있다. 줄 번호는 입력 형식의 예다. 명령이나 경로에 해당 파일을 직접 적은 예제를 보여 준다. 입력한 파일을 읽거나 실행하지 않는다. 예제가 없으면 `node scripts/game-skills.mjs --examples tests/street-tops.mjs`로 폴더나 불러온 모듈에 맞는 절차도 확인한다.
 
 야간 보행 검사에서는 `node scripts/game-skills.mjs --find 'lost paving before 22.366,50.971'`처럼 좌표가 붙은 오류도 검색한다. 정확한 문구가 없으면 앞의 Node 오류 표시와 뒤의 좌표 한 쌍을 떼고 다시 찾는다. `tests/bupyeong-arts-center.mjs`처럼 `./helpers/civic-landmark.mjs`를 직접 불러오는 검사는 충돌 절차로 이어진다. 새 공통 검사도 해당 스킬에 `tests/helpers/` 아래의 파일 경로를 인라인 코드로 적으면 연결된다.
 
@@ -71,6 +76,8 @@ A new Codex session in the repository can discover the original guides in `.clau
 Read [the shared instructions](../AGENTS.md) at the repository root, then pick the relevant procedure. Pass paths directly or use `--changed` for the branch and working files. It looks for shared history with `origin/main`, then local `main`. If neither is available it reports only working changes. Pass committed paths explicitly in that case. When the shared instructions, this guide, a `koop-` skill, the helper or `package.json` changes, `--changed` also checks links and command paths. Moving or deleting a file triggers the same check for stale references. It reports broken examples and exits with a failure status. It reads local files and never executes a command from a skill.
 
 Before editing, try a symptom or place name such as `node scripts/game-skills.mjs --find "cave rails"`. This literal search shows up to three matching lines per skill and puts command examples first. For a phrase of four or more Hangul syllables, a miss also triggers a second pass without spaces. If there is still no match, two distinct clues must occur on the same line. Words in more than half the guides are ignored. Lines sharing the most clues come first, with runnable checks preferred on ties. Open the file at the indicated line and check the prerequisites. Changes to a reproduction example appear in the next search.
+
+For a failure with a line number, try `node scripts/game-skills.mjs --find 'tests/street-tops.mjs:70:43'`. A single Node frame starting with `at file:///...` also works. The numbers here illustrate the format. The search finds examples that name that file, including grouped test commands. It never opens or runs the supplied file. If no example names it, use `node scripts/game-skills.mjs --examples tests/street-tops.mjs` to include guides suggested by the directory or imports.
 
 For a nightly walking failure try `node scripts/game-skills.mjs --find 'lost paving before 22.366,50.971'`. If there is no exact match, the search retries without the Node assertion prefix and the trailing coordinate pair. A test like `tests/bupyeong-arts-center.mjs` that imports `./helpers/civic-landmark.mjs` directly leads to Collision. To cover a new shared test helper, name its file under `tests/helpers/` in inline code in the relevant skill.
 
@@ -105,8 +112,11 @@ Write a literal path such as `public/caves/walk.js` or a command such as `node t
 | [Three.js performance](https://github.com/CloudAI-X/threejs-skills/blob/9dd1234d3a3bbc23be6d0d46bce63c2962b940c6/skills/threejs-performance/SKILL.md) | 렌더 패스와 비용 분리 / Compare equivalent render passes | MIT |
 | [Vite module preloads](https://github.com/vitejs/vite/blob/744c1c3c6a98234674b51a081467c4c17e16337f/docs/guide/features.md#preload-directives-generation) | 진입점과 사전 로드 파일의 개수와 압축 용량 함께 측정 / Count the entry and preloads together, including gzip bytes | MIT |
 | [Three.js Octree](https://github.com/mrdoob/three.js/blob/a4b7d83da139eb98d1db64a93deef319751abfc4/examples/jsm/math/Octree.js), [Box2D collision](https://github.com/erincatto/box2d/blob/3fb7f9d72d4c0ac653cce9f184add2610074ebe3/docs/collision.md) | 주변 후보를 좁히고 실제 접촉 판정 / Filter candidates before exact contact tests | MIT |
+| [Three.js attribute packing](https://github.com/mrdoob/three.js/blob/1872dc4af7aaf861eb3018593f325e525f7bcb8b/examples/jsm/utils/BufferGeometryUtils.js#L377-L456), [index width](https://github.com/mrdoob/three.js/blob/1872dc4af7aaf861eb3018593f325e525f7bcb8b/src/utils.js#L51-L73) | 신호등 주변 도로 조각의 저장 공간을 먼저 계산하고 개수와 위치까지 자료형 범위 검사 / Size the road cells before filling them. Check that counts and offsets fit along with road IDs. | MIT |
 | [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh/blob/37ea8d772c9260e73df9f9731a4935d6b015836d/README.md) | 로컬 좌표와 변경된 범위 / Local coordinates and invalidation when geometry changes | MIT |
 | [Game Studio, Web Game Foundations](https://github.com/openai/plugins/blob/e9ae26d8afef9899c8e7cf6b3d50b1755d337cf3/plugins/game-studio/skills/web-game-foundations/SKILL.md), [Phaser Scene](https://github.com/phaserjs/phaser/blob/b53cd9cd86a1d30d99249bd3f7d4b7025af08d91/src/scene/Systems.js#L762-L803) | 표의 저장 시점과 화면 종료 구분 / Save a ticket independently of scene cleanup | MIT |
+| [CARLA synchrony](https://github.com/carla-simulator/carla/blob/807ca1b99a245c7b6fda2a4c395e86ea5233a07c/Docs/adv_synchrony_timestep.md#L201-L212), [traffic manager](https://github.com/carla-simulator/carla/blob/807ca1b99a245c7b6fda2a4c395e86ea5233a07c/Docs/adv_traffic_manager.md#L368-L382) | 차량 간격, 순서와 시간 단위를 고정해 교차로 재현 / Hold spacing, order and step size constant at a crossing | [MIT](https://github.com/carla-simulator/carla/blob/807ca1b99a245c7b6fda2a4c395e86ea5233a07c/LICENSE) |
+| [SUMO reproducibility](https://github.com/eclipse-sumo/sumo/blob/2ac1d98aa85849372f8effbffe276379ef910604/docs/web/docs/Simulation/Randomness.md#L9-L27) | 교통량과 실행 환경을 함께 기록하고 반복 조건 비교 / Record fleet and runtime conditions when comparing runs | [EPL-2.0](https://github.com/eclipse-sumo/sumo/blob/2ac1d98aa85849372f8effbffe276379ef910604/LICENSE) |
 | [PlayCanvas touch IDs](https://github.com/playcanvas/engine/blob/c76b6ff5c608484d46be0047803697ef97634b68/src/platform/input/touch-event.js), [device events](https://github.com/playcanvas/engine/blob/c76b6ff5c608484d46be0047803697ef97634b68/src/platform/input/touch-device.js) | 접점별 식별자와 취소 처리 / Track each contact by ID through cancellation | MIT |
 | [XState promises](https://github.com/statelyai/xstate/blob/84348436e97f3ce09c041a64ad977ea6d7d1aa14/packages/core/src/actors/promise.ts#L536-L562) | 응답이 올 때도 활동이 유효한지 확인 / Check that the action is still active when a promise settles | MIT |
 | [Godot CharacterBody3D](https://github.com/godotengine/godot/blob/b729a56c899680fdc5093270d727c5c8f31479a9/scene/3d/physics/character_body_3d.cpp#L56-L110) | 발밑 한 지점의 움직임을 한 번만 반영하고 발판이 사라지면 영향도 해제 / Apply the motion of one support at the foot position and release it on removal. | MIT |

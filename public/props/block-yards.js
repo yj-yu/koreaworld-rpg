@@ -864,8 +864,8 @@ export function make(L) {
       // 칸 자리를 scene.userData.aptStalls(키 = 청크 + '#yards')에, 3 km 밖 '#yards' 기록은 지움
       compute: function* (ctx) {
         if (!isKr(o, ctx)) return [];
-        // Water works, concrete plants, mills and bus depots (public/countryside/works, termini): their yards are no car parks. Asked for with the first tile outside Seoul
-        works ||= Promise.all([import('../countryside/works/yards.js'), import('../countryside/termini/yards.js')].map(q => q.then(m => m.loadYards()).catch(() => []))).then(L => L.flat()).then(a => { exP.push(...a); worksIn = true; });
+        // Water works, concrete plants, mills, zoo pens and bus depots (public/countryside/works, termini): their yards are no car parks. Asked for with the first tile outside Seoul
+        works ||= Promise.all([import('../countryside/works/yards.js'), import('../countryside/termini/yards.js'), import('../zoos/yards.js').then(m => ({ loadYards: m.loadPenYards }))].map(q => q.then(m => m.loadYards()).catch(() => []))).then(L => L.flat()).then(a => { exP.push(...a); worksIn = true; });
         while (!ex || !parks || !worksIn) yield 'wait';
         yield* waitForPlaygrounds(ctx); // mapped playgrounds are left out like small parks
         yield* waitForStanding(ctx); // so are mapped toilets, bins and fountains

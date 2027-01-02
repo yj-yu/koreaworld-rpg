@@ -17,7 +17,7 @@ const docs = /^(?:docs\/|design-principle\/changes\/|\.github\/(?:ISSUE_TEMPLATE
 // Run each affected probe once on the shared build. The flight starts in
 // Seoul and cannot validate a regional bus stop or distant map data.
 // A changed workflow runs every job once. ci-tests.mjs has its own test.
-const engine = /^(?:\.github\/(?:actions\/verify\/|workflows\/ci\.yml)|src\/(?:main|startup|seoul-boot|lazy-entry|world|three-ns)\.js|tests\/perf-budget\.mjs|package(?:-lock)?\.json|vite\.config\.[^/]+)$/;
+const engine = /^(?:\.github\/(?:actions\/verify\/action\.yml|workflows\/ci\.yml)|src\/(?:main|startup|seoul-boot|lazy-entry|world|three-ns)\.js|tests\/perf-budget\.mjs|package(?:-lock)?\.json|vite\.config\.[^/]+)$/;
 const rendering = /^src\/(?:render|camera|shad|environment|pbr-|sky-|night-window|surface-highlights|street-surfaces|tree-wind|tree-distance|tree-species|tree-shadows|weather|arch-instancing|glb-|gltf-|fleet\/models)/;
 const streaming = /^(?:src\/(?:streamer|streaming|zero-hitch|gpu-upload|chunk-|worker-|korea-stream|tile-presentation|shell-pool|horizon|clusters|tree-species|tree-shadows|facade-grid|autofly|dem-patches)|public\/(?:chunks\/|lib\/(?:clusters|facade-grid|tile-ready)|data\/worker-tables|app-ext\/korea-stream\.js)|scripts\/(?:pack-chunks|build-chunks))/;
 
@@ -76,10 +76,12 @@ const seconds = {
 // The pipeline test runs once for each backend and part, about 95 s each on a runner. Each run is a unit of its own,
 // named by the file and its options, so that the runs are shared between the runners like any other test.
 const pipelineParts = ['high', 'still', 'top', 'first', 'cold'].flatMap(part => ['webgpu', 'webgl2'].map(mode => `webgpu-pipeline.mjs --${mode} --${part}`));
-const hookParts = ['usual', 'thin'].flatMap(part => ['target', 'gl'].map(mode => `webgpu-hooks.mjs --${mode} --${part}`)); // together they took over nine minutes on a busy runner
+// Train 53209609601 reached the nine minute limit before the point test.
+// Keep two processes per backend. Move hooks, late uploads and glass to the first one.
+const hookParts = ['frames', 'models'].flatMap(part => ['target', 'gl'].map(mode => `webgpu-hooks.mjs --${mode} --${part}`));
 const units = names => [...names].flatMap(n => n === 'webgpu-pipeline.mjs' ? pipelineParts : n === 'webgpu-hooks.mjs' ? hookParts : [n]);
 // Busy train 52301988805: first frames took 209-247 s, top views 58-84 s.
-const partSeconds = { '--usual': 345, '--thin': 195, '--high': 200, '--still': 115, '--top': 70, '--first': 230, '--cold': 155 };
+const partSeconds = { '--frames': 310, '--models': 275, '--high': 200, '--still': 115, '--top': 70, '--first': 230, '--cold': 155 };
 const cost = name => name.includes(' ') ? partSeconds[name.split(' ').at(-1)] ?? 95 : seconds[name.replace(/\.mjs$/, '')] ?? 1;
 
 // Share the selected tests between runners. Frame budgets need an idle CPU and
@@ -144,10 +146,21 @@ export function splitChecks({ render, flight, ui, selected }) {
   return jobs;
 }
 
-// Which selected tests one job runs. Without test runners, build takes all.
+// Reuse a build that already exists. Run the timed flight alone after
+// rendering or the short home route. A full UI check needs all 15 minutes.
 export function testsFor(job, checks) {
   const names = [...checks.selected.keys()];
-  if (job === 'build') return splitChecks(checks).some(j => j.startsWith('tests-')) ? names.filter(n => needsBuild.has(n)) : names;
+  const heavy = checks.selected.has('scene-cost.mjs') && checks.selected.has('memory-growth.mjs');
+  const onRender = name => heavy && checks.render && (name === 'flight-waste.mjs' || name === 'people-fallback.mjs');
+  // In run 53204673474 the build hit 15 min. The home job took 7.5 min.
+  const onHome = name => heavy && !checks.render && checks.ui && checks.areas === 'home' &&
+    checks.selected.has('people-fallback.mjs') && name === 'flight-waste.mjs';
+  if (job === 'render') return names.filter(onRender);
+  if (job === 'ui') return names.filter(onHome);
+  if (job === 'build') {
+    const sharded = splitChecks(checks).some(j => j.startsWith('tests-'));
+    return names.filter(n => !onRender(n) && !onHome(n) && (!sharded || needsBuild.has(n)));
+  }
   const group = shards(names)[Number(/^tests-([1-9]\d*)$/.exec(job)?.[1]) - 1];
   if (!group) throw new Error('Unknown test job ' + job);
   return group;
@@ -877,6 +890,7 @@ const owners = [
   [/^(?:public\/nature\/(?:tides|tidal-flats|sea)\.js|public\/data\/nature\/tides\.json|scripts\/fit-tides\.mjs|data\/sea\/tide-tables\.json|data\/shaders\/streamer-shaders\/terrain\.[01]\.glsl)$/, ['nature-tides', 'nature-tidal-flats', 'sea-map', 'data-contracts']],
   [/^(?:data\/shaders\/streamer-shaders\/terrain\.1\.glsl|src\/chunk-format\.js)$/, ['farmland-soil']],
   [/^(?:public\/(?:grounds\/|online\/univ-online\.js|places\/gocheok|visit\/places\.js)|src\/landmarks\/(?:ballpark-|parks\/))/, ['kbo-match', 'kbo-room']],
+  [/^(?:public\/(?:raceways\/|data\/raceways\/)|data\/raceways\/|scripts\/(?:lib\/raceways\/|(?:bake|fetch)-raceways|clear-raceway-blocks))/, ['raceways-data']],
   [/^(?:public\/(?:grounds\/|data\/grounds\/|waterworks\/sound\.js|visit\/(?:kit|places|rig)\.js|data\/landmarks-meta\.json)|data\/grounds\.json|scripts\/(?:bake-grounds\.mjs|grounds\/)|public\/models\/heroes\/[\w-]*(?:stadium|baseball|ballpark|football|velodrome|suwon-sports-complex)[\w-]*\.glb)/, ['grounds-data', 'grounds-rules', 'grounds-site']],
   [/^(?:public\/(?:skywatch\/|data\/(?:skywatch\/|stars-bsc5\.json|landmarks-meta\.json)|lib\/(?:star-sky|kr-holidays)\.js|models\/heroes\/astro-|visit\/(?:places|kit|rig)\.js)|tests\/lib\/observatory-model\.mjs|src\/sun-pos\.js)/, ['skywatch-almanac', 'skywatch-hours', 'skywatch-site']],
   [/^(?:public\/(?:waterworks\/|data\/waterworks\/|industry\/(?:kit|pool)\.js|nature\/(?:kit|tides)\.js|visit\/(?:places|kit)\.js|traffic-ext\/moving-solids\.js)|scripts\/(?:lib\/)?waterworks(?:-list)?\.mjs|tests\/lib\/waterworks-valley\.mjs|public\/data\/energy\/power-plants\.json|public\/data\/landmark-tree-clear\.json)/, ['waterworks-data', 'waterworks-build', 'waterworks-rules', 'waterworks-site']],
@@ -1025,7 +1039,11 @@ const owners = [
   [/^public\/props-ext\/(?:alley-life|shop-ac)\.js$/, ['street-layout-slices']],
   [/^public\/props\/shop-fronts\.js$/, ['car-free-near']],
   [/^src\/(?:signs|sign-glyphs|sign-view)\.js$/, ['sign-letters', 'sign-parts']],
-  [/^src\/landmarks\/index\.js$/, ['landmark-far-sleep']],
+  [/^src\/landmarks\/(?:index|skyline)\.js$/, ['landmark-far-sleep']],
+  [/^src\/landmarks\/(?:index|skyline|glass-paint)\.js$/, ['landmark-far-residency', 'landmark-skyline']],
+  [/^public\/lib\/corner-rows\.js$/, ['landmark-far-residency']],
+  [/^src\/surface-highlights\.js$/, ['landmark-skyline']],
+  [/^src\/(?:landmarks\/index|surface-highlights)\.js$/, ['dmc-mbc']],
   [/^public\/traffic-ext\/(?:nightlife|regional|school-runs)\.js$/, ['traffic-calendar']],
   [/^public\/lib\/(?:canvas-(?:rest|encode)|strip-upload)\.js$/, ['canvas-rest', 'metro-sign-rest', 'strip-upload']],
   [/^public\/lib\/(?:fresh-sheet|strip-upload)\.js$|^public\/app-ext\/subway\.js$/, ['fresh-sheet']],
@@ -1047,6 +1065,8 @@ const owners = [
   [/^scripts\/(?:three-plain-rows|vite-three-lean|vite-webgpu)\.mjs$/, ['three-plain-rows', 'geometry-rest', 'webgpu-memory']],
   [/^public\/mobile\/mobile\.js$/, ['phone-quality']],
   [/^(?:public\/app-ext\/first-files\.js|src\/(?:glb-lite|steady-fetch|props\/rooftop-props)\.js)$/, ['first-files']],
+  [/^(?:public\/(?:app-ext\/crossing\.js|data\/frontier\.bin)|src\/(?:region-travel|streamer)\.js)$/, ['region-no-answer']],
+  [/^src\/(?:startup|region-travel)\.js$/, ['first-street']],
   [/^(?:src\/fleet\/(?:packed-shape|models)\.js|public\/traffic-ext\/sign-wheel\.js|public\/models\/traffic-pack\.fmb)$/, ['packed-shapes', 'car-draw']],
   [/^public\/lib\/(?:ground-scans|picture-strips)\.js$/, ['ground-scans']],
   [/^public\/textures\/scan_|^src\/pbr-textures\.js$/, ['pbr-textures', 'ground-scans', 'surface-scans']],
@@ -1122,7 +1142,8 @@ const owners = [
   [/^(?:public\/journey\/waterways\/|public\/data\/irrigation\/|scripts\/waterways\/)/,
     ['waterways', 'waterways-ui', 'data-contracts']],
   [/^(?:public\/countryside\/harbour\/|public\/data\/country\/(?:harbours|fishing-survey)\.json|scripts\/regional-services\/fishing_)/, ['fishery-notes', 'fishery-sites', 'fishery-notes-ui']],
-  [/^public\/countryside\/animals\//, ['safari-animals']],
+  [/^public\/countryside\/animals\//, ['safari-animals', 'regional-zoos']],
+  [/^(?:public\/zoos\/|data\/regional-zoos\/|public\/data\/country\/zoos\.json|scripts\/(?:bake-regional-zoos\.mjs|lib\/zoos\/)|public\/countryside\/compact\.js)/, ['regional-zoos', 'countryside-animals']],
   [/^src\/landmarks\/ground-reference\.js$/, ['pc-source']],
   [/^tools\/pc\/(?:source-trace|storage-index|asset-index|coverage|impact|runtime-index|world\/(?:check|check-art|visit-art|landmark-rows|check-services|check-tour|work-trip|metro-trip))\.mjs$/, ['pc-source']],
   [/^tools\/pc\/(?:develop|sync|mesh-cache|unreal|stage|world\/(?:region-cache|region-reach|compile-region|build-inputs|visits))\.mjs$/, ['pc-reuse']],
@@ -1825,7 +1846,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         console.log('No matching feature tests. Review the mapping. The workflow still runs the common checks.');
       }
     }
-    const checks = { render, flight, ui, selected };
+    const checks = { render, flight, ui, areas, selected };
     const event = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
     if (rides(event)) for (const name of leftToTrain(files, checks)) {
       if (!selected.delete(name)) checks[name] = false;

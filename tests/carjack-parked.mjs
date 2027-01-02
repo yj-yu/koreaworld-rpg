@@ -43,6 +43,33 @@ const person = new THREE.Group();
 const cj = createCarjack({ THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), velVec: velocity, toast: t => toasts.push(t),
   getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
 
+// Follow a complete fall through walking and the parked-car collision.
+// At 10 Hz the ground itself is crossed in this step and resets vertical speed.
+{
+  const { createWalking } = await import('../src/walking.js');
+  const { ChunkCollider } = await import('../src/streamer.js');
+  const { topAt } = await import('../public/carjack/car-climb.js');
+  const start = st.pos.clone();
+  for (const limb of ['la', 'ra', 'll', 'rl']) person.userData[limb] = new THREE.Group();
+  st.walkPhase = 0;
+  const walk = createWalking([new ChunkCollider(), st, {}, {}, new Set(), velocity],
+    [() => 0, () => 0, () => {}, () => person], {});
+  const h = topAt('sedan_c', -.4, 0, car.len / 2, car.wid / 2);
+  for (const hz of [10, 20, 60, 120]) {
+    st.pos.set(2.6, h + .04, 0); st.vy = -18; st.onGround = false;
+    walk.updateWalk(1 / hz);
+    assert.ok(cj.onCar?.who === car, 'land on the parked sedan at ' + hz + ' Hz');
+    assert.ok(cj.onCar.fresh && cj.onCar.fall >= 18, 'keep the landing speed');
+    assert.ok(st.onGround && st.vy === 0 && Math.abs(st.pos.y - h) < 1e-6);
+    walk.updateWalk(1 / hz);
+    assert.ok(!cj.onCar.fresh && cj.onCar.fall === 0, 'one landing per fall');
+    st.pos.copy(start);
+    walk.updateWalk(1 / hz);
+    assert.equal(cj.onCar, null);
+  }
+  st.pos.copy(start); st.vy = 0; st.onGround = true;
+}
+
 // At the shop entrance the two paths intersect at an angle. Steering
 // around the player's current position used to keep both people
 // abreast, then push the player as they were already moving apart.

@@ -1,7 +1,7 @@
 // 여정 저장 코드 (DOM 없음, node 테스트 가능): localStorage 'koreaCityStamps'(도장 저장 객체)를 짧은 글자 코드로 바꿔 다른 브라우저로 옮김. 네트워크 없음.
 // 코드: 'SWJ' + 판(1) + 방식('z' deflate-raw 압축, 'j' 압축 없음) + '.' + base64url(바이트) + '.' + CRC-32(원래 JSON, 16진 8자리)
 // 읽기: 모양, 판(더 새 판이면 거절), 크기, CRC(글자 하나만 틀려도 거절), JSON, 칸마다 모양 검사. 모르는 칸은 버리고 알려 줌(더 새 게임의 기록)
-import { createTourCore, MAX_STOPS } from './tour-core.js';
+import { arrivalOrder, createTourCore, MAX_STOPS } from './tour-core.js';
 import { activityFields } from './save-activities.js';
 
 export const VERSION = 1, PREFIX = 'SWJ', MAX_CODE = 300000, MAX_JSON = 1000000, MAX_ENTRIES = 5000, MAX_STR = 160;
@@ -235,8 +235,12 @@ function mergeTours(local, incoming, done) {
   const result = { active, done };
   if (active && Object.hasOwn(paused, active.id)) {
     if (active.order) {
-      const got = paused[active.id].map(n => active.order.indexOf(n)).filter(i => i >= 0);
-      if (got.length > active.got.length && got.length < active.order.length) result.active = { ...active, got };
+      // A revised intercity route can have the same stops in a different
+      // order. Compare playable prefixes before discarding either device.
+      const indices = paused[active.id].map(n => active.order.indexOf(n)).filter(i => i >= 0);
+      const got = arrivalOrder(active.id, indices);
+      const current = arrivalOrder(active.id, active.got);
+      if (got.length > current.length && got.length < active.order.length) result.active = { ...active, got };
     }
     delete paused[active.id];
   }

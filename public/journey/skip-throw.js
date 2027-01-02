@@ -54,6 +54,7 @@ function flight(G, a) {
       const radius = .08 + .84 * age;
       ring.setMatrixAt(ring.count++, m.makeScale(radius, 1, radius).setPosition(p[i]));
     }
+    if (i > 1 && a.pending) unlock(a);
     ring.instanceMatrix.needsUpdate = true;
     ring.material.opacity = .74 * (1 - ease((t - times.at(-1)) / .52));
     stone.visible = i < p.length;
@@ -67,6 +68,13 @@ function flight(G, a) {
   };
 }
 
+// Keep the scored stone through the swing and first impact. Slow
+// frames, a very short bank and a miss all use the actual flight.
+function unlock(a) {
+  a.pending = false;
+  a.busy?.(false);
+}
+
 export function createSkipThrow(G, interrupted) {
   let a = null;
   function drop() { if (G.st.doing === a.job) G.st.doing = null; }
@@ -77,6 +85,7 @@ export function createSkipThrow(G, interrupted) {
     for (const obj of [a.stone, a.ring]) if (obj) {
       obj.removeFromParent(); obj.geometry.dispose(); obj.material.dispose(); obj.dispose?.();
     }
+    if (a.pending) unlock(a);
     a = null;
   }
   function free(st) {
@@ -113,9 +122,13 @@ export function createSkipThrow(G, interrupted) {
     }
     a.frame = requestAnimationFrame(frame);
   }
-  function press(ray, ev, now) {
+  function press(ray, ev, now, busy) {
+    if (a?.pending) return;
     if (!ev.wind) {
-      if (a && !a.result) { a.result = ev; a.strike = Math.max(now, a.start + 145); }
+      if (a && !a.result) {
+        a.result = ev; a.strike = Math.max(now, a.start + 145);
+        a.pending = true; a.busy = busy; busy?.(true);
+      }
       return;
     }
     cancel();
@@ -142,5 +155,5 @@ export function createSkipThrow(G, interrupted) {
     inHand(); G.scene.add(stone);
     cast.frame = requestAnimationFrame(frame);
   }
-  return { press, cancel, ready };
+  return { press, cancel, ready, get pending() { return !!a?.pending; } };
 }

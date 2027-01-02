@@ -42,6 +42,12 @@ description: Reproduce KO-OP gameplay bugs through player input and verify the e
 2. `public/ui/nearby.js`가 고른 화면의 `#use-action`과 다른 행동 목록을 확인한다. 실제 게임 프레임을 진행시킨다. `__loopHook`에서 물리만 갱신하면 이 버튼이 갱신되지 않는다. 선택이 바뀌는 사례는 `node tests/nearby-actions.mjs`로 확인한다.
 3. 보이는 버튼 가운데의 `document.elementFromPoint`가 버튼이나 그 안의 요소인지 확인한다. 야외에서 F키와 휴대폰 손 모양 버튼을 시험한다. 실내로 들어가면 그곳의 안내와 나가기 버튼을 다시 찾는다.
 
+여행 활동은 `public/journey/visit/kit.js`의 `kit.fun()`을 한 행동의 성공 지점에서 한 번 호출한다. `kit.done()`은 경험치, 돈과 기록을 처리하며 한 행동에 여러 번 쓰일 수 있다.
+
+- 파도 넘기, 해돋이, 돌탑, 계단, 불국사 복돼지와 탑돌이는 `node tests/journey-visit.mjs`로 확인한다. 파도는 첫 성공부터 한 번, 돌탑은 한 판을 마칠 때 한 번이다. 도중에 시민을 바꾸거나 다른 자리에 앉혀 본다.
+- 한복 대여와 기념사진은 `node scripts/ci-tests.mjs only journey-visit-hanbok.mjs journey-visit-photo.mjs`로 확인한다. 옷을 갈아입고 한 장 찍으면 두 번이다. 한복 보너스는 그 사진에 포함한다.
+- 여행 도장은 `node tests/visit-tour-pins.mjs`로 확인한다. 새 도장을 찍을 때 한 번, 같은 곳에서 길을 다시 묻거나 마지막 도장으로 완주 보너스를 받을 때는 추가 지급이 없다. 팔달문 도장대 앞에서 F와 터치로 다시 길을 묻는다. 도장대를 바라보면 대화보다 안내가 먼저 뜨고, 돌아서면 주변 인물과 대화할 수 있어야 한다.
+
 연속 입력과 촬영은 중간 상태까지 본다.
 
 - 수원 화성 국궁은 `public/journey/visit/archery.js`에서 한 판에 열 발이다. `node tests/journey-visit.mjs`로 빠르게 두 번 결제해도 2,000원만 빠지는지 본다. 첫 화살이 닿아야 재미가 오르고 남은 화살에는 오르지 않는다. 지갑이 열리기 전 자리를 떠나거나 화살이 날아가는 동안 시민을 바꾸면 이전 조작이 새 시민에게 이어지면 안 된다.
@@ -90,6 +96,12 @@ For a missing street prompt, trace the following steps.
 1. Compare `__game.interact.current` from `public/interact/city-interact.js` with the source text of `button.ci-prompt`. Outdoors, `src/ui/exploration.css` hides that source button under `body.nearby-mode`.
 2. Check the visible `#use-action` chosen by `public/ui/nearby.js` and the other actions menu. Advance the normal game loop. A physics-only `__loopHook` skips the button update. Check changes of target with `node tests/nearby-actions.mjs`.
 3. Check that `document.elementFromPoint` at the visible button's center hits the button or a descendant. Try F and the phone's hand button outdoors. Locate the new prompt and exit button on entering an interior.
+
+For a regional activity, call `kit.fun()` from `public/journey/visit/kit.js` once at the point of success. Multiple `kit.done()` calls can record XP, money and milestones from one action.
+
+- Use `node tests/journey-visit.mjs` for jumping waves, sunrise, stone towers, stairs, the Bulguksa pig and pagoda walks. Count the first jump of each streak and each finished tower once. Switch citizen or take another seat mid-play.
+- Check a hanbok rental and a souvenir photo with `node scripts/ci-tests.mjs only journey-visit-hanbok.mjs journey-visit-photo.mjs`. Changing clothes and finishing one print are two actions, including the outfit bonus.
+- Run `node tests/visit-tour-pins.mjs` for route stamps. A new stamp counts once. Asking for directions again and the last stop's completion bonus give no additional fun. At Paldalmun, ask again with F and touch. Facing the pad within reach should give directions priority over a conversation. Turn away to talk to a passer-by.
 
 Check the time between inputs and between the shutter and the captured frame.
 

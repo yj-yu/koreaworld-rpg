@@ -2,6 +2,7 @@
 // superset of the first view, including the controls of aircraft and boats.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { getEventListeners } from 'node:events';
 import { chunkKey, terrainTileKey } from '../src/chunk-format.js';
 import { chunkTerrainOffsets, n3 } from '../src/streamer.js';
 
@@ -13,8 +14,9 @@ const { streetTiles } = await import('../public/app-ext/first-files.js');
 const src = fs.readFileSync(new URL('app-ext/first-files.js', base), 'utf8')
   .replaceAll('import.meta.resolve(url)', 'url');
 
-async function reads(lean, pressed = false, seoul = false) {
-  document.getElementById = id => id === 'start' ? { disabled: pressed } : null;
+async function reads(lean, pressed = false, seoul = false, saveData = false) {
+  const button = Object.assign(new EventTarget(), { disabled: pressed });
+  document.getElementById = id => id === 'start' ? button : null;
   globalThis.__koopLean = lean;
   const urls = new Set();
   let bytes = 0, requests = 0;
@@ -28,14 +30,27 @@ async function reads(lean, pressed = false, seoul = false) {
     bytes += data.length;
     return new Response(data);
   };
-  const first = await import('data:text/javascript,' + encodeURIComponent(src) + '#' + lean + '-' + pressed + '-' + seoul);
+  const env = saveData ? 'const navigator = { connection: { saveData: true } };\n' : '';
+  const first = await import('data:text/javascript,' + encodeURIComponent(env + src) + '#' + lean + '-' + pressed + '-' + seoul);
   const hd = Promise.resolve({ hdChunk() {} });
   await first.streetTiles(map, seoul ? 13 : -32, seoul ? 5 : -64, {
     prefix: 'chunks/', hd, ahead: () => null, n3, chunkKey, terrainTileKey, chunkTerrainOffsets,
   });
-  await first.start();
+  const before = requests, ready = first.start();
+  if (saveData) {
+    assert.equal(first.start(), ready, 'starting twice shares the same wait');
+    if (!pressed) {
+      await Promise.resolve();
+      assert.equal(requests, before, 'no extra requests before the player presses start');
+      assert.equal(getEventListeners(button, 'click').length, 1);
+      button.disabled = true;
+      button.dispatchEvent(new Event('click'));
+    }
+    assert.equal(getEventListeners(button, 'click').length, 0, 'a disabled start button cannot be pressed again');
+  }
+  await ready;
   assert.ok(first.arrived('body') && first.arrived('cars'));
-  assert.equal(first.arrived('street'), !lean && !pressed);
+  assert.equal(first.arrived('street'), !lean && !button.disabled);
   assert.ok(urls.has('models/traffic-core.fmb') && urls.has('data/traffic-meta.json'));
   assert.ok(urls.has('npc/npc.js') && urls.has('avatar/avatar.js'));
   const n = requests;
@@ -94,4 +109,7 @@ assert.ok(files.some(f => f.startsWith('airports/') && full.urls.has(f) && !redu
 assert.ok(files.filter(f => full.urls.has(f) && !reduced.urls.has(f)).length > 300);
 assert.ok(reduced.bytes < full.bytes);
 assert.deepEqual(await reads(0, true), reduced, 'pressing start gives the chosen street priority');
+for (const pressed of [true, false]) {
+  assert.deepEqual(await reads(0, pressed, false, true), reduced, 'save data, start pressed before module loaded: ' + pressed);
+}
 console.log('First files, cache warming only (uncompressed fixtures)', full.requests, full.bytes, reduced.requests, reduced.bytes);

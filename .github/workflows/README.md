@@ -15,7 +15,7 @@
 
 ### 실행 범위
 
-[PR 검사](ci.yml)는 먼저 `plan`이 바뀐 파일 목록만 읽어 필요한 검사를 고릅니다. 그다음 `build`(빌드, 용량, 기동, 에셋, 번역)와 고른 렌더링, 비행, UI, 기능 검사가 각자 러너에서 동시에 시작합니다. 화면 검사는 [공통 작업](../actions/verify/action.yml)으로 직접 빌드합니다. 다른 작업의 빌드를 기다리는 것보다 빠르기 때문입니다. 기능 검사가 짧으면 `build`가 함께 돌리고, 길면 소요 시간에 맞춰 `tests-1`~`tests-3`으로 나눕니다. 프레임 시간을 재는 검사는 `tests-1`에서 하나씩 먼저 돌립니다. 검사가 읽지 않는 검토 사진과 원자료 폴더는 내려받지 않습니다. 나머지 파일은 Pages가 하루 한 번 저장한 `main` 사본에서 시작해 새로 바뀐 것만 받습니다. 선택한 검사가 모두 성공해야 verify가 통과합니다. 일반 PR과 엔진 PR 모두 5분, 야간은 15~20분이 목표입니다. 실제 소요 시간은 변경 범위와 러너에 따라 다릅니다.
+[PR 검사](ci.yml)는 먼저 `plan`이 바뀐 파일 목록만 읽어 필요한 검사를 고릅니다. 그다음 `build`(빌드, 용량, 기동, 에셋, 번역)와 고른 렌더링, 비행, UI, 기능 검사가 각자 러너에서 동시에 시작합니다. 화면 검사는 [공통 작업](../actions/verify/action.yml)으로 직접 빌드합니다. 다른 작업의 빌드를 기다리는 것보다 빠르기 때문입니다. 이미 `render`를 실행하고 `build`가 장면 비용과 메모리 증가를 모두 검사할 때는 선택된 비행 버퍼와 시민 모델 누락 검사도 `render`가 맡습니다. 네 검사가 모두 선택됐는데 렌더링 작업이 없고 화면 검사가 집만 다루는 경우에는 집 화면을 확인한 뒤 같은 빌드로 비행 버퍼를 검사합니다. 비행 표본은 항상 단독으로 측정합니다. 기능 검사가 짧으면 `build`가 함께 돌리고, 길면 소요 시간에 맞춰 `tests-1`~`tests-3`으로 나눕니다. 프레임 시간을 재는 검사는 `tests-1`에서 하나씩 먼저 돌립니다. 검사가 읽지 않는 검토 사진과 원자료 폴더는 내려받지 않습니다. 나머지 파일은 Pages가 하루 한 번 저장한 `main` 사본에서 시작해 새로 바뀐 것만 받습니다. 선택한 검사가 모두 성공해야 verify가 통과합니다. 일반 PR과 엔진 PR 모두 5분, 야간은 15~20분이 목표입니다. 실제 소요 시간은 변경 범위와 러너에 따라 다릅니다.
 
 게임 스킬이나 공용 스킬 연결(`.agents/skills/koop`), `AGENTS.md`, `CLAUDE.md`, `docs/GAME-SKILLS.md` 또는 `package.json`을 바꾸면 기존 `build`에서 의존성을 설치하기 전에 `node scripts/game-skills.mjs --check`를 실행합니다. 예제에 쓰는 파일을 옮기거나 지울 때도 경로와 양쪽 언어의 명령을 검사합니다. 문서 안의 명령은 실행하지 않습니다.
 
@@ -31,6 +31,8 @@
 4. 검사하는 동안 다른 병합이 `main`에 들어왔으면, 통과한 묶음은 그대로 두고 새 변경과 겹치는 검사만 새 `main`에서 다시 돌립니다. 겹치지 않으면 바로 들어갑니다.
 
 한 번에 두 묶음까지만 검사해 러너를 남겨 둡니다. 두 묶음은 서로 기다리지 않습니다. 앞 묶음이 도는 동안 세 개 이상이 준비되면 앞 묶음 위에 이어 붙여 바로 검사합니다. 앞 묶음이 실패하면 뒤 묶음의 결과는 버리고 다시 합치며, 누구 탓도 하지 않습니다. 먼저 탄 PR과 같은 줄을 고친 PR은 다음 열차를 기다립니다. 포크에서 온 PR은 라벨을 붙인 뒤 새 커밋이 올라오면 내립니다. `.github/`를 바꾸는 PR은 태우지 않습니다. `node scripts/merge-train.mjs list`는 기다리는 PR을, `node scripts/merge-train.mjs remove PR번호`는 내리기입니다. 검사 중에 내리면 1분 안에 그 검사를 멈추고 나머지끼리 다시 시작합니다. 쓰기 권한이 있는 작업은 `main`의 스크립트만 실행하고 PR 코드는 읽기 권한만 있는 검사에서 실행합니다.
+
+병합 뒤 코드가 예전 상태로 돌아갔다는 안내를 받으면 표시된 두 커밋 사이의 변경과 PR을 비교합니다. 오래된 메인을 첫 부모로 삼고 더 최신 메인을 이미 포함한 브랜치를 합치면 충돌 없이도 기능이 사라질 수 있습니다. `git diff --stat origin/main...HEAD`에서 의도하지 않은 삭제를 확인합니다. 빠진 동작과 검사만 복원하고 양쪽의 기능을 확인한 뒤 다시 합류합니다.
 
 ### main이 움직였을 때
 
@@ -92,7 +94,7 @@ For example, the flight check advances only after at least ten map updates in th
 
 ### When checks run
 
-In the [PR workflow](ci.yml), `plan` reads only the list of changed files and selects the checks. `build` (build, size, boot, assets, translations) and the selected rendering, flight, UI and feature checks then start together on their own runners. Browser jobs make their own build through the [shared action](../actions/verify/action.yml), which is faster than waiting for another job. Short feature tests join `build`. Longer sets are divided by run time into `tests-1` to `tests-3`. Tests with a frame budget run first and alone in `tests-1`. Folders of review pictures and source data that no check reads are not downloaded. The rest starts from a copy of `main` that Pages saves once a day, so Git fetches only newer files. The verify gate requires every selected check to pass. Targets are five minutes for ordinary and engine PRs and fifteen to twenty for nightly runs. Actual times depend on the runner and changes.
+In the [PR workflow](ci.yml), `plan` reads only the list of changed files and selects the checks. `build` (build, size, boot, assets, translations) and the selected rendering, flight, UI and feature checks then start together on their own runners. Browser jobs make their own build through the [shared action](../actions/verify/action.yml), which is faster than waiting for another job. When `render` already runs and `build` checks both scene cost and memory growth, `render` takes any selected flight buffer and missing people checks after rendering. If there is no render job and all four probes are selected, a UI job covering only the home takes the flight sample after its screen checks. The flight runs alone. Short feature tests join `build`. Longer sets are divided by run time into `tests-1` to `tests-3`. Tests with a frame budget run first and alone in `tests-1`. Folders of review pictures and source data that no check reads are not downloaded. The rest starts from a copy of `main` that Pages saves once a day, so Git fetches only newer files. The verify gate requires every selected check to pass. Targets are five minutes for ordinary and engine PRs and fifteen to twenty for nightly runs. Actual times depend on the runner and changes.
 
 The existing `build` job runs `node scripts/game-skills.mjs --check` before installing dependencies when game skills, the shared skill link (`.agents/skills/koop`), `AGENTS.md`, `CLAUDE.md`, `docs/GAME-SKILLS.md` or `package.json` change. It also checks links and commands in both languages when example files move or disappear. It never runs commands from Markdown.
 
@@ -108,6 +110,8 @@ Join with `node scripts/merge-train.mjs add PR_NUMBER` (or the label `ready to m
 4. If something else was merged into `main` meanwhile, the group that passed stays together and repeats only the checks that see both sides, on the new `main`. If none do, it lands at once.
 
 At most two groups are checked at once to leave runners free. They do not wait for each other. When three or more PRs become ready while a group is checked, they are joined onto that group and checked at once. If the group ahead fails, the result behind it is thrown away, blamed on nobody, and those PRs are joined again. A PR that edits the same lines as an earlier one waits for the next train. A PR from a fork leaves when new commits arrive after the label. PRs that change `.github/` do not board. `node scripts/merge-train.mjs list` shows who is waiting and `node scripts/merge-train.mjs remove PR_NUMBER` leaves. If one leaves during a check, that check stops within a minute and the others start again. The job that can write runs scripts from `main` only. Code from PRs runs in the checks, which can only read.
+
+If the train reports that a merge restored old versions of files, compare the range it gives with your PR. Merging a topic that already contains newer main into an older first parent can lose features without a conflict. Check `git diff --stat origin/main...HEAD` for unexpected removals. Restore the missing behaviour and tests, exercise both features and join again.
 
 ### When main moves
 

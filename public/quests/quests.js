@@ -1,6 +1,7 @@
 // RPG 핵심 루프: 25개 구 탐험 도감, 택시/배달/버스 직업 퀘스트, 사진 미션, S-Map 타임머신
 // 원래 src/quests/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
+import { walletHolder } from '../god/body-selection.js';
 import { levelOf, giftOf } from '../god/levels.js';
 import { lineIcons } from '../ui/line-icons.js';
 import { photoThumbnail } from './photo-thumbnail.js';
@@ -57,24 +58,68 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   }
   const gates = [...(QSTAT.gates || []), ...Dist.TIME_MACHINE_RECONSTRUCTIONS].map(g => { const l = Dist.SEOUL_HERO_LANDMARKS.find(x => x.id === (g.landmarkId ?? g.id)), { lat, lon } = l ?? g, [x, z] = toXZ(lat, lon); return { ...g, lat, lon, x, z, hasHeroModel: !!l }; });
 
-  const obj = (v, fb = {}) => v && typeof v === 'object' ? v : fb, sv = obj(ldJ(SKEY));
-  const state = { xp: +sv.xp || 0, won: +sv.won || 0, visited: obj(sv.visited), jobsDone: obj(sv.jobsDone, { taxi: 0, delivery: 0, bus: 0 }), photos: obj(sv.photos), gates: obj(sv.gates) };
-  if (Array.isArray(sv.orchard)) state.orchard = sv.orchard.slice(0, 12);
-  // A shop can ask for one favour on the way back. Keep just the latest
-  // trip with the player's quest history, independent of a citizen's wallet.
+  const obj = (v, fb = {}) => v && typeof v === 'object' ? v : fb;
   const shopKey = o => [o.x, o.z, o.shop].join(',');
-  // 일의 연속(shift)과 순간이동으로 마친 횟수(jumps, 등급에서 뺀다): 일 횟수처럼 신의 것
-  if (sv.shift?.n > 0 && Number.isFinite(sv.shift.at)) state.shift = { n: sv.shift.n, at: sv.shift.at };
-  state.jumps = obj(sv.jumps);
-  state.career = career.read(sv.career, state.jobsDone); // 열린 직업(jobs/career.js)
-  if (typeof sv.lastMeal === 'string') state.lastMeal = sv.lastMeal;
-  const offer = sv.returnTrip;
-  if (typeof offer?.shop === 'string' && offer.shop && typeof offer.file === 'string' &&
-      [offer.x, offer.z, offer.atX, offer.atZ].every(Number.isFinite)) state.returnTrip = offer;
-  const thumbs = new Map(), save = () => svJ(SKEY, state);
+  const thumbs = new Map(), state = {};
+  let savedWon;
+  // The phone and HUD retain state. Restore in place, clearing optional
+  // entries that disappeared while the other tab was playing.
+  function restore(sv) {
+    for (const key of Object.keys(state)) delete state[key];
+    Object.assign(state, { xp: +sv.xp || 0, won: +sv.won || 0, visited: obj(sv.visited), jobsDone: obj(sv.jobsDone, { taxi: 0, delivery: 0, bus: 0 }), photos: obj(sv.photos), gates: obj(sv.gates) });
+    savedWon = state.won;
+    if (Array.isArray(sv.orchard)) state.orchard = sv.orchard.slice(0, 12);
+    // 일의 연속(shift)과 순간이동으로 마친 횟수(jumps, 등급에서 뺀다): 일 횟수처럼 신의 것
+    if (sv.shift?.n > 0 && Number.isFinite(sv.shift.at)) state.shift = { n: sv.shift.n, at: sv.shift.at };
+    state.jumps = obj(sv.jumps);
+    state.career = career.read(sv.career, state.jobsDone); // 열린 직업(jobs/career.js)
+    if (typeof sv.lastMeal === 'string') state.lastMeal = sv.lastMeal;
+    const offer = sv.returnTrip;
+    // A shop can ask for one favour on the way back. Only the latest
+    // trip belongs to the exploration history.
+    if (typeof offer?.shop === 'string' && offer.shop && typeof offer.file === 'string' &&
+        [offer.x, offer.z, offer.atX, offer.atZ].every(Number.isFinite)) state.returnTrip = offer;
+  }
+  restore(obj(ldJ(SKEY)));
+  function save(data = state) {
+    const ok = svJ(SKEY, data);
+    if (ok !== false) savedWon = data.won;
+    return ok;
+  }
+  function addWon(w, options) {
+    // A round trip through another body can leave the same id but a new
+    // balance. Check on a debit, never in the render or simulation loop.
+    if (w < 0) {
+      // Another citizen may have exactly the same balance.
+      if (!walletHolder()) return false;
+      const latest = ldJ(SKEY);
+      if (Number.isFinite(latest?.won) && latest.won !== savedWon) restore(latest);
+    }
+    const old = state.won, next = old + w;
+    if (!(next >= 0)) return false;
+    if (options?.requireSave) {
+      // The clinic updates its own receipt and needs a definite answer.
+      // A late HUD error cannot reverse a debit that has reached storage.
+      if (save({ ...state, won: next }) === false) return false;
+      state.won = next;
+      try { upHud(true); } catch (e) { console.warn('[quests] wallet HUD', e); }
+    } else {
+      state.won = next; save(); upHud(true);
+    }
+    return true;
+  }
   // 레벨과 경험치, 탐험 기록은 신의 것이고 돈(won)은 지금 깃든 몸의 지갑이다 (public/god/body.js)
-  addEventListener('koop:body-save', event => { if (save() === false) event.preventDefault(); });
-  addEventListener('koop:body', () => { state.won = +obj(ldJ(SKEY)).won || 0; save(); try { upHud(true); } catch {} });
+  function beforeBody(event) {
+    if (save() === false) event.preventDefault();
+  }
+  function afterBody() {
+    // A normal switch flushed shared progress before replacing the wallet.
+    // A rejoin skipped that flush. Neither should write stale quest fields.
+    restore(obj(ldJ(SKEY)));
+    try { upHud(true); } catch {}
+  }
+  addEventListener('koop:body-save', beforeBody);
+  addEventListener('koop:body', afterBody);
 
   function reward(xp, won = 0) {
     const was = levelOf(state.xp);
@@ -1043,9 +1088,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     get dutyNow() { return actM?.duty ? actM : null; },
     side: o => { if (!o && !side) return; side = o || null; if (side) aft = null; if (!o) upHud(true); },
     rank: k => rankOf(direct(k)),
-    jobLook, startExam, state, toggle, startJob, addWon: w => state.won + w >= 0 && (state.won += w, save(), upHud(true), true), startPhoto, capturePhoto, startTimeMachine, toggleTimeMachineEra, visitDistrictAt, update,
+    jobLook, startExam, state, toggle, startJob, addWon, startPhoto, capturePhoto, startTimeMachine, toggleTimeMachineEra, visitDistrictAt, update,
     onTeleport: pos => { visitDistrictAt(pos.x, pos.z); upMark(); upHud(true); },
     stats: () => ({ xp: state.xp, won: state.won, visitedDistricts: nK(state.visited), photosTaken: nK(state.photos), gatesVisited: nK(state.gates), jobsDone: { ...state.jobsDone }, activeKind: actM?.kind || null, timeMachineOn: tmOn }),
-    dispose: () => { request++; cityTok++; D.body.classList.remove(QI[10]); scene.remove(root); [bcn.g, bcn.mat, gateM.g, gateM.mat].forEach(o => o.dispose()); hudEl.remove(); modalEl.remove(); },
+    dispose: () => {
+      globalThis.removeEventListener?.('koop:body-save', beforeBody);
+      globalThis.removeEventListener?.('koop:body', afterBody);
+      request++; cityTok++; D.body.classList.remove(QI[10]); scene.remove(root); [bcn.g, bcn.mat, gateM.g, gateM.mat].forEach(o => o.dispose()); hudEl.remove(); modalEl.remove(); },
   };
 }

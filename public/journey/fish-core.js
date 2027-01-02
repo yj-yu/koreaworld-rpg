@@ -25,6 +25,23 @@ export const FISH = [
   ['메기', 'fresh', [5, 6, 7, 8, 9], [30, 70], 1],
   ['배스', 'fresh', [], [20, 50], 3],
   ['빙어', 'fresh', [12, 1, 2], [7, 13], 3],
+  // Regional bonuses for the shore log. The last field is an exact City
+  // stamp ID pattern. No city on a boat shift or an unnamed bank.
+  // Themes: Hwacheon (visit/east/icefish), Pyeongchang and Bonghwa
+  // festivals, Danyang river fish, east coast sandfish, Hupo, Eogu,
+  // Bieung and Moseulpo. Months, size, odds and nearby towns are game
+  // estimates, not catch reports, fishing permissions or open seasons.
+  ['산천어', 'fresh', [1, 2], [18, 36], 3, /^강원 화천군$/],
+  ['무지개송어', 'fresh', [12, 1, 2], [25, 55], 3, /^(강원 평창군|경기 가평군)$/],
+  ['은어', 'fresh', [7, 8], [12, 24], 3, /^경북 봉화군$/],
+  ['쏘가리', 'fresh', [7, 8, 9, 10], [22, 48], 2, /^(충북 (단양군|충주시)|경북 안동시)$/],
+  ['도루묵', 'sea', [11, 12], [20, 26], 3, /^강원 (고성군|속초시|양양군|강릉시)$/],
+  ['가자미', 'sea', [2, 3, 4, 5], [18, 38], 3, /^(강원 (동해|삼척)시|경북 (울진군|포항시))$/],
+  ['참돔', 'sea', [5, 6, 7, 8, 9, 10], [28, 60], 2, /^경남 (거제|통영)시$/],
+  ['도다리', 'sea', [3, 4, 5], [18, 35], 3, /^(경남 거제시|충남 보령시)$/],
+  ['광어', 'sea', [5, 6, 9, 10], [32, 65], 2, /^(전북 군산시|충남 보령시)$/],
+  ['대방어', 'sea', [11, 12, 1, 2], [85, 105], 1, /^제주 (제주|서귀포)시$/],
+  ['갈치', 'sea', [8, 9, 10, 11], [60, 105], 2, /^(제주 (제주|서귀포)시|전남 여수시)$/],
 ];
 export const WATER_NAME = { sea: '넓은 물', fresh: '민물' };
 
@@ -40,9 +57,15 @@ export function waterKind(isWater, x, z) {
   }
   return 'fresh';
 }
-export const fishIn = (kind, month) => FISH.filter(f => f[1] === kind && (!f[2].length || f[2].includes(month)));
-export function pickFish(kind, month, rnd = () => Math.random()) {
-  const L = fishIn(kind, month), tot = L.reduce((s, f) => s + f[4], 0);
+function available(f, kind, month, city) {
+  return f[1] === kind && (!f[2].length || f[2].includes(month)) &&
+    (!f[5] || (typeof city === 'string' && f[5].test(city)));
+}
+
+export const fishIn = (kind, month, city) => FISH.filter(f => available(f, kind, month, city));
+
+export function pickFish(kind, month, rnd = () => Math.random(), city) {
+  const L = fishIn(kind, month, city), tot = L.reduce((s, f) => s + f[4], 0);
   let r = rnd() * tot;
   for (const f of L) { r -= f[4]; if (r < 0) return f; }
   return L[L.length - 1];
@@ -52,6 +75,7 @@ export function createFishing(saved, rnd = () => Math.random()) {
   if (!saved.fish || typeof saved.fish !== 'object' || Array.isArray(saved.fish)) saved.fish = {};
   const S = saved.fish;
   if (!S.log || typeof S.log !== 'object' || Array.isArray(S.log)) S.log = {};
+  let countedLog, collected;
   // Ignore species from newer saves without erasing them.
   for (const [name] of FISH) {
     const entry = S.log[name];
@@ -71,9 +95,14 @@ export function createFishing(saved, rnd = () => Math.random()) {
     const [name] = f, prev = S.log[name], first = !prev;
     const e = prev || (S.log[name] = { n: 0, best: 0, first: now, city });
     e.n++; const rec = cm > e.best; if (rec) e.best = cm;
-    let n = 0;
-    for (const [species] of FISH) if (S.log[species]) n++;
-    return { first, rec: rec && !first, n };
+    // Import replaces S.log in place on the fishing state, even mid-cast.
+    // Only count known species, and reuse the total for repeat catches.
+    if (first || countedLog !== S.log) {
+      countedLog = S.log;
+      collected = 0;
+      for (const species of FISH) if (countedLog[species[0]]) collected++;
+    }
+    return { first, rec: rec && !first, n: collected };
   }
   // 챔질: 입질 전이면 early(빈 바늘), 입질 BITE_S 안이면 catch, 지나면 late
   function hook(now) {
@@ -81,7 +110,7 @@ export function createFishing(saved, rnd = () => Math.random()) {
     const l = line; line = null;
     if (now < l.bite) return { type: 'early', line: l };
     if (now > l.bite + BITE_S * 1000) return { type: 'late', line: l };
-    const f = pickFish(l.kind, l.month, rnd), cm = Math.round(f[3][0] + rnd() * (f[3][1] - f[3][0]));
+    const f = pickFish(l.kind, l.month, rnd, l.city), cm = Math.round(f[3][0] + rnd() * (f[3][1] - f[3][0]));
     return { type: 'catch', line: l, name: f[0], cm, ...land(f, cm, now, l.city) };
   }
   // 폴(또는 프레임)마다: 입질 시작이면 bite, 입질을 놓치면 late, 너무 오래면 끝

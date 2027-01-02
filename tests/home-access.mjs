@@ -5,11 +5,77 @@ import { parseGlbGeometries } from '../src/glb-lite.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { interruptVisitors, visitor } from '../public/lib/visitor.js';
 import { familyAhead, homeArrival, homeControls, homeFamilySeats, homeGeometry, homeHit, homeKitchen, homeEffects } from '../public/home/home.js';
+import { unpack } from '../public/lib/groceries.js';
 import { setTable } from '../public/home/meal.js';
 
 const catalog = JSON.parse(readFileSync(new URL('../public/data/life-ui.json', import.meta.url)));
 const ITEMS = Object.fromEntries(catalog.items.map(row => [row[0], row]));
 const { build, fabrics } = homeGeometry(THREE, ITEMS, () => new THREE.MeshBasicMaterial());
+
+// Use the amount paid, including repeated purchases and a won that
+// cannot be divided evenly. A different body or host keeps their food.
+{
+  const npc = {life:{n:{uuid:'shopper'}}};
+  const state = {}, world = 'a', bills = [];
+  const G = {manifest:{worldId:world}, life:{state}, npc:()=>npc};
+  const home = {x:15,z:-70,type:'studio'};
+  const buy = items => unpack(state, world, 'shopper', items);
+  const price = catalog.cookCost;
+  const kitchen = () => homeKitchen(G, home);
+  assert.equal(buy([['다른 물건', 8000]]), false);
+  assert.equal(state.groceries, undefined);
+  const milk = ['우유 1L', 3001];
+  buy([milk, ['두부 한 모', 1500]]);
+  const stored = JSON.stringify(state);
+  assert.equal(homeKitchen(G, null).quote(price).cost, price);
+  npc.life.n.uuid = 'other';
+  assert.equal(kitchen().quote(price).cost, price);
+  npc.life.n.uuid = 'shopper';
+  G.manifest.worldId = 'b';
+  assert.equal(kitchen().quote(price).cost, price);
+  G.manifest.worldId = world;
+  const k = kitchen(), cook = (offer = k.quote(price)) => k.cook(() => true, {}, offer, () => {});
+  assert.equal(k.quote(price).cost, price - 600);
+  G.ensureQuests = async () => ({addWon:() => false});
+  assert.equal(await cook(), 'funds');
+  assert.equal(JSON.stringify(state), stored);
+  G.ensureQuests = async () => ({addWon:n => bills.push(n)});
+  const pending = cook();
+  buy([milk]);
+  assert.equal(await pending, undefined, 'do not consume a replacement basket');
+  assert.deepEqual(bills, []);
+  assert.deepEqual(state.groceries.food, [['milk',10,6002],['tofu',1,1500]]);
+  for (let i = 0; i < 11; i++) {
+    assert.equal((await cook()).paid, true);
+    const back = homeKitchen({...G,life:{state:JSON.parse(JSON.stringify(state))}}, home);
+    assert.equal(back.ingredient, i === 1 ? 'tofu' : 'milk');
+    assert.equal(back.quote(price).cost, 0);
+    const ready = k.quote(price);
+    assert.equal((await cook(ready)).paid, false);
+    k.eat();
+    assert.equal(await cook(ready), undefined);
+    assert.equal(bills.length, i + 1);
+  }
+  assert.equal(state.groceries, undefined);
+  assert.equal(bills.reduce((a, b) => a - b, 0), 11 * price - 6002 - 1500);
+  assert.equal(k.quote(price).cost, price);
+  // From an empty pantry, a delivery while at the stove also changes the quote.
+  const empty = k.quote(price);
+  const before = bills.length;
+  const waiting = cook(empty);
+  buy([['두부 한 모', 1500]]);
+  assert.equal(await waiting, undefined, 'do not charge the full price after a delivery');
+  assert.equal(bills.length, before);
+  assert.deepEqual(state.groceries.food, [['tofu', 1, 1500]]);
+  assert.equal((await cook()).paid, true);
+  assert.equal(bills.at(-1), -1500);
+  k.eat();
+  assert.equal(state.groceries, undefined);
+  state.groceries = {world, actor:'shopper', food:[[], null, ['rice',-5,5000], ['rice',100,NaN]]};
+  assert.equal(k.quote(price).cost, price);
+  buy([['계란 한 판(30구)',8000], ['라면 5개 묶음',4500], ['사과 한 봉지',10000], ['쌀 10kg',35000]]);
+  assert.deepEqual(state.groceries.food, [['eggs',15,8000],['noodles',5,4500],['apple',5,10000],['rice',100,35000]]);
+}
 
 {
   const use = homeEffects(catalog);
@@ -29,7 +95,7 @@ const { build, fabrics } = homeGeometry(THREE, ITEMS, () => new THREE.MeshBasicM
   const G = { st: {}, manifest: { worldId: 'seoul' }, npc: () => npc, life: { state: {} } };
   const home = { x: 32, z: 49, type: 'studio' }, kitchen = homeKitchen(G, home);
   const plates = {}, cost = catalog.cookCost, bills = [], entries = [];
-  const serve = (k = kitchen, meal = plates) => k.cook(visitor({ G: () => G }), meal, cost, () => entries.push(k.ready()));
+  const serve = (k = kitchen, meal = plates) => k.cook(visitor({ G: () => G }), meal, k.quote(cost), () => entries.push(k.ready()));
   let release;
   G.ensureQuests = () => new Promise(resolve => { release = () => resolve({ addWon: n => bills.push(n) }); });
   const original = G.life.state;
@@ -271,6 +337,14 @@ function sharedDinner(built) {
   let freed = 0;
   for (const resource of [m, m.geometry, m.material]) resource.addEventListener('dispose', () => freed++);
   table.clear();
+  const meals = new Set();
+  for (const ingredient of ['milk', 'apple', 'eggs', 'tofu', 'rice', 'noodles', undefined]) {
+    const dish = setTable(THREE, { ...room, kitchen: {ingredient} });
+    assert.equal(dish.mesh.count, single);
+    meals.add(dish.mesh.instanceColor.array.slice(0, 63).join());
+    dish.clear();
+  }
+  assert.equal(meals.size, 7, 'the shared side dish should show the ingredient used');
   assert.equal(table.pose, null);
   assert.equal(freed, 3);
   assert.equal(room.scene.children.length, 0);

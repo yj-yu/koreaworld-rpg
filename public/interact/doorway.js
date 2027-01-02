@@ -29,7 +29,11 @@ export function* orderShaders(renderer, stage, camera, layer, guests = [], crowd
   const eye = camera.clone(false), seen = new Set(); eye.layers.set(layer);
   const order = o => { renderer.compile({ traverse: f => f(o), traverseVisible() {}, layers: o.layers }, eye, stage.scene); for (const m of [].concat(o.material)) materials.add(m); };
   for (const root of [stage.scene, ...guests]) {
-    const parts = []; root?.traverseVisible(o => { if (o.isMesh || o.isSprite || o.isPoints || o.isLine) parts.push(o); });
+    const parts = [];
+    root?.traverseVisible(o => {
+      if (o.isMesh || o.isSprite || o.isPoints || o.isLine) parts.push(o);
+      if (o.userData?.nextTray) parts.push(o.userData.nextTray);
+    });
     for (const o of parts) {
       // One material can need several programs: for a plain mesh, an instanced one, one with a colour for each copy
       const key = [].concat(o.material).map(m => m.uuid).join() + !!o.isInstancedMesh + !!o.instanceColor + !!o.isSkinnedMesh; if (seen.has(key)) continue; seen.add(key);

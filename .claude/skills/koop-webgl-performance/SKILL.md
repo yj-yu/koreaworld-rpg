@@ -9,6 +9,10 @@ description: Measure and reduce KO-OP WebGL frame cost, streaming stalls, upload
 
 ## 한국어
 
+WebGPU 유리 반사나 가느다란 난간이 사라지면 `node tests/webgpu-hooks.mjs --target --frames`로 확인한다. 같은 장면을 `node tests/webgpu-hooks.mjs --gl --frames`로 비교한다. 이전 물체의 잔상, 그리기 직전 호출과 늦게 도착한 텍스처도 여기서 검사한다.
+
+WebGPU 그림자가 어긋나거나 간판 글자가 깨지면 `node tests/webgpu-hooks.mjs --target --models`와 `node tests/webgpu-hooks.mjs --gl --models`를 비교한다. 제한 시간에 걸리면 마지막으로 끝난 항목과 그다음 항목을 구분한다. 예를 들어 `bent` 다음은 `points`다. 어댑터가 없어 건너뛴 실행은 통과로 세지 않는다.
+
 비행 중 FPS가 낮으면 `npm run perf -- --flight-only`로 프레임 시간과 GPU 업로드를 측정한다. 버전, 좌표, 카메라 방향, 이동 경로, 품질, 화면 크기, 기기와 렌더러를 고정한다. 처음 로드한 구간과 다시 지나는 구간은 따로 비교한다.
 
 휴대폰 메모리 문제는 `node tests/phone-memory.mjs`로 버퍼 크기와 텍스처 압축을 확인한다. 압축 목록에서 `wide`만 빠지면 `public/lib/tex-pack.js`의 작업이 30초 뒤에도 남았는지 `stats.waiting()`으로 확인한다. 같은 브라우저에서 이 검사만 다시 실행하고, 생략된 항목과 시간 초과를 구분해 기록한다.
@@ -27,11 +31,17 @@ description: Measure and reduce KO-OP WebGL frame cost, streaming stalls, upload
 
 첫 실행을 줄일 때는 변경 전후 같은 Node 버전으로 `npm run perf:quick`을 실행한다. `tests/perf-budget.mjs`의 Entry + modulepreload에서 HTML이 요청하는 JS 개수와 압축 바이트를 읽는다. 시작 파일이 작아져도 공통 파일이 커질 수 있다. 워커를 포함하는 부팅 예산과 전체 JS도 대조하고 `npm run smoke`로 첫 이동을 확인한다. 파일 개수만으로 로딩 시간이 줄었다고 판단하지 않는다.
 
+데이터 절약 모드에서 시작을 눌러도 차가 늦게 뜨면 `node tests/first-files-return.mjs`로 `public/app-ext/first-files.js`가 누르기 전과 후에 도착하는 경우를 비교한다. 시작 전에는 거리 파일을 추가로 받지 않는다. 시작 단추가 이미 비활성화됐다면 다음 클릭을 기다리지 않고 사람과 차의 파일만 한 번 준비한다.
+
 `scripts/boot-smoke.mjs`에서 제한 시간을 넘기면 게임 시작, W키 누르기, 키 떼기, 휴대폰 저장 위치 복귀 중 어디서 멈췄는지 기록한다. 로딩 비율과 `__game.worldFrames`가 함께 움직이는지 본다. 진단 중 나중에 성공했어도 원래 시간 초과를 기록하고, 같은 커밋의 원격 검사와 구분한다.
 
 평양 모바일 로딩 85%에서 멈추거나 W 키를 떼도 진행이 없으면 같은 빌드에서 `BOOT_TRACE=1 npm run smoke`를 실행한다. `phone`과 `desktop`을 나눠 마지막 두 `[load]` 줄을 비교한다. `world`가 늘고 `draw`가 그대로라면 로딩 화면 뒤에서 그림을 건너뛸 수 있다. `inFlight`와 `queued`가 0이어도 `work`가 남거나 `cars`, `npc`가 아직 준비되지 않을 수 있다. `public/ui/arrive.js`의 종료 조건을 확인한다. `[walk]`는 W 키 상태를 다음 월드 프레임에서 확인했을 때 찍힌다.
 
 ## English
+
+WebGPU hooks for glass reflections or disappearing thin rails belong to `node tests/webgpu-hooks.mjs --target --frames`. Compare the same scene with `node tests/webgpu-hooks.mjs --gl --frames`. This group also checks trails, callbacks before a draw and late textures.
+
+For broken WebGPU shadows or sign letters, compare `node tests/webgpu-hooks.mjs --target --models` with `node tests/webgpu-hooks.mjs --gl --models`. On a timeout, separate the last completed sample from the next one. For example, `points` runs after `bent`. Report a missing adapter as a skipped run.
 
 For low FPS while flying, use `npm run perf -- --flight-only` to measure frame times and GPU uploads. Pin the build, coordinates, camera, route, quality, viewport, device and renderer. Compare first visits and warm returns separately.
 
@@ -50,6 +60,8 @@ Run `node --expose-gc scripts/north/profile-tiers.mjs` on both revisions with th
 If the crowd returns but the player is missing, change the profile in `public/avatar/avatar.js` during the retry delay. Run `node tests/avatar-recovery.mjs` to check that a late result cannot remove a replacement and only the latest profile is worn on recovery. With a build containing the model packs, run `node scripts/people-check.mjs missing` to check real recovery too.
 
 For startup changes run `npm run perf:quick` on both revisions with the same Node version. In `tests/perf-budget.mjs`, Entry + modulepreload reports JS files requested by the HTML and their gzip bytes. A smaller entry can hide a larger shared chunk. Compare the boot budget including workers and total JS too. Check first movement with `npm run smoke`. A count of requests cannot establish elapsed load time.
+
+If cars arrive late in data saver mode, run `node tests/first-files-return.mjs`. Load `public/app-ext/first-files.js` both before and after pressing Start. Check for no extra street downloads before the press. Once the press disables the button, the people and car files should start once without waiting for a second click.
 
 For a timeout in `scripts/boot-smoke.mjs` identify the stage that stopped progressing. Check startup, W press, W release and mobile location recovery separately. Compare the loading percentage with `__game.worldFrames`. Keep the original timeout in the report even if a diagnostic run eventually finishes. Give the remote result for the same commit separately.
 
@@ -78,8 +90,13 @@ The flight memory test reads `dist`. When `flight-waste.mjs` is selected, build 
 | Buffers left by flight / 비행 뒤 남는 버퍼 | `node scripts/ci-tests.mjs only flight-waste.mjs` |
 | Render budgets / 렌더링 예산 | `npm run perf -- --render-only` |
 | Flight and uploads / 비행과 업로드 | `npm run perf -- --flight-only` |
+| Signal clearance and setup / 신호등과 차량 준비 | `npm run shaders`, `node tests/road-graph-size.mjs`, `node scripts/bench-traffic-setup.mjs` |
 | Prop contact cost / 소품 발판 비용 | `node scripts/bench-street-tops.mjs` |
 | Repeated travel / 반복 이동 | `node tests/memory-growth.mjs` |
+
+`src/traffic/road-graph.js`에서 차량 준비가 느리거나 신호등이 차도에 서면 먼저 좁은 구역의 조각 수와 긴 도로의 좌표 위치가 16비트를 넘는 경우를 검사한다. 비교할 때는 신뢰하는 두 작업 폴더에서 `npm run shaders`를 실행하고 `node scripts/bench-traffic-setup.mjs` 뒤에 기존 폴더 경로를 붙인다. 현재 지도에서 신호등과 정류장, 차도 중앙과 여유 폭 양쪽의 판정을 대조한다. 전체 생성 시간과 가장 긴 작업 구간은 CPU 시간이다. 실제 시작 시간은 같은 기기에서 따로 잰다.
+
+For slow traffic setup or signals in the road, check `src/traffic/road-graph.js` for counts in a dense cell and coordinate offsets on a long road that exceed 16 bits. In two trusted checkouts run `npm run shaders`, then append the baseline path to `node scripts/bench-traffic-setup.mjs`. It uses the current checkout's map to compare signals, stops and clearance at road centres and on both sides of the margin. Total build time and the longest step measure CPU work. Measure actual startup on the same device separately.
 
 보행 측정 명령 끝에 비교할 로컬 작업 폴더를 붙이면 양쪽에서 같은 경로를 걷는다. 신뢰하는 코드만 사용한다. 발, 머리, 손잡이 결과를 대조한 뒤 지붕 수별로 중앙값을 본다. 소품이 드문 곳과 잦은 재배치도 확인한다.
 

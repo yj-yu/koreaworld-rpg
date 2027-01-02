@@ -1,5 +1,6 @@
 import { open as openPlace, roomId, friends, seatedAt } from '../online/place.js';
 import { visitor } from '../lib/visitor.js';
+import { unpack } from '../lib/groceries.js';
 import { marketShelves, regularAt } from './market-stock.js';
 import { createFriendsTable } from './friends-table.js';
 import { loadRoom } from '../ui/room-transition.js';
@@ -390,8 +391,12 @@ export async function createCityInteract(g) {
     if (okMsg) g.toast(okMsg, tell); // tell: 큰돈이라 메시지를 줄여도 보인다 (ui/messages.js)
     if (q.addWon && n > 0 && receipt) {
       if (receipt[0] === 'conv' && receipt[1].includes(umbrellaItem)) umbrella.paid();
-      if (receipt[0] === inside?.c.sk && inside.c.name === shopName)
-        regularAt(globalThis.__game, owner, inside.c, J)?.paid(receipt[1]);
+      const G = globalThis.__game;
+      const food = receipt[0] === 'mart' && unpack(G?.life?.state, G?.manifest?.worldId,
+        owner ? owner.n?.uuid : 'me', receipt[3]);
+      const regular = receipt[0] === inside?.c.sk && inside.c.name === shopName &&
+        regularAt(G, owner, inside.c, J)?.paid(receipt[1]);
+      if (food && !regular) G.life.save?.();
       paid?.('paid'); claim?.(receipt[0],receipt[1],shopName,n);
       const feed = globalThis.__game?.nationsim;
       if (feed && receipt[1].some(name => isMeal(receipt[0],name))) feed.observe?.('meal');
@@ -929,7 +934,7 @@ export async function createCityInteract(g) {
     const t = inside && (!active || active.shop) && kind === inside.c.sk && live(), r = inside;
     if (t) { // over the counter: the rest goes on without the panel
       if (t.busy) return true; if (t.pending) { g.toast(globalThis.__i18n?.tr?.(T.waitMeal) ?? T.waitMeal); return true; }
-      const paid = (extra, valid, record = ticket) => pay(n + (extra || 0), fmt(T.paid, { i: icon, name, n: (n + (extra || 0)).toLocaleString() }), () => (!valid || valid()) && (!active || active.check()), [kind, [name], label], record), goods = J.shelf[r.room.kind] || r.room.kind === 'bakery';
+      const paid = (extra, valid, record = ticket) => pay(n + (extra || 0), fmt(T.paid, { i: icon, name, n: (n + (extra || 0)).toLocaleString() }), () => (!valid || valid()) && (!active || active.check()), [kind, [name], label, kind === 'mart' ? [[name, n]] : null], record), goods = J.shelf[r.room.kind] || r.room.kind === 'bakery';
       if (r.room.kind === 'cafe' || r.room.kind === 'ski') {
         // 계산대에서는 아직 자리가 없다. 실제 결제한 그 잔이 탁자에 놓여야 기존 자리 장부에 남는다.
         const owner = g.npc?.()?.life, id = owner?.n?.uuid, world = window.__game?.manifest?.worldId;
@@ -951,7 +956,7 @@ export async function createCityInteract(g) {
       }).then(ok => { if (ok) { checkDone(name); drank(name); if (fx) later(fx, icon, undefined, at, ticket); } });
       return true;
     }
-    const ok = await pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() }), active && cardCheck(active), [kind, [name], label], ticket, active?.short);
+    const ok = await pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() }), active && cardCheck(active), [kind, [name], label, kind === 'mart' ? [[name, n]] : null], ticket, active?.short);
     if (ok) { checkDone(name); drank(name); }
     if (ok && fx) later(fx, icon, undefined, at, ticket);
     return ok;
@@ -1410,7 +1415,7 @@ export async function createCityInteract(g) {
       if (k === 'car') rows.push([T.carAsk, null, () => { g.toast(T.carTip); return true; }]); // 자동차관리법 정기검사(비사업용 승용 4년 뒤 2년마다, 지연 과태료 4만 원부터)
       if (k === 'cycle') rows.push([T.cycleAsk, null, () => { g.toast(T.cycleTip); return true; }]); // 도로교통법: 자전거 안전모(2018, 벌칙 없음), 개인형 이동장치 면허와 안전모(2021-05)
       if (k === 'mobile') rows.push([T.mobileAsk, null, () => { g.toast(T.mobileTip); return true; }]); // 단말기유통법 폐지(2025-07-22) 뒤 지원금과 선택약정 25 %
-      if (c.inRoom && basket.length) { const w = basket.reduce((a, b) => a + b[1], 0), n = basket.length; rows.unshift([fmt(T.basketPay, { n }), w, () => pay(w, fmt(T.basketPaid, { n, w: w.toLocaleString() }), cardCheck(offer), [k, basket.map(t => t[0]), c.name]).then(ok => { if (ok) { basket = []; if (k !== 'stat' && k !== 'mart') setTimeout(() => effect({ book: 'read', flower: 'gift', pharm: 'heal' }[k] || 'eat', c.icon), 1500); } return ok; })]); }
+      if (c.inRoom && basket.length) { const w = basket.reduce((a, b) => a + b[1], 0), n = basket.length; rows.unshift([fmt(T.basketPay, { n }), w, () => pay(w, fmt(T.basketPaid, { n, w: w.toLocaleString() }), cardCheck(offer), [k, basket.map(t => t[0]), c.name, basket.slice()]).then(ok => { if (ok) { basket = []; if (k !== 'stat' && k !== 'mart') setTimeout(() => effect({ book: 'read', flower: 'gift', pharm: 'heal' }[k] || 'eat', c.icon), 1500); } return ok; })]); }
       if (k === 'conv') rows.push(atm(), ['💳 ' + T.charge, null, async () => { g.toast(fmt(T.chargeMsg, { n: balance(await g.quests()).toLocaleString() })); }]);
       // Offer last time's drink only if it is still on today's menu.
       const drink = k === 'cafe' && c.inRoom && seatAt && inside?.people?.usual?.();
@@ -1697,7 +1702,7 @@ export async function createCityInteract(g) {
     t.sale({
       items: cart.slice(),
       confirm: (bag, current, approved) => pay(w + bag, fmt(T.basketPaid, { n, w: (w + bag).toLocaleString() }),
-        () => current() && offer.check(), [r.c.sk, names, r.c.name], () => { approved(); empty(); })
+        () => current() && offer.check(), [r.c.sk, names, r.c.name, cart.slice()], () => { approved(); empty(); })
     }).then(ok => { if (ok && same()) { empty(); goodsFx(names, r); } });
   }
   // What a purchase does for the one who made it, once, by what it is

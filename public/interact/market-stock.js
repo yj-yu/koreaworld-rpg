@@ -36,6 +36,7 @@ export function regularAt(G, owner, shop, J) {
       if (recent[0]?.[0] === key && recent[0][1] === item) return;
       sv.shopPicks = [[key, item], ...recent.filter(([at]) => at !== key).slice(0, 7)];
       G.life.save?.();
+      return true;
     }
   };
 }

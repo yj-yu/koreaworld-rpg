@@ -84,7 +84,14 @@ export function createStreetTrees({ THREE }, scene) {
   group.name = 'street-trees';
   let dead = 0, kit = null, near = null, cx = NaN, cz = NaN;
   const pools = {}, seen = {};
-  const pending = [];
+  const pending = [], owned = new Set(), swaps = new Map();
+  // The streamer owns the pools. Undo our swaps when it replaces a pool or the scene goes away.
+  function replace(key, object, name, value) {
+    swaps.get(key)?.();
+    const original = object[name];
+    object[name] = value;
+    swaps.set(key, () => { if (object[name] === value) object[name] = original; });
+  }
 
   const attribute = (array, size, normalized) => new BufferAttribute(array, size, normalized);
   // positions as fractions of the tree height, as the pool matrices expect
@@ -102,7 +109,7 @@ export function createStreetTrees({ THREE }, scene) {
     g.setAttribute('aNear', attribute(new Uint8Array(uv.length / 2), 1));
     g.setIndex(attribute(part.index, 1));
     g.computeBoundingSphere();
-    return g;
+    owned.add(g); return g;
   }
   function detailed({ wood, sprays }, high, season, species, tint, bare) {
     const n = wood.position.length / 3, m = sprays.position.length / 3, join = (Type, a, b) => { const o = new Type(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
@@ -124,7 +131,7 @@ export function createStreetTrees({ THREE }, scene) {
     g.userData.treeBox = { x, y, z };
     g.setAttribute('aBark', attribute(new Uint8Array(n + m).fill(1, 0, n), 1));
     g.setIndex(attribute(join(n + m > 65535 ? Uint32Array : Uint16Array, wood.index, sprays.index.map(i => i + n)), 1));
-    return g;
+    owned.add(g); return g;
   }
 
   // Bark and bare twigs let no sun through. With the leaf light of the crown material they turned yellow.
@@ -139,14 +146,14 @@ export function createStreetTrees({ THREE }, scene) {
     if (plain.has(crown)) return;
     const hook = crown.onBeforeCompile, key = crown.customProgramCacheKey();
     plain.set(crown, [hook, key]);
-    crown.onBeforeCompile = (s, renderer) => {
+    replace('pineShader', crown, 'onBeforeCompile', (s, renderer) => {
       hook.call(crown, s, renderer);
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor=texture2D(map,vMapUv,-1.5);sampledDiffuseColor.a=clamp((sampledDiffuseColor.a-.15)*1.3,0.,1.);diffuseColor*=sampledDiffuseColor;')
         .replace('1.+.42*smoothstep(.002,.022,shrunk)+2.2*', '1.+')
         .replace('float thin=', 'float thin=.2*').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular*=.12;');
-    };
-    crown.customProgramCacheKey = () => key + '-pool-needles';
+    });
+    replace('pineKey', crown, 'customProgramCacheKey', () => key + '-pool-needles');
     crown.needsUpdate = true;
   }
 
@@ -208,7 +215,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
       s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '').replace('#include <alphatest_fragment>', '');
     };
     m.customProgramCacheKey = () => 'street-tree-shadow';
-    mesh.customDepthMaterial = m;
+    mesh.customDepthMaterial = m; owned.add(m);
     mesh.castShadow = true;
     let drawn = 0;
     mesh.onBeforeShadow = () => { g.setDrawRange(0, count); drawn = mesh.count; mesh.count = (castAll ? mesh.userData.all : mesh.userData.cast) ?? drawn; };
@@ -217,57 +224,78 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
 
   // Pictures arrive as flipped bitmaps, so an upload is a plain copy, and the bitmap goes once it is on the GPU. The atlas is too large to
   // copy within a frame (16 MB) and goes up one cell at a time. If the browser takes the GPU context away, everything is fetched again.
-  const work = treeWork(), refill = [], file = name => base + 'textures/' + name + '.webp';
+  const work = treeWork(), refill = new Map(), file = name => base + 'textures/' + name + '.webp';
   const breathe = () => new Promise(r => setTimeout(r, 16));
-  async function texture(name, srgb) {
+  let surface = null, turn = 0;
+  const again = () => {
+    turn++;
+    for (const fill of refill.values()) fill().catch(() => {});
+  };
+  const listen = () => { if (!surface) (surface = G()?.renderer?.domElement)?.addEventListener('webglcontextrestored', again); };
+
+  // A restore during decoding can use the pictures already on their way.
+  async function watch(t, fill) {
+    let loading;
+    const start = () => loading ||= fill().finally(() => { loading = null; });
+    refill.set(t, start); listen();
+    try { await start(); return t; }
+    catch (e) { if (refill.delete(t)) t.dispose(); throw e; }
+  }
+  function texture(name, srgb) {
     const t = new THREE.CanvasTexture();
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8; t.flipY = false;
-    const fill = async () => {
+    return watch(t, async () => {
+      if (t.onUpdate) return; // still waiting for its first visible frame
       const img = await work.run('picture', file(name));
+      if (dead) { img.close(); return; }
       t.dispose(); // after a lost context three made an empty one from the closed bitmap
       t.image = img; t.needsUpdate = true;
       t.onUpdate = () => { t.onUpdate = null; img.close(); };
-      if (dead) t.onUpdate();
-    };
-    refill.push(fill); listen(); await fill(); // the context may go while the first fill is still running
-    return t;
+    });
   }
-  async function twigAtlas(season) {
+  function twigAtlas(season) {
     const t = Object.assign(new THREE.DataTexture(null, 2048, 2048, THREE.RGBAFormat), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, flipY: false,
       magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
     t.source.dataReady = false; t.needsUpdate = true;
-    let turn = 0;
-    const fill = async () => {
-      const mine = ++turn;
-      const cells = await work.run('cells', file('street_twigs'), season), at = new THREE.Vector2(), renderer = G()?.renderer;
+    // A cell goes up in four strips of 128 rows, one per pause: a whole 512 px cell held a phone frame for up to 15 ms.
+    const STRIP = 128, cut = (img, y) => globalThis.createImageBitmap ? createImageBitmap(img, 0, y, 512, STRIP, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => null) : null;
+    async function upload(cells, renderer, mine) {
+      const at = new THREE.Vector2();
       t.generateMipmaps = true;
-      if (!dead && mine === turn) renderer?.initTexture(t); // empty, with room for the small mips
-      // A cell goes up in four strips of 128 rows, one per pause: a whole 512 px cell held a phone frame for up to 15 ms.
-      const STRIP = 128, cut = (img, y) => globalThis.createImageBitmap ? createImageBitmap(img, 0, y, 512, STRIP, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => null) : null;
+      renderer.initTexture(t); // empty, with room for the small mips
       for (const [i, img] of cells.entries()) {
-        for (let y = 0; y < 512 && renderer && !dead && mine === turn; y += STRIP) { // a newer fill starts again from the first cell
-          const part = await cut(img, y), whole = !part; // no cutting here: the whole cell at once, as before
-          if (dead || mine !== turn) { part?.close(); break; }
+        for (let y = 0; y < 512; y += STRIP) {
+          if (dead || mine !== turn) return;
+          const part = await cut(img, y), whole = !part;
+          if (dead || mine !== turn) { part?.close(); return; }
           const cell = new THREE.CanvasTexture(part || img);
-          cell.colorSpace = t.colorSpace; cell.flipY = false; cell.generateMipmaps = false;
-          t.generateMipmaps = i === 15 && (whole || y + STRIP >= 512); // the small mips once, after the last strip of the last cell
-          renderer.copyTextureToTexture(cell, t, null, at.set(i % 4 * 512, (3 - (i >> 2)) * 512 + (whole ? 0 : y)));
-          cell.dispose(); part?.close();
+          try {
+            cell.colorSpace = t.colorSpace; cell.flipY = false; cell.generateMipmaps = false;
+            t.generateMipmaps = i === 15 && (whole || y + STRIP >= 512);
+            renderer.copyTextureToTexture(cell, t, null, at.set(i % 4 * 512, (3 - (i >> 2)) * 512 + (whole ? 0 : y)));
+          } finally { cell.dispose(); part?.close(); }
           await breathe();
           if (whole) break;
         }
-        img.close();
+        img.close(); cells[i] = null;
       }
-      if (!dead && mine === turn) renderer?.texPack?.sheet?.(t).catch(e => console.warn('Twigs not packed', e)); // a quarter of the memory on phones
-    };
-    refill.push(fill); listen(); await fill(); // the context may go while the first fill is still running
-    return t;
+    }
+    return watch(t, async () => {
+      while (!dead) {
+        const cells = await work.run('cells', file('street_twigs'), season), mine = turn, renderer = G()?.renderer;
+        try {
+          if (!dead && renderer) await upload(cells, renderer, mine);
+        } finally {
+          for (const img of cells) img?.close();
+        }
+        if (mine !== turn) continue; // restart an interrupted copy after releasing the old cells
+        if (!dead) renderer?.texPack?.sheet?.(t).catch(e => console.warn('Twigs not packed', e));
+        return;
+      }
+    });
   }
-  let surface = null;
-  const again = () => refill.forEach(fill => fill().catch(() => {}));
-  const listen = () => { if (!surface) (surface = G()?.renderer?.domElement)?.addEventListener('webglcontextrestored', again); };
 
   // The streamer's pools appear with the first tile that holds a tree.
   function findPools() {
@@ -298,18 +326,20 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
         await breathe();
         if (dead) return;
       }
-      crown.map = atlas;
+      replace(crown, crown, 'map', atlas);
       Object.assign(kit, made);
     };
     // Twigs and bark of a species come when its first tree stands in the loaded streets.
     grow = async species => {
       if (!kit[species]) await dress(CROWNS.find(list => list.includes(species)));
+      if (dead) return;
       const head = headOf(species);
       const grown = await Promise.all((low ? [null, 'street'] : ['close', 'avenue']).map(level => level && work.run('grow', form(species), level, bare)));
+      if (dead) return;
       const [skin, relief] = await (barks[BARK[species]] ||= Promise.all([texture('bark_' + BARK[species], true), texture('bark_' + BARK[species] + '_n')]));
       if (dead) return;
       const { C, T, crown, tint } = kit[species], m = bark(crown, skin, relief, species === 'pine', season.k === 'bare');
-      m.map = atlas; m.shadowSide = 1; // back faces, or the thicker wood would shade its own bark
+      m.map = atlas; m.shadowSide = 1; owned.add(m); // back faces, or the thicker wood would shade its own bark
       const meshes = [];
       for (const [l, parts] of grown.entries()) {
         if (!parts) { meshes.push(null); continue; }
@@ -320,7 +350,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
         im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true;
         woodShadow(im, parts.wood.index.length, head.high);
         im.name = 'street-tree-' + species + '-' + ['close', 'street'][l];
-        group.add(im); meshes.push(im);
+        group.add(im); meshes.push(im); owned.add(im);
       }
       kit[species].meshes = meshes;
       // Both detailed levels share one material. The add hook may have
@@ -340,7 +370,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
     const species = !growing && SPECIES.find(s => pools[s + 'C'] && pools[s + 'T'] && !asked.has(s));
     if (!species) return;
     asked.add(species); growing = true;
-    grow(species).catch(e => console.warn('street trees', species, e)).then(() => { growing = false; cx = NaN; });
+    grow(species).catch(e => { if (!dead) console.warn('street trees', species, e); }).then(() => { growing = false; cx = NaN; });
   }
   const lowSpec = () => !!G()?.mobile?.lowSpecActive || new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 
@@ -529,8 +559,8 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
         view = views[slot] = twin(im, Math.max(least, rows.length * 1.5 | 0));
         view.name = 'street-tree-pool-' + slot;
         let kept = 0;
-        im.onBeforeRender = () => { kept = im.count; if (views[slot].visible) im.count = 0; };
-        im.onAfterRender = () => { im.count = kept; };
+        replace(slot + 'before', im, 'onBeforeRender', () => { kept = im.count; if (views[slot].visible) im.count = 0; });
+        replace(slot + 'after', im, 'onAfterRender', () => { im.count = kept; });
       }
       if (!(same && view.filled)) fill(view, a, rows);
       view.filled = true;
@@ -569,6 +599,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
   const before = scene.onBeforeRender;
   function prepare(renderer, target, camera, ...rest) {
     before?.call(this, renderer, target, camera, ...rest);
+    if (dead) return;
     if (camera !== G()?.camera) away = true; // the counts are for another camera until inView has run again
     if (camera !== G()?.camera) count('all');
     for (const slot in views) views[slot].visible = false;
@@ -595,7 +626,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
     for (const species of SPECIES) for (const half of ['C', 'T']) {
       const slot = species + half, im = pools[slot];
       if (!im || !kit[species]) continue;
-      if (im.geometry !== kit[species][half]) im.geometry = kit[species][half];
+      if (im.geometry !== kit[species][half]) replace(slot, im, 'geometry', kit[species][half]);
       if (half === 'C' && seen[slot] !== im.instanceMatrix.version) { seen[slot] = im.instanceMatrix.version; changed = true; }
     }
     if (changed) sort(focus);
@@ -610,6 +641,7 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
   const after = scene.onAfterRender;
   function restore(renderer, ...rest) {
     after?.call(this, renderer, ...rest);
+    if (dead) return;
     if (renderer?.drawsLists === undefined) return;
     count('all');
     for (const slot in views) views[slot].visible = false;
@@ -622,22 +654,34 @@ if(wood)totalEmissiveRadiance*=clamp(diffuseColor.rgb/.1,.25,1.5);`);
     clearInterval(start);
     const trunk = SPECIES.map(s => pools[s + 'T']).find(Boolean).material;
     near = trunk.userData.near;
-    if (near) load(trunk).catch(e => console.warn('street trees', e));
+    if (near) load(trunk).catch(e => {
+      if (dead) return;
+      trees.dispose(); // the other half of a failed book / picture pair can still be in flight
+      console.warn('street trees', e);
+    });
   }, 1000);
 
-  return {
+  const trees = {
     get stats() { return kit && Object.fromEntries(SPECIES.filter(s => kit[s]?.meshes).map(s => [s, kit[s].meshes.map(m => m?.userData.all || 0)])); },
     dispose() {
+      if (dead) return;
       dead = 1; pending.length = 0; clearInterval(start); work.close();
       surface?.removeEventListener('webglcontextrestored', again);
       if (near) near.value[2] = 0;
       if (scene.onBeforeRender === prepare) scene.onBeforeRender = before;
       if (scene.onAfterRender === restore) scene.onAfterRender = after;
       group.removeFromParent();
-      for (const slot in views) { views[slot].pool.onBeforeRender = views[slot].pool.onAfterRender = () => {}; views[slot].dispose(); }
+      for (const slot in views) views[slot].dispose();
       for (const [im, f] of own) im.onBeforeShadow = f;
       for (const slot in shades) shades[slot].dispose();
-      for (const s of SPECIES) for (const m of kit?.[s]?.meshes || []) { m?.geometry.dispose(); m?.customDepthMaterial?.dispose(); }
+      for (const undo of swaps.values()) undo();
+      if (pools.pineC) pools.pineC.material.needsUpdate = true;
+      for (const resource of owned) resource.dispose();
+      for (const t of refill.keys()) { t.onUpdate?.(); t.dispose(); }
+      swaps.clear(); owned.clear(); refill.clear(); own.clear();
+      for (const list of [plans, views, shades, pools]) for (const slot in list) delete list[slot];
+      group.clear(); kit = grow = null;
     },
   };
+  return trees;
 }

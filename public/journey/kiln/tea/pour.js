@@ -79,7 +79,7 @@ export const ready = (game, state) => key(state) === key(game.goal);
 
 // Filling to the brim is not reversible. Construct goals by forward
 // traversal and find recovery paths by traversing the actual incoming edges.
-function graph(cap, mode) {
+function pourGraph(cap, mode) {
   const start = [cap[0], 0, 0, 0];
   const game = { cap, mode, start };
   const nodes = [{ state: start, distance: 0, incoming: [] }];
@@ -108,7 +108,7 @@ export function service(orders, mode) {
   const id = key(cap) + '/' + mode;
   if (!cache.has(id)) {
     if (cache.size >= 8) cache.delete(cache.keys().next().value);
-    cache.set(id, graph(cap, mode));
+    cache.set(id, pourGraph(cap, mode));
   }
   const { game, nodes, index } = cache.get(id);
   const candidates = nodes.filter(n => n.state.slice(1).every(Boolean));

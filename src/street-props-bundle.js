@@ -5,7 +5,7 @@
 import { runAll } from './frame-work.js';
 import { createProjectingSigns } from './projecting-signs.js'; //
 import { createRooftopProps } from './rooftop-props.js'; // 옥상 화분,대야,평상
-import { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, MeshBasicMaterial, Float32BufferAttribute, SRGBColorSpace, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, Mesh, Sphere } from './three-ns.js';
+import { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, MeshBasicMaterial, Float32BufferAttribute, SRGBColorSpace, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, Mesh, Sphere, DataTexture, RedFormat } from './three-ns.js';
 import { regionalPreload, regionalLayers } from './regional-props.js';
 import { CS, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, dress, stub, segD, gridSteps, roadIndex } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
@@ -17,7 +17,7 @@ import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_M
 import { landmarkModule, modelModule } from './model-module.js';
 // 번들 밖 소품 층(public/props/*.js, totalJS 밖): make(L).create(o). 처음 만들 때 URL로 한 번 받고, 받기 전,실패(노드 검사: document.baseURI 없음) 땐 빈 층.
 //   L = 공용부(노드 검사 묶음 src/roof-life.js와 같은 목록). busy는 받는 동안 참(촬영 대기)
-const L = { THREE: { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, MeshBasicMaterial, Float32BufferAttribute, SRGBColorSpace, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, Mesh, Sphere }, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, dress, stub, facesFromShop, placeBoardsSteps, rnd, insideWithMargin, lin, landmarks: landmarkModule,
+const L = { THREE: { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, MeshBasicMaterial, Float32BufferAttribute, SRGBColorSpace, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments, Mesh, Sphere, DataTexture, RedFormat }, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, dress, stub, facesFromShop, placeBoardsSteps, rnd, insideWithMargin, lin, landmarks: landmarkModule,
   segD, gridSteps, roadIndex, buildGeometry, dressRoad, D: { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_MACHINE_RECONSTRUCTIONS, arcadeIndex }, hanSpine: () => HAN_RIVER_SPINE };
 const NONE = [];
 const ext = (o, f) => {

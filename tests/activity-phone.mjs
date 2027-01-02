@@ -348,10 +348,19 @@ export async function run({ page, device, side = 'after', url = 'http://localhos
     if (touch) assert.ok((await play.boundingBox()).height >= 44);
     await press(play);
     await page.locator('#journey-skip .bar').waitFor();
-    await press(tray);
+    // A second activity appearing during a throw must not cover the
+    // character on a phone. It remains available in the reopened list.
+    const fishVisible = () => page.evaluate(() => getComputedStyle(document.getElementById('journey-fish')).display !== 'none');
     await page.evaluate(() => document.getElementById('journey-fish').classList.add('on'));
+    assert.equal(await fishVisible(), !touch, 'keep the throwing arm in view');
+    assert.ok(await play.isVisible());
+    await press(tray);
     await tray.filter({ hasText: lang === 'ko' ? '주변 활동' : /Nearby activities/i }).waitFor();
     assert.equal(await play.isVisible(), false);
+    await press(tray);
+    await page.locator('#ui-nearby[open] > div:not([inert])').waitFor();
+    assert.equal(await fishVisible(), true, 'the player can browse again without waiting for a timeout');
+    await press(tray);
   }
   assert.deepEqual(errors, []);
 }

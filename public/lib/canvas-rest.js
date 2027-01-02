@@ -13,6 +13,7 @@ let packing = false; // one picture at a time
 // Hand the snapshot to a worker instead. packing keeps only one bitmap in flight.
 // Chrome can stall the main thread while tearing down an idle worker.
 // Release it off screen, after the current snapshot has a reply.
+const retry = Symbol();
 let encoder;
 function release() {
   if (encoder && !encoder.onmessage && globalThis.document?.hidden) {
@@ -21,14 +22,14 @@ function release() {
   }
 }
 globalThis.document?.addEventListener?.('visibilitychange', release);
-async function snapshot(canvas) {
+async function snapshot(canvas, tried, current) {
   if (encoder !== false && typeof Worker === 'function' && typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function') {
-    let picture, timer;
+    let picture, timer, late = false;
     try {
       picture = await createImageBitmap(canvas);
       const worker = encoder ||= new Worker(new URL('./canvas-encode.js', import.meta.url), { type: 'module' });
       const file = await new Promise((resolve, reject) => {
-        timer = setTimeout(reject, 10000);
+        timer = setTimeout(() => { late = true; reject(); }, 10000);
         worker.onmessage = e => resolve(e.data);
         worker.onmessageerror = worker.onerror = e => { e.preventDefault(); reject(); };
         worker.postMessage(picture, [picture]);
@@ -41,8 +42,12 @@ async function snapshot(canvas) {
     } catch { /* keep the original canvas available for toBlob */ }
     finally { clearTimeout(timer); picture?.close(); }
     encoder?.terminate();
-    encoder = false;
+    // One slow GPU readback must not put every later sign on the main thread.
+    // Give other pictures a turn, then retry this one once on a fresh worker.
+    encoder = late ? null : false;
+    if (late && !tried) return retry;
   }
+  if (!current()) return null;
   return new Promise(resolve => canvas.toBlob(resolve)).catch(() => null);
 }
 
@@ -50,7 +55,7 @@ export function restCanvas(texture, { paint = null, after = 5000, renderer = () 
   const canvas = texture?.image, source = texture?.source;
   if (!canvas?.toBlob || !source || controls.has(texture)) return texture;
   const size = { width: canvas.width, height: canvas.height, complete: false }; // three waits for a picture that is not complete
-  let file = null, resting = false, waking = false, sending = false, banded = false, turn = 0, last = performance.now(), timer = 0, gone = false;
+  let file = null, tried = false, resting = false, waking = false, sending = false, banded = false, turn = 0, last = performance.now(), timer = 0, gone = false;
   const arm = (ms = after) => { if (!timer && !gone) timer = setTimeout(rest, ms); };
   const sleep = () => { resting = true; canvas.width = canvas.height = 1; };
   const open = () => { canvas.width = size.width; canvas.height = size.height; resting = false; last = performance.now(); };
@@ -84,9 +89,11 @@ export function restCanvas(texture, { paint = null, after = 5000, renderer = () 
     if (paint) { packing = true; setTimeout(() => { packing = false; }, 30); return sleep(); } // one upload at a time here too
     const mine = turn;
     packing = true;
-    snapshot(canvas).then(b => {
+    const current = () => mine === turn && !gone;
+    snapshot(canvas, tried, current).then(b => {
       packing = false;
-      if (mine !== turn || gone) return arm();
+      if (!current()) return arm();
+      if (b === retry) { tried = true; return arm(); }
       if (b) { file = b; sleep(); }
     });
   }
@@ -96,7 +103,7 @@ export function restCanvas(texture, { paint = null, after = 5000, renderer = () 
     last = performance.now();
     return canvas;
   }, set() {} });
-  controls.set(texture, () => { turn++; file = null; if (resting) open(); last = performance.now(); arm(); });
+  controls.set(texture, () => { turn++; file = null; tried = false; if (resting) open(); last = performance.now(); arm(); });
   texture.addEventListener('dispose', () => { gone = true; clearTimeout(timer); });
   arm();
   return texture;

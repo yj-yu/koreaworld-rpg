@@ -111,7 +111,9 @@ runs:
     - name: Check affected rendering, GPU memory and mobile budgets
       if: inputs.job == 'render'
       shell: bash
-      run: npm run perf -- --render-only
+      run: |
+        npm run perf -- --render-only
+        node scripts/ci-tests.mjs related HEAD^1 render
     - name: Check affected flight streaming and GPU uploads
       if: inputs.job == 'flight'
       shell: bash
@@ -129,3 +131,7 @@ runs:
           timeout -k 5 240 npx playwright install chromium --only-shell
         fi
         npm run ui:verify
+    - name: Run any flight buffer sample assigned to the home build
+      if: inputs.mode == 'pr' && inputs.job == 'ui' && inputs.areas == 'home'
+      shell: bash
+      run: node scripts/ci-tests.mjs related HEAD^1 ui

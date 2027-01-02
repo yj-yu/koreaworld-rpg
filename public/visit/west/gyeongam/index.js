@@ -2,7 +2,7 @@
 // the stand of the lane, reads when the last train went. Visitors stroll and take pictures while the shops are open. Rules and sources: rules.js.
 import { visitor } from '../../../lib/visitor.js';
 import * as R from './rules.js';
-import { BOARDS, build } from './build.js';
+import { BOARDS, STAND, STORY, build } from './build.js';
 import { createPlace } from '../kit/place.js';
 
 const { sin, cos, hypot, min, abs } = Math, STATES = ['white', 'gold', 'brown', 'black'], PARTS = ['ladle', ...STATES, 'foam', 'sweet', 'press', 'star'];
@@ -40,7 +40,7 @@ export function create(K) {
   // ---- dalgona
   // A second press, an expired ladle and the next customer can all have
   // the same spot. Keep the offer tied to this visit and this serving.
-  let serving = {}, customer;
+  let serving = {}, customer, served, mentioned;
   const start = c => {
     const current = visitor(K), turn = serving;
     const available = () => !sweet && turn === serving && current() && open() &&
@@ -52,6 +52,7 @@ export function create(K) {
       if (!await c.acts.buy(R.PRICE, available)) return;
       serving = {};
       customer = current;
+      served = null;
       sweet = R.createDalgona();
       c.sounds.straw(q.x, q.z, .06);
       K.say('연탄불에 설탕을 녹여요. 다 녹아 맑아지면 소다를 넣으세요. 늦으면 타요');
@@ -66,6 +67,8 @@ export function create(K) {
       const n = sweet.stars;
       c.acts.done('sweets', 60, 5 + n * 7);
       K.say(RESULT[sweet.why] || '노릇하고 얇은 별 달고나! 뽑기 대장이에요');
+      served = customer;
+      mentioned = false;
       eaten = 5;
     }
   }
@@ -135,14 +138,22 @@ export function create(K) {
     if (q.s > R.LENGTH - 12) q.way1 = -1; else if (q.s < 12) q.way1 = 1; const to = q.s + q.way1 * (8 + hypot(q.x, q.z) % 9), way = []; for (let k = 1; k <= 4; k++) { const p = R.at(q.s + (to - q.s) * k / 4, q.way1 * .32); way.push([p.x, p.z]); } q.s = to;
     c.people.walk(q, way, () => { q.wait = 2 + abs(q.x * 7 % 5); c.people.act(q, ['photo', 'look', 'laugh', 'v_sign'][Math.floor(abs(q.x)) % 4], 2.2); });
   }
+  let railFrom;
   function balance(dt) {
     if (!K.onFoot()) return;
-    const p = G().st.pos, got = rail.step(dt, R.find(p.x, p.z));
+    const p = G().st.pos, sample = R.find(p.x, p.z);
+    if (!rail.metres) railFrom = sample.s;
+    const got = rail.step(dt, sample);
     if (got === 'on') {
       if (mark < R.MARKS.length && rail.metres >= R.MARKS[mark]) {
         // Give fun while balancing. The final distance is known only after stepping off.
         if (mark === 0) K.fun?.();
-        K.say('레일 위로 {n} m째 걷고 있어요', { n: R.MARKS[mark] });
+        const n = R.MARKS[mark];
+        // One clue on the way out, in place of the usual distance message.
+        if (!mark && !mentioned && served?.() && abs(railFrom - STAND.s) < 2 && sample.s > STAND.s + n - 2 && sample.s < STORY.s) {
+          mentioned = true;
+          K.say('레일 {n} m, 철길 이야기판은 {left} m 앞', { n, left: Math.round(STORY.s - sample.s) });
+        } else K.say('레일 위로 {n} m째 걷고 있어요', { n });
         mark++;
       }
       return rail.metres;
@@ -168,9 +179,12 @@ export function create(K) {
       if (sweet && sweet.part !== 'done' && c.acts.away(spots.guest, 3)) sweet = null;
     },
     step(c, dt) { clock += dt; cook(c, dt); const m = balance(dt); if (m) best = m; for (const q of c.people.list) if (q.wait > 0 && (q.wait -= dt) <= 0) stroll(c, q); },
-    // The story board is at the other end of the lane. Finishing a sweet
-    // should not turn a second stamp into a trip across the village.
-    target() { return sweet?.part === 'done' ? null : spots.guest; },
+    // A completed stamp ends the guided trip. The stall remains available
+    // in person and a new trip or another citizen gets the normal directions.
+    target(c) {
+      if (sweet?.part === 'done' || (served?.() && c.acts.away(spots.guest, 1.6))) return null;
+      return spots.guest;
+    },
     near(c, x, z, out) {
       if (!K.onFoot()) return; const { acts } = c;
       if (sweet && sweet.part !== 'done') {
@@ -179,7 +193,7 @@ export function create(K) {
           if (sweet === batch && batch.part === part && customer() && K.onFoot() && !acts.away(spots.guest, 2)) next(c);
         }, { r: 2 });
       } else if (!sweet) acts.offer(out, x, z, serving, spots.guest, '🍬', open() ? '달고나 만들기 3,000원' : '달고나는 10시부터 18시까지', open() ? start(c) : () => K.say('철길마을 가게는 10시에 열어요'));
-      acts.offer(out, x, z, 'story', spots.story, '📜', '철길 이야기 읽기', () => K.say('1944년에 놓은 종이 공장 철길이에요. 집 사이를 천천히 지나던 기차는 2008년에 멈췄어요'), { r: 1.9 });
+      acts.offer(out, x, z, 'story', spots.story, '📜', '철길 이야기 읽기', () => K.say('1944년에 놓은 종이 공장 철길이에요. 집 사이를 천천히 지나던 기차는 2008년에 멈췄어요'), { r: 2.25 });
     },
   });
 }

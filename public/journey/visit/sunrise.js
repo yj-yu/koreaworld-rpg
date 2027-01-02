@@ -17,21 +17,28 @@ export function createSunrise(kit, site, ll) {
       A.face = { yaw }; A.home = q; run.people.push(A); kit.act(A, 'warm', { key: 'wait', seconds: 1e9 });
     }
   }
+  const current = run => run.here() && kit.afoot() && st.seat === run.seat && kit.away(at) < 9 && G.online?.hour == null;
   function begin() {
     if (on || G.online?.hour != null) { if (!on) kit.say('🌅 함께하기에서는 시간이 실제와 같이 흘러 기다리기를 할 수 없어요'); return; }
-    const run = on = { u: 0, people: [], up: false, wish: false, talk: 1.5, set: 0 }; const left = waitTill(T.rise, G.clockH?.() ?? 5); kit.say(left > 30 && left < 1380 ? `🌅 새벽까지 기다렸어요. 오늘 해는 ${hhmm(T.rise)}에 떠요` : `🌅 곧 해가 떠요. 오늘 해는 ${hhmm(T.rise)}에 떠요`);
+    if (st.seat || !kit.afoot() || kit.away(at) >= 9) return;
+    const run = on = { here: kit.here(), u: 0, people: [], up: false, wish: false, talk: 1.5, set: 0 }; const left = waitTill(T.rise, G.clockH?.() ?? 5); kit.say(left > 30 && left < 1380 ? `🌅 새벽까지 기다렸어요. 오늘 해는 ${hhmm(T.rise)}에 떠요` : `🌅 곧 해가 떠요. 오늘 해는 ${hhmm(T.rise)}에 떠요`);
     G.setClockH?.(riseClock(T.rise, 0)); G.env.applyTod(3); G.setClockH?.(riseClock(T.rise, 0)); G.env.applyTod(3); void crowd(run); let y0 = st.camYaw, p0 = st.camPitch, k = 0; run.set = 0;
-    const free = kit.hold(dt => { if (kit.moving() && run.u > .02) { stop(); return false; } kit.turn(yaw, dt, 3); return on === run; }); run.free = free;
+    const free = kit.hold(dt => { if (kit.moving() && run.u > .02) { stop(); return false; } kit.turn(yaw, dt, 3); return on === run; }); run.free = free; run.seat = st.seat;
     kit.loop(dt => {
-      if (on !== run) return false; run.u = min(1.25, run.u + dt / RISE.seconds); k = min(1, k + dt / 2.5); const e = k * k * (3 - 2 * k), dy = atan2(sin(cam - y0), cos(cam - y0)); if (k < 1) { st.camYaw = y0 + dy * e; st.camPitch = p0 + (.02 - p0) * e; }
+      if (on !== run) return false;
+      if (!current(run)) { stop(); return false; }
+      run.u = min(1.25, run.u + dt / RISE.seconds); k = min(1, k + dt / 2.5); const e = k * k * (3 - 2 * k), dy = atan2(sin(cam - y0), cos(cam - y0)); if (k < 1) { st.camYaw = y0 + dy * e; st.camPitch = p0 + (.02 - p0) * e; }
       if (run.u <= 1 && (run.set -= dt) <= 0) { run.set = .25; G.setClockH?.(riseClock(T.rise, run.u)); if ((run.sky = (run.sky || 0) + 1) % 8 === 0) G.env.applyTod(3); }
       if ((run.talk -= dt) <= 0 && run.people.length) { run.talk = run.up ? 2.2 : 4.6; kit.speak(pick(run.people), pick(!run.up ? WAIT : clear() ? UP : GREY)); }
       if (!run.up && run.u > .68) { run.up = true; run.talk = .1; kit.cue('ripple_chime', .4); run.people.forEach((A, i) => { kit.stopAct(A, 'warm'); setTimeout(() => A.d && kit.act(A, ['photo', 'cheer', 'point', 'clap'][i % 4], { seconds: i % 4 ? 3 : 9 }), 300 + i * 500); }); if (!clear()) kit.say('☁️ 구름이 많아 해는 안 보이지만 날이 밝았어요'); else kit.say(byHand('🌅 해가 올라와요. F를 눌러 소원을 빌어요', '🌅 해가 올라와요. 단추를 눌러 소원을 빌어요')); }
       if (run.wish && (run.wishT -= dt) <= 0) finish(run); else if (run.u >= 1.25) finish(run);
     });
   }
-  function wish() { const run = on; if (!run?.up || run.wish) return; run.wish = true; run.wishT = 4.2; run.free(); run.free = kit.hold(dt => { kit.turn(yaw, dt, 3); return on === run && !(kit.moving() && run.wishT < 3.4); }); st.seat.doing = { do: 'wish', still: true, over: false, fresh: true }; kit.cue('temple_bell', .12); }
-  function finish(run) { const w = run.wish, first = kit.done('sun:' + site.id, 40, 1500); if (w) kit.done('wish:' + site.id, 10, 0); kit.say(`🌅 ${site.name} 해돋이를 봤어요${w ? '. 소원도 빌었어요' : ''}!${first ? ' +40 XP, 1,500원' : ''}`); kit.cue('reward', .4); stop(); }
+  function wish() { const run = on; if (!run?.up || run.wish || !current(run)) return; run.wish = true; run.wishT = 4.2; run.free(); run.free = kit.hold(dt => { kit.turn(yaw, dt, 3); return on === run && !(kit.moving() && run.wishT < 3.4); }); run.seat = st.seat; st.seat.doing = { do: 'wish', still: true, over: false, fresh: true }; kit.cue('temple_bell', .12); }
+  function finish(run) {
+    kit.fun();
+    const w = run.wish, first = kit.done('sun:' + site.id, 40, 1500); if (w) kit.done('wish:' + site.id, 10, 0); kit.say(`🌅 ${site.name} 해돋이를 봤어요${w ? '. 소원도 빌었어요' : ''}!${first ? ' +40 XP, 1,500원' : ''}`); kit.cue('reward', .4); stop();
+  }
   function stop() { const run = on; if (!run) return; on = null; run.free?.(); for (const A of run.people) { kit.stopAct(A); setTimeout(() => A.d && kit.send(A), 3000 + Math.random() * 6000); } }
   return {
     id: 'sunrise', icon: '🌅', name: '해돋이 기다리기', hint: `오늘 해 뜨는 시각 ${T ? hhmm(T.rise) : ''}`, at, start: begin,

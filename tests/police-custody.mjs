@@ -129,6 +129,68 @@ for (const [name, act] of Object.entries({ fly: w => { w.st.mode = 'fly'; }, tel
     return j.room;
   }
   try {
+    // A second citizen does not inherit a pending fine, a cell or its exit camera.
+    for (const phase of ['outside', 'waiting', 'cell']) {
+      const { w, g } = setup();
+      const ev = new EventTarget(), billed = [];
+      const { addEventListener, removeEventListener } = globalThis;
+      let wallet = 'first';
+      try {
+        globalThis.addEventListener = ev.addEventListener.bind(ev);
+        globalThis.removeEventListener = ev.removeEventListener.bind(ev);
+        assert.ok(w.arrest({ settle: () => billed.push(wallet) }));
+        const j = w.S.job;
+        if (phase !== 'outside') {
+          j.skip = true; w.S.frame(.05, 0, () => {});
+          if (phase === 'cell') { await j.room; assert.ok(staying()); }
+        }
+        ev.dispatchEvent(new Event('koop:body-save', { cancelable: true }));
+        // A save can be retried before the body actually changes.
+        ev.dispatchEvent(new Event('koop:body-save', { cancelable: true }));
+        wallet = 'second';
+        w.st.pos.x = 129; w.st.camDist = 18;
+        ev.dispatchEvent(new Event('koop:body'));
+        await j.room;
+        assert.deepEqual(billed, ['first'], phase);
+        assert.ok(!w.S.busy && !staying() && !w.st.seat && !w.st.stay, phase);
+        assert.equal(w.st.pos.x, 129);
+        assert.equal(w.st.camDist, 18);
+        assert.equal(g.renderer.render, render);
+      } finally {
+        w.S.dispose();
+        Object.assign(globalThis, { addEventListener, removeEventListener });
+      }
+    }
+    // Cross-tab replacement does not send an in-tab save or transfer a fine.
+    const { switchTo, swap } = await import('../public/god/body.js');
+    for (const rejoin of [false, true]) {
+      const { w, g } = setup();
+      const ev = new EventTarget(), db = new Map(), key = 'seoulworld.quests.v1';
+      const saved = ['localStorage', 'dispatchEvent', 'addEventListener', 'removeEventListener'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+      try {
+        const ls = { getItem: k => db.get(k) ?? null, setItem: (k, v) => db.set(k, String(v)), removeItem: k => db.delete(k) };
+        Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true });
+        for (const name of ['dispatchEvent', 'addEventListener', 'removeEventListener']) globalThis[name] = ev[name].bind(ev);
+        switchTo('a'); ls.setItem(key, '{"won":200000}');
+        let cash = 200000;
+        ev.addEventListener('koop:body', () => cash = JSON.parse(ls.getItem(key)).won);
+        assert.ok(w.arrest({ settle: () => ls.setItem(key, JSON.stringify({ won: cash -= 50000 })) }));
+        const j = w.S.job;
+        j.skip = true; w.S.frame(.05, 0, () => {}); await j.room;
+        swap(ls, 'b', () => ({ [key]: { won: 700000 } }));
+        if (rejoin) {
+          switchTo('b');
+          assert.equal(cash, 700000);
+          assert.ok(!w.S.busy && !staying() && !w.st.seat);
+          assert.equal(g.renderer.render, render);
+        }
+        w.S.dispose();
+        assert.equal(JSON.parse(ls.getItem(key)).won, 700000, 'do not spend the new wallet');
+      } finally {
+        w.S.dispose();
+        for (const [k, d] of saved) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+      }
+    }
     for (const how of ['dispose', 'fly', 'travel']) {
       const { w, g } = setup();
       await skip(w);

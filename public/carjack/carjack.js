@@ -266,8 +266,8 @@ export function createCarjack(g) {
       ag.ease = 999; ag.reck = false; if (reckSeen.has(ag)) reckSeen.set(ag, 1); braking.delete(ag); // 이제 앞을 보고 있다
     }
   }
-  function solid(person) {
-    tops.begin(); nearN = 0; rollReck();
+  function solid(person, fromY, fall) {
+    tops.begin(fromY, fall); nearN = 0; rollReck();
     const stepping = tr()?.boarding?.stepping; // 문으로 오르내리는 버스는 밀어내지 않는다
     for (const ag of agents()) {
       if (!ag.active || !ag.edge || ag === stepping) continue;
@@ -598,7 +598,7 @@ export function createCarjack(g) {
   }
   // dt: the time of the step that has just moved the player. lastDt is the frame before (update runs later in the frame), and
   //   distance of this step over the time of the last one read as half speed after every long frame: the run fell back to a walk
-  function onWalk(person, mv, dt) { const step = dt > 0 ? min(dt, .05) : lastDt; st.bikeDt = step; otherWalk?.(person, mv, step); solid(person); if (!jack && !knock && !fling) { G().contact?.walked(step); fight?.walked(step, person); person.position.copy(P); if (st.sink) person.position.y -= st.sink; } guardNaN(); }
+  function onWalk(person, mv, dt, fromY, fall) { const step = dt > 0 ? min(dt, .05) : lastDt; st.bikeDt = step; otherWalk?.(person, mv, step); solid(person, fromY, fall); if (!jack && !knock && !fling) { G().contact?.walked(step); fight?.walked(step, person); person.position.copy(P); if (st.sink) person.position.y -= st.sink; } guardNaN(); }
 
   // ---- 2. 탈취할 차 찾기 ----
   function nearest(r = 3.4) {

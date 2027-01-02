@@ -63,7 +63,7 @@ const unported={
     // One shared expedition book, one exhibition ledger per region.
     // Record only the static prefix of the latter. Neither travels with a save.
     'seoulworld.journey.expeditions.v1','seoulworld-rpg.exhibitions.v1.',
-    'seoulworld-rpg.er-debt.v1','seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.yeouido.ticket.v1',
+    'seoulworld-rpg.seongsu-shoes.v1','seoulworld-rpg.yeouido.ticket.v1',
     'seoulworld.trail-plans.v1','koreaworld.intermodal.visits.v1'],
   // Island and rural books nest entries by actor. The other four append an
   // encoded actor ID. Only the literal prefixes belong in a source report.

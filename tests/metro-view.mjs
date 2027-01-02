@@ -1,3 +1,4 @@
+import { capitalNetwork } from '../public/metro/capital-network.js';
 import * as entrances from '../public/metro/metro-entrance.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,7 +20,7 @@ const mkEl = (tag, props) => {
   if (props?.id === getSh().ui.sub.id[0]) prompt = el;
   return el;
 };
-const mkCv = () => [{},new Proxy({},{get: (o,k) => o[k] ?? (() => {})})];
+const mkCv = (width, height) => [{width, height},new Proxy({},{get: (o,k) => o[k] ?? (() => {})})];
 globalThis.document = {body:mkEl()};
 const makeMetro = extra => make({...extra,entrances,THREE,mergeGeometries,SEOUL_ORIGIN:origin,pip,quadsOf,fmt,segProj,getSh,colGeo,mkCv,mkEl,n3,
   J:{'data/subway-meta.json':async()=>({ok:true,json:async()=>M})}});
@@ -173,6 +174,42 @@ metroView.refreshHeights(center);
 frame(center, 210, 4);
 metroView.dispose();
 assert.equal(scene.onBeforeRender, before); assert.equal(scene.onAfterRender, after);
+
+// Every 2 km circle fits in a 4 km square. Slide both edges up to a main
+// entrance to cover all possible crowds, including transfers outside Seoul.
+{
+  const old = globalThis.__koopLean;
+  globalThis.__koopLean = 1;
+  const raw = capitalNetwork(stationsRaw);
+  const sys = metro.createSubwaySystem({ scene: new THREE.Scene(), stationsRaw: raw, origin, mapRoads, mapW, heightAt: () => y });
+  const [panels] = sys.root.children, all = sys.stations;
+  const image = panels.material.map.image;
+  assert.deepEqual([image.width, image.height], [3072, 240], 'full size cells in four rows');
+  for (const {exitX:x} of all) {
+    const column = all.filter(s => s.exitX >= x && s.exitX <= x + 4000);
+    for (const {exitZ:z} of column)
+      assert.ok(column.filter(s => s.exitZ >= z && s.exitZ <= z + 4000).length < 32, 'increase the station cache');
+  }
+  const checked = new Set();
+  for (const st of all.filter((s, i) => i % 17 === 0 || s.name === '광화문')) {
+    sys.refreshHeights({ x: st.exitX, z: st.exitZ, y });
+    const occupied = new Set();
+    for (const s of all) {
+      if (s._c < 31) {
+        assert(!occupied.has(s._c), 'a recycled cell still names two stations');
+        occupied.add(s._c);
+      }
+      if (s._slot < 0) continue;
+      checked.add(s);
+      assert(s._c >= 0 && s._c < 31);
+      assert.equal(panels.geometry.attributes.aIdx.getX(s._slot), s._c);
+      if (!s.exits?.[0]?.[3]) assert.equal(panels.geometry.attributes.aNo.getX(s._slot), 63, 'no exit number');
+    }
+  }
+  assert(checked.size > 64, 'repeated station cache turnover');
+  sys.dispose();
+  if (old === undefined) delete globalThis.__koopLean; else globalThis.__koopLean = old;
+}
 
 // Beside a KTX, SRT or Mugunghwa entrance the small map draws the train's mark in the colour of its line.
 {

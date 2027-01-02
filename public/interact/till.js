@@ -3,7 +3,8 @@
 // shop-crew.js moves the person behind the counter. Every step is a wait of the player's own clock, so that a press of E hurries
 // it, a step back before the payment calls it off, and nothing goes on when the shop is gone.
 import { goodOf, wearable } from '../people/goods.js';
-import { shapeOf } from '../people/props.js';
+import { productGeometry } from '../people/props.js';
+import { grocery } from '../lib/groceries.js';
 import { tillOf, faceOf, staffOnly } from './shop-floor.js';
 
 const { sin, cos, atan2, hypot, min, max, abs, PI } = Math, ang = a => atan2(sin(a), cos(a));
@@ -62,7 +63,11 @@ export function createTill(io) {
   // Keep only the visible prop from an older purchase. Its receipt and
   // seated callback belong to that transaction alone.
   let earlier = [];
-  const paidHands = () => fillHands(earlier, handsFor(carried, '', bagged));
+  const paidHands = () => {
+    const next = handsFor(carried, '', bagged);
+    if (kind === 'mart' && carried.every(g => grocery(g.name))) for (const h of next) h.grocery = true;
+    return fillHands(earlier, next);
+  };
   function accept(goods, bag) {
     earlier = paidHands().slice(0, 1);
     carried = goods; bagged = bag; sipping = false; sipT = goods[0]?.use === 'sip' ? 4 : 0; dirty = true;
@@ -70,9 +75,9 @@ export function createTill(io) {
 
   // ---- goods on the counter
   function shape(g) {
-    const key = g.id + g.colour; let s = shapes.get(key); if (s) return s; const a = shapeOf(g.id, g.colour), geo = new THREE.BufferGeometry();
-    for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3]]) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a[k]), n));
-    geo.setIndex(a.index); geo.computeBoundingBox(); geo.computeBoundingSphere(); shapes.set(key, geo); return geo;
+    const key = g.id + g.colour;
+    if (!shapes.has(key)) shapes.set(key, productGeometry(THREE, g));
+    return shapes.get(key);
   }
   function put(g, [x, z], yaw = F.yaw + .3) {
     mat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, side: THREE.DoubleSide }); const geo = shape(g), m = new THREE.Mesh(geo, mat), b = geo.boundingBox;

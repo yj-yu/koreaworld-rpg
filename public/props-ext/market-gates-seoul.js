@@ -65,9 +65,9 @@ export function gateSpots(mx, mz, ways) {
 export function createMarketGatesSeoul({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), shopC = new Map(), stats = scene.userData.marketGates = {};
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QR = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), FZ = new THREE.Vector3(0, 0, 1), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
-  const BM = new Float32Array(MAXB * 16), BC = new Float32Array(MAXB * 3);
+  let BM, BC, idle = 0;
   let MK = [], boxes = null, txt = null, cv = null, tex = null, cells = [], key = '', dead = 0, colls = [], lamp = null;
-  fetch(new URL('data/market-gates-seoul.json', document.baseURI)).then(r => r.json()).then(j => { MK = j.m || []; key = ''; }, () => {});
+  fetch(new URL('data/market-gates-seoul.json', document.baseURI)).then(r => r.json()).then(j => { if (!dead) { MK = j.m || []; key = ''; } }, () => {});
   const toXZ = (lat, lon) => { const o = G()?.manifest?.origin; return o ? [(lon - o.lon) * o.kx, -(lat - o.lat) * o.kz] : null; };
   // the gates of one market once its chunks, roads and shop list are in: [{ x, z, yaw, e, b, top, g0, arc, sc, coll }] or null (try later)
   function gates(i) {
@@ -79,7 +79,7 @@ export function createMarketGatesSeoul({ THREE }, scene) {
       if (!st.isChunkLoaded?.(tx, tz)) return null;
       for (const w of st.roadsOfChunk(tx, tz) || []) ways.add(w);
       const k = tx + ',' + tz, s = shopC.get(k);
-      if (s === undefined) { if (shopC.size > 63) shopC.delete(shopC.keys().next().value); shopC.set(k, null); Promise.resolve(st.shopsAt?.(tx, tz)).then(a => shopC.set(k, a || []), () => shopC.set(k, [])); return null; }
+      if (s === undefined) { if (shopC.size > 63) shopC.delete(shopC.keys().next().value); shopC.set(k, null); Promise.resolve(st.shopsAt?.(tx, tz)).catch(() => []).then(a => { if (!dead && shopC.get(k) === null) shopC.set(k, a || []); }); return null; }
       if (s === null) return null;
       shops.push(...s);
     }
@@ -109,7 +109,16 @@ export function createMarketGatesSeoul({ THREE }, scene) {
     per.set(i, out);
     return out;
   }
+  function release() {
+    if (!boxes) return;
+    boxes.clear('market-gates'); boxes.release();
+    txt.removeFromParent(); txt.geometry.dispose(); txt.material.dispose(); txt.dispose();
+    tex.dispose(); cv.width = cv.height = 1;
+    boxes = txt = cv = tex = lamp = BM = BC = null;
+    cells = []; idle = 0;
+  }
   function makeMeshes() {
+    BM = new Float32Array(MAXB * 16); BC = new Float32Array(MAXB * 3);
     boxes = boxPool(THREE, scene);
     cv = document.createElement('canvas'); cv.width = CW * 2; cv.height = CH * (CELLS / 2);
     tex = restCanvas(new THREE.CanvasTexture(cv)); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
@@ -137,7 +146,6 @@ export function createMarketGatesSeoul({ THREE }, scene) {
     const g = G(), ex = g.streamer.collider.extra;
     for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
     colls = [];
-    if (!boxes) makeMeshes();
     let cold = false, nb = 0, nt = 0;
     const list = [];
     for (let i = 0; i < MK.length; i++) {
@@ -147,6 +155,14 @@ export function createMarketGatesSeoul({ THREE }, scene) {
       if (gs === null) { cold = true; continue; }
       for (const q of gs) if ((q.x - px) ** 2 + (q.z - pz) ** 2 < R * R) list.push(q);
     }
+    // The blank sheet alone used to go up to the card even in streets with no market.
+    // Hide the posts and plates at once, but keep the letters for a short turn back.
+    if (!list.length) {
+      if (txt?.count) { boxes.clear('market-gates'); txt.count = 0; txt.removeFromParent(); idle = 3; }
+      return !cold;
+    }
+    idle = 0;
+    if (!boxes) makeMeshes();
     const names = [...new Set(list.map(q => q.nm))].slice(0, CELLS);
     atlas(names);
     const box = (q, lx, y, lz, s, col, rl) => {
@@ -189,24 +205,23 @@ export function createMarketGatesSeoul({ THREE }, scene) {
   }
   const tick = setInterval(() => {
     if (dead || !MK.length) return;
+    if (idle && --idle === 0) release();
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
     if (!P || !sr?.roadsOfChunk || !sr.collider?.kindAt) return;
-    if (txt) { lamp ||= scene.getObjectByName?.('streetlight-pools') || null; txt.material.emissiveIntensity = .85 * (lamp?.material?.uniforms?.uGlow?.value || 0); }
     for (const [i, gs] of per) if (gs?.length && !sr.isChunkLoaded?.(Math.floor(gs[0].x / 500), Math.floor(gs[0].z / 500))) per.delete(i);
     const k = Math.round(P.x / 60) + ',' + Math.round(P.z / 60) + ',' + (sr.committedCount >> 3);
-    if (k === key) return;
-    key = k;
-    if (!rebuild(P.x, P.z)) key = '';
+    if (k !== key) key = rebuild(P.x, P.z) ? k : '';
+    if (txt?.count) { lamp ||= scene.getObjectByName?.('streetlight-pools') || null; txt.material.emissiveIntensity = .85 * (lamp?.material?.uniforms?.uGlow?.value || 0); }
   }, 1000);
   return {
     get count() { return txt ? txt.count / 2 : 0; },
     dispose() {
+      if (dead) return;
       dead = 1; clearInterval(tick);
       const ex = G()?.streamer?.collider?.extra;
       if (ex) for (const c of colls) { const i = ex.indexOf(c); if (i >= 0) ex.splice(i, 1); }
-      if (boxes) { boxes.clear('market-gates'); boxes.release(); }
-      for (const m of [txt]) if (m) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); m.dispose?.(); }
-      tex?.dispose();
+      release(); per.clear(); shopC.clear(); colls = []; MK = [];
+      if (scene.userData.marketGates === stats) delete scene.userData.marketGates;
     },
   };
 }

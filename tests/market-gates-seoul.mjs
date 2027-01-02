@@ -1,7 +1,8 @@
 // Seoul traditional market entrance gates (public/props-ext/market-gates-seoul.js): data file and the gate spot rules
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { along, gateSpots, nameHash, SCHEMES } from '../public/props-ext/market-gates-seoul.js';
+import * as THREE from 'three';
+import { along, gateSpots, nameHash, SCHEMES, createMarketGatesSeoul } from '../public/props-ext/market-gates-seoul.js';
 
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/market-gates-seoul.json', import.meta.url), 'utf8'));
 const hero = new Set(JSON.parse(fs.readFileSync(new URL('../public/data/seoul-markets.json', import.meta.url), 'utf8')).map(m => m.name));
@@ -46,4 +47,61 @@ assert.equal(nameHash('구로시장') % SCHEMES.length, nameHash('구로시장')
 const src = fs.readFileSync(new URL('../public/props-ext/market-gates-seoul.js', import.meta.url), 'utf8');
 assert.ok(src.includes('instanceMatrix[2]'), 'atlas cell from the plate z scale');
 assert.ok(fs.readFileSync(new URL('../public/props-ext/sign-extras.js', import.meta.url), 'utf8').includes('mg?.dispose()'));
+// Moving past a market on the phone must not leave the 1024 by 1152 sheet behind.
+{
+  const scene = new THREE.Scene(), extra = [], held = [], ink = [];
+  const slots = scene.userData.boxPool = { refs: 1, set(k, m, c, n) { this.n = n; }, clear() { this.n = 0; }, release() { this.refs--; } };
+  const roads = [art, alley].map(r => ({ ...r, pts: r.pts.map(([x, z]) => [x + 250, z + 220]) }));
+  const pos = { x: 1700, z: 250 };
+  const globals = ['__game', 'document', 'fetch', 'setInterval', 'clearInterval'];
+  const before = globals.map(k => Object.getOwnPropertyDescriptor(globalThis, k));
+  let tick, live = true, gates;
+  const step = async (n = 1) => { for (let i = 0; i < n; i++) { tick(); await Promise.resolve(); } };
+  try {
+    globalThis.__game = { st: { pos }, manifest: { origin: { lon: 0, lat: 0, kx: 1, kz: 1 } },
+      streamer: { collider: { extra, kindAt() {}, sidewalkAt: () => 20 }, isChunkLoaded: () => true,
+        roadsOfChunk: () => roads, shopsAt: () => [[249, 237], [251, 241], [249, 244]] } };
+    globalThis.document = { baseURI: 'http://localhost/', createElement() {
+      const cv = { getContext: () => ({ clearRect() {}, fillText: name => ink.push(name) }) };
+      held.push(cv); return cv;
+    } };
+    globalThis.fetch = async () => ({ json: async () => ({ m: [['시장', -250, 250]] }) });
+    globalThis.setInterval = f => { tick = f; return 52; };
+    globalThis.clearInterval = id => { assert.equal(id, 52); live = false; };
+    gates = createMarketGatesSeoul({ THREE }, scene);
+    await step(12);
+    assert.equal(held.length, 0);
+    assert.equal(slots.refs, 1);
+    const arrive = async () => {
+      pos.x = 250; await step(3);
+      const signs = scene.getObjectByName('market-gates-seoul-text');
+      assert.equal(gates.count, 1);
+      assert.equal(slots.refs, 2);
+      assert.equal(slots.n, 10);
+      assert.equal(signs.count, 2);
+      assert.equal(extra.length, 2);
+      assert.equal(held.at(-1).width, 1024);
+      assert.equal(held.at(-1).height, 1152);
+      return signs;
+    };
+    const first = await arrive(), gone = [];
+    for (const item of [first.geometry, first.material, first.material.map, first]) item.addEventListener('dispose', () => gone.push(item));
+    pos.x = 1700; await step();
+    assert.ok(!first.parent && !slots.n && !extra.length && !gates.count);
+    assert.equal(await arrive(), first);
+    assert.deepEqual(ink, ['시장']);
+    pos.x = 1700; await step(5);
+    assert.equal(gone.length, 4);
+    assert.equal(slots.refs, 1);
+    assert.equal(held[0].width * held[0].height, 1);
+    assert.notEqual(await arrive(), first);
+    assert.deepEqual(ink, ['시장', '시장']);
+    gates.dispose(); gates.dispose();
+    assert.ok(!live && !extra.length && !slots.n && !scene.children.length && slots.refs === 1);
+    assert.ok(held.length === 2 && held.every(c => c.width * c.height === 1));
+  } finally {
+    if (live) gates?.dispose();
+    globals.forEach((k, i) => { if (before[i]) Object.defineProperty(globalThis, k, before[i]); else delete globalThis[k]; });
+  }
+}
 console.log('market-gates-seoul: PASS (' + J.m.length + ' markets)');

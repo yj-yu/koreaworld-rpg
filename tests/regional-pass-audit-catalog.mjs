@@ -10,12 +10,12 @@ const root = process.argv[2] || fileURLToPath(new URL('../', import.meta.url));
 const input = await catalogue(root);
 const report = audit(input);
 assert.deepEqual(report.problems, []);
-assert.deepEqual(report.total.counts, {tourism: 73, trails: 56, bus: 58, ferry: 8, delivery: 136});
-assert.equal(report.total.routes, 331);
-assert.equal(report.total.visits, 1016);
-assert.equal(report.total.uniqueLocations, 1011);
+assert.deepEqual(report.total.counts, {tourism: 73, trails: 56, bus: 58, ferry: 8, delivery: 142});
+assert.equal(report.total.routes, 337);
+assert.equal(report.total.visits, 1028);
+assert.equal(report.total.uniqueLocations, 1023);
 assert.equal(report.districts.length, 131);
-assert.equal(report.total.lengthM, 3120495);
+assert.equal(report.total.lengthM, 3253894);
 assert.equal(report.names.aliases.length, 0);
 assert.equal(report.overlaps.length, 18);
 assert.ok(report.overlaps.every(pair => !pair.sameRoute));
@@ -24,7 +24,7 @@ assert.equal(report.districts.reduce((n, area) => n + area.routes, 0), input.rou
 assert.equal(report.provinces.reduce((n, area) => n + area.visits, 0), report.total.visits);
 assert.equal(report.districts.filter(d => d.flags.includes('single-route')).length, 38);
 assert.equal(report.districts.filter(d => d.flags.includes('single-category')).length, 43);
-assert.equal(report.components.filter(group => group.length === 1).length, 161);
+assert.equal(report.components.filter(group => group.length === 1).length, 165);
 assert.deepEqual(report.components.flat().sort(), report.routes.map(row => row.id));
 
 const features = geojson(report).features;

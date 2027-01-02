@@ -2,6 +2,7 @@ import { loadRoom } from '../ui/room-transition.js';
 import { roomShaders } from '../lib/room-shaders.js';
 import { gameDay } from '../lib/game-day.js';
 import { visitor } from '../lib/visitor.js';
+import { supper } from '../lib/groceries.js';
 import { logSpend } from '../lib/spend-log.js';
 import { friends, homeId, homeOf, homeSpot, open as openPlace } from '../online/place.js';
 // 우리 집 3D 실내 (Vite 번들 밖 모듈). 폰 🏠 집 앱으로 계약한 건물 안, 실제 층 높이에 아파트 한 채를 만들어 걸어 다니고 가구를 쓴다.
@@ -988,9 +989,15 @@ export function homeKitchen(G, home) {
     && Array.isArray(life.homeTable.people) ? life.homeTable.people : [];
   const kin = n => n?.uuid && n.fam?.of === actor;
   const last = n => kin(n) ? table().find(r => r?.uuid === n.uuid && Number.isFinite(r.h)) : undefined;
+  const meal = price => here() ? supper(life, world, actor, price) : undefined;
   let order;
   return {
     ready,
+    get ingredient() { return ready() ? life.homeMeal.ingredient : undefined; },
+    quote(price) {
+      if (ready()) return { cost: 0, current: ready };
+      return meal(price) || { cost: price, current: () => !meal(price) };
+    },
     stale: () => id ? !ready() : !same(),
     // Life.apply saves the meal and the activity in the same write.
     eat(guests = [], h) {
@@ -1020,7 +1027,7 @@ export function homeKitchen(G, home) {
     },
     get waiting() { return !!order; },
     cancel() { order = null; },
-    async cook(live, plates, cost, receipt) {
+    async cook(live, plates, offer, receipt) {
       if (order || !live() || !same()) return;
       const ticket = order = {};
       const [q, dishes] = await Promise.all([G.ensureQuests?.().catch(() => null), plates]);
@@ -1029,9 +1036,15 @@ export function homeKitchen(G, home) {
       if (!live() || !same()) return;
       if (!dishes) return 'plates';
       if (ready()) return { dishes, paid: false };
+      // A visitor or a later sale must not replace the quoted ingredients
+      // while the stove is on. Open the packet only after payment clears.
+      if (offer.current && !offer.current()) return;
       if (!q?.addWon) return 'wallet';
-      if (q.addWon(-cost) === false) return 'funds';
-      if (here()) life.homeMeal = { id, day: gameDay() };
+      if (offer.cost && q.addWon(-offer.cost) === false) return 'funds';
+      if (here()) {
+        offer.use?.();
+        life.homeMeal = { id, day: gameDay(), ingredient: offer.kind };
+      }
       receipt();
       return { dishes, paid: true };
     }
@@ -1351,7 +1364,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     else curb.personal.takeOut(() => exit());
   }
   function openMenu(sp) {
-    if (sp.acts.includes('cook')) sp = { ...sp, current: visitor({ G: () => G }) };
+    if (sp.acts.includes('cook')) sp = { ...sp, current: visitor({ G: () => G }), offer: cur.kitchen.quote(LU.cookCost) };
     stopAuto();
     menuActs = sp.acts.map(k => [k, sp]);
     menu.innerHTML = menuActs.map(([k], i) => { const a = T.acts[k]; return `<button data-i=${i}><span>${a[0]}</span>${a[1]}<small>${i + 1}</small></button>`; }).join('');
@@ -1359,7 +1372,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
       const button = menu.querySelector('button');
       const price = D.createElement('span');
       price.className = 'hm-price';
-      price.textContent = '₩' + LU.cookCost.toLocaleString('ko-KR');
+      price.textContent = '₩' + sp.offer.cost.toLocaleString('ko-KR');
       button.insertBefore(price, button.lastChild);
     }
     const cancel = D.createElement('button'); cancel.dataset.cancel = ''; cancel.textContent = '취소';
@@ -1456,6 +1469,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     makeSteam(); makeCritters(); makeFamily(visit ? null : ph.fam);
     setLights(null); envMap();
     if (cur.meal) serveMeal(dishes, false);
+    bringHome(cur);
     st.pos.set(O.x + cur.lx, O.y, O.z + cur.lz); st.yaw = 0; st.camYaw = PI; st.camPitch = 0.3; cur.camDist0 = st.camDist; st.camDist = 2.2;
     st.home = api; st.seat = control; G.velVec?.set(0, 0, 0);
     const at = visit ? spot : homeSpot(O.x, O.z);
@@ -1781,14 +1795,15 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
         startPose(seat || lie ? 'sit' : 'stand', homeReadingAt(sp), 6, { fx: 'read', done: () => { apply('read', a[0] + ' ' + a[1]); finish(T.done.read); } });
         return;
       case 'cook': {
-        const cost = LU.cookCost, current = sp.current || visitor({ G: () => G });
+        const offer = sp.offer || c.kitchen.quote(LU.cookCost), { cost } = offer;
+        const current = sp.current || visitor({ G: () => G });
         if (!current() || c.kitchen.waiting) return;
         if (c.meal && !quiet) return settle('eatHome', sp.live || (() => cur === c && current()), sp.together);
         const plates = !quiet && loadDishes();
         startPose('stand', sp.at, 6, { lock: 1, fx: 'cook', steam: sp.steam, done: async () => {
           const live = () => input.valid(c) && !c.auto && !c.meal && st.seat === control && current();
-          const order = await c.kitchen.cook(live, plates, cost, () => {
-            logSpend(a[0], a[1], cost);
+          const order = await c.kitchen.cook(live, plates, offer, () => {
+            if (cost) logSpend(a[0], a[1], cost);
             apply('cook', a[0] + ' ' + a[1]);
           });
           if (!order || cur !== c) return;
@@ -1889,8 +1904,37 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
     st.camYaw += turn(st.camYaw, c.yaw + PI) * min(1, dt * 1.6);
   }
   let mealMesh = null;
+  // Only unpack at the player's own table. A second purchase such as
+  // a book stays in the other hand, on its original outdoor timer.
+  function bringHome(c) {
+    if (c.visit) return;
+    const offer = c.kitchen.quote(LU.cookCost);
+    if (!offer.name && !c.meal) return;
+    if (st.hands?.some(h => h.grocery)) {
+      const kept = st.hands.filter(h => !h.grocery);
+      st.hands = kept.length ? kept : null;
+    }
+    if (!offer.name) return;
+    import('../people/props.js').then(({ productGeometry }) => {
+      if (cur !== c || c.meal || !offer.current()) return;
+      const geo = productGeometry(THREE, offer.name), { x, z, h } = c.built.table;
+      const item = new THREE.Mesh(geo, mat('paint', {}));
+      item.name = 'home-grocery';
+      item.position.copy(c.O);
+      item.position.x += x;
+      item.position.y += h + .003 - geo.boundingBox.min.y;
+      item.position.z += z;
+      c.parcel = item;
+      c.scene.add(item);
+    }, () => {}); // Missing optional art cannot strand a dinner.
+  }
   function serveMeal(dishes, hot) {
     clearMeal();
+    if (cur.parcel) {
+      cur.parcel.removeFromParent();
+      cur.parcel.geometry.dispose();
+      cur.parcel = null;
+    }
     const c = cur;
     for (const f of c.fam) toTable(f);
     mealMesh = dishes.setTable(THREE, c);

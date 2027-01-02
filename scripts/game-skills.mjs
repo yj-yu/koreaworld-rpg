@@ -10,12 +10,13 @@ const read = file => readFileSync(root + file, 'utf8').replaceAll('\r\n', '\n');
 const index = 'docs/GAME-SKILLS.md';
 const catalog = '.agents/skills/koop';
 const skills = [
-  ['koop-playtest', /^(?:public\/(?:ui|phone|interact|visit|life|people)\/|src\/(?:main|walking|input)|tests\/(?:activity|save-activities|loose-things))/],
+  ['koop-playtest', /^(?:public\/(?:ui|phone|interact|visit|journey\/visit|life|people)\/|src\/(?:main|walking|input)|tests\/(?:activity|save-activities|loose-things))/],
   ['koop-visit-state', /^public\/lib\/visitor\.js$/],
   ['koop-collision', /^(?:src\/(?:walking|streamer|props\/)|public\/(?:carjack\/|app-ext\/rooftops|data\/rooftop-props|interact\/(?:loose|vault)|people\/treads|props-ext\/)|scripts\/lib\/(?:park-props|roof-props|facility-props|prop-kit)\/|tests\/(?:street-tops|walking|landmark-slopes|bollards|regress-push|loose-things|promote-local-assets|shade-trees))/],
   ['koop-webgl-performance', /^(?:src\/(?:streamer|chunk|render|props\/|traffic\/)|public\/(?:people|props-ext|app-ext)\/|scripts\/(?:vite|bench-stream-commits|render-benchmark|mobile-benchmark|perf-ab|perf-duel)|vite\.config|tests\/(?:perf|scene-cost|memory-growth|flight-waste|webgpu))/],
   ['koop-north-scenes', /^(?:public\/(?:app-ext\/north-|north\/)|scripts\/north\/|tests\/north-|docs\/NORTH(?:[_.]|$))/],
   ['koop-game-input', /^(?:public\/(?:mobile|pad)\/|src\/mobile-touch\.css$|tests\/(?:mobile-gestures|gamepad|visit-jegi-input)\.mjs$)/],
+  ['koop-traffic', /^(?:public\/traffic-ext\/(?:dispatch|bypass|rush|riot-bus|make-way|turn-round|called-taxi)\.js$|tests\/(?:emergency-[\w-]+|helpers\/real-traffic)\.mjs$)/],
   ['real-world-reconstruction', /^(?:src\/landmarks\/|data\/ngii\/|public\/landmarks\/)/],
   ['add-city-rpg', /^(?:public\/data\/.*directory\.json$|src\/districts\.js$|data\/cities\/)/],
   ['korea-game-media', /\.(?:glb|gltf|webp|png|wav|ogg|mp4|webm)$/i],
@@ -119,6 +120,22 @@ export function suggest(files) {
   }).map(([name]) => name);
 }
 
+// A CI log can include a timestamp, a function name and the opening
+// brace of a Node assertion. Use the location only as an index into the
+// guide. Never read a file named by a pasted stack frame.
+function frameFile(query) {
+  const frame = query.trim().replaceAll('\\', '/')
+    .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z\s+/, '')
+    .replace(/^at\s+(?:async\s+)?(?:[\w.$<>]+\s+\()?/, '');
+  const match = /^(\S+\.[cm]?js):[1-9]\d*(?::[1-9]\d*)?\)?(?:\s+\{)?$/.exec(frame);
+  if (!match) return;
+  const path = match[1].replace(/^file:\/\/(?=\/)/, '').replace(/^\/(?=[A-Za-z]:\/)/, '').replace(/^\.\//, '');
+  if (/(?:^|\/)(?:\.\.|node_modules)(?:\/|$)/.test(path)) return;
+  // Accept direct project paths and absolute locations from other checkouts.
+  const file = /^(?:(?:[A-Za-z]:)?\/(?:[\w.%@-]+\/)*)?((?:tests|scripts|src|public)\/[\w./-]+)$/.exec(path)?.[1];
+  return file && exampleFiles(file)[0];
+}
+
 // Before any edit the only clue can be a player's description. Search the same
 // paragraphs the next agent will improve. A match is text, never a command to run.
 // Try a complete player report first. If the wording differs, two distinct
@@ -127,6 +144,10 @@ export function findExamples(query) {
   const cache = new Map();
   // A report typed on a phone can omit spaces. Keep exact hits ahead of this fallback.
   const hits = literalExamples(query, cache, 3);
+  if (!hits.length) {
+    const file = frameFile(query);
+    if (file) hits.push(...literalExamples(file, cache, 3, { exactPath: true }));
+  }
   // A walking assertion ends with the local coordinates of the segment.
   if (!hits.length) {
     const message = query.trim().replace(/^AssertionError \[ERR_ASSERTION\]:\s*/, '');
@@ -135,7 +156,7 @@ export function findExamples(query) {
   }
   const joined = query.normalize().replace(/\s/g, '');
   if (!hits.length && /^[가-힣]{4,}$/.test(joined)) {
-    hits.push(...literalExamples(joined, cache, 3, true));
+    hits.push(...literalExamples(joined, cache, 3, { compact: true }));
   }
   const term = query.normalize().trim().toLowerCase();
   if (hits.length || !/\s/.test(term) || /[^\p{L}\p{N}\s.,?!'-]/u.test(term)) return hits;
@@ -182,20 +203,21 @@ export function findExamples(query) {
   return hits;
 }
 
-function literalExamples(query, cache, limit, compact = false) {
+function literalExamples(query, cache, limit, { compact, exactPath } = {}) {
   const fold = text => compact ? text.normalize().replace(/\s/g, '') : text.normalize().toLowerCase();
   const term = fold(query.trim());
+  const paths = exactPath && new Set([query]);
   if (!term) return [];
   const hits = [];
   for (const file of [...skills.map(([name]) => fileOf(name)), index]) {
-    if (file === index && hits.length) break;
+    if (file === index && (exactPath || hits.length)) break;
     if (!cache.has(file) && !existsSync(root + file)) continue;
     if (!cache.has(file)) cache.set(file, read(file).split('\n'));
     const lines = cache.get(file), matches = [];
     for (const [i, text] of lines.entries()) {
       // The guide can name a symptom in its table that the skill describes in different words.
       if (file === index && !text.includes('](../.claude/skills/')) continue;
-      if (!fold(text).includes(term)) continue;
+      if (exactPath ? !mentions(text, paths) : !fold(text).includes(term)) continue;
       const example = commands(text).some(runnable);
       matches.push({ file, line: i + 1, text: text.trim(), example });
     }

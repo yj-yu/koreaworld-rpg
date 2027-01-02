@@ -9,6 +9,19 @@ export function firstStreet(origin, pick, automatic, isLocal) {
   if (automatic) return { x, z, defer: true };
 }
 
+// A restored tab can still point at the default station while the border
+// installs its terrain. Fetch only the shared catalog then. Teleport waits
+// for the managers at the new position. On rejection, warm the fallback.
+export function firstPlaces(pin, zones, landmarks, catalog, schedule = setTimeout) {
+  const warm = () => {
+    schedule(zones, 0);
+    schedule(landmarks, 180);
+  };
+  if (!pin?.defer) return warm();
+  catalog();
+  return warm;
+}
+
 // Let the pressed state paint before loading the city. A hidden tab may not
 // receive animation frames, so the timer can take over, exactly once.
 export function afterStartPaint(start, frame = requestAnimationFrame, schedule = setTimeout) {

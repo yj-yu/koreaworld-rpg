@@ -120,8 +120,13 @@ const built = !!document.querySelector('script[type=importmap]'); // the start p
 let begun;
 export const start = () => begun ||= (async () => {
   globalThis.__koopWhen = when;
-  // Someone who saves data may never press start.
-  if (navigator.connection?.saveData) await new Promise(ok => document.getElementById('start')?.addEventListener('click', ok, { once: true }));
+  // The module may arrive after a quick tap or a restored tab has
+  // already started. The click handler disables the button immediately.
+  if (navigator.connection?.saveData) {
+    const button = document.getElementById('start');
+    if (!button) return;
+    if (!button.disabled) await new Promise(ok => button.addEventListener('click', ok, { once: true }));
+  }
   // The citizen on the button, found by the home tile (npc/census-return.js).
   const bs = globalThis.__bootSpawn, home = /^census:/.test(bs?.u) && /^-?\d+_-?\d+$/.test(bs.cell) ? ['population-v1/index.bin', `population-v1/${bs.cell}.bin`] : [];
   const jobs = {

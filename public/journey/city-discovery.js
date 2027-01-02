@@ -447,16 +447,26 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     e.preventDefault?.(); e.stopImmediatePropagation?.();
     if (!e.repeat) skipNow();
   };
+  function skBusy(wait) {
+    const button = skBox.querySelector?.('[data-skip]');
+    if (button) button.disabled = wait;
+  }
   function skDraw(now) {
     const p = skPlace(G?.st?.pos?.x ?? 0, G?.st?.pos?.z ?? 0), b = skip.best(p), w = skip.winding(now);
     const head = `<b>🪨 물수제비</b>` + (b ? ` <small>이곳 최고 ${b}번</small>` : '');
-    const body = skMsg && now < skMsgT ? `<div>${skMsg}</div>`
+    const result = skMsg && now < skMsgT;
+    const body = result ? `<div>${skMsg}</div>`
       : w != null ? `<div><small>한 번 더 누르면 놓기</small></div><div class="bar"><i></i></div>`
       : D.body?.classList?.contains?.('mb-touch')
         ? '<div><small>던지기를 누른 뒤 막대가 꽉 차면 놓기를 누르세요.</small></div>'
         : `<div><small>${SKIP_KEY.label} 로 돌 던지기</small></div>`;
     const html = head + body + `<button type="button" data-skip="1">🪨 ${w != null ? '놓기' : '던지기'}</button>`;
-    if (html !== skSig) { skSig = html; showCard(skBox, html); }
+    if (html !== skSig) {
+      skSig = html;
+      skBox.classList.toggle('casting', w != null || !!result);
+      showCard(skBox, html);
+      if (thrower.pending) skBusy(true);
+    }
   }
   skBox.addEventListener?.('click', e => { if (e?.target?.closest?.('[data-skip]') || e?.target?.dataset?.skip) skipNow(); });
   function showSkip(near, shore, now) {
@@ -481,6 +491,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   function skipNow(x = G?.st?.pos?.x, z = G?.st?.pos?.z, now = Date.now()) {
     const ray = Number.isFinite(x) && skRay(x, z);
     if (interruptedThrow() || !ray || !thrower.ready()) { showSkip(false, !!ray, now); return null; }
+    if (thrower.pending) return null;
     let wx = null; try { wx = G?.weather?.mode ?? null; } catch {}
     const place = skPlace(x, z);
     // A charged throw belongs to its original bank even without a 3D actor.
@@ -513,7 +524,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
       save();
     } else { skipping = playerHere(); skMsg = null; }
     showSkip(true, true, now);
-    thrower.press(lane.ray, ev, now);
+    thrower.press(lane.ray, ev, now, skBusy);
     return ev;
   }
   function skipCard() {
@@ -1199,8 +1210,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const L = fishing.saved.log, sea = fishing.caught('sea'), fresh = fishing.caught('fresh'), all = sea.length + fresh.length;
     const row = (kind, got) => `${kind === 'sea' ? '🌊' : '🏞️'} <span>${WATER_NAME[kind]}</span> ${got.length}/${FISH.filter(f => f[1] === kind).length}`
       + (got.length ? ': ' + got.map(n => `<span>${n}</span> <small>${L[n].best}cm</small>`).join(SEP) : '');
+    // The regional species extend the collection without taking back an earned trophy.
+    const complete = FISH.every(([name,,,,,area]) => area || L[name]);
     return {
-      got: all >= FISH.length, title: `${all >= FISH.length ? '🏆' : '🎣'} 물고기 도감 (${all}/${FISH.length})`,
+      got: complete, title: `${complete ? '🏆' : '🎣'} 물고기 도감 (${all}/${FISH.length})`,
       desc: row('sea', sea) + '<br>' + row('fresh', fresh) + '<br>'
         + `<small><span>지방 도시 물가에서 ${FISH_KEY.label} 로 찌를 던지고 찌가 움직이면 챔질</span> <span>(철마다 잡히는 고기가 달라요)</span></small>`,
     };

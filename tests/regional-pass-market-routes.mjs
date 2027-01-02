@@ -25,6 +25,12 @@ const catalogue = indexMarkets(data);
 // agree with the directory on their location and five-day cycle.
 const directory = JSON.parse(readFileSync(new URL('../market-directory.json', file)));
 for (const [id, from, to] of [
+  ['cargo-extra-wasu', '강원 철원군', '경기 포천시'],
+  ['cargo-extra-nammyeon', '경남 남해군', '경남 하동군'],
+  ['cargo-extra-dangye', '경남 산청군', '경남 합천군'],
+  ['cargo-extra-jindong', '경남 창원시', '경남 고성군'],
+  ['cargo-extra-yeonil', '경북 포항시', '경북 경주시'],
+  ['cargo-extra-nampyeong', '전남 나주시', '전남 화순군'],
   ['cargo-extra-hoein', '충북 보은군', '충북 청주시'],
   ['cargo-extra-majeon', '충남 금산군', '충남 논산시'],
 ]) {

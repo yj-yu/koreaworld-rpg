@@ -172,7 +172,15 @@ assert.match(lean('webgl/WebGLShadowMap.js'), /new WebGLRenderTarget\( _shadowMa
     assert.equal(all.length, 2, 'one comes back for both'); assert.deepEqual(all[1].got.map(m => m[1]), ['open'], 'and reads the trees first');
     page.hidden = true; page.dispatchEvent(new Event('visibilitychange'));
     assert(!all[1].gone, 'never terminate while reading the tree book');
-    reply(all[1], 0, ['h']); await settle(); assert.deepEqual(all[1].got.map(m => m[2]), ['trees.bin', 'gink', 'zelk']); reply(all[1], 1, 'a'); reply(all[1], 2, 'b'); assert.deepEqual(await Promise.all(two), ['a', 'b']); work.close();
+    reply(all[1], 0, ['h']); await settle(); assert.deepEqual(all[1].got.map(m => m[2]), ['trees.bin', 'gink', 'zelk']); reply(all[1], 1, 'a'); reply(all[1], 2, 'b'); assert.deepEqual(await Promise.all(two), ['a', 'b']);
+    later(); assert(all[1].gone);
+    const bark = work.run('picture', 'bark.webp'); await settle();
+    assert.deepEqual(all[2].got.map(m => m[1]), ['picture'], 'a refill needs no tree book');
+    const stopped = assert.rejects(bark, /street tree worker/);
+    work.close(); await stopped;
+    assert(all[2].gone);
+    reply(all[2], 0, null); // already queued when the scene left
+    await assert.rejects(work.run('picture', 'late.webp'), /closed/);
 
   } finally { if (oldPage) globalThis.document = oldPage; else delete globalThis.document; Object.assign(globalThis, { setTimeout: realT, clearTimeout: realC }); W0 ? globalThis.Worker = W0 : delete globalThis.Worker; O0 ? globalThis.OffscreenCanvas = O0 : delete globalThis.OffscreenCanvas; }
   console.log('resting tree worker ok');

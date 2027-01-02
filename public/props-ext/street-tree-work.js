@@ -18,17 +18,17 @@ export function leafTone(season, species) {
 const toLinear = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
 const toByte = v => Math.round(255 * Math.min(1, v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055));
 
-// Recolour the leaves of an atlas in place. Twigs are nearly grey and keep their colour.
-export function paintLeaves(data, width, season) {
-  const cell = width / 4;
+// The PC exporter paints a whole atlas. In the browser, tile is the cell being painted.
+export function paintLeaves(data, width, season, tile) {
+  const cell = width / 4, tones = ['gink', 'zelk', 'plan'].map(s => leafTone(season, s));
   for (let i = 0, n = 0; i < data.length; i += 4, n++) {
     if (!data[i + 3]) continue;
     const r = toLinear[data[i]], g = toLinear[data[i + 1]], b = toLinear[data[i + 2]];
     const leaf = Math.min(1, Math.max(0, (Math.max(r, g) - b - .035) * 14));
     if (!leaf) continue;
-    const c = (n % width / cell | 0) + 4 * ((n / width | 0) / cell | 0);
+    const c = tile ?? ((n % width / cell | 0) + 4 * ((n / width | 0) / cell | 0));
     if (c < 3 || c > 10) continue;
-    const [tone, mix] = leafTone(season, c < 5 ? 'gink' : c < 8 ? 'zelk' : 'plan'), k = leaf * mix;
+    const [tone, mix] = tones[c < 5 ? 0 : c < 8 ? 1 : 2], k = leaf * mix;
     if (!k) continue;
     // autumn yellow is far brighter than a green blade: keep only the drawing of light and shade
     const light = .55 + .9 * Math.min(1, (r * .4 + g * .55 + b * .05) / .5);
@@ -40,9 +40,14 @@ export function paintLeaves(data, width, season) {
 
 // The canvas forgets the colour of clear texels and hands them back black. The small mips mix them into the leaves, so a crown in leaf turned
 // darker with every step away. Give the clear part of each cell the mean colour of what is drawn in it.
-export function fillClear(data, width) {
-  const cell = width / 4, sums = Array.from({ length: 16 }, () => [0, 0, 0, 0]);
-  const each = f => { for (let i = 0, n = 0; i < data.length; i += 4, n++) f(i, sums[(n % width / cell | 0) + 4 * ((n / width | 0) / cell | 0)]); };
+export function fillClear(data, width, across = 4) {
+  const cell = width / across, sums = Array.from({ length: across * across }, () => [0, 0, 0, 0]);
+  const each = f => {
+    for (let i = 0, n = 0; i < data.length; i += 4, n++) {
+      const index = across === 1 ? 0 : (n % width / cell | 0) + across * ((n / width | 0) / cell | 0);
+      f(i, sums[index]);
+    }
+  };
   each((i, s) => { if (data[i + 3] > 200) { for (let k = 0; k < 3; k++) s[k] += data[i + k]; s[3]++; } });
   each((i, s) => { if (data[i + 3] < 8 && s[3]) for (let k = 0; k < 3; k++) data[i + k] = s[k] / s[3]; });
 }
@@ -59,20 +64,34 @@ const JOBS = {
   picture: async url => createImageBitmap(await blobOf(url), FLIPPED),
   // The twig atlas in its sixteen cells, left to right from the top, with the leaves recoloured for the season.
   async cells(url, season) {
-    let sheet = await createImageBitmap(await blobOf(url), PLAIN);
-    const { width, height } = sheet, w = width / 4, h = height / 4;
-    if (season.k !== 'bare') { // winter shows no recoloured cell
-      const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(width, height) : Object.assign(document.createElement('canvas'), { width, height });
-      const x = c.getContext('2d', { willReadFrequently: true });
-      x.drawImage(sheet, 0, 0); sheet.close();
-      sheet = x.getImageData(0, 0, width, height);
-      c.width = c.height = 0;
-      paintLeaves(sheet.data, width, season);
-      fillClear(sheet.data, width);
+    // WebKit can copy the whole source for each cropped ImageData. Read and flip one cell at a time.
+    const sheet = await createImageBitmap(await blobOf(url), PLAIN), cells = [];
+    const w = sheet.width / 4, h = sheet.height / 4;
+    let c, x;
+    try {
+      if (season.k !== 'bare') {
+        c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+        x = c.getContext('2d', { willReadFrequently: true });
+        x.globalCompositeOperation = 'copy';
+      }
+      for (let i = 0; i < 16; i++) {
+        const left = i % 4 * w, top = (i >> 2) * h;
+        if (x) {
+          x.drawImage(sheet, left, top, w, h, 0, 0, w, h);
+          const cell = x.getImageData(0, 0, w, h);
+          if (i >= 3 && i <= 10) paintLeaves(cell.data, w, season, i);
+          fillClear(cell.data, w, 1);
+          cells.push(await createImageBitmap(cell, FLIPPED));
+        } else cells.push(await createImageBitmap(sheet, left, top, w, h, FLIPPED));
+      }
+      return cells;
+    } catch (e) {
+      for (const img of cells) img.close();
+      throw e;
+    } finally {
+      sheet.close();
+      if (c) c.width = c.height = 0;
     }
-    const cells = await Promise.all(Array.from({ length: 16 }, (_, i) => createImageBitmap(sheet, i % 4 * w, (i >> 2) * h, w, h, FLIPPED)));
-    sheet.close?.();
-    return cells;
   },
   async open(url) {
     const r = await fetch(url);
@@ -86,18 +105,21 @@ const isBitmap = v => typeof ImageBitmap === 'function' && v instanceof ImageBit
 const transfers = v => isBitmap(v) ? [v] : isBitmap(v?.[0]) ? v
   : v?.wood ? [v.wood, v.sprays].flatMap(part => Object.values(part).map(a => a.buffer)) : [];
 
+const release = v => { for (const part of transfers(v)) part.close?.(); };
+
 if (typeof WorkerGlobalScope === 'function' && globalThis instanceof WorkerGlobalScope) {
   globalThis.onmessage = async ({ data: [id, job, ...args] }) => {
-    try { const v = await JOBS[job](...args); postMessage([id, v], transfers(v)); }
-    catch (e) { postMessage([id, null, String(e?.message || e)]); }
+    let v;
+    try { v = await JOBS[job](...args); postMessage([id, v], transfers(v)); }
+    catch (e) { release(v); postMessage([id, null, String(e?.message || e)]); }
   };
 }
 
 // { run(job, ...args), close() }
 export function treeWork() {
-  let worker = null, next = 0, nap = 0, book = null, can = typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
+  let worker = null, closed = false, next = 0, nap = 0, book = null, can = typeof Worker === 'function' && typeof OffscreenCanvas === 'function';
   const open = new Map(), page = globalThis.document;
-  const send = (job, ...args) => new Promise((ok, fail) => { open.set(++next, [ok, fail]); worker.postMessage([next, job, ...args]); });
+  const send = (job, ...args) => new Promise((ok, fail) => { worker.postMessage([++next, job, ...args]); open.set(next, [ok, fail]); });
   // After ten idle seconds Chrome can spend a frame tearing down the worker.
   // Keep the small tree book until the page leaves the foreground.
   const rest = () => {
@@ -106,23 +128,34 @@ export function treeWork() {
     page?.removeEventListener?.('visibilitychange', rest);
     worker?.terminate(); worker = null;
   };
+  const stop = () => {
+    for (const [, fail] of open.values()) fail(Error('street tree worker'));
+    open.clear(); clearTimeout(nap); page?.removeEventListener?.('visibilitychange', rest);
+    worker?.terminate(); worker = null;
+  };
   const start = () => {
     try { worker = new Worker(new URL('./street-tree-work.js', import.meta.url), { type: 'module' }); } catch { can = false; return; }
     worker.onmessage = ({ data: [id, v, error] }) => {
+      if (!open.has(id)) { release(v); return; }
       const [ok, fail] = open.get(id); open.delete(id); error ? fail(Error(error)) : ok(v);
       if (!open.size) { clearTimeout(nap); nap = setTimeout(rest, 1e4); nap.unref?.(); }
     };
-    worker.onerror = () => { for (const [, fail] of open.values()) fail(Error('street tree worker')); open.clear(); };
+    worker.onerror = e => { if (e.target === worker) stop(); };
   };
   if (can) start();
   return {
     run(job, ...args) {
       page?.removeEventListener?.('visibilitychange', rest);
-      const here = () => can ? send(job, ...args) : JOBS[job](...args);
-      if (can && !worker) { start(); book &&= [can ? send('open', ...book[1]) : JOBS.open(...book[1]), book[1]]; } // a new worker reads the trees again
+      const here = () => {
+        if (closed) throw Error('street trees closed');
+        return can ? send(job, ...args) : JOBS[job](...args);
+      };
+      if (!closed && can && !worker) { start(); if (book) book[0] = null; }
+      // Reopen the tree book only for the next grow. A picture does not need it.
+      if (job === 'grow' && book && !book[0]) book[0] = can ? send('open', ...book[1]) : JOBS.open(...book[1]);
       if (job === 'open') { const heads = Promise.resolve().then(here); book = [heads, args]; return heads; }
       return (job === 'grow' && book ? book[0] : Promise.resolve()).then(here);
     },
-    close() { can = false; page?.removeEventListener?.('visibilitychange', rest); clearTimeout(nap); worker?.terminate(); worker = null; open.clear(); },
+    close() { closed = true; book = null; stop(); },
   };
 }

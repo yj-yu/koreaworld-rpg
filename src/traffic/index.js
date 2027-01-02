@@ -39,7 +39,7 @@ import {
   CYCLE_STD, CYCLE_DIAG, SIGNAL_FLAG, SIGNAL_PED, SIGNAL_VEH, nightFlash, flashing, phaseFlash, phaseLeft, leftArrow, placeIntersectionHeads, redLeft, throughEnd,
   setNightFlash, signalFooting, signalPhaseState,
 } from './signals.js';
-import { buildRoadSignAtlas } from './road-signs.js';
+import { buildRoadSignAtlas, paintRoadTile } from './road-signs.js';
 import { laneCount, laneMin, laneOffset, laneRight, ownOff } from './lanes.js';
 import { hullFit, oncePerView, shadowHulls } from './shadow-hulls.js';
 
@@ -523,7 +523,7 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
   const poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
   let lampR, polesSent = 0, armScale; // armScale: length of a mast arm (app-ext/road-models.js), in the x scale of the instance
   const poleR = makeIM(poleMesh.geometry, signalPoleMat, MAX_HEADS, 'traffic-light-poles-lo'); poleR.count = 0; poleMesh.visible = false;
-  const signTex = buildRoadSignAtlas();
+  const signTex = buildRoadSignAtlas(lowSpec);
   const signGeo = new THREE.BoxGeometry(1.96, 0.57, 0.04).translate(1.62, 5.26, 0);
   const extraSigns = new Int16Array(MAX_HEADS);
   const MAX_SIGN = MAX_HEADS + 48, signCells = new Float32Array(MAX_SIGN * 2), signCellAttr = new InstancedBufferAttribute(signCells, 2);
@@ -534,9 +534,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     if (TM.signVert) ps(s, [['common', TM.signVert[0]], ['uv_vertex', TM.signVert[1]]], [['common', TM.signFrag[0]], ['map_fragment', TM.signFrag[1]], ['emissivemap_fragment', TM.signFrag[2]]]);
   };
   const signMesh = makeIM(signGeo, signMat, MAX_SIGN, 'traffic-road-signs');
-  // 새로 그린 도로명 칸(512x128)만 GPU에 올린다. 예전에는 칸 하나가 바뀌어도 2048 아틀라스 전체를 다시 올려(16MB + 밉맵) 비행 중 끊겼다.
-  // 아직 GPU 텍스처가 없으면 첫 업로드가 캔버스 전체를 올리므로 건너뛴다. 결과 텍스처는 전체 업로드와 픽셀 단위로 같다.
-  const sQ = signTex.userData.q, sCv = sQ && Object.assign(document.createElement('canvas'), { width: 512, height: 128 });
+  // Upload only a changed plate. The compact sheet has the same 64 addresses and the same lettering.
+  const sQ = signTex.userData.q, plateW = signTex.image.width / 4, plateH = signTex.image.height / 16;
+  const paintPlate = (cx, c, v) => paintRoadTile(cx, v, drawRoadSignCell);
+  let sCv;
   // drawn: what each cell shows. sent: the card's copy. pack: writes a cell into its packed form on phones (lib/tex-pack.js), 1 while that is made
   const drawn = new Map(); let sent = null, pack;
   signMesh.onBeforeRender = r => {
@@ -545,11 +546,12 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     let w = own.__webglTexture;
     if (sent && w !== sent) { sent = null; pack = undefined; for (const [c, v] of drawn) if (!sQ.has(c)) sQ.set(c, v); } // the graphics context was lost, and the names with it
     if (!sQ.size) {
-      if (pack === undefined && r.texPack?.cells) { pack = 1; r.texPack.cells(signTex, 512, 128).then(f => { pack = f; if (f) sent = own.__webglTexture; }, () => { pack = null; }); }
+      if (pack === undefined && r.texPack?.cells) { pack = 1; r.texPack.cells(signTex, plateW, plateH).then(f => { pack = f; if (f) sent = own.__webglTexture; }, () => { pack = null; }); }
       return;
     }
     const first = !w;
     if (first) { r.initTexture(signTex); w = r.properties.get(signTex).__webglTexture; if (!w) return; }
+    sCv ||= Object.assign(document.createElement('canvas'), { width: plateW, height: plateH });
     const gl = r.getContext(), cx = sCv.getContext('2d');
     r.state.bindTexture(3553, w); r.state.pixelStorei(37440, true); r.state.pixelStorei(37441, false);
     // 한 프레임에 칸 1개만(칸 하나에 휴대폰에서 2~3 ms, 새 이름이 몰려도 글자 그리기, 업로드, 밉맵을 여러 프레임에 나눈다). 처음 한 번은 64칸 모두
@@ -557,11 +559,10 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     for (const [c, v] of sQ) {
       if (!first && n++) break;
       sQ.delete(c);
-      const x = (c & 3) * 512, y = (c >> 2) * 128;
-      cx.setTransform(1, 0, 0, 1, -x, -y);
-      if (v) drawRoadSignCell(cx, c, v[0], v[1], v[2]); else { cx.fillStyle = '#004C97'; cx.fillRect(x, y, 512, 128); }
+      const x = (c & 3) * plateW, y = (15 - (c >> 2)) * plateH;
+      paintPlate(cx, c, v);
       drawn.set(c, v);
-      if (pack) { if (!pack(sCv, x, 1920 - y)) return void signTex.dispose(); } else gl.texSubImage2D(3553, 0, x, 1920 - y, 6408, 5121, sCv);
+      if (pack) { if (!pack(sCv, x, y)) return void signTex.dispose(); } else gl.texSubImage2D(3553, 0, x, y, 6408, 5121, sCv);
     }
     if (!pack) gl.generateMipmap(3553);
     sent = w;
@@ -3205,10 +3206,11 @@ vColor.xyz=abs(color.xyz);if(color.b>0.&&min(vColor.r,min(vColor.g,vColor.b))>.4
     const sK = ag.isBus ? busStop(ag, e) : ag.hw && !ag.ic ? e.ts : 0, l0 = sK > 0 && m[0] > sK - 40 && m[0] < sK + 8 || ag.kb > simTime || ag.hl && ag.hl.s - m[0] < (ag.wild ? 75 : 40) ? kerbSide(e, m[0], ag.len) - ag.wid * 0.5 - 0.3 : ownOff(ag, e, m[0]);
     let lt = ag.swT > 0 && !ag.cv ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
     if (ag.part && !ag.cv) lt = MW.place(ag, e, lt, laneCount(e));
+    // Include a driver's usual offset and lean in the clearance beside a passing taxi.
+    if (near && !ag.ru && DR && (m[1] > 3 || ag.shy) && !ag.turn && !ag.cv) lt += DR.side(ag, e, m[0], laneCount, laneOffset); // 차로 안에서 늘 조금 왼쪽이나 오른쪽에 치우쳐 달린다
     if (sirs.length && RU && dt && !ag.sr && ag.lo === ag.lo) lt = RU.hold(ag, lt, sirs);
     const ru = ag.ru && dt > 0 && !ag.cv && ag.lo === ag.lo;
     if (ru) lt = RU.steer(ag, e, dt, ag.em?.on === e && ag.em.lane >= 0 ? laneOffset(e, ag.em.lane, ag.wid, m[0]) : lt, ag.kb > simTime || ag.hl && ag.hl.s - m[0] < (ag.wild ? 75 : 40) || ag.em?.on === e && ag.em.left < 45);
-    if (near && !ag.ru && DR && (m[1] > 3 || ag.shy) && !ag.turn && !ag.cv) lt += DR.side(ag, e, m[0], laneCount, laneOffset); // 차로 안에서 늘 조금 왼쪽이나 오른쪽에 치우쳐 달린다
     // 맨 안쪽 차로에서, 또는 왼쪽으로 옮겨 가다가 마주 오는 차와 닿을 자리면 오른쪽으로 비켜 준다(차로 중심에서 0.7 m까지, 추정).
     // 마주 보는 두 길의 차로 중심은 따로 구해서 좁은 곳에서는 서로 겹친다. 신촌에서 두 차가 정면으로 겹친 채 섰고, 서면에서는
     // 맞은편에서 좌회전을 기다리는 버스 때문에 교차로를 막 빠져나가던 택시가 상자 안에 섰다.

@@ -39,6 +39,7 @@ try {
     const pair = (w, h, set) => { const cv = canvas(w, h), a = new T.CanvasTexture(cv), b = new T.CanvasTexture(cv); set(a); set(b); return [a, b]; };
     const res = {};
     const cases = { flipped: [256, 300, t => {}], plain: [200, 170, t => { t.flipY = false; }], srgb: [512, 333, t => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; }],
+      ink: [256, 175, t => { t.format = T.RedFormat; }],
       linear: [128, 128, t => { t.generateMipmaps = false; t.minFilter = T.LinearFilter; }] };
     for (const [name, [w, h, set]] of Object.entries(cases)) {
       const [whole, bands] = pair(w, h, set);
@@ -81,7 +82,7 @@ try {
   assert.deepEqual(errors, []);
   const band = { ok: true, sum: true, same: true, again: true };
   assert.deepEqual(out, {
-    flipped: { ...band, rows: 5 }, plain: { ...band, rows: 3 }, srgb: { ...band, rows: 6 }, linear: { ...band, rows: 2 },
+    ink: { ...band, rows: 3 }, flipped: { ...band, rows: 5 }, plain: { ...band, rows: 3 }, srgb: { ...band, rows: 6 }, linear: { ...band, rows: 2 },
     redrawn: [false, true], disposed: [false, 0], shared: [[true, true], 8, 1], listed: [false, [0, 255, 0, 255], [0, 0, 255, 255], 0, 1, 0], already: true,
     mutable: [false, true, [255, 0, 0, 255], 2, 0],
   });

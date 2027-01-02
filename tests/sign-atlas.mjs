@@ -11,15 +11,17 @@ import { bakeGlyphSign, countSignVerts } from '../src/signs.js';
 // One strip per batch: every letter cell carries the same centre sample.
 const strip = (w, h) => {
   const img = new Uint8ClampedArray(w*h*4);
-  for (let x = 32; x < w; x += cell) img[(32*w + x)*4 + 3] = 213;
+  for (let x = h / 2; x < w; x += h) img[(h / 2 * w + x) * 4 + 3] = 213;
   return img;
 };
 const clips = [], origins = [];
+let scale = 1;
 const original = globalThis.OffscreenCanvas;
 globalThis.OffscreenCanvas = class {
   getContext() {
     return {
       fillText(text,x) { if (text.length > 1) origins.push([text,x]); }, clearRect() {}, save() {}, restore() {}, beginPath() {}, clip() {},
+      scale(x, y) { assert.equal(x, y); scale = x; },
       rect: (x, y, w, h) => clips.push([x, y, w, h]),
       getImageData: (x, y, w, h) => ({ data: strip(w, h) }),
       measureText: ch => ch === 'f'
@@ -178,6 +180,53 @@ try {
     assert.deepEqual(M.map(c => myeongdong.glyph(c)), atM);
     myeongdong.release(); back.release(); back.release();
     assert.equal(b.glyph('\x01길'), road);
+  }
+  // Phones keep every slot and the same UVs when the street fills up.
+  disposeSignAtlas();
+  const game = globalThis.__game, media = globalThis.matchMedia;
+  try {
+    globalThis.matchMedia = () => ({ matches: true });
+    globalThis.__game = { mobile: { lowSpecActive: false, enabled: true } };
+    assert.equal(getSignAtlas().texture.image.width, width, 'the high quality pick keeps the full sheet even with touch');
+    disposeSignAtlas();
+    globalThis.__game = { mobile: { lowSpecActive: true } };
+    const phone = getSignAtlas(), street = phone.lease(), tex = phone.texture;
+    const px = 48, first = street.glyph('서'), sizes = [phone.rows], ranges = [];
+    const send = () => {
+      phone.flush();
+      phone.upload({
+        initTexture(t) { assert.equal(t, tex); },
+        copyTextureToTexture(src, dst, { min, max }) {
+          assert.equal(src.image.data, tex.image.data);
+          assert.equal(dst, tex);
+          ranges.push([min.x, min.y, max.x, max.y]);
+        },
+      });
+    };
+    send();
+    assert.equal(scale, px / cell);
+    assert.equal(tex.image.width, 64 * px);
+    assert.equal(phone.adv(first), 48 / 50);
+    assert.deepEqual(phone.uv(first, []), uv);
+    assert.equal(tex.image.data[px / 2 * tex.image.width + px / 2], 255);
+    assert.equal(tex.image.data[px / 2 * tex.image.width + 1.5 * px], 213);
+    assert.deepEqual(ranges.pop(), [0, 0, 2 * px, px]);
+    let code = 0x4e00;
+    while (phone.count < 4096) {
+      assert.ok(street.glyph(String.fromCodePoint(code++)));
+      if (sizes.at(-1) !== phone.rows) sizes.push(phone.rows);
+    }
+    send();
+    assert.deepEqual(sizes, [16, 24, 32, 48, 64]);
+    assert.equal(tex.image.data.byteLength, 9 * 1024 ** 2);
+    assert.deepEqual(ranges.pop(), [0, 0, 64 * px, 64 * px]);
+    street.release();
+    assert.equal(phone.glyph('역'), first);
+    send();
+    assert.deepEqual(ranges.pop(), [px, 0, 2 * px, px]);
+  } finally {
+    if (media === undefined) delete globalThis.matchMedia; else globalThis.matchMedia = media;
+    if (game === undefined) delete globalThis.__game; else globalThis.__game = game;
   }
   console.log('[PASS] Shared sign ink, partial texture uploads, atlas growth and exhaustion');
 } finally {

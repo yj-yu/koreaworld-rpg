@@ -1,3 +1,4 @@
+import { firstBoundary } from './region-travel.js';
 import { busyRoad, sweptAt, ploughPaths } from './road-snow.js';
 import { firstAtlas } from './first-atlas.js';
 import { restCanvas } from '../public/lib/canvas-rest.js';
@@ -108,7 +109,8 @@ export function headStart(filesModule) {
 const ahead = (u, key = '') => { if (early && !early.files.has(u)) early.files.set(u, steadyBuffer(assetUrl(u + key)).catch(() => null)); return early?.files.get(u); };
 // The map arrives before the first view. The optional file list shares
 // the same request as the prefetch of people and traffic on the start screen.
-export function firstFiles(manifest, { x, z }) {
+export function firstFiles(manifest, { x, z, defer }) {
+  if (defer) firstBoundary(x, z);
   const [sx, sz] = chunkCoords(x, z), names = SH.ui.stS.nm;
   if (!manifest.chunks[chunkKey(sx, sz)]) import('./lazy-entry.js').catch(() => {});
   const start = early;

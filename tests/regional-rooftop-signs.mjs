@@ -152,6 +152,53 @@ for (const st of SITES) {
   }
   assert.ok(frames.length > panels.length, 'every panel has a frame');
 }
+// A Seoul start and a pass without panels never allocate the 2048 by 1024 canvas.
+// A short step across the range boundary keeps it. A departure and disposal release it.
+{
+  const made = [];
+  const saved = [globalThis.document, globalThis.__game];
+  globalThis.document = { createElement() {
+    const cv = { getContext: () => new Proxy({}, { get: () => () => {} }) };
+    made.push(cv); return cv;
+  } };
+  globalThis.__game = { renderer: { isWebGLRenderer: true } };
+  try {
+    let layer;
+    const factory = (await import('../public/props/rooftop-signs.js')).make({ ...L, createStreetProps(opts) {
+      layer = opts;
+      return { mesh: new THREE.InstancedMesh(opts.geometry, new THREE.MeshBasicMaterial(), 1), update() {}, dispose() { opts.onDispose(); } };
+    } });
+    const test = factory.create({ scene: new THREE.Scene(), streamer: { mats: {} } });
+    const show = () => layer.onRebuild([{ t: 1, x: 0, y: 8, z: 0, yaw: 0, s: [4, 1, 1], w: 0, c: 0, m: 0 }]);
+    const standby = test.panelMat.map;
+    layer.onRebuild([]); test.update(5);
+    assert.equal(made.length, 0, 'no regional canvas until a panel is placed');
+    show();
+    const first = test.panelMat.map;
+    let drops = 0;
+    first.addEventListener('dispose', () => drops++);
+    assert.equal(first.format, THREE.RedFormat);
+    assert.deepEqual([first.image.width, first.image.height], [2048, 1024]);
+    layer.onRebuild([]); test.update(1); show();
+    assert.equal(test.panelMat.map, first);
+    layer.onRebuild([]); test.update(3);
+    assert.equal(test.panelMat.map, standby);
+    assert.equal(test.atlas, null);
+    assert.equal(made[0].width, 1);
+    assert.equal(drops, 1);
+    globalThis.__game.renderer = { isWebGPURenderer: true };
+    show();
+    assert.equal(test.panelMat.map.format, THREE.RGBAFormat);
+    assert.equal(made.length, 2);
+    test.panelMat.map.addEventListener('dispose', () => drops++);
+    test.dispose();
+    assert.equal(made[1].height, 1);
+    assert.equal(drops, 2);
+  } finally {
+    if (saved[0]) globalThis.document = saved[0]; else delete globalThis.document;
+    if (saved[1]) globalThis.__game = saved[1]; else delete globalThis.__game;
+  }
+}
 // 4
 const st = SITES[0], cc = new ChunkCollider();
 cc.setChunk(`${st.tx},${st.tz}`, st.built.coll);

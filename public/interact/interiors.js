@@ -1896,11 +1896,17 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     // 로드가 늦거나 오프라인이면 같은 자리에 간이 그릇을 쓴다. 입장이나 배식은 기다리지 않는다.
     reset(new THREE.CylinderGeometry(1, 1, 1, 14), mat, rows.length);
     const id = eats === 'rest' && !drink && !riceOnly && plateKind(dish);
-    if (id) plateFor(id)?.then(geo => {
-      if (!geo || !mesh || closed) return;
-      dispose(); plated = true;
-      reset(geo.clone(), SH.plate, 1); place(seats);
-    });
+    const later = id && plateFor(id);
+    if (later) {
+      // The detailed dish has its colours in its vertices. Order that
+      // program alongside the simple bowls without waiting for the model.
+      mesh.userData.nextTray = SH.traySample ||= new THREE.InstancedMesh(new THREE.PlaneGeometry(), SH.plate, 0);
+      later.then(geo => {
+        if (!geo || !mesh || closed) return;
+        dispose(); plated = true;
+        reset(geo.clone(), SH.plate, 1); place(seats);
+      });
+    }
     // Nominal utensil tip on each food, in seat coordinates [right, forward, up].
     // Use the simple bowls until the detailed tray actually replaces them.
     function bite(side) {

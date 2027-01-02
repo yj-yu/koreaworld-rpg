@@ -1,4 +1,4 @@
-import { calls, result } from '../public/journey/rural/radio/network.js';
+import { broadcastSummary, calls, result } from '../public/journey/rural/radio/network.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { catalogue } from '../public/journey/rural/radio/stories.js';
@@ -99,6 +99,7 @@ const aired = load().state;
 const show = calls(aired.editions);
 assert.equal(show.length, 4);
 assert.equal(result(aired), null);
+assert.deepEqual(broadcastSummary(aired), { published:24, corrections:12, editions:4, calls:0, retries:0, ending:null });
 for (const [round, call] of show.entries()) {
   const match = { type: 'call', round, id: call.source };
   if (round === 0) {
@@ -110,6 +111,7 @@ for (const [round, call] of show.entries()) {
   assert.equal((await act(match)).error, 'stale');
 }
 assert.equal(result(load().state), 'reunion');
+assert.deepEqual(broadcastSummary(load().state), { published:24, corrections:12, editions:4, calls:4, retries:1, ending:'reunion' });
 assert.deepEqual(progress(load().state), { published: 24, awards: 4, trust: 88, complete: true });
 const corrected = { ...aired, show: { round: 4, retries: 0 } };
 assert.equal(result(corrected), 'corrections');

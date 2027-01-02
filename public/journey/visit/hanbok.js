@@ -33,7 +33,7 @@ export function createHanbok(kit, site, ll) {
   function open() {
     if (!available()) return;
     const c = st.costume, here = visitor({ G: () => G });
-    const valid = () => here() && available() && st.costume === c && kit.afoot() && kit.away(at) < 9;
+    const valid = () => here() && available() && st.costume === c && kit.afoot() && !st.seat && !st.airView && kit.away(at) < 9;
     const free = !kit.has('hanbok-first'), cost = free ? 0 : HANBOK.price;
     // Another charge for the same outfit would also erase the passers-by already met.
     const choices = c ? SETS.filter(s => c.id !== 'hanbok-' + s.id) : SETS;
@@ -47,7 +47,9 @@ export function createHanbok(kit, site, ll) {
   }
   function wear(s) {
     if (!available()) return;
-    const outfit = st.costume = { id: 'hanbok-' + s.id, from: { x: at.x, z: at.z }, shoes: '#f2efe8', wear: sex => hanbokWear(s, sex) }; kit.cue('home_door', .25); const first = kit.done('hanbok:' + site.id, 25, 0); nice = 7; told.clear();
+    const outfit = st.costume = { id: 'hanbok-' + s.id, from: { x: at.x, z: at.z }, shoes: '#f2efe8', wear: sex => hanbokWear(s, sex) }; kit.cue('home_door', .25);
+    kit.fun();
+    const first = kit.done('hanbok:' + site.id, 25, 0); nice = 7; told.clear();
     kit.say(`👘 ${s.name[sex()]}로 갈아입었어요${first ? '. +25 XP' : ''}`); setTimeout(() => st.costume === outfit && G.hands?.react?.('look', { seconds: 2 }), 2500);
   }
   function off(far) { if (closed || !localHanbok(st.costume)) return; st.costume = null; kit.say(far ? '👘 멀리 나와서 한복을 반납했어요' : '👘 한복을 반납하고 내 옷으로 갈아입었어요'); }

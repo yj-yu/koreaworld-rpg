@@ -48,6 +48,7 @@ export const THEMES = [
   () => import('../retreats/theme.js'), // recreational forests, camp sites, hot springs: one more draw call where smoke or steam rises
   () => import('../temples/theme.js'), // the day of the mountain temples: two more draw calls near one, its monks and its incense
   () => import('../workshops-kr/theme.js'), // kilns, paper, indigo, looms, jars and stills: two more draw calls near one, its people and its smoke
+  () => import('../zoos/theme.js'), // zoos outside Seoul; their animals are drawn by animals/theme.js
   () => import('../grounds/golf/theme.js'), // golf courses: greens, tees, bunkers, ranges
   () => import('../grounds/pitches/theme.js'), // sports pitches and running tracks
   () => import('../grounds/playgrounds/theme.js'), // playgrounds of estates, parks and villages

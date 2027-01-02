@@ -4,6 +4,14 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { CELL, COARSE, cullToView, inView, pick, sidePlanes, texel, thinShadow, toCells } from '../public/props-ext/view-cull.js';
 
+// The largest single cell and the last cell index must both fit.
+for (const n of [65535, 65536]) {
+  const one = toCells(n, () => {});
+  assert.equal(one.of.BYTES_PER_ELEMENT, n < 65536 ? 2 : 4);
+  assert.equal(one.size[0], n);
+}
+assert.equal(toCells(65537, (i, b) => { b[0] = b[3] = i * CELL; }).of[65536], 65536);
+
 let seed = 7;
 const R = () => (seed = (seed * 48271) % 2147483647) / 2147483647, range = (a, b) => a + (b - a) * R();
 
@@ -92,10 +100,30 @@ camera.position.copy(at); camera.rotation.set(0, 0, 0);
   camera.position.x += .001;
   check(picture(camera), 'small camera move');
   assert.ok(reads > 0);
+  const saved = mid.slice();
   cull.changed();
   check(picture(camera), 'new placement at the same eye');
   assert.notEqual(cull.cells, cells);
+  assert.deepEqual(mid, saved, 'a borrowed cell table stays readable');
   camera.position.copy(at);
+}
+
+// The private table from this picture can be returned without detaching
+// either the original instance matrices or the copy used by the GPU.
+if (ArrayBuffer.prototype.transfer) {
+  cull.changed();
+  const first = picture(camera);
+  let bytes = 0;
+  const transfer = ArrayBuffer.prototype.transfer;
+  try {
+    ArrayBuffer.prototype.transfer = function (n) {
+      if (n === 0) bytes += this.byteLength;
+      return transfer.call(this, n);
+    };
+    cull.changed();
+  } finally { ArrayBuffer.prototype.transfer = transfer; }
+  assert.ok(bytes > N * 2, 'the old index and bounds were returned');
+  assert.deepEqual(picture(camera).ids, first.ids);
 }
 
 // Shadows from boxes outside the view stay.

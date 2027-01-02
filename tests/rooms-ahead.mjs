@@ -101,6 +101,26 @@ for (const [sk, kind] of Object.entries(J.rooms)) {
     }
     assert.equal(room.group.children.length, bare);
     room.dress(); alike(whole, room, at); rooms++;
+    if (sk === 'food' && i === 0) {
+      // Order the real plate before the download replaces the simple bowls.
+      const lib = globalThis.__koopLib;
+      let trays;
+      try {
+        globalThis.__koopLib = { assetUrl: k => k, loadGlbGeometries: async () => null };
+        trays = room.trays(2, '김밥');
+      } finally { globalThis.__koopLib = lib; }
+      const compiled = [], gl = { isWebGLRenderer: true, compile(o) { o.traverse(x => compiled.push(x)); } };
+      const stage = roomStage(THREE, room, 5);
+      for (const _ of orderShaders(gl, stage, new THREE.PerspectiveCamera(), 5)) {}
+      const plates = compiled.filter(o => o.isInstancedMesh && o.material.isMeshLambertMaterial && !o.instanceColor);
+      assert.equal(plates.length, 1, 'one program for all the plated meals');
+      assert.ok(plates[0].material.vertexColors);
+      assert.ok(plates[0].geometry.hasAttribute('position'));
+      assert.ok(plates[0].geometry.hasAttribute('normal'));
+      assert.equal(plates[0].parent, null, 'never draw a stand-in');
+      trays.dispose();
+      stage.scene.remove(room.group);
+    }
     whole.dispose(); room.dispose(); room.dispose();
   }
 }

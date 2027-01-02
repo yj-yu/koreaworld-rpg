@@ -21,7 +21,19 @@ let base = '';
 export const setBaseFace = set => { base = set || ''; };
 
 function makeAtlas() {
-  let rows = 16, data = new Uint8Array(W * rows * GLYPH_CELL);
+  // Keep letter advances, word widths and all UVs on the same 64-unit grid.
+  // Only the backing pixels change on phones. At 4096 cells this saves
+  // 7 MiB in the page and another 9.3 MiB on the GPU including mipmaps.
+  // An active phone controller knows when the player has chosen high quality.
+  // Before it starts, use the touch setting and respect that saved choice too.
+  const q = new URLSearchParams(globalThis.location?.search), mobile = globalThis.__game?.mobile;
+  let small = !!(globalThis.__koopLite || mobile?.lowSpecActive || q.get('lowspec') === '1');
+  if (!small && !mobile?.enabled && (q.get('touch') === '1' || q.get('touch') !== '0' && globalThis.matchMedia?.('(pointer: coarse)').matches)) {
+    small = true;
+    try { small = JSON.parse(localStorage.getItem('seoulworld.ui.v1'))?.q !== 'high'; } catch {}
+  }
+  const px = small ? 48 : GLYPH_CELL, width = COLS * px, stride = width * px;
+  let rows = 16, data = new Uint8Array(rows * stride);
   const map = new Map(), adv = [1];
   let next = 1, dirty = true, cv = null, g = null, sent = 0, queued = 0;
   // A tile of shop signs takes its letters by lease() and gives them back when its mesh is gone. Everyone else's stay for good (Infinity).
@@ -47,9 +59,9 @@ function makeAtlas() {
     if (w) for (let k = 1; k < 4; k++) { uses[w + k] = 0; free.add(w + k); }
     return w;
   };
-  const tex = new DataTexture(data, W, rows * GLYPH_CELL, RedFormat, UnsignedByteType);
+  const tex = new DataTexture(data, width, rows * px, RedFormat, UnsignedByteType);
   // CPU view of the same bytes. Never bind it as a material texture.
-  const source = new DataTexture(data, W, rows * GLYPH_CELL, RedFormat, UnsignedByteType);
+  const source = new DataTexture(data, width, rows * px, RedFormat, UnsignedByteType);
   tex.generateMipmaps = true;
   tex.minFilter = LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
@@ -57,16 +69,18 @@ function makeAtlas() {
   tex.anisotropy = 4;
   // Leave a gutter. The first letter abuts this slot and the white patch
   // otherwise bleeds into it as a vertical line under multisampling.
-  for (let y = 16; y < 48; y++) data.fill(255, y * W + 16, y * W + 48);
+  const pad = px / 4;
+  for (let y = pad; y < px - pad; y++) data.fill(255, y * width + pad, y * width + px - pad);
 
   // One strip holds sixteen letters, so a batch of new letters costs one
   // readback instead of one per letter. Canvas state is set once at creation.
   const ensureCanvas = () => {
     if (g !== null) return g;
     try {
-      cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(STRIP * GLYPH_CELL, GLYPH_CELL) : document.createElement('canvas');
-      cv.width = STRIP * GLYPH_CELL; cv.height = GLYPH_CELL;
+      cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(STRIP * px, px) : document.createElement('canvas');
+      cv.width = STRIP * px; cv.height = px;
       g = cv.getContext('2d', { willReadFrequently: true }) || false;
+      if (g && small) g.scale(px / GLYPH_CELL, px / GLYPH_CELL);
       if (g) { g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; }
     } catch { g = false; }
     return g;
@@ -82,10 +96,11 @@ function makeAtlas() {
 
   const grow = () => {
     paint();
-    const nr = rows + 4, nd = new Uint8Array(W * nr * GLYPH_CELL);
+    // Avoid twelve full copies and texture replacements in a busy district.
+    const nr = rows + (small ? (rows < 32 ? 8 : 16) : 4), nd = new Uint8Array(nr * stride);
     nd.set(data);
     rows = nr; data = nd;
-    tex.image = source.image = { data, width: W, height: rows * GLYPH_CELL };
+    tex.image = source.image = { data, width, height: rows * px };
     sent = 0; queued = next; redrawn = [];
     tex.dispose(); // 크기가 바뀌면 GPU 저장소를 새로 잡아야 합니다
     tex.needsUpdate = true;
@@ -93,15 +108,15 @@ function makeAtlas() {
   };
 
   // Letters wait here until flush() or grow(). Each one is clipped to its own
-  // cell, so the pixels equal those of a separate 64 px canvas per letter.
+  // cell, just as when drawing on a separate canvas for each letter.
   let pend = [];
   // Rasterising a full strip takes several ms, so work with a deadline goes SLICE letters at a time.
   const paint = (until = Infinity) => {
     const c = ensureCanvas(), size = until < Infinity ? SLICE : STRIP;
     if (!c || !c.getImageData) pend = [];
     while (pend.length) {
-      const todo = pend.splice(0, size), n = todo.length, sw = n * GLYPH_CELL;
-      c.clearRect(0, 0, sw, GLYPH_CELL);
+      const todo = pend.splice(0, size), n = todo.length, sw = n * px;
+      c.clearRect(0, 0, n * GLYPH_CELL, GLYPH_CELL);
       for (let k = 0; k < n;) {
         // 글꼴은 save 밖에서 정해야 restore 뒤에도 남는다
         const part = todo[k][2], ink = part === undefined ? use(todo[k][0]) : todo[k][0]; // part: cell of a line drawn over four of them
@@ -114,12 +129,12 @@ function makeAtlas() {
         c.restore();
         k += span;
       }
-      const img = c.getImageData(0, 0, sw, GLYPH_CELL).data;
+      const img = c.getImageData(0, 0, sw, px).data;
       for (let k = 0; k < n; k++) {
-        const slot = todo[k][1], ox = (slot % COLS) * GLYPH_CELL, oy = ((slot / COLS) | 0) * GLYPH_CELL;
-        for (let y = 0; y < GLYPH_CELL; y++) {
-          const row = (oy + y) * W + ox, src = (y * sw + k * GLYPH_CELL) * 4 + 3;
-          for (let x = 0; x < GLYPH_CELL; x++) data[row + x] = img[src + x * 4];
+        const slot = todo[k][1], ox = (slot % COLS) * px, oy = ((slot / COLS) | 0) * px;
+        for (let y = 0; y < px; y++) {
+          const row = (oy + y) * width + ox, src = (y * sw + k * px) * 4 + 3;
+          for (let x = 0; x < px; x++) data[row + x] = img[src + x * 4];
         }
         if (slot < queued) redrawn.push(slot);
       }
@@ -252,8 +267,8 @@ function makeAtlas() {
         while (start < queued) {
           const col = start % COLS;
           const end = col ? Math.min(queued, start + COLS - col) : queued;
-          const min = new THREE.Vector2(col * GLYPH_CELL, Math.floor(start / COLS) * GLYPH_CELL);
-          const max = new THREE.Vector2(min.x + Math.min(end - start, COLS) * GLYPH_CELL, Math.ceil(end / COLS) * GLYPH_CELL);
+          const min = new THREE.Vector2(col * px, Math.floor(start / COLS) * px);
+          const max = new THREE.Vector2(min.x + Math.min(end - start, COLS) * px, Math.ceil(end / COLS) * px);
           tex.mipmapsAutoUpdate = end === queued;
           renderer.copyTextureToTexture(source, tex, { min, max }, min);
           start = end;
@@ -263,9 +278,9 @@ function makeAtlas() {
         const todo = redrawn.sort((a, b) => a - b); redrawn = []; now = false;
         for (let i = 0, k; i < todo.length; i = k) {
           for (k = i + 1; k < todo.length && todo[k] <= todo[k - 1] + 1 && todo[k] % COLS; k++);
-          const min = new THREE.Vector2(todo[i] % COLS * GLYPH_CELL, Math.floor(todo[i] / COLS) * GLYPH_CELL);
+          const min = new THREE.Vector2(todo[i] % COLS * px, Math.floor(todo[i] / COLS) * px);
           tex.mipmapsAutoUpdate = k >= todo.length;
-          renderer.copyTextureToTexture(source, tex, { min, max: new THREE.Vector2(min.x + (todo[k - 1] - todo[i] + 1) * GLYPH_CELL, min.y + GLYPH_CELL) }, min);
+          renderer.copyTextureToTexture(source, tex, { min, max: new THREE.Vector2(min.x + (todo[k - 1] - todo[i] + 1) * px, min.y + px) }, min);
         }
       } finally {
         tex.mipmapsAutoUpdate = tex.source.dataReady = true;

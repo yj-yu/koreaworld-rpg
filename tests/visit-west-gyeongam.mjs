@@ -190,6 +190,44 @@ assert.deepEqual(events, ['fun', 'fun'], 'no second payout for 30 metres or step
   await new Promise(resolve => setImmediate(resolve)); // the quest wallet resolves after the stamp
   assert.match(g.said.at(-1), /누른 뒤 바로/);
   assert.equal(g.purse.xp - xp, 26 + 19, 'the late stamp earns the original two-star repeat reward');
+  // Follow the same rail straight out of the stall, through the five seconds
+  // of admiring the stamp and beyond the quick-move radius.
+  function follow(sign) {
+    const past = g.said.length;
+    for (let j = 1; j <= 255; j++) {
+      const p = R.at(STAND.s + sign * j / 10, -R.GAUGE / 2);
+      v.go(p.x, p.z);
+      v.run(.05, .05);
+      if (Math.hypot(p.x - S.guest.x, p.z - S.guest.z) > 1.6)
+        assert.equal(v.it.destination(), null, 'the last purchase must not pull the walker back to the stand');
+    }
+    return g.said.slice(past);
+  }
+  const billAfter = g.purse.won;
+  const off = () => { v.go(S.story.x, S.story.z); v.run(.6); };
+  assert.ok(!follow(-1).some(line => /철길 이야기/.test(line)), 'no false cue towards the other end');
+  off();
+  const ahead = follow(1);
+  assert.equal(ahead.filter(line => /철길 이야기/.test(line)).length, 1, 'one direction cue while balancing');
+  for (const side of [-1, 1]) {
+    const p = R.at(STORY.s, side * R.GAUGE / 2);
+    v.go(p.x, p.z);
+    await v.press('철길 이야기');
+    assert.match(g.said.at(-1), /2008/, 'read from either rail');
+  }
+  off();
+  assert.ok(!follow(1).some(line => /철길 이야기/.test(line)), 'one clue per sweet even after stepping off');
+  off();
+  here();
+  assert.match(v.destination().label, /달고나 만들기/, 'walking back still allows a second try');
+  away();
+  assert.equal(g.purse.won, billAfter);
+  const buyer = g.npc;
+  g.npc = null;
+  assert.match(v.destination().label, /달고나 만들기/, 'a new citizen gets the ordinary directions');
+  g.npc = buyer;
+  g.st.tpFrom = {};
+  assert.match(v.destination().label, /달고나 만들기/, 'a fresh trip restores the directions');
   g.npc = null;
   v.run(6);
 }
