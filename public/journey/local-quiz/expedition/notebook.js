@@ -7,6 +7,7 @@ import {journal, stats} from './journal.js';
 import {missions, progress, assignment, retryRoute} from './campaign.js';
 import {createPlanner, editTrip} from './planner.js';
 import {playTrip} from './play.js';
+import {openThreePaths} from './three-paths.js';
 
 function deviceStorage() {
   try { return globalThis.localStorage; } catch { return null; }
@@ -148,6 +149,10 @@ export function openExpedition(ui, storage = deviceStorage()) {
       if (!extra) note(t('기본 자료로만 탐방해요.', 'Only the core records are available.'));
       act(t('오늘의 세 곳', 'Three stops today'), () => choose({daily:true}), true);
       act(t('지역 도전장', 'Regional challenges'), challenges);
+      act(t('세 길 답사기', 'Three-path field route'), () => openThreePaths({
+        ui: {button, note, body, el, en, reset, valid, signal},
+        region, regionTitle, back: overview, storage,
+      }));
       act(t('직접 코스 짜기', 'Build a trip'), () => {
         const seed = seedFor();
         const planner = createPlanner({index, builders: chapters, rows, seed, en, attempted});
