@@ -120,7 +120,8 @@ export function openExpedition(ui, storage = deviceStorage()) {
       el('p', review.description + '\\n' +
         t('경로 서명: ', 'Route signature: ') + review.signature, 'white-space:pre-line;margin:8px 0', details);
       for (const row of review.rows) el('p', (row.section + 1) + '. ' + row.title + ' · ' + row.choice +
-        (row.siteKey ? ' · ' + row.siteKey : ''), 'margin:4px 0;font-size:14px', details);
+        (row.siteName ? ' · ' + row.siteName : (row.siteKey ? ' · ' + row.siteKey : '')),
+        'margin:4px 0;font-size:14px', details);
     }
   }
 
@@ -255,7 +256,11 @@ export function openExpedition(ui, storage = deviceStorage()) {
       if (!available) note(t('이곳에서 가능한 과제가 없어요.', 'No assignments available here.'));
     }
     function threePath(resume) {
-      const siteKeys = [...index.values()].flat().map(place => place.key).filter(Boolean);
+      const places = [...index.values()].flat();
+      const siteKeys = places.map(place => place.key).filter(Boolean);
+      const sites = places.filter(place => place.key).map(place => ({
+        key: place.key, ko: place.row?.[2] || place.key, en: place.row?.[3] || place.key,
+      }));
       const savedPath = pathLog.active;
       if (savedPath && savedPath.en !== en) {
         const {act} = screen(t('언어를 바꾸면 이어할 수 있어요', 'Switch language to resume'));
@@ -295,8 +300,8 @@ export function openExpedition(ui, storage = deviceStorage()) {
       }
       if (!run) {
         const seed = seedFor() + '/three-path';
-        const initial = pathLog.begin({region, seed, en, siteKeys});
-        run = createThreePath({region, seed, en}, initial);
+        const initial = pathLog.begin({region, seed, en, siteKeys, sites});
+        run = createThreePath({region, seed, en, sites}, initial);
       }
       const draw = () => {
         if (run.complete) {
