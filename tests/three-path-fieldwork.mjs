@@ -94,7 +94,8 @@ log.begin(meta);
 const resumed = createThreePath(meta, log.active);
 while (!resumed.complete) {
   const option = resumed.choices()[0];
-  assert(log.save(resumed.observe(option.id, option.siteKey) && resumed.state));
+  assert(resumed.observe(option.id, option.siteKey));
+  if (!resumed.complete) assert.equal(log.save(resumed.state), true);
 }
 const completed = log.finish(resumed.state);
 assert.equal(completed.ok, true);
