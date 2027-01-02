@@ -44,6 +44,8 @@ export function openRailObservation(options = {}, cd = {}) {
     element('div', visit, `${current.revisit ? tr('재방문') : tr('첫 방문')} · ${current.station.name}`, 'ro-head');
     element('small', visit, current.revisit ? tr('놓친 단서는 다시 관찰할 수 있습니다.') : tr('단서를 눌러 현장 관찰을 기록하세요.'));
     if (current.revisit && current.pending.length) element('small', visit, tr('재탐색 대기 단서') + ': ' + current.pending.length);
+    const incoming = Object.values(obs.saved.choices).filter(choice => choice.station === current.station.name).at(-1);
+    if (incoming) element('small', visit, tr('선택한 경로') + ': ' + incoming.outcome);
     const clues = element('div', visit, null, 'ro-grid');
     for (const clue of current.pending) {
       const card = element('div', clues, null, 'ro-clue');
