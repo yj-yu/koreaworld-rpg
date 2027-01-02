@@ -100,4 +100,23 @@ assert.equal(overnight.arrivalDay, 9);
 assert.equal(overnight.bus.day, 9);
 assert.equal(overnight.sameDay, true);
 
-console.log('island-return: 9 scenarios passed');
+// The player can choose a later connection at the stop; the choice survives save/restore.
+const choiceBuses = { 'jeju-port-gate': [
+  { id: 'first-shuttle', to: 'home', departures: [12 * 60], rideMinutes: 30 },
+  { id: 'second-shuttle', to: 'home', departures: [13 * 60], rideMinutes: 30 },
+] };
+const choiceRun = createIslandReturn({ routes, ports, buses: choiceBuses });
+choiceRun.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
+choiceRun.depart(8 * 60);
+choiceRun.arrive(9 * 60);
+choiceRun.reachStop(9 * 60 + 18);
+assert.equal(choiceRun.snapshot().plan.connections.length, 2);
+choiceRun.chooseConnection('second-shuttle', 9 * 60 + 18);
+assert.equal(choiceRun.snapshot().plan.bus.busId, 'second-shuttle');
+assert.equal(choiceRun.snapshot().status, RETURN_STATUS.BUS_WAIT);
+const choiceSaved = choiceRun.save();
+const choiceRestored = createIslandReturn({ routes, ports, buses: choiceBuses });
+choiceRestored.restore(choiceSaved);
+assert.equal(choiceRestored.snapshot().plan.bus.busId, 'second-shuttle');
+
+console.log('island-return: 10 scenarios passed');

@@ -45,31 +45,34 @@ function normalizeRoute(route) {
   };
 }
 
-function chooseBus(buses, stop, readyAt, walkMinutes, day, to) {
+function connectionOptions(buses, stop, readyAt, walkMinutes, day, to) {
   const choices = (buses?.[stop] || []).filter(b => !b.cancelled && (!to || !b.to || b.to === to));
-  let best = null;
+  const options = [];
   for (const bus of choices) {
     const times = (bus.departures || []).map(Number).filter(finite);
     for (const raw of times) {
       const at = nextMinute(readyAt + walkMinutes, raw);
       if (at === Infinity) continue;
-      const item = { busId: String(bus.id), stop, departure: minute(raw), day: day + Math.floor(at / DAY), at, rideMinutes: Math.max(1, Number(bus.rideMinutes || 1)), to: bus.to };
-      if (!best || item.at < best.at) best = item;
+      options.push({ busId: String(bus.id), stop, departure: minute(raw), day: day + Math.floor(at / DAY), at, rideMinutes: Math.max(1, Number(bus.rideMinutes || 1)), to: bus.to });
     }
   }
-  return best;
+  return options.sort((a, b) => a.at - b.at || a.busId.localeCompare(b.busId));
+}
+function chooseBus(buses, stop, readyAt, walkMinutes, day, to) {
+  return connectionOptions(buses, stop, readyAt, walkMinutes, day, to)[0] || null;
 }
 
 function makePlan({ route, service, departure, day, port, walkMinutes, buses, finalStop }) {
   const arrival = departure + service.sailMinutes + service.delayMinutes;
-  const bus = chooseBus(buses, port.busStop, arrival, walkMinutes, day, finalStop);
+  const connections = connectionOptions(buses, port.busStop, arrival, walkMinutes, day, finalStop);
+  const bus = connections[0] || null;
   return {
     routeId: route.id, serviceId: service.id, from: service.from, to: service.to,
     // departure/arrival are minutes on the selected day timeline; baseDay is the
     // calendar day used to turn that timeline into a saved day number.
     baseDay: day, day, departure, scheduledArrival: departure + service.sailMinutes,
     arrival, delayMinutes: service.delayMinutes, portId: port.id,
-    busStop: port.busStop, walkMinutes, bus, finalStop: finalStop || null,
+    busStop: port.busStop, walkMinutes, bus, connections, finalStop: finalStop || null,
     sameDay: !!bus && bus.day === day + Math.floor(arrival / DAY),
   };
 }
@@ -147,6 +150,7 @@ export function createIslandReturn(config = {}) {
     p.arrivalDay = arrivalDay;
     p.sameDay = !!bus && bus.day === arrivalDay;
     p.bus = bus;
+    p.connections = connectionOptions(buses, p.busStop, p.arrival, p.walkMinutes, baseDay, p.finalStop);
     return emit('arrive', { status: RETURN_STATUS.PORT_WALK, now: at, plan: p });
   }
   function reachStop(at = state.now) {
@@ -154,12 +158,24 @@ export function createIslandReturn(config = {}) {
     const bus = state.plan.bus || chooseBus(buses, state.plan.busStop, at, 0, state.plan.baseDay ?? state.day ?? 0, state.plan.finalStop);
     if (!bus) return emit('no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus' });
     if (bus.day > (state.plan.arrivalDay ?? (state.day || 0))) return emit('next-day-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan: { ...state.plan, bus } });
-    return emit('reach-stop', { status: RETURN_STATUS.BUS_WAIT, now: at, plan: { ...state.plan, bus } });
+    return emit('reach-stop', { status: RETURN_STATUS.BUS_WAIT, now: at, plan: { ...state.plan, bus, connections: state.plan.connections || [bus] } });
   }
   function boardBus(at = state.plan?.bus?.at) {
     if (state.status !== RETURN_STATUS.BUS_WAIT || !state.plan?.bus) return fail('탈 수 있는 연계버스가 없습니다.');
     if (Number(at) < state.plan.bus.at) return fail('연계버스가 아직 도착하지 않았습니다.');
     return emit('board-bus', { status: RETURN_STATUS.BUS_RIDE, now: at });
+  }
+  function chooseConnection(busId, at = state.now) {
+    if (![RETURN_STATUS.PORT_WALK, RETURN_STATUS.BUS_WAIT, RETURN_STATUS.INTERRUPTED].includes(state.status) || !state.plan) return fail('선택할 연결편이 없습니다.');
+    const baseDay = state.plan.baseDay ?? state.day ?? 0;
+    const options = connectionOptions(buses, state.plan.busStop, Number(at), state.plan.walkMinutes || 0, baseDay, state.plan.finalStop);
+    const bus = options.find(option => option.busId === String(busId));
+    if (!bus) return fail('선택한 연결버스가 더 이상 운행하지 않습니다.');
+    const arrivalDay = state.plan.arrivalDay ?? (baseDay + Math.floor(Number(state.plan.arrival || 0) / DAY));
+    return emit('choose-connection', {
+      status: RETURN_STATUS.BUS_WAIT, now: at, reason: bus.day > arrivalDay ? 'next-day-connection' : 'connected',
+      plan: { ...state.plan, bus, connections: options, sameDay: bus.day === arrivalDay },
+    });
   }
   function complete(at = state.now) {
     if (state.status !== RETURN_STATUS.BUS_RIDE || !state.plan?.bus) return fail('완료할 버스 여정이 없습니다.');
@@ -193,7 +209,7 @@ export function createIslandReturn(config = {}) {
     const arrivalDay = state.plan.arrivalDay ?? (baseDay + Math.floor(Number(state.plan.arrival || 0) / DAY));
     const bus = chooseBus(buses, state.plan.busStop, Number(at), state.plan.walkMinutes || 0, baseDay, state.plan.finalStop);
     if (!bus) return emit('refresh-no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus', plan: { ...state.plan, bus: null } });
-    const plan = { ...state.plan, bus, sameDay: bus.day === arrivalDay };
+    const plan = { ...state.plan, bus, connections: connectionOptions(buses, state.plan.busStop, Number(at), state.plan.walkMinutes || 0, baseDay, state.plan.finalStop), sameDay: bus.day === arrivalDay };
     return emit('refresh-connection', { status: RETURN_STATUS.PORT_WALK, now: at, reason: bus.day > arrivalDay ? 'next-day-connection' : 'connected', plan });
   }
   function resume() {

@@ -123,7 +123,14 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
       button('45분 지연 도착', () => { controller.arrive(s.plan.arrival + 45, (s.plan.delayMinutes || 0) + 45); move(G, PORTS[s.plan.to], toast); });
     }
     if (s.status === RETURN_STATUS.PORT_WALK) button('정류장까지 걷기', () => controller.reachStop(s.plan.arrival + s.plan.walkMinutes), true);
-    if (s.status === RETURN_STATUS.BUS_WAIT) button('연계버스 탑승', () => controller.boardBus(s.plan.bus.at), true);
+    if (s.status === RETURN_STATUS.BUS_WAIT) {
+      for (const connection of s.plan.connections || [s.plan.bus]) {
+        if (!connection) continue;
+        const selected = connection.busId === s.plan.bus?.busId;
+        button((selected ? '선택됨 · ' : '') + '버스 ' + clockText(connection.departure) + ' 선택', () => controller.chooseConnection(connection.busId, s.now), selected);
+      }
+      button('연계버스 탑승', () => controller.boardBus(s.plan.bus.at), true);
+    }
     if (s.status === RETURN_STATUS.BUS_RIDE) button('귀환 완료', () => { controller.complete(s.now + s.plan.bus.rideMinutes); toast?.('연계버스 여정을 마쳤습니다.'); }, true);
     if (s.status === RETURN_STATUS.INTERRUPTED) {
       button('연결편 다시 계산', () => controller.refreshConnection(s.now), true);
