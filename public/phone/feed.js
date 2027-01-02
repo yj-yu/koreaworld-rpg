@@ -4,6 +4,8 @@
 // 할 수 있는 것: 따뜻한 댓글(외롭거나 고립된 시민은 오늘 외로움이 풀린다, psyche comfort), 그 사람에게 깃들기(오늘의 소원으로 이어짐).
 // 10분 칸마다 새 글. 같은 시각이면 누구에게나 같은 글(해시). 타이머 없음, 앱을 그릴 때만 계산.
 // 글: public/data/phone-feed.json
+import { addDays, gameDay, gameNow } from '../lib/game-day.js';
+
 const D = globalThis.document, U = p => new URL(p, D.baseURI).href;
 const hs = s => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; };
 const L = s => globalThis.window?.__i18n?.tr?.(s) ?? s;
@@ -12,7 +14,6 @@ const tagEn = t => globalThis.window?.__i18n?.tag?.(t) ?? L(t);
 const fill = (s, v) => String(L(s)).replace(/\{(\w+)\}/g, (_, k) => v[k] != null && v[k] !== '' ? L(String(v[k])) : ''); // 영어 모드: 이름, 장소도 로마자로
 // 25차 비평: 영어 피드 15글 가운데 11글이 소문자로 시작했다 ('nothing's fun lately'). 영어 화면에서만 첫 글자를 대문자로 (한국어 원문은 그대로)
 const capEn = s => globalThis.window?.__i18n?.on ? String(s).replace(/^([^A-Za-z]*)([a-z])/, (m, a, b) => a + b.toUpperCase()) : s;
-const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 // 받침에 맞춘 조사 (vignette.js와 같은 규칙): 한국어 화면에서 {f}가, {v}를 처럼 쓴 자리를 이름 끝 글자에 맞춘다
 const JO = { '를': ['를', '을'], '을': ['를', '을'], '가': ['가', '이'], '이': ['가', '이'], '와': ['와', '과'], '과': ['와', '과'], '는': ['는', '은'], '은': ['는', '은'] };
 const jo = (s, v) => globalThis.window?.__i18n?.on ? s : String(s).replace(/\{(\w+)\}(를|을|가|이|와|과|는|은)?/g, (m, k, j) => { if (!j || v[k] == null) return m; const x = String(v[k]), q = x.charCodeAt(x.length - 1) - 0xAC00; return '{' + k + '}' + JO[j][q >= 0 && q < 11172 && q % 28 ? 1 : 0]; });
@@ -116,18 +117,34 @@ export function regionalFeedPosts({ sido = '전국', weather = 'clear', now = Da
   return out;
 }
 
+// A wish normally writes both a trace and a bond. Yesterday's trace
+// stays in the diary but must not hide today's follow-up.
+export function neighborUpdates(state, today = gameDay()) {
+  const recent = table => Object.entries(table || {}).filter(([, v]) => v?.[0] === today);
+  const yesterday = addDays(today, -1);
+  return {
+    later: Object.entries(state.b || {}).filter(([u, v]) =>
+      v?.[1] && v[1] < today && state.t?.[u]?.[0] !== today)
+      .sort((a, b) => (b[1][1] > a[1][1]) - (b[1][1] < a[1][1])).slice(0, 3),
+    ripples: recent(state.rp).slice(-3),
+    sightings: recent(state.sg).slice(-2),
+    notes: Object.entries(state.vt || {}).filter(([, v]) => v?.[1] === 'note' &&
+      (v[0] === today || v[0] === yesterday)).slice(-2),
+  };
+}
+
 export async function create(G) {
   const [J, PY, HO, ST, TS, AG] = await Promise.all([fetch(U('data/phone-feed.json')).then(r => r.json()), import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).catch(() => null), import(U('lib/kr-holidays.js')).catch(() => null), import(U('lib/sun-times.js')).catch(() => null), import(U('lib/tree-season.js')).catch(() => null), import(U('lib/air-grade.js')).catch(() => null)]);
   let sv = {}; try { sv = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch {}
   sv.c ||= {}; sv.l ||= {};
   const save = () => { for (const k of ['c', 'l']) { const ks = Object.keys(sv[k]); if (ks.length > 300) for (const x of ks.slice(0, ks.length - 300)) delete sv[k][x]; } try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {} };
-  let tab = 'all', cache = null, cT = 0, replying = null;
+  let tab = 'all', cache = null, cT = 0, cachedDay, lastVisit, lastWish, replying = null;
   const yo = new Set(); // 글을 누르면 그 사람이 왜 힘든지(마음 모형)를 펼친다. 피드 자체는 사람 글만 보이게
   const god = () => globalThis.window?.__god?.s || {};
   const vars = c => { const a = c.anchors || {}; return { n: c.displayName, o: c.occupation || '', g: c.districtShort || c.district || '', h: a.home?.label || '', w: a.work?.label || a.home?.label || '', l: a.leisure?.label || a.home?.label || '' }; };
   const sitOf = c => { if (!PY) return 'ok'; const s = PY.state(c); return s.r.relief && s.p.lonely ? 'relief' : s.t.sit; };
 
-  function build() {
+  function build(today) {
     const npc = G.npc, cs = (npc?.citizens || []).filter(c => c && +c.age >= 19 && c.anchors), out = [], now = Date.now(), b = Math.floor(now / SLOT);
     if (!cs.length) return out;
     // 같은 글이 한 화면에 두 번 나오지 않게: 이미 쓴 글이면 다음 것을 고른다
@@ -151,38 +168,39 @@ export async function create(G) {
     }
     // 3) 당신이 깃들어 남긴 것: 오늘 깃들었던 사람이 그날을 돌아본다
     const tr = god().t || {};
-    for (const [u, v] of Object.entries(tr)) if (v?.[0] === day()) {
+    for (const [u, v] of Object.entries(tr)) if (v?.[0] === today) {
       const c = npc.who?.(u); if (!c) continue;
       const fp = god().fp?.[u];
-      out.push({ id: 'a' + u, c, sit: sitOf(c), at: now - 9e4 - hs(u) % 9e5, t: fp?.[0] === day() ? fp[1] : fill(pick(J.a, u + day()), vars(c)), was: 1, tag: c.districtShort });
+      out.push({ id: 'a' + u, c, sit: sitOf(c), at: now - 9e4 - hs(u) % 9e5, t: fp?.[0] === today ? fp[1] : fill(pick(J.a, u + today), vars(c)), was: 1, tag: c.districtShort });
     }
     // 4) 그 뒤 이야기: 전에 소원을 들어준 사람(인연, s.b)이 며칠 뒤 근황을 올린다. 다시 힘들어졌으면 그렇게 쓴다 (다시 도울 이유)
-    const old = Object.entries(god().b || {}).filter(([u, v]) => v?.[1] && v[1] !== day() && !tr[u]).sort((x, y) => (y[1][1] > x[1][1]) - (y[1][1] < x[1][1])).slice(0, 3);
-    for (const [u, v] of old) {
+    const { later, ripples, sightings, notes } = neighborUpdates(god(), today);
+    for (const [u, v] of later) {
       const c = npc.who?.(u); if (!c) continue;
       const sit = sitOf(c), pool = NEED.has(sit) ? J.b.again : J.b[Math.min(v[0], 3)];
       if (!pool?.length) continue;
-      out.push({ id: 'b' + u + day(), c, sit, at: now - 3e5 - hs(u + day()) % 72e5, t: fill(pick(pool, u + day()), vars(c)), was: 2 });
+      out.push({ id: 'b' + u + today, c, sit, at: now - 3e5 - hs(u + today) % 72e5, t: fill(pick(pool, u + today), vars(c)), was: 2 });
     }
     // 5) 마음의 파문(public/god/ripple.js): 오늘 소원을 들어준 사람 곁으로 기분이 번진 사람이 올리는 글 (모형 추정, 최대 3개)
-    for (const [u, v] of Object.entries(god().rp || {}).filter(([, v]) => v?.[0] === day()).slice(-3)) {
+    for (const [u, v] of ripples) {
       // 식구와 추정 옆집 사람은 거리 시민 목록에 없을 때가 많아 저장한 이름, 나이, 성별로 글쓴이를 세운다 (깃들기 단추 없음)
       const real = npc.who?.(u), c = real?.anchors ? real : v[6] && v[8] ? { uuid: u, displayName: v[6], age: v[8], sex: v[9], anchors: { home: { lat: v[4], lon: v[5] } } } : null; if (!c) continue;
       const from = npc.who?.(v[1])?.displayName || '', pool = J.rp?.[v[3] === 2 ? 'd2' : v[2]];
       if (!pool?.length || !from) continue;
-      const en = globalThis.window?.__i18n?.on, nm = x => (en || v[2] === 'nd' || String(x).length !== 3 ? x : String(x).slice(1)), tpl = pick(pool, 'rp' + u + day());
-      out.push({ id: 'r' + u + day(), c, ps: c !== real, sit: c === real ? sitOf(c) : 'good', at: now - 6e4 - hs(u) % 36e5, t: fill(jo(tpl, { f: nm(from), v: nm(v[7] || from) }), { ...vars(c), f: nm(from), v: nm(v[7] || from) }), was: 3 });
+      const en = globalThis.window?.__i18n?.on, nm = x => (en || v[2] === 'nd' || String(x).length !== 3 ? x : String(x).slice(1)), tpl = pick(pool, 'rp' + u + today);
+      out.push({ id: 'r' + u + today, c, ps: c !== real, sit: c === real ? sitOf(c) : 'good', at: now - 6e4 - hs(u) % 36e5, t: fill(jo(tpl, { f: nm(from), v: nm(v[7] || from) }), { ...vars(c), f: nm(from), v: nm(v[7] || from) }), was: 3 });
     }
     // 6) 목격담(public/god/sighting.js): 오늘 당신이 낮게 나는 것을 올려다본 시민의 글 (최대 2개)
-    for (const [u, v] of Object.entries(god().sg || {}).filter(([, v]) => v?.[0] === day()).slice(-2)) {
+    for (const [u, v] of sightings) {
       const c = npc.who?.(u), pool = J.sg?.[v[3] ? 'ph' : 'n']; if (!c?.anchors || !pool?.length) continue;
-      out.push({ id: 'g' + u + day(), c, sit: sitOf(c), at: now - 3e4 - hs('g' + u) % 18e5, t: fill(pick(pool, 'sg' + u + day()), { ...vars(c), p: v[1] || v[2] || '' }), tag: v[1] || '' });
+      out.push({ id: 'g' + u + today, c, sit: sitOf(c), at: now - 3e4 - hs('g' + u) % 18e5, t: fill(pick(pool, 'sg' + u + today), { ...vars(c), p: v[1] || v[2] || '' }), tag: v[1] || '' });
     }
     // 7) 문 앞 쪽지(public/god/visit.js): 오늘이나 어제 쪽지와 귤을 두고 간 사람이 그걸 보고 올리는 글 (누가 두고 갔는지는 모른다)
-    const yd = new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10);
-    for (const [u, v] of Object.entries(god().vt || {}).filter(([, v]) => v?.[1] === 'note' && (v[0] === day() || v[0] === yd)).slice(-2)) {
+    for (const [u, v] of notes) {
       const c = npc.who?.(u), pool = J.nt?.[/아파트/.test(c?.housing_type || '') ? 'apt' : 'door']; if (!c?.anchors || !pool?.length) continue;
-      out.push({ id: 'n' + u + v[0], c, sit: sitOf(c), at: now - (v[0] === day() ? 2e5 : 5e6) - hs('n' + u) % 9e5, t: fill(pick(pool, 'nt' + u), vars(c)) });
+      // Older visits only recorded the date. New posts never predate the gift.
+      const age = Number.isFinite(v[3]) ? Math.max(0, gameNow(now) - v[3]) : (v[0] === today ? 2e5 : 5e6) + hs('n' + u) % 9e5;
+      out.push({ id: 'n' + u + v[0], c, sit: sitOf(c), at: now - age, t: fill(pick(pool, 'nt' + u), vars(c)) });
     }
     const seen = new Set();
     return out.filter(p => !seen.has(p.id) && seen.add(p.id)).sort((a, b) => b.at - a.at);
@@ -231,13 +249,18 @@ export async function create(G) {
 
   return {
     render(ui, X) {
-      if (!cache || Date.now() - cT > 3e4) { cache = build(); cT = Date.now(); }
-      const { A, esc, note } = ui, mine = new Set([...Object.keys(god().t || {}), ...Object.keys(god().b || {})]), bonds = Object.values(god().b || {}).filter(v => v?.[0] >= 3).length;
-      const list = cache.filter(p => tab === 'all' || (tab === 'need' ? NEED.has(p.sit) : mine.has(p.c.uuid)));
+      const today = gameDay(), s = god();
+      if (!cache || cachedDay !== today || lastVisit !== s.vt || lastWish !== s.wn || Date.now() - cT > 3e4) {
+        cache = build(today); cT = Date.now(); cachedDay = today; lastVisit = s.vt; lastWish = s.wn;
+      }
+      const { A, esc, note } = ui, bonds = Object.values(s.b || {}).filter(v => v?.[0] >= 3).length;
+      // A doorstep gift records a visit without creating a friendship.
+      const mine = u => s.t?.[u] || s.b?.[u] || s.vs?.[u];
+      const list = cache.filter(p => tab === 'all' || (tab === 'need' ? NEED.has(p.sit) : mine(p.c.uuid)));
       const tb = (k, l) => `<button class="fd-t${tab === k ? ' on' : ''}" data-k=${A(() => { tab = k; ui.refresh(); })}>${esc(L(l))}</button>`;
-      const hp = god().wd?.[day()] || 0;
+      const hp = god().wd?.[today] || 0;
       let h = `<div class=fd-tabs>${tb('all', J.ui.all)}${tb('need', J.ui.need)}${tb('mine', J.ui.mine)}</div>`
-        + `<div class=fd-hp>🙏 ${esc(fill(J.ui.helped, { c: hp }))}${god().ws?.n && god().ws.d >= new Date(Date.now() + 9 * 36e5 - 2 * 864e5).toISOString().slice(0, 10) ? `<br>🔥 ${esc(fill(J.ui.streak, { s: god().ws.n }))}` : ''}${bonds ? `<br>🤝 ${esc(L(J.ui.bond.replace('{b}', bonds)))}` : ''}${hp ? "" : `<small>${esc(L(J.ui.hint))}</small>`}</div>`;
+        + `<div class=fd-hp>🙏 ${esc(fill(J.ui.helped, { c: hp }))}${god().ws?.n && god().ws.d >= addDays(today, -2) ? `<br>🔥 ${esc(fill(J.ui.streak, { s: god().ws.n }))}` : ''}${bonds ? `<br>🤝 ${esc(L(J.ui.bond.replace('{b}', bonds)))}` : ''}${hp ? "" : `<small>${esc(L(J.ui.hint))}</small>`}</div>`;
       if (!list.length) return h + note(L(J.ui.empty));
       if (yo.size > 200) yo.clear();
       h += list.map(p => {

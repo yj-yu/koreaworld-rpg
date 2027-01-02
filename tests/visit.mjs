@@ -37,4 +37,132 @@ const bs = { b: { a: [1, '2026-12-17'], b: [2, '2026-12-18'], c: [1, '2026-12-19
 assert.deepEqual(backList(bs, '2026-12-19'), ['b', 'a', 'h', 'g', 'f']);
 assert.deepEqual(backList({}, '2026-12-19'), []);
 assert.ok(en['마음이 버거움']);
+// A choice can outlive the walk or the person who rang the bell.
+// Use the real door and its payment callback with a delayed wallet.
+{
+  const pos = { x: 3, z: 0 }, target = { age: 40, uuid: 'next-door', anchors: { home: { lat: 37, lon: 127 } } };
+  let tick, pending, charges = 0, xp = 0, elapsed = 0, card;
+  const wallet = { addWon(w, opt) { if (w < 0) assert.equal(opt?.requireSave, true); charges -= w; return true; }, addXp(v) { xp += v; } };
+  const n = { uuid: 'visitor' };
+  const game = { st: { mode: 'walk', pos }, npc: { life: { n }, active: [], advClock(m) { elapsed += m; } },
+    manifest: { origin: { lat: 37, lon: 127, kx: 90000, kz: 110000 } },
+    ensureQuests: () => pending?.promise || Promise.resolve(wallet), clockH: () => 13 };
+  const saved = new Map();
+  const set = (key, value) => {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  };
+  set('window', globalThis);
+  set('__god', { s: {}, sv() {} });
+  set('__game', game);
+  const blank = () => ({ setAttribute() {}, style: { setProperty() {} }, classList: { add() {}, remove() {} }, querySelector() { return this; }, remove() {} });
+  set('document', { baseURI: 'file:///none/', getElementById() {}, querySelector() {}, createElement: blank, body: { appendChild(el) { card = el; } } });
+  set('fetch', async () => { throw Error('offline'); });
+  set('setInterval', fn => { tick = fn; return 1; });
+  for (const key of ['addEventListener', 'removeEventListener', 'requestAnimationFrame', 'setTimeout']) set(key, () => 1);
+  try {
+    const { arm, kday, countHelp } = await import('../public/god/visit.js?door');
+    const flush = () => new Promise(r => setImmediate(r));
+    const offer = async (i = 1) => {
+      card = null; const order = pending = Promise.withResolvers(); arm(target); tick();
+      for (let i = 0; i < 20 && !card; i++) await flush();
+      assert.match(card?.innerHTML || '', /귤/);
+      const pick = card.onclick;
+      pick({ target: { closest: () => ({ dataset: { i } }) } });
+      return async () => { order.resolve(wallet); await flush(); };
+    };
+    // Leaving while the choice is open must also remove the keyboard shortcut.
+    arm(target); tick();
+    for (let i = 0; i < 20 && !card; i++) await flush();
+    const firstCard = card;
+    assert.match(firstCard?.innerHTML || '', /귤/);
+    pos.x = NEAR + 1; tick(); pos.x = 3;
+    firstCard.onclick({ target: { closest: () => ({ dataset: { i: 1 } }) } });
+    await flush();
+    assert.equal(charges, 0, 'stale choice after coming back');
+    const moved = await offer();
+    pos.x = NEAR + 1; await moved(); pos.x = 3;
+    assert.equal(charges, 0, 'left before paying');
+    const changed = await offer();
+    game.npc.life.n = { uuid: 'other' }; await changed(); game.npc.life.n = n;
+    assert.equal(charges, 0, 'a different citizen got the bill');
+    const noLongerHome = await offer();
+    game.npc.active.push({ npc: { ...target } }); await noLongerHome(); game.npc.active.pop();
+    assert.deepEqual([charges, elapsed, xp], [0, 0, 0], 'the recipient is outside');
+    assert.equal(__god.s.vt, undefined);
+    const backLater = await offer();
+    game.st.mode = 'drive'; tick(); game.st.mode = 'walk';
+    await backLater();
+    assert.equal(charges, 0, 'the walk already ended');
+    const guest = await offer();
+    game.npc.guestOnly = true; await guest(); game.npc.guestOnly = false;
+    assert.equal(charges, 0, 'inside a different room');
+    const falling = await offer();
+    game.st.onGround = false; await falling(); game.st.onGround = true;
+    assert.equal(charges, 0, 'no purchase in flight');
+    const missed = await offer();
+    game.npc.whereNow = () => ({ home: false });
+    await missed(); delete game.npc.whereNow;
+    assert.equal(charges, 0, 'the resident is at work');
+    const out = await offer();
+    game.npc.crowd = [{ npc: { ...target } }]; await out(); game.npc.crowd = [];
+    assert.equal(charges, 0, 'the resident is in the street crowd');
+    const shift = await offer();
+    game.interact = { shopWorkers: () => new Set([target.uuid]) };
+    await shift(); delete game.interact;
+    assert.equal(charges, 0, 'still serving at the other counter');
+    const full = await offer();
+    __god.sv = () => false;
+    await full();
+    assert.deepEqual([charges, elapsed, xp], [0, 0, 0], 'visit storage full');
+    assert.equal(__god.s.vt?.[target.uuid], undefined);
+    assert.equal(__god.s.vs?.[target.uuid], undefined);
+    const originalId = target.uuid;
+    for (const letsIn of [false, true]) {
+      let i = 0;
+      while (opens('door-' + i, kday(), 'stranger') !== letsIn) i++;
+      target.uuid = 'door-' + i;
+      const failedRing = await offer(0); await failedRing();
+      assert.deepEqual([elapsed, xp], [0, 0], 'a failed save cannot finish a visit');
+      assert(!__god.s.vt && !__god.s.vn && !__god.s.vs && !__god.s.b);
+    }
+    target.uuid = originalId;
+    __god.sv = () => true;
+    const earlier = await offer();
+    const stayed = await offer();
+    await earlier();
+    assert.equal(charges, 0, 'a newer offer replaced the old one');
+    await stayed();
+    assert.deepEqual([charges, elapsed, xp], [3000, 5, 20]);
+    assert.deepEqual(__god.s.wd, { [kday()]: 1 }, 'an offline gift counts on the day it was saved');
+    __god.s.w = { other: kday() };
+    await countHelp(game, 'other');
+    assert.equal(__god.s.wd[kday()], 1, 'already helped this neighbour by doing a wish');
+    const { neighborUpdates } = await import('../public/phone/feed.js');
+    const { addDays, gameNow } = await import('../public/lib/game-day.js');
+    const next = addDays(kday(), 1);
+    const u = target.uuid, v = __god.s.vt[u];
+    assert(v[3] <= gameNow());
+    assert.deepEqual(neighborUpdates(__god.s).notes, [[u, v]]);
+    // Helping someone leaves both a trace and a bond. On the next game
+    // day only a new story, never yesterday's trace, can replace the update.
+    const state = { t: { [u]: [kday(), 'home'], other: [next, 'talk'] },
+      b: { [u]: [1, kday()], other: [2, kday()], future: [2, addDays(next, 1)] } };
+    assert.deepEqual(neighborUpdates(state, next).later, [[u, [1, kday()]]]);
+    assert.deepEqual(neighborUpdates(state, kday()).later, []);
+    assert.equal(state.t[u][1], 'home');
+    const later = { vt: { ...__god.s.vt, a: [next, 'open'], b: [next, 'note', n.uuid] },
+      rp: { last: [kday()], new: [next] }, sg: { old: [kday()], seen: [next] } };
+    assert.deepEqual(neighborUpdates(later, next), {
+      later: [], notes: [[u, v], ['b', later.vt.b]], ripples: [['new', [next]]], sightings: [['seen', [next]]],
+    });
+    assert.deepEqual(neighborUpdates(__god.s, addDays(next, 1)).notes, []);
+    assert.deepEqual(__god.s.vt[target.uuid].slice(0, 3), [kday(), 'note', n.uuid]);
+  } finally {
+    for (const [key, desc] of saved) {
+      if (desc) Object.defineProperty(globalThis, key, desc);
+      else delete globalThis[key];
+    }
+  }
+}
 console.log('visit ok');

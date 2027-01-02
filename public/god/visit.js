@@ -5,6 +5,9 @@
 //   모르는 사람이면 대개 인터폰으로만 답한다. 아파트와 다세대는 공동현관 인터폰부터 거친다. 밤 21시 반부터 아침 8시까지는 초인종을 누르지 않는다.
 //   열어 줄 확률은 모형 추정이다(조사 자료 없음, OPEN 표). 같은 사람에게는 하루 한 번만 해 볼 수 있다(결과가 날마다 같은 해시로 정해진다).
 // 번들 밖 모듈. 찾아갈 사람이 정해졌을 때(arm) 또는 마음 보기가 켜졌을 때(watch)만 1초마다 집과의 거리를 잰다.
+import { visitor } from '../lib/visitor.js';
+import { logSpend } from '../lib/spend-log.js';
+import { gameNow } from '../lib/game-day.js';
 import { giftOf } from './levels.js';
 import { nextStreak } from '../lib/streak.js';
 const D = globalThis.document, U = p => new URL(p, D.baseURI).href;
@@ -77,7 +80,7 @@ function loop() {
   const w = NW(); if (w.tm) return;
   w.tm = setInterval(tick, 1000);
 }
-function stopIfIdle() { const w = NW(); if (!w.armed.size && !w.list) { clearInterval(w.tm); w.tm = 0; } }
+function stopIfIdle() { const w = NW(); if (!w.armed.size && !w.list) { w.here?.(); clearInterval(w.tm); w.tm = 0; } }
 /** 이 사람 집으로 찾아간다 (도착하면 문 앞 카드). 하루 지나면 풀린다 */
 export function arm(n) { if (!n?.uuid || !n.anchors?.home || +n.age < 13) return; const w = NW(); w.armed.set(n.uuid, { n, d: kday() }); w.shown.delete(n.uuid); loop(); }
 /** 마음 보기가 켜져 있는 동안: 힘든 사람들의 집 앞을 지나면 카드 (list: () => 시민 배열) */
@@ -85,21 +88,63 @@ export function watch(list) { NW().list = list; if (list) loop(); else stopIfIdl
 
 const xz = (lat, lon) => { const O = G()?.manifest?.origin; return O && Number.isFinite(+lat) ? [(+lon - O.lon) * O.kx, -(+lat - O.lat) * O.kz] : null; };
 const hourNow = g => +g.clockH?.() >= 0 ? +g.clockH() : (new Date(Date.now() + 9 * 36e5).getUTCHours() + new Date().getUTCMinutes() / 60);
-function inside(g, n) { const npc = g.npc; if (npc.active?.some(a => a.npc === n)) return false; const w = npc.whereNow?.(n); return !w || !!w.home; }
+function inside(g, n) {
+  const npc = g.npc, seen = a => a.npc?.uuid === n.uuid;
+  if (npc.active?.some(seen) || npc.crowd?.some(seen)) return false;
+  if (g.interact?.shopWorkers?.()?.has(n.uuid)) return false;
+  const w = npc.whereNow?.(n); return !w || !!w.home;
+}
+
+function onFoot(g) {
+  const st = g.st;
+  return st?.mode === 'walk' && st.onGround !== false && !st.seat && !st.bike && !st.metro && !st.stay &&
+    !g.npc?.guestOnly && !g.home?.active && !g.interact?.inside && !g.traffic?.riding;
+}
+
+// The offer belongs to one walk, one visitor and one game day. A cached
+// resident may already have left with a fresh copy of the same citizen ID.
+function doorstep(g, n) {
+  const current = visitor({ G }), day = kday();
+  const w = NW(), controller = new AbortController();
+  function here() {
+    if (controller.signal.aborted) return false;
+    const p = g.st?.pos, q = xz(n.anchors?.home?.lat, n.anchors?.home?.lon);
+    if (w.here === here && (w.list || w.armed.has(n.uuid)) &&
+        current() && day === kday() && onFoot(g) &&
+        p && q && Math.hypot(p.x - q[0], p.z - q[1]) <= NEAR && inside(g, n)) return true;
+    controller.abort();
+    if (w.here === here) {
+      w.here = null;
+      if (!w.left.has(n.uuid) && s0().vt?.[n.uuid]?.[0] !== day) w.shown.delete(n.uuid);
+    }
+    return false;
+  }
+  here.signal = controller.signal;
+  const previous = w.here;
+  w.here = here;
+  previous?.();
+  return here;
+}
+
+function offer(here, html, choices, pick) {
+  return card(html, choices, pick, undefined, '', here.signal);
+}
 
 function tick() {
-  const g = G(), P = g?.st?.pos, w = NW(); if (!P || !g.npc || D.hidden) return;
-  const dy = kday();
-  const cands = [...w.armed.values()].filter(a => a.d === dy).map(a => a.n);
+  NW().here?.();
+  const g = G(), P = g?.st?.pos, w = NW(), dy = kday();
   for (const [u, a] of w.armed) if (a.d !== dy) w.armed.delete(u);
+  if (!w.armed.size && !w.list) return stopIfIdle();
+  if (!P || !g.npc || D.hidden || !onFoot(g)) return;
+  const cands = [...w.armed.values()].map(a => a.n);
   if (w.list) try { for (const n of w.list() || []) cands.push(n); } catch {}
   const me = g.npc.life?.n;
   for (const n of cands) {
-    if (!n?.uuid || n === me || +n.age < 13 || (me && String(n.uuid).startsWith(me.uuid + ':'))) continue; // 아이와 함께 사는 식구는 찾아갈 사람이 아니다
+    if (!n?.uuid || n.uuid === me?.uuid || +n.age < 13 || (me && String(n.uuid).startsWith(me.uuid + ':'))) continue; // 아이와 함께 사는 식구는 찾아갈 사람이 아니다
     const q = xz(n.anchors?.home?.lat, n.anchors?.home?.lon); if (!q) continue;
     const d = Math.hypot(q[0] - P.x, q[1] - P.z);
     if (d > 70) { w.shown.delete(n.uuid); w.left.delete(n.uuid); continue; } // 멀어지면 다음에 다시 올 때 카드
-    if (d > NEAR || w.shown.has(n.uuid) || D.getElementById('god-vg') || D.querySelector('#ui-coach.open, body.map-open') || !inside(g, n)) continue; // 첫 안내나 큰 지도가 열려 있으면 카드가 가려지니 기다린다
+    if (!(d <= NEAR) || w.shown.has(n.uuid) || D.getElementById('god-vg') || D.querySelector('#ui-coach.open, body.map-open') || !inside(g, n)) continue; // 첫 안내나 큰 지도가 열려 있으면 카드가 가려지니 기다린다
     w.shown.add(n.uuid); cur = n.uuid; arrive(g, n); setTimeout(() => { if (!w.left.has(n.uuid) && s0().vt?.[n.uuid]?.[0] !== dy) w.shown.delete(n.uuid); }, 45000); return; // 고르지 않고 지나갔으면 45초 뒤 다시
   }
   if (!cands.length) stopIfIdle();
@@ -142,7 +187,9 @@ async function card(html, choices, onPick, skip = T.leave, cls = '', signal) {
 }
 
 async function arrive(g, n) {
+  const here = doorstep(g, n);
   PY ||= await import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).catch(() => null);
+  if (!here()) return;
   const s = god().s, dy = kday(), done = s.vt?.[n.uuid]?.[0] === dy;
   let st = null; try { st = PY?.state(n); } catch {}
   const me = g.npc.life?.n, k = tie(n, me, !!(PY?.rel(n)?.visits || s.b?.[n.uuid]));
@@ -150,24 +197,54 @@ async function arrive(g, n) {
   const head = `<div class="k">${esc(tl(T.kick, n.displayName))}</div><div class="m" translate="no">${esc(L(`${n.age}세`))}, ${esc(L(k === 'knows' ? T.knows : k === 'met' ? T.met : T.stranger))}</div>`;
   if (done) return card(head + `<p class="t">${esc(L(T.tried))}</p>`);
   const where = shared(n.housing_type) ? T.apt : T.door;
-  if (late(hr)) return card(head + `<p class="t">${esc(L(T.late))}</p>`, [{ t: L(T.note) }], i => i === 0 && note(g, n, head));
-  card(head + `<p class="t">${esc(L(where))}</p>`, [{ t: L(T.ring) }, { t: L(T.note) }], i => i === 0 ? ring(g, n, k, st, head) : note(g, n, head));
+  if (late(hr)) return offer(here, head + `<p class="t">${esc(L(T.late))}</p>`, [{ t: L(T.note) }], i => i === 0 && note(g, n, head, here));
+  offer(here, head + `<p class="t">${esc(L(where))}</p>`, [{ t: L(T.ring) }, { t: L(T.note) }], i => i === 0 ? ring(g, n, k, st, head, here) : note(g, n, head, here));
 }
 
-function mark(n, r) { const g = god(), s = g.s, v = s.vt ||= {}; delete v[n.uuid]; v[n.uuid] = [kday(), r, window.__game?.npc?.life?.n?.uuid || '']; /* 셋째: 그때 깃든 몸 (그 사람의 밤 일기, god/night.js) */ const ks = Object.keys(v); if (ks.length > 200) delete v[ks[0]]; s.vn = (s.vn || 0) + (r === 'open' ? 1 : 0); g.sv(); }
+function mark(n, r) {
+  const g = god(), s = g.s, day = kday();
+  if (!globalThis.__god?.s) return false;
+  const prior = { vt: s.vt, vs: s.vs, vn: s.vn, b: s.b };
+  const v = { ...s.vt };
+  delete v[n.uuid];
+  // The night diary uses the visitor in slot three. Preserve previous rows.
+  v[n.uuid] = [day, r, G()?.npc?.life?.n?.uuid || ''];
+  if (r === 'note') v[n.uuid].push(gameNow());
+  const ks = Object.keys(v);
+  if (ks.length > 200) delete v[ks[0]];
+  s.vt = v;
+  if (r !== 'intercom') s.vs = { ...s.vs, [n.uuid]: day };
+  let bond;
+  if (r === 'open') {
+    s.vn = (s.vn || 0) + 1;
+    if (s.b?.[n.uuid]?.[1] !== day) {
+      bond = (s.b?.[n.uuid]?.[0] || 0) + 1;
+      s.b = { ...s.b };
+      delete s.b[n.uuid];
+      s.b[n.uuid] = [bond, day];
+    }
+  }
+  if (g.sv() === false) {
+    Object.assign(s, prior);
+    return false;
+  }
+  if (bond === 3) bondUp(G(), n);
+  return true;
+}
+const problem = (head, t = '저장할 수 없습니다.') => card(head + `<p class="t">${esc(L(t))}</p>`);
 const xp = (g, v) => g.ensureQuests?.().then(q => q.addXp?.(v, 0), () => {});
 
-async function ring(g, n, k, st, head) {
+async function ring(g, n, k, st, head, here) {
+  if (!here() || late(hourNow(g)) || s0().vt?.[n.uuid]?.[0] === kday()) return;
   const dy = kday();
   if (!opens(n.uuid, dy, k, giftOf('door') / 100)) {
-    mark(n, 'intercom'); xp(g, 10); g.npc.advClock?.(2);
-    const el = await card(head + `<p class="r" translate="no">${esc(L(T.intercom))}</p>`, [{ t: L(T.note) }], i => i === 0 && note(g, n, head));
+    if (!mark(n, 'intercom')) return problem(head);
+    xp(g, 10); g.npc.advClock?.(2);
+    const el = await offer(here, head + `<p class="r" translate="no">${esc(L(T.intercom))}</p>`, [{ t: L(T.note) }], i => i === 0 && note(g, n, head, here));
     return el;
   }
-  mark(n, 'open'); (god().s.vs ||= {})[n.uuid] = dy; atDoor(g, n); countHelp(g);
-  // 인연: 소원처럼 다른 날 다시 찾아올수록 깊어진다 (s.b, 소식 피드에 그 뒤 이야기가 이어진다)
-  const B = god().s.b ||= {}; if (B[n.uuid]?.[1] !== dy) { const bn = (B[n.uuid]?.[0] || 0) + 1; delete B[n.uuid]; B[n.uuid] = [bn, dy]; if (bn === 3) bondUp(g, n); }
-  god().sv();
+  if (!mark(n, 'open')) return problem(head);
+  atDoor(g, n); countHelp(g, n.uuid);
   if (PY) PY.comfort(n);
   // 정을 나눈 일로 남는다: 나의 생활 사회 욕구, 그리고 나중에 길에서 마주치면 그 사람이 먼저 알아보고 고마워한다 (npc.js deed j)
   dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'jeong', u: n.uuid, n: n.displayName } }));
@@ -185,13 +262,23 @@ async function ring(g, n, k, st, head) {
   })).catch(() => {});
 }
 
-async function note(g, n, head) {
+async function note(g, n, head, here) {
+  if (!here()) return;
   const q = await g.ensureQuests?.().catch(() => null);
-  if (!q?.addWon?.(-NOTE_WON)) return card(head + `<p class="t">${esc(L(T.poor))}</p>`);
-  const s = god().s; if (s.vt?.[n.uuid]?.[0] !== kday() || s.vt[n.uuid][1] === 'intercom') { mark(n, 'note'); countHelp(g); } // 인터폰 뒤에 남긴 쪽지도 쪽지로 (피드에 그 사람 글)
-  (s.vs ||= {})[n.uuid] = kday(); god().sv();
+  const prior = s0().vt?.[n.uuid];
+  if (!here() || prior?.[0] === kday() && prior[1] !== 'intercom') return;
+  if (!q?.addWon || !globalThis.__god?.s) return problem(head, '결제 정보를 불러오지 못했습니다');
+  if (!q.addWon(-NOTE_WON, { requireSave: true })) return problem(head, q.state?.won >= NOTE_WON ? undefined : T.poor);
+  // The wallet and visit history are separate saves. Until both are
+  // written this gift earns neither a receipt nor a response.
+  if (!mark(n, 'note')) {
+    q.addWon(NOTE_WON);
+    return problem(head);
+  }
+  logSpend('🍊', '귤 한 봉지', NOTE_WON);
+  countHelp(g, n.uuid);
   if (PY?.prof?.(n)?.lonely) PY.comfort(n); // 누군가 신경 써 준다는 것만으로도 (모형 추정)
-  xp(g, 20); g.npc.advClock?.(5);
+  q.addXp?.(20, 0); g.npc.advClock?.(5);
   card(head + `<p class="r" translate="no">${esc(/아파트/.test(n.housing_type || '') ? tl(T.notedApt, n.displayName) : L(T.noted))}</p><div class="w">-${L('{0}원').replace('{0}', '3,000')} +20 XP</div>`);
 }
 
@@ -216,7 +303,7 @@ export function backList(s, day) { return Object.entries(s.b || {}).filter(([u, 
 /** 그 사람이 있는 곳으로 안내한다 (다시 온 날 카드 god/day.js) */
 export async function seekAgain(g, npc, n) {
   const ph = await g.phone?.().catch(() => null), O = g.manifest?.origin; if (!ph || !O) return;
-  const ag = npc.active?.find(a => a.npc === n), w = npc.whereNow?.(n), at = (la, lo) => ({ name: n.displayName, x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz });
+  const ag = npc.active?.find(a => a.npc?.uuid === n.uuid), w = npc.whereNow?.(n), at = (la, lo) => ({ name: n.displayName, x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz });
   if (ag) return ph.setNav({ live: 1, name: n.displayName, get x() { return ag.x; }, get z() { return ag.z; }, present: () => npc.active.includes(ag), near: () => npc.canMeet?.(ag) ?? true });
   if (w && !w.home) return ph.setNav(at(w.lat, w.lon));
   const hm = n.anchors?.home; if (!hm) return; ph.setNav(at(hm.lat, hm.lon)); arm(n);
@@ -224,16 +311,27 @@ export async function seekAgain(g, npc, n) {
 
 // 하루 목표(wishes.json goal명): 집 찾아가기(문이 열렸거나 쪽지를 남김)도 소원처럼 '오늘 도운 사람'에 센다. 채우면 연속 일수 보너스 (wish.js와 같은 규칙)
 let WJ = null;
-export async function countHelp(g) {
-  WJ ||= await fetch(U('data/god/wishes.json')).then(r => r.json()).catch(() => null); if (!WJ) return;
-  const s = god().s, dy = kday(), wd = s.wd ||= {}; wd[dy] = (wd[dy] || 0) + 1; globalThis.__koopOwn?.count('help'); for (const k of Object.keys(wd)) if (k !== dy) delete wd[k];
-  if (wd[dy] === WJ.goal) {
+export async function countHelp(g, uuid) {
+  // Count on the day of the visit, even if the goals finish loading
+  // after midnight. A wish and a visit can help the same person.
+  const s = god().s, dy = kday();
+  if (uuid && s.w?.[uuid] === dy) return;
+  const wd = s.wd ||= {}, total = wd[dy] = (wd[dy] || 0) + 1;
+  for (const k of Object.keys(wd)) if (k < dy) delete wd[k];
+  globalThis.__koopOwn?.count('help');
+  god().sv();
+  WJ ||= await fetch(U('data/god/wishes.json')).then(r => r.json()).catch(() => null);
+  if (!WJ || s !== god().s) return;
+  if (total === WJ.goal && !(s.ws?.d >= dy)) {
     const ws = s.ws ||= { d: '', n: 0 };
     ws.n = nextStreak(ws.d, ws.n, dy); ws.d = dy; const gx = WJ.goalXp * Math.min(ws.n, 5);
     g.ensureQuests?.().then(q => q.addXp?.(gx, WJ.goalWon), () => {});
     setTimeout(() => g.toast?.(`🎉 ${L(WJ.ui.goal).replace('{s}', ws.n).replace('{x}', gx).replace('{w}', WJ.goalWon.toLocaleString())}`), 2500);
-  } else if (wd[dy] < WJ.goal) setTimeout(() => g.toast?.(`🙏 ${L('오늘 도운 사람 {0}/{1}명').replace('{0}', wd[dy]).replace('{1}', WJ.goal)}`), 2500);
-  god().sv();
+    god().sv();
+  } else if (total < WJ.goal) setTimeout(() => {
+    if (kday() === dy && wd[dy] === total)
+      g.toast?.(`🙏 ${L('오늘 도운 사람 {0}/{1}명').replace('{0}', total).replace('{1}', WJ.goal)}`);
+  }, 2500);
 }
 
 // 인연(같은 사람을 다른 날 세 번 도움)이 생긴 순간: 소원과 같은 문구로 알리고 공유를 권한다

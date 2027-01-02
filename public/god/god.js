@@ -1,6 +1,7 @@
 // 권능 (docs/STORY.md): 시뮬레이션 속 한국에 깃든 신이 기존 기능을 처음 쓸 때마다 권능이 하나씩 깨어난다.
 // 번들 밖 모듈. index.html의 작은 인라인 스크립트(window.__god)가 키와 누르기를 보고 처음 쓴 권능만 기록하고,
 // 새 권능이 깨어날 때(wake) 또는 메뉴를 열 때(menu)만 이 파일을 불러온다. 프레임 코드, 타이머, 백그라운드 계산 없음.
+import { gameDay } from '../lib/game-day.js';
 const D = document;
 // [id, 아이콘, 이름, 하는 일, 깨우는 법, 누르면 할 일]  할 일: 'k:Code' 키, 'c:선택자' 기존 버튼 누르기
 const shortcuts = [
@@ -69,7 +70,7 @@ export function wake(id, w) {
 
 // 오늘 남긴 것 한 줄: 들어준 소원(하루 목표), 마음이 번진 사람, 목격담. 빛 지도 단추는 큰 지도를 연다(마음의 빛이 그려진다)
 function today() {
-  const s = g().s, d = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+  const s = g().s, d = gameDay();
   const w = s.wd?.[d] || 0, r = Object.values(s.rp || {}).filter(v => v?.[0] === d).length, sg = Object.values(s.sg || {}).filter(v => v?.[0] === d).length, lit = Object.keys(s.lx || {}).length;
   if (!w && !r && !sg && !lit) return '';
   return `<div class="gd-today"><span>오늘 남긴 것</span> <b>🙏 ${w}/3</b>${r ? ` <b>🌊 ${r}</b>` : ''}${sg ? ` <b>👀 ${sg}</b>` : ''}${lit ? `<button type="button" data-gmap>🗺️ <span>빛 지도</span></button>` : ''}</div>`;

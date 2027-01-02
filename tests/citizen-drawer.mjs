@@ -45,6 +45,9 @@ try {
     const G = window.__game = {npc,clockH:()=>12,st:{mode:'walk',pos:{x:0,z:0}},nationsim:{communityId:()=>world}};
     const life = await (await import('./life/life.js')).createLife({G});
     life.state.n.soc = 15;
+    const dates = await import('./lib/game-day.js');
+    const day = dates.addDays(dates.realKey(), 1);
+    dates.setGameDay(day, true);
     try {
       const title = await W.start({n,npc,hr:12,sit:'lonely',fill:x=>x,v:{}});
       const chip = () => [...document.querySelectorAll('#god-wish .sw')].find(x=>x.textContent.includes('수다'));
@@ -66,9 +69,22 @@ try {
         send({u:'neighbour'});
         counts.push(people.length - start);
       }
-      return {wishes,counts};
+      const first = [s.w[n.uuid],s.wd[day],s.b[n.uuid]];
+      // A second neighbour already received a visit today. Fulfil their
+      // wish too, keeping the count of people and days spent together.
+      const other = {...n,uuid:'work-break-visited'};
+      npc.life = {n:other};
+      s.vt = {[other.uuid]:[day,'open']};
+      s.b[other.uuid] = [2,day];
+      s.wd[day]++;
+      await W.start({n:other,npc,hr:12,sit:'lonely',fill:x=>x,v:{}});
+      dispatchEvent(new CustomEvent('koop:act',{detail:{fx:'talk',u:'neighbour'}}));
+      return {wishes,counts,day,first,at:s.w[other.uuid],people:s.wd[day],bond:s.b[other.uuid],story:s.t[other.uuid][0]};
     } finally { W.stop(); }
   });
+  assert.deepEqual(company.first,[company.day,1,[1,company.day]],'first wish counts on the game calendar');
+  assert.deepEqual([company.at,company.story,company.people,company.bond],
+    [company.day,company.day,2,[2,company.day]],'one day of friendship on the game calendar');
   assert.deepEqual(company.counts,[1,1,2,2],'two worlds with resident 41, one regular neighbour');
   assert.deepEqual(company.wishes,[[0,false],[0,false],[1,true],[1,true]],'only a conversation with somebody else fulfils either wish');
   await page.goto(base);

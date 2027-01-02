@@ -1419,7 +1419,7 @@
     // 프레임 코드, 타이머 없음. 아래 기능 스크립트들보다 먼저 키 듣기를 걸어야 그쪽이 키를 가로채도 기록된다.
     (function () {
       const K = 'seoulworld-rpg.god.v1'; let s = {}; try { s = JSON.parse(localStorage.getItem(K) || '{}') || {}; } catch {} s.a ||= {}; s.a.possess ||= 1;
-      const sv = () => { try { localStorage.setItem(K, JSON.stringify(s)); } catch {} };
+      const sv = () => { try { localStorage.setItem(K, JSON.stringify(s)); return true; } catch { return false; } };
       let m = null; const load = () => (m ||= import(new URL('god/god.js', document.baseURI).href));
       const hit = id => { if (s.a[id] || !(window.__game && window.__game.st)) return; s.a[id] = Date.now(); sv(); load().then(g => g.wake(id)).catch(() => {}); };
       // 지난번에 놀던 때(이번 접속이 자리 기록을 덮어쓰기 전에 읽는다): 다시 온 사람의 소식 카드 (public/god/day.js)

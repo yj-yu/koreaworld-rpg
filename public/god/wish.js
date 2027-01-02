@@ -7,10 +7,9 @@ import { isRestDay } from '../lib/kr-holidays.js';
 import { cityRules } from '../lib/city-rules.js';
 import { noWork } from '../lib/kr-occupation.js';
 import { wishXp } from './levels.js';
-import { nextStreak } from '../lib/streak.js';
+import { nextStreak, kday as day } from '../lib/streak.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 const G = () => window.__game;
 // 영어 화면: 틀 글을 먼저 사전(public/i18n/en.json)으로 바꾼 뒤 이름을 채운다 (채운 글은 사전 키와 맞지 않으므로)
 const L = s => window.__i18n?.tr?.(s) ?? s;
@@ -509,11 +508,19 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
     auStop(); me.done = true;
     if (w.ask) G().wishTalk = null;
     if (G()?.wishAt === at) G().wishAt = null;
-    s.w[n.uuid] = day(); s.wn = (s.wn || 0) + 1; globalThis.__koopOwn?.count('help'); (s.wd ||= {})[day()] = (s.wd[day()] || 0) + 1;
-    for (const k of Object.keys(s.wd)) if (k !== day()) delete s.wd[k];
+    const today = day(), visit = s.vt?.[n.uuid];
+    const firstHelp = visit?.[0] !== today || visit[1] === 'intercom';
+    s.w[n.uuid] = today; s.wn = (s.wn || 0) + 1;
+    if (firstHelp) {
+      globalThis.__koopOwn?.count('help');
+      (s.wd ||= {})[today] = (s.wd[today] || 0) + 1;
+      for (const k of Object.keys(s.wd)) if (k < today) delete s.wd[k];
+    }
     const k = Object.keys(s.w); if (k.length > 300) delete s.w[k[0]];
     // 인연: 같은 사람의 소원을 다른 날 들어줄수록 깊어진다 (s.b[uuid] = [횟수, 마지막 날]). 피드에 그 뒤 이야기가 이어지고 보너스가 커진다
-    const B = s.b ||= {}, bn = (B[n.uuid]?.[0] || 0) + 1; delete B[n.uuid]; B[n.uuid] = [bn, day()]; // 맨 뒤로 옮겨 오래된 것부터 지운다
+    const B = s.b ||= {}, fresh = B[n.uuid]?.[1] !== today;
+    const bn = (B[n.uuid]?.[0] || 0) + (fresh ? 1 : 0);
+    delete B[n.uuid]; B[n.uuid] = [bn, today]; // 맨 뒤로 옮겨 오래된 것부터 지운다
     const kb = Object.keys(B); if (kb.length > 200) delete B[kb[0]];
     const xp = wishXp(J.xp + (J.bondXp || 0) * (Math.min(bn, 3) - 1)); // 선물 '소원의 기쁨'
     if (w.comfort || bn >= 2) import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => {
@@ -525,21 +532,21 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
       const P = G()?.st?.pos, ag = fr && npc.active?.find(a => a.npc === fr), saw = byText || (ag && P && Math.hypot(ag.x - P.x, ag.z - P.z) < 30);
       if (fr && saw) setTimeout(() => { if (npc.life !== life) return; G()?.phone?.().then(ph => { if (npc.life !== life || !ph?.inbox) return; ph.inbox('💬 ' + L(fr.displayName), L(w.rp), fr.uuid); G()?.toast?.('💬 ' + L('{0}의 답장이 왔어요').replace('{0}', L(fr.displayName))); }).catch(() => {}); }, 60000); }
     const result = byText ? (w.to === 'f' ? '{f}에게 문자를 보냈습니다' : '{nb}에게 문자를 보냈습니다') : w.e;
-    const e = fill(result, v), t = s.t ||= {}; t[n.uuid] = [day(), e];
-    if (w.p && !byText) { const fp = s.fp ||= {}; fp[n.uuid] = [day(), fill(w.p, v)]; const k2 = Object.keys(fp); if (k2.length > 100) delete fp[k2[0]]; } // 피드에 그 사람이 쓰는 글(public/phone/feed.js)
+    const e = fill(result, v), t = s.t ||= {}; t[n.uuid] = [today, e];
+    if (w.p && !byText) { const fp = s.fp ||= {}; fp[n.uuid] = [today, fill(w.p, v)]; const k2 = Object.keys(fp); if (k2.length > 100) delete fp[k2[0]]; } // 피드에 그 사람이 쓰는 글(public/phone/feed.js)
     god().sv();
     // 하루 목표(J.goal명): 채운 날 연속 일수(s.ws = { d: 마지막 달성일, n })에 따라 보너스
     let gl = '';
-    if (s.wd[day()] === J.goal) {
+    if (firstHelp && s.wd[today] === J.goal && !(s.ws?.d >= today)) {
       const ws = s.ws ||= { d: '', n: 0 };
-      ws.n = nextStreak(ws.d, ws.n, day()); ws.d = day(); god().sv();
+      ws.n = nextStreak(ws.d, ws.n, today); ws.d = today; god().sv();
       const gx = wishXp(J.goalXp * Math.min(ws.n, 5));
       G()?.ensureQuests?.().then(q => q.addXp?.(gx, J.goalWon), () => {});
       gl = fill(L(J.ui.goal), { s: ws.n, x: gx, w: J.goalWon.toLocaleString() });
     }
     G()?.ensureQuests?.().then(q => q.addXp?.(xp, 0), () => {});
     box.result = '✓ ' + e;
-    big = 0; upChip(); el.classList.add('ok'); wm.innerHTML = `<small>${esc(fill(L(J.ui.done), v))}</small><span translate="no">${esc(fill(L(byText ? result : w.r), v))}</span><em>${esc(fill(L(J.ui.xp), { x: xp }))}</em>${bn > 1 ? `<small>🤝 ${esc(fill(L(bn === 3 ? J.ui.bondUp : J.ui.bondLv), { n: v.n, b: Math.min(bn, 3) }))}</small>` : ''}<small>${esc(L(fill(J.ui.today, { c: s.wd[day()], g: J.goal })))}</small>${gl ? `<small>🎉 ${esc(gl)}</small>` : ''}`;
+    big = 0; upChip(); el.classList.add('ok'); wm.innerHTML = `<small>${esc(fill(L(J.ui.done), v))}</small><span translate="no">${esc(fill(L(byText ? result : w.r), v))}</span><em>${esc(fill(L(J.ui.xp), { x: xp }))}</em>${bn > 1 ? `<small>🤝 ${esc(fill(L(fresh && bn === 3 ? J.ui.bondUp : J.ui.bondLv), { n: v.n, b: Math.min(bn, 3) }))}</small>` : ''}<small>${esc(L(fill(J.ui.today, { c: s.wd[day()], g: J.goal })))}</small>${gl ? `<small>🎉 ${esc(gl)}</small>` : ''}`;
     onDone?.(e);
     // 마음의 파문(public/god/ripple.js): 기분이 곁의 친구, 이웃, 식구에게 번진다 (Fowler와 Christakis 2008 모형 추정)
     import(U('god/ripple.js')).then(R => R.onWish(n).then(h => { if (!h || cur !== me || !wm.isConnected) return; wm.insertAdjacentHTML('beforeend', h); const b = wm.querySelector('[data-hop]'); b?.addEventListener('click', e => { e.stopPropagation(); b.disabled = true; b.textContent = '🕊️ …'; R.hop(b.dataset.hop).then(ok => { if (!ok && b.isConnected) b.disabled = false; }); });
