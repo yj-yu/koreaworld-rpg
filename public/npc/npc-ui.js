@@ -1518,7 +1518,8 @@ export function create(X) {
     const nr = ok && n.plan.find(r => r[0] > b[0] && r[0] + r[2] !== k), na = nr && (nearLeisure(n, nr[2], n.anchors[nr[3]]) || n.anchors.home), nd = na ? round(d2(toX(na.lon), toZ(na.lat), px, pz)) : 0;
     // 10차: 폰 한 줄에서 일과 이름(.hm-t)만 줄어들고 거리(.hm-d)와 방향(.hm-r)은 늘 보이게 (npc.css)
     const tn = x => `<span class="hm-t">${esc(x)}</span>`, rd = x => { const I = globalThis.__i18n, [a, ...w] = String(I?.on ? I.tr(x) : x).split(' '); return w.length ? `<span class="hm-r">${esc(a)}<span class="hm-rl"> ${esc(w.join(' '))}</span></span>` : `<span class="hm-r">${esc(x)}</span>`; };
-    const now = `<span class="hm-e">${life.sleeping ? '😴' : HM_ICON[title] || '📍'}</span> ${tn(nm(title, life.sleeping))}`, nt = nr && meal(nr[2], nr[0]);
+    const nowT = stay ? 'home_rest' : title; // 날씨나 밤 때문에 공원 대신 집이면 할 일 줄도 집에서 쉬기로 보인다
+    const now = `<span class="hm-e">${life.sleeping ? '😴' : HM_ICON[nowT] || '📍'}</span> ${tn(nm(nowT, life.sleeping))}`, nt = nr && meal(nr[2], nr[0]);
     // 13차 비평: 근무 중에는 다음 일과 대신 지금까지 일한 시간과 쌓인 임금(모형 추정), 끝나는 시각
     const wk = ok && b[2] === 'work_focus' && life.wk?.hrs >= .05 && !life.wk.paid && life.wk;
     // 14차 비평: 이미 임금을 받은 근무에 다시 깃들면 0원인 까닭을 보인다
