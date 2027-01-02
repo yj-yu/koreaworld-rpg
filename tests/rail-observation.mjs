@@ -11,14 +11,14 @@ const start = obs.routes[0].stops[0].name;
 let visit = obs.visit(start, 100);
 assert.equal(visit.first, true);
 assert.equal(visit.revisit, false);
-assert.equal(visit.pending.length, 3);
+assert.equal(visit.pending.length, 9);
 assert.ok(visit.destinations.length >= 2);
 
 const clue = visit.pending[0];
 let collected = obs.observe(clue.id, 101);
 assert.equal(collected.newlyCollected, true);
 assert.equal(obs.observe(clue.id, 102).duplicate, true);
-assert.equal(obs.missed(start).clues.length, 2);
+assert.equal(obs.missed(start).clues.length, 8);
 
 const second = obs.visit(start, 103);
 assert.equal(second.revisit, true);
@@ -41,7 +41,7 @@ assert.equal(row.revisits, 1);
 assert.equal(obs.progress().stations, 1);
 
 const restored = createRailObservations(RAIL_DATA, obs.saved);
-assert.equal(restored.missed(start).clues.length, 2, 'uncollected clues survive reload');
+assert.equal(restored.missed(start).clues.length, 8, 'uncollected clues survive reload');
 assert.equal(restored.saved.choices[start].station, longHop.station);
 assert.equal(restored.compendium().find(x => x.name === start).revisits, 1);
 console.log('[PASS] KW19 rail observation: 9 courses, 51+ stations, visit/revisit, clue re-exploration, branching destination, badges and reload compendium');
