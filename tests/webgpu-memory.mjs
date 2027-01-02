@@ -7,6 +7,8 @@
 // 4. Still shapes leave the page's memory once the card has them (public/lib/geometry-rest.js) and come back exactly, at once.
 // 5. Shapes in floats and shapes in whole numbers are both drawn when they share a material, whichever comes first.
 // 6. Objects that were taken out of the scene leave Three's list, also when their material stays in use, and may come back.
+// 7. The page holds a shader's module only while pipelines are made from it, and asks again with the same text (lendModules).
+// 8. Small blocks of values are places in shared buffers, and the picture is the same as with a buffer each (shareBlocks).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -15,7 +17,7 @@ import { plainCore } from '../scripts/three-plain-rows.mjs';
 import { restingCore } from '../scripts/vite-three-lean.mjs';
 import { askKinds } from '../scripts/vite-webgpu.mjs';
 import { launch } from './helpers/webgpu-browser.mjs';
-import { forgetStrays } from '../src/webgpu/memory.js';
+import { forgetStrays, lendModules, shareBlocks } from '../src/webgpu/memory.js';
 import { keepPipelines, HOLD } from '../src/webgpu/keep-pipelines.js';
 
 // A shader without a user rests, comes back without being built, and goes after a while.
@@ -46,6 +48,52 @@ import { keepPipelines, HOLD } from '../src/webgpu/keep-pipelines.js';
   for (let i = 0; i < 30; i++) { t += 100; sweep(); }
   assert.deepEqual([...list], [hidden], 'and goes with its shape');
   console.log('webgpu strays: ok');
+}
+
+// A module is let go a little after its last use and asked for again with the text that was sent, under the same name.
+{
+  let t = 0, n = 0; const notes = new Map(), made = [];
+  const backend = { device: { createShaderModule: d => { made.push({ ...d }); return { label: d.label, n: ++n }; } }, get(k) { let v = notes.get(k); if (!v) notes.set(k, v = {}); return v; },
+    createProgram(p) { this.get(p).module = { module: this.device.createShaderModule({ label: p.stage + '_' + p.name, code: p.code }), entryPoint: 'main' }; }, destroyProgram(p) { notes.delete(p); } };
+  const lent = lendModules(backend, 5000, () => t), wall = { stage: 'fragment', name: 'wall', code: 'lean text' }, sky = { stage: 'vertex', name: 'sky', code: 'sky text' };
+  backend.createProgram(wall); wall.code = 'the text Three wrote'; backend.createProgram(sky);
+  const asked = Object.assign({}, backend.get(wall).module, { targets: [] });
+  assert.deepEqual([asked.module.n, asked.entryPoint, Object.keys(asked), lent.stats.held], [1, 'main', ['entryPoint', 'module', 'targets'], 2], 'Three copies the module into what it asks a pipeline with');
+  t = 4000; lent.sweep(); assert.equal(backend.get(sky).module.module.n, 2); assert.equal(lent.stats.held, 2, 'in use until a while after the last pipeline');
+  t = 6000; lent.sweep(); assert.equal(lent.stats.held, 1, 'the wall was last used at 0, the sky at 4000');
+  assert.deepEqual([backend.get(wall).module.module.n, made[2], lent.stats.again, lent.stats.held], [3, { label: 'fragment_wall', code: 'lean text' }, 1, 2], 'asked again with the text that was sent');
+  assert.equal(backend.get(wall).module.module.n, 3, 'and held again');
+  t = 20000; lent.sweep(); assert.equal(lent.stats.held, 0); backend.destroyProgram(wall); backend.destroyProgram(sky); lent.sweep();
+  assert.deepEqual([lent.stats.held, made.length, notes.size], [0, 3, 0]);
+  console.log('webgpu lent modules: ok');
+}
+
+// Small blocks share buffers: each has its own place, is written and bound there, and a place that was given back is used again.
+{
+  globalThis.GPUBufferUsage ??= { UNIFORM: 64, COPY_DST: 8 };
+  const notes = new Map(), buffers = [], writes = [], groups = [], own = [];
+  const device = { limits: { minUniformBufferOffsetAlignment: 256 }, createBuffer: d => { const b = { ...d, n: buffers.length }; buffers.push(b); return b; }, queue: { writeBuffer: (...a) => writes.push(a) }, createBindGroup: d => { groups.push(d.entries.map(e => e.resource)); return {}; } };
+  const utils = { updateBinding(b) { own.push(['write', b.name]); }, createBindGroup(g) { return device.createBindGroup({ entries: g.bindings.map((b, binding) => ({ binding, resource: b.isUniformBuffer ? { buffer: backend.get(b).buffer } : 'view' })) }); } };
+  const backend = { device, bindingUtils: utils, get(k) { let v = notes.get(k); if (!v) notes.set(k, v = {}); return v; }, delete(k) { notes.delete(k); },
+    createUniformBuffer(b) { this.get(b).buffer = { whole: b.name }; own.push(['make', b.name]); }, destroyUniformBuffer(b) { own.push(['drop', b.name]); this.delete(b); } };
+  const stats = shareBlocks(backend, 2048, 1024), block = (name, bytes) => ({ name, isUniformBuffer: true, byteLength: bytes, buffer: new Float32Array(bytes / 4), updateRanges: [] });
+  const a = block('a', 48), b = block('b', 400), c = block('c', 1024), big = block('big', 1040), d = block('d', 512), picture = { name: 'picture' };
+  for (const x of [a, b, c, big, d]) backend.createUniformBuffer(x);
+  const place = x => { const p = backend.get(x).koopPlace; return p && [p.buffer.n, p.at, p.size]; };
+  assert.deepEqual([place(a), place(b), place(c), place(big), place(d)], [[0, 0, 256], [0, 256, 512], [0, 768, 1024], undefined, [1, 0, 512]], 'a block that does not fit the buffer starts the next one');
+  assert.deepEqual([buffers.map(x => [x.size, x.usage]), own, stats], [[[2048, 72], [2048, 72]], [['make', 'big']], { slabs: 2, places: 4, bytes: 2304 }]);
+  backend.createUniformBuffer(a); assert.equal(stats.places, 4, 'asked twice, made once');
+  utils.updateBinding(b); b.updateRanges = [{ start: 2, count: 3 }, { start: 5, count: 1 }, { start: 40, count: 4 }]; utils.updateBinding(b); utils.updateBinding(big);
+  assert.deepEqual(writes.map(([buffer, at, array, from, count]) => [buffer.n, at, array === b.buffer, from, count]), [[0, 256, true, 0, 100], [0, 264, true, 2, 4], [0, 416, true, 40, 4]], 'ranges that touch go as one, at the place of the block');
+  writes.length = 0; b.buffer = new Float32Array(200); b.updateRanges = []; utils.updateBinding(b); b.updateRanges = [{ start: 120, count: 30 }]; utils.updateBinding(b);
+  assert.deepEqual(writes.map(w => [w[1], w[3], w[4]]), [[256, 0, 128], [736, 120, 8]], 'a block that grew is not written past its place');
+  utils.createBindGroup({ bindings: [a, picture, big, d] }); device.createBindGroup({ entries: [{ binding: 0, resource: 'other' }] });
+  assert.deepEqual(groups, [[{ buffer: buffers[0], offset: 0, size: 256 }, 'view', { buffer: { whole: 'big' } }, { buffer: buffers[1], offset: 0, size: 512 }], ['other']]);
+  backend.destroyUniformBuffer(b); backend.destroyUniformBuffer(big); assert.deepEqual([notes.has(b), own.at(-1), stats.places], [false, ['drop', 'big'], 3]);
+  const e = block('e', 300), f = block('f', 500); writes.length = 0; backend.createUniformBuffer(e); backend.createUniformBuffer(f);
+  assert.deepEqual([place(e), place(f), buffers.length], [[0, 256, 512], [1, 512, 512], 2], 'a place that was given back goes to a block of its size');
+  assert.deepEqual(writes.map(w => [w[0].n, w[1], w[2].some(Boolean), w[3], w[4]]), [[0, 256, false, 0, 512]], 'and is emptied first: Three does not send the values that are nothing');
+  console.log('webgpu shared blocks: ok');
 }
 
 const root = process.cwd();
@@ -310,5 +358,39 @@ try {
   if (mixed) {
     console.log(JSON.stringify(mixed)); assert.deepEqual(mixed, { lit: [[255, 255, 255, 255], [255, 255, 255, 255]], errors: [] });
     console.log('webgpu shapes in floats and whole numbers: ok');
+  }
+  const lean = await page.evaluate(async () => {
+    const T = await import('three/webgpu'), { lendModules, shareBlocks } = await import('/src/webgpu/memory.js'), W = 64, errors = [];
+    const make = async on => {
+      const r = new T.WebGPURenderer({ canvas: document.createElement('canvas') }); await r.init(); if (!r.backend.isWebGPUBackend) return null;
+      r.backend.device.addEventListener('uncapturederror', e => errors.push(e.error.message.slice(0, 300)));
+      let t = 0, buffers = 0; const { device } = r.backend, buffer = device.createBuffer.bind(device); device.createBuffer = d => { if (d.usage & GPUBufferUsage.UNIFORM) buffers++; return buffer(d); };
+      const lent = on ? lendModules(r.backend, 1000, () => t) : null, blocks = on ? shareBlocks(r.backend) : null;
+      const scene = new T.Scene(), camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 5), target = new T.RenderTarget(W, W), meshes = []; camera.position.z = 2;
+      const tile = (i, w, h, side = T.FrontSide) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicNodeMaterial({ color: new T.Color().setHSL(i / 40, 1, .5), side })); m.position.set(i % 8 / 4 - .9, (i >> 3) / 3 - .8, 0); scene.add(m); return m; };
+      for (let i = 0; i < 40; i++) meshes.push(tile(i, .2, .2));
+      const shot = async () => { r.setRenderTarget(target); r.render(scene, camera); r.setRenderTarget(null); return [...await r.readRenderTargetPixelsAsync(target, 0, 0, W, W)]; };
+      const shots = [await shot()];
+      meshes[3].material.color.set('white'); meshes[7].position.y += .1; shots.push(await shot());
+      // Some leave and others come: their places are given back and taken again.
+      for (let i = 0; i < 10; i++) { scene.remove(meshes[i]); meshes[i].material.dispose(); meshes[i].geometry.dispose(); }
+      shots.push(await shot());
+      for (let i = 0; i < 10; i++) tile(i, .1, .3).position.y = .85;
+      shots.push(await shot());
+      // Long after the last pipeline the modules are let go. A tile that shows both sides then needs a new pipeline from the old texts.
+      t = 5000; lent?.sweep(); const held = lent?.stats.held;
+      tile(39, .3, .1, T.DoubleSide).rotation.y = Math.PI; shots.push(await shot());
+      return { shots, buffers, held, again: lent?.stats.again, blocks };
+    };
+    const a = await make(false), b = await make(true); if (!a || !b) return null;
+    return { same: a.shots.map((s, i) => s.filter((v, k) => v !== b.shots[i][k]).length), lit: a.shots.map(s => s.filter((v, k) => k % 4 < 3 && v).length), buffers: [a.buffers, b.buffers], held: b.held, again: b.again, blocks: b.blocks, errors };
+  });
+  if (lean) {
+    console.log(JSON.stringify(lean)); assert.deepEqual(lean.errors, []);
+    assert.ok(lean.same.every(n => n === 0), 'lent modules or shared blocks change the picture: ' + lean.same);
+    assert.ok(new Set(lean.lit).size === 5 && lean.lit.every(n => n > 500), 'every step shows another picture: ' + lean.lit);
+    assert.deepEqual([lean.held, lean.again], [0, 2], 'both modules were let go and asked again for the pipeline of the two-sided tile');
+    assert.ok(lean.buffers[0] > 40 && lean.buffers[1] === lean.blocks.slabs && lean.blocks.slabs <= 2 && lean.blocks.places > 40, 'a buffer each became places in one or two: ' + lean.buffers);
+    console.log('webgpu lent modules and shared blocks in pictures: ok');
   }
 } finally { await browser.close(); server.close(); }

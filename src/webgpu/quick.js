@@ -154,9 +154,10 @@ export function quicken(renderer, still, again) {
     const now = binding.buffer;
     if (!(now instanceof Float32Array) || now.length > 4096 || binding.updateRanges.length) { sent.delete(binding); return false; }
     const last = sent.get(binding);
-    // An object that comes back has a new buffer on the graphics chip.
-    const { buffer } = backend.get(binding);
-    if (!last || last.from !== now || last.buffer !== buffer) { sent.set(binding, { from: now, buffer, copy: now.slice() }); return false; }
+    // An object that comes back has a new buffer on the graphics chip, or a new place in a shared one (shareBlocks in memory.js):
+    // the renderer's note about it is new either way.
+    const note = backend.get(binding);
+    if (!last || last.from !== now || last.note !== note) { sent.set(binding, { from: now, note, copy: now.slice() }); return false; }
     // A list may say how much of it is in use, see light/motion.js. The rest is not looked at and not sent.
     const { copy } = last, used = (binding.nodeUniform.node || binding.nodeUniform).koopUsed ?? copy.length;
     let i = 0;

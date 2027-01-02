@@ -14,7 +14,7 @@ import { holdPlaces, sharePictures } from './pictures.js';
 import { packPictures } from './pack.js';
 import { isHandheld } from './light/tiers.js';
 import { keepPipelines } from './keep-pipelines.js';
-import { forgetBuilders, forgetStrays, releaseUploads, snugInstances } from './memory.js';
+import { forgetBuilders, forgetStrays, leanBackend, releaseUploads, snugInstances } from './memory.js';
 import { portPatch, portShadow, whole } from './ports.js';
 import { displayColour } from './light/display.js';
 import { createPicture } from './pipeline.js';
@@ -45,6 +45,7 @@ export class GameRenderer extends WebGPURenderer {
     // The temporal pass in pipeline.js smooths edges, so the main canvas needs no samples of its own. Small extra ones do.
     super({ ...options, antialias: !!globalThis.__koopRenderer && options.antialias === true, trackTimestamp: timed, forceWebGL: pick === 'gl' });
     useCityLights();
+    leanBackend(this);
     const library = this.library, convert = library.fromMaterial.bind(library);
     library.fromMaterial = material => {
       const node = convert(material);
@@ -123,7 +124,7 @@ export class GameRenderer extends WebGPURenderer {
     // A step over the whole picture, one of twenty in each frame, has no cells, sky or tier of its own.
     if (scene.isQuadMesh) return super.render(scene, camera);
     this.missed = null;
-    this.release(); this.keep?.sweep(); this.strays?.sweep();
+    this.release(); this.keep?.sweep(); this.lent?.sweep(); this.strays?.sweep();
     if (this.main) paintCells(this);
     if (keepEnvironment(scene)) this.picture?.refresh();
     if (this.picture?.takes(scene, camera) && this.picture.render(scene, camera)) return;
@@ -132,7 +133,7 @@ export class GameRenderer extends WebGPURenderer {
   // The game draws several scenes over each other in draw(), with its usual calls. The first scene names the picture.
   layers(scenes, camera, draw) {
     const [scene, ...others] = scenes;
-    this.release(); this.keep?.sweep(); this.strays?.sweep(); paintCells(this);
+    this.release(); this.keep?.sweep(); this.lent?.sweep(); this.strays?.sweep(); paintCells(this);
     if (scenes.map(s => keepEnvironment(s)).some(Boolean)) this.picture?.refresh();
     if (!this.initialized || this.picture?.takes(scene, camera) && this.picture.render(scene, camera, draw, others)) return;
     draw();

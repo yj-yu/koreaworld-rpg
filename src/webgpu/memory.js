@@ -1,4 +1,5 @@
-// Four things that Three's node renderer keeps in memory for good and the game cannot afford.
+// Six things that Three's node renderer keeps in memory for good and the game cannot afford.
+import { isWebKit } from './webkit.js';
 
 // 1. A shader builder leaves its notes on every node it visited, about half a megabyte for a wall. Some nodes keep
 // a way back to their builder, so the notes stay alive with the material. Nothing reads them once the shader exists.
@@ -137,4 +138,113 @@ export function forgetStrays(objects, backend, now = () => performance.now(), wa
     }
   }
   return { sweep, stats };
+}
+
+// 5. Three keeps the module of every shader for as long as the shader lives, and a browser keeps the read text of a module
+// (its whole tree, some seventy times the size of the text) for as long as the page holds the module: 380 modules, 8 MB of
+// text, 620 MB in the graphics process of Chrome at Gangnam. A pipeline that is built keeps what it needs by itself. So the
+// page lets go of a module a little after the last pipeline was made from it, and asks again with the same text when a
+// new pipeline wants it, which is rare after the start: the browser knows the text and reads it again only then.
+// Put this on before anything else wraps createProgram, so that it sees the text that is really sent. Not in Safari: a text
+// that is sent again goes through the narrow queue of webkit.js, and what its modules cost there is not measured.
+const LENT = 5000; // ms
+export function lendModules(backend, hold = LENT, now = () => performance.now()) {
+  const make = backend.createProgram, drop = backend.destroyProgram, lent = new Map(), stats = { again: 0, held: 0 };
+  let next = 0;
+  backend.createProgram = function (program) {
+    make.call(this, program);
+    const data = this.get(program), { device } = this, { entryPoint } = data.module, code = program.code, state = { module: data.module.module, used: now() }, label = state.module.label;
+    // Three copies the own fields into what it asks a pipeline with, so the module is one of them.
+    data.module = Object.defineProperty({ entryPoint }, 'module', { enumerable: true, get() {
+      state.used = now();
+      if (state.module === null) { state.module = device.createShaderModule({ label, code }); stats.again++; stats.held++; }
+      return state.module;
+    } });
+    lent.set(program, state); stats.held++;
+  };
+  backend.destroyProgram = function (program) {
+    const state = lent.get(program);
+    if (state) { lent.delete(program); if (state.module !== null) stats.held--; }
+    drop.call(this, program);
+  };
+  // Called once a picture.
+  function sweep() {
+    const t = now();
+    if (t < next) return;
+    next = t + 1000;
+    for (const state of lent.values()) if (state.module !== null && t - state.used > hold) { state.module = null; stats.held--; }
+  }
+  return { sweep, stats };
+}
+
+// 6. Three gives every block of values its own buffer, and Direct3D cannot make a buffer smaller than 64 KB: 1,620 blocks with
+// .7 MB of values took 100 MB of the graphics card at Gangnam, and as much again in the graphics process. Here the small ones
+// are places in shared buffers of 64 KB, and a group is bound to its place. A place that is given back is taken again, emptied,
+// by a block of the same size.
+const SLAB = 65536, SMALL = 4096;
+export function shareBlocks(backend, slabSize = SLAB, most = SMALL) {
+  const { device, bindingUtils: utils } = backend, step = device.limits?.minUniformBufferOffsetAlignment || 256;
+  const create = backend.createUniformBuffer, destroy = backend.destroyUniformBuffer, update = utils.updateBinding, group = utils.createBindGroup, bind = device.createBindGroup;
+  const free = new Map(), stats = { slabs: 0, places: 0, bytes: 0 }, nothing = new Uint8Array(most);
+  let last = null, at = slabSize, asked = null;
+  function take(size) {
+    const list = free.get(size);
+    // Three sends only the values that differ from the nothing a new buffer holds, so a place starts as empty as one.
+    if (list?.length) { const place = list.pop(); device.queue.writeBuffer(place.buffer, place.at, nothing, 0, size); return place; }
+    if (at + size > slabSize) { last = device.createBuffer({ label: 'blocks', size: slabSize, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); at = 0; stats.slabs++; }
+    const place = { buffer: last, at, size };
+    at += size;
+    return place;
+  }
+  backend.createUniformBuffer = function (block) {
+    const data = this.get(block), size = Math.ceil(block.byteLength / step) * step;
+    if (data.buffer !== undefined) return;
+    if (!(size > 0 && size <= most)) return create.call(this, block);
+    const place = take(size);
+    data.buffer = place.buffer; data.koopPlace = place; stats.places++; stats.bytes += size;
+  };
+  backend.destroyUniformBuffer = function (block) {
+    const place = this.get(block).koopPlace;
+    if (place === undefined) return destroy.call(this, block);
+    let list = free.get(place.size);
+    if (!list) free.set(place.size, list = []);
+    list.push(place); stats.places--; stats.bytes -= place.size;
+    this.delete(block);
+  };
+  utils.updateBinding = function (binding) {
+    const place = backend.get(binding).koopPlace;
+    if (place === undefined) return update.call(this, binding);
+    // Never past the place: the next block starts there.
+    const array = binding.buffer, ranges = binding.updateRanges, bytes = array.BYTES_PER_ELEMENT || 1, room = Math.min(place.size, array.byteLength) / bytes;
+    if (ranges.length === 0) { device.queue.writeBuffer(place.buffer, place.at, array, 0, room); return; }
+    // The ranges come sorted and apart, as in Three: ones that touch are sent as one.
+    for (let i = 0, start = ranges[0].start; i < ranges.length; i++) {
+      const end = Math.min(room, ranges[i].start + ranges[i].count), then = ranges[i + 1];
+      if (then !== undefined && then.start === end) continue;
+      if (end > start) device.queue.writeBuffer(place.buffer, place.at + start * bytes, array, start, end - start);
+      if (then !== undefined) start = then.start;
+    }
+  };
+  // Three names the whole buffer when it binds a block. Its list of entries is in the order of the group's bindings.
+  utils.createBindGroup = function (bindGroup, layout) { asked = bindGroup; try { return group.call(this, bindGroup, layout); } finally { asked = null; } };
+  device.createBindGroup = function (d) {
+    if (asked !== null) for (const e of d.entries) {
+      const b = asked.bindings[e.binding], place = b?.isUniformBuffer === true ? backend.get(b).koopPlace : undefined;
+      if (place !== undefined) e.resource = { buffer: place.buffer, offset: place.at, size: place.size };
+    }
+    return bind.call(this, d);
+  };
+  return stats;
+}
+
+// 5 and 6 go on the backend as soon as its device is there, before what init() of the renderer puts over them: a module is asked
+// again with the text that was sent, which is the one lean-wgsl.js made. A backend that fails and is replaced gets neither.
+export function leanBackend(renderer, modules = !isWebKit()) {
+  const { backend } = renderer, init = backend.init;
+  backend.init = async function (...args) {
+    await init.apply(this, args);
+    if (!this.isWebGPUBackend) return;
+    if (modules) renderer.lent = lendModules(this);
+    renderer.blocks = shareBlocks(this);
+  };
 }
