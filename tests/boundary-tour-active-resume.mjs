@@ -17,7 +17,7 @@ assert.equal(tour.resumeAtHub(id, '없는 거점', -1), null);
 assert.equal(tour.resumeAtHub(id, '동쪽', -1), null);
 assert.equal(tour.resumeAtHub(id, '중간', -1).stop.name, '북쪽');
 assert.equal(tour.active.direction, -1);
-assert.equal(tour.saved.tour.active.hub, '중간');
+assert.equal(tour.saved.active.hub, '중간');
 
 tour.stop();
 const restored = createTourCore([], saved);
