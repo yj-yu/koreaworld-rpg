@@ -83,7 +83,7 @@ export function reduce(state,action,payload={}){
     const finalScore=s.score+s.correctChecks*4+s.correctGuidance*3-(s.checked-s.correctChecks)*2;
     const grade=finalScore>=78?'우수':finalScore>=45?'통과':'재교육';
     const rewarded=s.rewardedShifts.includes(s.shiftId)?s.rewardedShifts:[...s.rewardedShifts,s.shiftId];
-    return note({...s,phase:'off-duty',score:finalScore,completed:s.completed+1,rewardedShifts,lastResult:`근무 평가: ${grade} (${finalScore}점)`},{type:'finish',grade,finalScore});
+    return note({...s,phase:'off-duty',score:finalScore,completed:s.completed+1,rewardedShifts:rewarded,lastResult:`근무 평가: ${grade} (${finalScore}점)`},{type:'finish',grade,finalScore});
   }
   return note(s,'알 수 없는 근무 동작입니다.');
 }
