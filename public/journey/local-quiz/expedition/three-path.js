@@ -200,7 +200,7 @@ function blank() { return {version: THREE_PATH_VERSION, active: null, completed:
 
 function validCompleted(row) {
   return row && safeText(row.region, 40) && Object.hasOwn(endings, row.ending) &&
-    Number.isInteger(row.sections) && row.sections === SECTION_COUNT && safeText(row.signature, 300) &&
+    Number.isInteger(row.sections) && row.sections === SECTION_COUNT && safeText(row.signature, 2048) &&
     (!row.siteKeys || (Array.isArray(row.siteKeys) && row.siteKeys.length <= SECTION_COUNT && row.siteKeys.every(validKey))) &&
     (!row.sites || (Array.isArray(row.sites) && row.sites.length <= SECTION_COUNT && row.sites.every(validSite))) &&
     (!row.observations || (Array.isArray(row.observations) && row.observations.length === SECTION_COUNT &&
