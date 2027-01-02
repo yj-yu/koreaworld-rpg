@@ -77,6 +77,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
       refundUntil: refundLimit(state.ledger[0]),
     };
   };
+  const history = () => state.ledger.slice(0, MAX_LEDGER).map(copyRow);
   const quote = ({ route, air }) => {
     if (!isAirport(route)) return 0;
     const listed = air?.fare?.(route.from, route.to);
@@ -134,6 +135,6 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     publish();
     return { ok: true, refunded: last.charged, balance: state.balance };
   };
-  return { snapshot, quote, board, alight, cancel, refundLast, transferWindow: TRANSFER_WINDOW_MIN,
+  return { snapshot, history, quote, board, alight, cancel, refundLast, transferWindow: TRANSFER_WINDOW_MIN,
     lateTransferWindow: LATE_TRANSFER_WINDOW_MIN, transferWindowMinutes };
 }
