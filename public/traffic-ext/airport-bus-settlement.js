@@ -126,7 +126,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
   };
   const refundLast = ({ at = now() } = {}) => {
     const last = state.ledger[0];
-    if (!last || last.status !== 'completed' || at > refundLimit(last) return { ok: false, reason: 'not-refundable' };
+    if (!last || last.status !== 'completed' || at > refundLimit(last)) return { ok: false, reason: 'not-refundable' };
     state.balance += last.charged;
     last.status = 'refunded'; last.refunded = last.charged; last.refundAt = at;
     last.refundReason = 'fare-refund';
