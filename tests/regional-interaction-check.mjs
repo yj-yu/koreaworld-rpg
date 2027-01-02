@@ -71,3 +71,20 @@ test('control persistence keeps the interaction state across a fresh vehicle ses
 });
 
 console.log('[PASS] regional interaction: junction verdict, timed controls, deviation reroute, restore and persistence');
+
+
+test('repeated deviation reports with the same key invoke one reroute until a route completes', async () => {
+  let calls = 0;
+  const guidance = createRegionalGuidance({
+    reroute: async () => ({ routeId: 'detour-once' }),
+  });
+  guidance.acceptRoute('main-route');
+  const first = await guidance.recover({ routeId: 'off-route', deviationKey: 'frame-1' }, []);
+  const second = await guidance.recover({ routeId: 'off-route', deviationKey: 'frame-1' }, []);
+  assert.equal(first.status, 'rerouted');
+  assert.equal(second.deviation.suppressed, true);
+  assert.equal(guidance.state.rerouteCount, 1);
+  guidance.completeRoute('detour-once');
+  assert.equal(guidance.state.deviationKey, null);
+  void calls;
+});

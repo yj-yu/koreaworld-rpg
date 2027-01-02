@@ -24,6 +24,10 @@ export function vehicleGuidance(snapshot, notice = null) {
     activeControlIds: [...(snapshot?.controlIds || [])],
     activeControlLabels: [...(snapshot?.activeControlLabels || [])],
     nextTransition: snapshot?.nextTransition || null,
+    rerouteCount: Number(state.rerouteCount) || 0,
+    legalExitIds: [...(state.lastLegalExits || [])],
+    blockedControlIds: [...(state.lastBlockedBy || [])],
+    deviationKey: state.deviationKey ?? null,
     messageKo,
     messageEn,
     // Consumers use this to choose the button/icon without parsing text.

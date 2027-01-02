@@ -47,6 +47,10 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     phase: 'idle',
     reason: null,
     controlled: false,
+    deviationKey: null,
+    rerouteCount: 0,
+    lastLegalExits: [],
+    lastBlockedBy: [],
   };
 
   function temporaryPairs(time = now()) {
@@ -258,6 +262,8 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
 
   async function chooseRoute(context = {}, exits, time = now()) {
     const decision = legalExits(context.arriving, exits, time);
+    state.lastLegalExits = decision.legal.map(exit => exit.id);
+    state.lastBlockedBy = decision.blockedBy.map(control => control.id);
     if (decision.legal.length) {
       const restored = state.phase === 'rerouted' || state.phase === 'closed' || state.phase === 'restored';
       state.routeId = context.routeId ?? state.routeId;
@@ -280,6 +286,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     });
     state.routeId = route?.routeId ?? context.routeId ?? state.routeId;
     state.lastDecision = { kind: 'reroute', routeId: state.routeId, revision: state.revision };
+    state.rerouteCount++;
     state.recovered = !!route;
     state.phase = route ? 'rerouted' : 'closed';
     state.reason = route ? 'temporary-control' : 'no-legal-exit';
@@ -288,12 +295,16 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   function observeDeviation(context = {}) {
-    if (!context.routeId || state.routeId == null || context.routeId === state.routeId) return { rerouted: false, reason: null };
+    const key = context.deviationKey ?? context.routeId;
+    if (!key || state.deviationKey === key || state.routeId == null || context.routeId === state.routeId) {
+      return { rerouted: false, reason: null, suppressed: Boolean(key && state.deviationKey === key) };
+    }
+    state.deviationKey = key;
     state.routeId = context.routeId;
     state.recovered = false;
     state.phase = 'deviated';
     state.reason = 'route-deviation';
-    return { rerouted: true, reason: 'route-deviation', revision: state.revision };
+    return { rerouted: true, reason: 'route-deviation', revision: state.revision, key };
   }
 
   async function recover(context = {}, exits, time = now()) {
@@ -356,6 +367,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.phase = 'guiding';
       state.reason = null;
       state.recovered = true;
+      state.deviationKey = null;
       state.lastDecision = {
         kind: 'route-complete',
         routeId: state.routeId,
@@ -382,6 +394,10 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     state.revision = Number(saved.revision) || 0;
     state.phase = saved.phase || 'idle';
     state.reason = saved.reason || null;
+    state.deviationKey = saved.deviationKey ?? null;
+    state.rerouteCount = Number(saved.rerouteCount) || 0;
+    state.lastLegalExits = Array.isArray(saved.lastLegalExits) ? saved.lastLegalExits : [];
+    state.lastBlockedBy = Array.isArray(saved.lastBlockedBy) ? saved.lastBlockedBy : [];
     state.controlled = Boolean(saved.controlled || [...works.values()].some(control => activeWindow(control)));
     sync();
     return true;
@@ -394,6 +410,10 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       phase: state.phase,
       reason: state.reason,
       controlled: state.controlled,
+      deviationKey: state.deviationKey,
+      rerouteCount: state.rerouteCount,
+      lastLegalExits: state.lastLegalExits,
+      lastBlockedBy: state.lastBlockedBy,
       controls: [...works.values()].map(clone),
     }));
     return snapshot();

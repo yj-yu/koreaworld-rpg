@@ -188,3 +188,18 @@ test('accepted worker route identity enables first deviation recovery and surviv
   assert.equal(fresh.state.routeId, 'route-17');
   assert.equal(fresh.state.controlled, false);
 });
+
+
+test('vehicle payload carries legal exits and suppresses duplicate deviation keys', async () => {
+  const routeSource = await readFile(new URL('../public/nav/street-route.js', import.meta.url), 'utf8');
+  assert.match(routeSource, /deviationKey: deviationRouteId/);
+  const guidance = createRegionalGuidance({
+    reroute: async () => ({ routeId: 'detour-2' }),
+  });
+  guidance.acceptRoute('main');
+  await guidance.recover({ routeId: 'off', deviationKey: 'same-frame' }, []);
+  const payload = vehicleGuidance(guidance.snapshot());
+  assert.equal(payload.rerouteCount, 1);
+  assert.deepEqual(payload.legalExitIds, []);
+  assert.equal(payload.deviationKey, 'same-frame');
+});

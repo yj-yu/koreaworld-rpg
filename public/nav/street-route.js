@@ -278,7 +278,7 @@ export function follow(G) {
       // worker, and restores the normal instruction after a legal route
       // is returned. Calling only observeDeviation left the map showing a
       // notice without actually requesting a new route.
-      void guidance.recover({ routeId: deviationRouteId }, []);
+      void guidance.recover({ routeId: deviationRouteId, deviationKey: deviationRouteId }, []);
       api.notice = '경로 이탈: 재탐색 중';
     }
     if (!last || last.key !== map.network().key || deviated || lost && hypot(p.x - last.x, p.z - last.z) > 300 ||
