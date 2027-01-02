@@ -15,7 +15,7 @@ const num = (name, fallback) => {
 };
 const localClock = () => {
   const forced = q().get('kw02-date');
-  if (forced && /^\\d{4}-\\d{2}-\\d{2}$/.test(forced)) {
+  if (forced && /^\d{4}-\d{2}-\d{2}$/.test(forced)) {
     const date = new Date(forced + 'T12:00:00+09:00');
     const minute = num('kw02-minute', 720);
     return { date, day: Number(forced.slice(-2)), minute: ((minute % DAY) + DAY) % DAY };
