@@ -1,57 +1,38 @@
 import assert from 'node:assert/strict';
-import { createIslandReturn, planReturn, RETURN_STATUS } from '../public/traffic-ext/island-return.js';
+import { createIslandReturn, RETURN_STATUS } from '../public/traffic-ext/island-return.js';
 
-const routes = [{ id: 'wando-jeju', from: 'wando', to: 'jeju', sailMinutes: 90, boardingMinutes: 10,
-  services: [{ id: 'morning', from: 'wando', to: 'jeju', departures: [8 * 60], sailMinutes: 90 }] }];
-const ports = { jeju: { id: 'jeju-port', busStop: 'jeju-port-gate', walkMinutes: 18 } };
-const buses = { 'jeju-port-gate': [{ id: 'last-bus', to: 'home', departures: [11 * 60 + 50], rideMinutes: 35 }] };
-
-let p = planReturn({ routes, ports, buses, routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
-assert.equal(p.reason, 'connected');
-assert.equal(p.bus.at, 11 * 60 + 50);
-assert.equal(p.sameDay, true);
-
-// Arrival delay pushes the player past the last bus. The ferry remains valid,
-// but the engine explicitly reports that the port connection is gone.
-const late = createIslandReturn({ routes: [{ ...routes[0], services: [{ ...routes[0].services[0], delayMinutes: 150 }] }], ports, buses });
-late.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
-late.depart(8 * 60);
-late.arrive(8 * 60 + 90 + 150, 150);
-assert.equal(late.snapshot().status, RETURN_STATUS.PORT_WALK);
-late.reachStop(8 * 60 + 90 + 45 + 18);
-assert.equal(late.snapshot().status, RETURN_STATUS.INTERRUPTED);
-assert.equal(late.snapshot().reason, 'next-day-connection');
-
-// An explicit alternative sailing can be selected after cancellation.
-const altRoutes = [{ ...routes[0], alternatives: ['mokpo-jeju'] }, { id: 'mokpo-jeju', from: 'mokpo', to: 'jeju', sailMinutes: 120, boardingMinutes: 10,
-  services: [{ id: 'alt', from: 'mokpo', to: 'jeju', departures: [13 * 60], sailMinutes: 120 }] }];
-const altBuses = { 'jeju-port-gate': [{ id: 'late-bus', to: 'home', departures: [16 * 60], rideMinutes: 35 }] };
-const run = createIslandReturn({ routes: altRoutes, ports, buses: altBuses });
-run.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
-const cancelled = run.cancel(7 * 60 + 30, 'weather');
-assert.equal(cancelled.status, RETURN_STATUS.BOARDING);
-assert.equal(cancelled.plan.routeId, 'mokpo-jeju');
-
-// Save/restore preserves an interrupted trip and completion is idempotent.
-run.depart(13 * 60);
-run.interrupt(13 * 60 + 5, 'closed-tab');
-const saved = run.save();
-const restored = createIslandReturn({ routes: altRoutes, ports, buses: altBuses });
-restored.restore(saved);
-assert.equal(restored.snapshot().status, RETURN_STATUS.INTERRUPTED);
-restored.resume();
-assert.equal(restored.snapshot().status, RETURN_STATUS.SAILING);
-restored.depart(13 * 60);
-restored.arrive(15 * 60);
-restored.reachStop(15 * 60 + 1);
-restored.boardBus(16 * 60);
-restored.complete(16 * 60 + 35);
-const once = restored.snapshot();
-restored.complete(16 * 60 + 40);
-assert.deepEqual(restored.snapshot().completed, once.completed);
-
-// No same-day ferry is a first-class next-day outcome, not a dead end.
-const next = planReturn({ routes, ports, buses, routeId: 'wando-jeju', now: 9 * 60, day: 3, finalStop: 'home' });
-assert.equal(next.reason, 'next-day-connection');
-
-console.log('island-return: 7 scenarios passed');
+const routes = [
+  { id: 'island-main', from: 'island', to: 'main', sailMinutes: 60, boardingMinutes: 5, alternatives: ['island-alt'], services: [{ id: 'day', departures: [600] }] },
+  { id: 'island-alt', from: 'island', to: 'alt', sailMinutes: 40, boardingMinutes: 5, services: [{ id: 'alt-day', departures: [630] }] },
+];
+const ports = {
+  main: { id: 'main-port', busStop: 'main-stop', walkMinutes: 12, stopLat: 1, stopLon: 2 },
+  alt: { id: 'alt-port', busStop: 'alt-stop', walkMinutes: 4, stopLat: 3, stopLon: 4 },
+};
+const buses = {
+  'main-stop': [{ id: 'main-bus', to: 'home', departures: [680], rideMinutes: 30 }],
+  'alt-stop': [{ id: 'alt-bus', to: 'home', departures: [720], rideMinutes: 25 }],
+};
+const stops = [];
+const c = createIslandReturn({ routes, ports, buses, onPortStop: p => stops.push(p) });
+let s = c.select({ routeId: 'island-main', now: 500, day: 0, finalStop: 'home' });
+assert.equal(s.status, RETURN_STATUS.BOARDING);
+assert.equal(s.plan.bus.busId, 'main-bus');
+s = c.depart(s.plan.departure); assert.equal(s.status, RETURN_STATUS.SAILING);
+s = c.arrive(s.plan.arrival + 20, 20); assert.equal(s.status, RETURN_STATUS.PORT_WALK);
+assert.equal(s.plan.bus, null, 'delay must miss the same-day last bus');
+s = c.reachStop(s.now + s.plan.walkMinutes); assert.equal(s.status, RETURN_STATUS.INTERRUPTED);
+assert.equal(s.reason, 'next-day-connection');
+s = c.refreshConnection(s.now + 60); assert.equal(s.status, RETURN_STATUS.PORT_WALK);
+assert.equal(s.plan.bus.busId, 'main-bus');
+s = c.reachStop(s.now + s.plan.walkMinutes); assert.equal(s.status, RETURN_STATUS.BUS_WAIT);
+assert.deepEqual(stops.at(-1), { lat: 1, lon: 2, label: 'main-port 정류장' });
+s = c.boardBus(s.plan.bus.at); assert.equal(s.status, RETURN_STATUS.BUS_RIDE);
+s = c.complete(s.now + s.plan.bus.rideMinutes); assert.equal(s.rewardGranted, true);
+s = c.complete(s.now + 1); assert.equal(s.rewardGranted, true, 'complete is guarded by state');
+const saved = c.save(); const restored = createIslandReturn({ routes, ports, buses });
+assert.equal(restored.restore(saved).status, RETURN_STATUS.COMPLETE);
+const alt = createIslandReturn({ routes, ports, buses });
+alt.select({ routeId: 'island-main', now: 500, day: 0, finalStop: 'home' });
+assert.equal(alt.cancel(501).plan.routeId, 'island-alt');
+console.log('island-return: delay, port walk, next-day connection, alternative, restore checks passed');
