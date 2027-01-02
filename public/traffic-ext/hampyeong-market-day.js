@@ -44,6 +44,13 @@ function isMarketDay(day, layout) {
   return layout.marketDays.includes(dayNumber(day));
 }
 
+function nextMarketDayNumber(day, layout) {
+  const today = dayNumber(day);
+  const days = [...layout.marketDays].map(dayNumber).filter(Boolean).sort((a, b) => a - b);
+  const next = days.find(candidate => candidate > today) || days[0] || null;
+  return next ? { day: next, daysAhead: next > today ? next - today : 31 - today + next } : null;
+}
+
 function inClosure(minute, layout) {
   const m = mod(Number(minute) || 0, DAY);
   const { start, end } = layout.closure;
@@ -79,6 +86,10 @@ export function createHampyeongMarketDay(options = {}) {
 
   function active(day = state.day, minute = state.minute) {
     return isMarketDay(day, layout) && inClosure(minute, layout);
+  }
+
+  function nextMarketDay(day = state.day) {
+    return nextMarketDayNumber(day, layout);
   }
 
   function phase(day = state.day, minute = state.minute) {
@@ -175,14 +186,24 @@ export function createHampyeongMarketDay(options = {}) {
     const slack = leaves - arrival - transfer.minutes;
     const connected = transfer.available && slack >= 0;
     state.connectedToLastBus = connected;
-    return { connected, lastBusMinute: last, arrivalMinute: arrival, walkMinutes: transfer.minutes, slackMinutes: slack, fallback: connected ? null : 'next-service-day' };
+    const next = connected ? null : nextMarketDay();
+    return {
+      connected,
+      lastBusMinute: last,
+      arrivalMinute: arrival,
+      walkMinutes: transfer.minutes,
+      slackMinutes: slack,
+      fallback: connected ? null : 'next-service-day',
+      nextMarketDay: next?.day || null,
+      nextMarketDayOffset: next?.daysAhead || null
+    };
   }
 
   // A single boarding decision keeps the UI and the bus service on the same branch.
   // It records why a rider can or cannot make the last connection without mutating selection.
-  function boardingDecision({ arrivalMinute = state.minute, from = state.selectedReplacement } = {}) {
+  function boardingDecision({ now = state.minute, arrivalMinute = now, from = state.selectedReplacement } = {}) {
     const source = from || null;
-    const connection = lastBusConnection({ now: state.minute, arrivalMinute, from: source || 'hampyeong-market-east' });
+    const connection = lastBusConnection({ now, arrivalMinute, from: source || 'hampyeong-market-east' });
     return {
       ...connection,
       selected: !!source && source === state.selectedReplacement,
@@ -229,7 +250,7 @@ export function createHampyeongMarketDay(options = {}) {
   }
 
   return {
-    layout, active, phase, tick, detourStops, replacements, selectReplacement,
+    layout, active, phase, nextMarketDay, tick, detourStops, replacements, selectReplacement,
     walkingTransfer, lastBusConnection, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
