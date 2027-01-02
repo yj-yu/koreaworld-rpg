@@ -100,7 +100,10 @@ for (const pin of pins) {
   const model = buildSite(theme, { piece, state: '' }, { H: heightAt, free: clear });
   assert.ok(clear(pos.x, pos.z, .55) && piece.spot);
   for (const [x, z, r] of model.solids) assert.ok(Math.hypot(pos.x - x, pos.z - z) > r + .55);
-  const [x, z] = piece.spot.point(0, 1.27);
+  const [x, z] = piece.spot.point(.78, 1.45);
+  const [nx, nz] = piece.spot.point(0, 1);
+  assert.ok(Math.cos(st.camYaw - Math.atan2(nx - piece.spot.x, nz - piece.spot.z)) > .99999,
+    name + ' should frame the notice to one side of the visitor');
   assert.ok(Math.hypot(pos.x - x, pos.z - z) < .08, name + ' should land in front of its board');
   place.table = timetable(place.day);
   globalThis.__game = game;
@@ -145,7 +148,7 @@ for (const pin of pins) {
     assert.equal(jumps, 0, 'do not walk to a stale sign');
     await scan().run();
     assert.equal(jumps, 1);
-    assert.deepEqual([pos.x, pos.z], piece.spot.point(0, 1.27));
+    assert.deepEqual([pos.x, pos.z], piece.spot.point(.78, 1.45));
     assert.equal(scan()?.label, '안내판 읽기', 'a shifted sign is readable at its real position');
   }
 

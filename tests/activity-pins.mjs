@@ -112,6 +112,9 @@ for (const [label, id] of Object.entries({ '여주 남한강': 'yeoju', '영천 
   await check('출렁다리 건너기', label, (x, z) => {
     const out = []; guide.offers(x, z, out);
     assert.ok(out.some(o => o.icon === '🌉' && o.d < o.r), label);
+    // A first forward press leads down the span, not off the back of the stairs.
+    const [t] = guide.at(st.pos);
+    assert.ok(-Math.sign(t) * Math.cos(st.camYaw + Math.PI - b.yaw) > .99999, label + ' should face the span');
     return cross(b, x, z);
   });
 }

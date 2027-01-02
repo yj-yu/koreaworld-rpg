@@ -56,7 +56,7 @@ export function createActs(K, hands, place, moment) {
       // In reach, leave reading to the real prompt. Once read, walking
       // towards the spring or the hall must not send the player back.
       if (by(board, x, z, REACH.board)) return { ...goal, walkOnly: true };
-      const [frontX, frontZ] = board.spot.point(0, 1.27);
+      const [frontX, frontZ] = board.spot.point(.78, 1.45);
       return { x: frontX, z: frontZ, r: .85, label: goal.label, via: '안내판 앞으로 이동' };
     },
     near(x, z, out) {
