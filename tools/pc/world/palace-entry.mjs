@@ -3,11 +3,27 @@
 // colours, UVs and normals. Never slice the browser GLB or the base tier.
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { stageHall } from '../../../public/palaces/hall.js';
+import { stageHall,hallText } from '../../../public/palaces/hall.js';
 import { toUE } from '../ue-mesh.mjs';
 import { append } from './landmark-stands.mjs';
 import { canPaint,paintDocument } from './transport-paint.mjs';
 import { readFileSync } from './build-inputs.mjs';
+
+// Keep the native captions in the offline catalogue. Frames contain
+// flags only. The browser collapses whitespace before dictionary lookup.
+export function entranceText(id) {
+  const ko=hallText(id);
+  const lexicon=JSON.parse(readFileSync(new URL('../../../public/i18n/en.json',import.meta.url)));
+  const en={};
+  for (const [name,value] of Object.entries(ko)) {
+    const key=value.trim().replace(/\s+/g,' ');
+    const translated=lexicon[key]??(key.endsWith(' O') && lexicon[key.slice(0,-2)] ?
+      lexicon[key.slice(0,-2)]+' O':undefined);
+    if (!translated) throw Error('Missing hall caption '+id+' '+name);
+    en[name]=translated;
+  }
+  return {ko,en};
+}
 
 const channels={POSITION:'position',NORMAL:'normal',TEXCOORD_0:'uv',COLOR_0:'color'};
 

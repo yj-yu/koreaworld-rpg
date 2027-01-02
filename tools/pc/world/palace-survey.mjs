@@ -6,7 +6,7 @@ import * as T from 'three';
 import { heritageSites,placeHeritage,finish } from '../../../src/landmarks/palace-detail.js';
 import { swap } from '../../../public/palaces/delivery.js';
 import { bind,installHall,releaseHall } from '../../../public/palaces/hall.js';
-import { mountEntrance,cutEntrance } from './palace-entry.mjs';
+import { mountEntrance,cutEntrance,entranceText } from './palace-entry.mjs';
 import { bindImages,readModel } from '../gltf.mjs';
 
 // One source slot per host. The web plan supplies the actual placement
@@ -203,6 +203,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
   if (!spec) throw Error('No original survey slot');
   const bytes=readSurvey(new URL('../../../public/models/khs/'+survey+'.glb',import.meta.url));
   const {decode,hashes}=sourceImages(bytes,survey,readSurvey);
+  const captions=procedural ? entranceText(survey) : null;
   const model=new T.Group(),obj=placeHeritage(T,model,spec);
   let approach;
   if (survey!=='gyeonghoeru') {
@@ -211,7 +212,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
   }
   obj.updateMatrixWorld(true);
   const entry={
-    sha256:revision(base,bytes,spec,approach,hashes),
+    sha256:revision(base,bytes,spec,approach,captions ? {hashes,captions} : hashes),
     credit:base.credit+'. Korea Heritage Service, Digital Heritage Service, '+title+'. Adapted for play. '+
       'https://digital.khs.go.kr/heritage/catalogDetail.do?id='+record+'&order=1&type=1',
     license:base.license+' and KOGL Type 1 https://www.kogl.or.kr/info/licenseType1.do'
@@ -226,6 +227,7 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     const removed=cutPalace(shell,[slot],gate??host,!!gate)+(await approach?.refine(shell)??0);
     const grounds=await approach?.appendTo(shell,doc);
     const entrance=await slot.entry?.(shell);
+    if (entrance && captions) entrance.captions=captions;
     const court=await parts(id,'detail',entry,'prop',null,shell);
     if (grounds?.cut) {
       for (const field of ['stream','lining']) {

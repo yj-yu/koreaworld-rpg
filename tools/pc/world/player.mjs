@@ -65,7 +65,7 @@ export async function drive(argv=process.argv.slice(2)) {
     editor:{type:'string'}, client:{type:'string'}, godot:{type:'boolean'}, radius:{type:'string',default:'1'}, list:{type:'boolean'},base:{type:'boolean'},
     vehicle:{type:'string',default:'sedan_c'}, weather:{type:'string',default:'clear'},
     place:{type:'string'}, lat:{type:'string'}, lon:{type:'string'}, at:{type:'string'},
-    model:{type:'string'},profile:{type:'string'},graphics:{type:'string'},portrait:{type:'string'},look:{type:'string'},empty:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'}
+    model:{type:'string'},profile:{type:'string'},graphics:{type:'string'},english:{type:'boolean'},portrait:{type:'string'},look:{type:'string'},empty:{type:'boolean'},slot:{type:'string'},exchange:{type:'string'}
   }});
   const {radius,vehicle,weather,at}=values;
   const refs=await driverReferences();
@@ -150,6 +150,8 @@ export async function drive(argv=process.argv.slice(2)) {
     if (!preview) watch(launchUnreal(target,folder,radius,view));
     console.log(trip?'로컬 기록 이어하기 / Local continuation':'임시 주행 검사 / Local movement lab',vehicle,weather);
     console.log('G 스카이 슈트 / Sky suit, Space 상승 / Ascend, Ctrl 하강 / Descend');
+    if (walks.includes(values.place) && !values.base && target?.graphics && values.place.startsWith('seokjojeon-'))
+      console.log('현관에서 O 문 열기와 해설 / O at the doorway to open or read');
     console.log('WASD 이동 / Move, F 승하차 / Enter or exit, Space 점프 또는 제동 / Jump or brake');
     while (!done) {
       const start=performance.now();

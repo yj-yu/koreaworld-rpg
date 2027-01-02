@@ -48,6 +48,30 @@ int main(int Argc,char** Argv)
         }
     }
     const std::string Dir=std::string(Argv[1])+"/";
+    {
+        const auto Raw=File(Dir+"Through.kxl");
+        KoopLayers::Frame Door;
+        assert(Door.Open(Raw.data(),Raw.size()) && Door.HasPassage);
+        const auto Entry=Door.Entry;
+        assert(Entry.Flags==45 && Entry.Intensity==38.f);
+        for (int I=0;I<2;++I)
+        {
+            const float Yaw=Entry.Angle(I);
+            assert(std::abs(Entry.Span()*std::cos(Yaw)-.6f)<1e-5f);
+            assert(std::abs(Entry.Span()*std::sin(Yaw)-(I ? -.776f : .776f))<1e-5f);
+        }
+        for (int Offset : {4,8,12,16,20,24})
+        {
+            const auto Damaged=Corrupt(Raw,Raw.size()-Offset);
+            assert(!Door.Open(Damaged.data(),Damaged.size()) && !Door.HasPassage);
+        }
+        for (U32 Flags : {4u,8u,16u,7u,64u})
+        {
+            auto Copy=Raw;
+            std::memcpy(Copy.data()+Copy.size()-16,&Flags,4);
+            assert(!Door.Open(Copy.data(),Copy.size()));
+        }
+    }
     std::size_t N=0,M=0,Invalid=0,Draws=0,Signs=0;
     std::unordered_set<U32> Seen,Panels;
     const auto Asset=[&](U32 Id){return File(Dir+"Scene_"+std::to_string(Id)+".ksb");};

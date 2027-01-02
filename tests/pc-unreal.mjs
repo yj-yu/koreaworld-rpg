@@ -531,6 +531,10 @@ try {
     assert.equal(edges.size,0);
     assert.equal(triangles,4*(len-skin)/5);
     const {entrance}=detail.palaceSurvey;
+    const {ko,en}=entrance.captions;
+    assert.ok(ko.title.includes('석조전') && en.title.includes('Seokjojeon'));
+    assert.ok(ko.story.includes('추정') && en.story.includes('interpretation'));
+    assert.ok(en.open.includes('O') && ko.open.includes('O'));
     const room=detail.parts.filter(p=>entrance.names.includes(p.sourceNode));
     assert.deepEqual(room.map(p=>p.sourceNode),entrance.names);
     assert.deepEqual(room.slice(0,3).map(p=>p.metal),[0,0,.45]);

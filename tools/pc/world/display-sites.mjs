@@ -97,7 +97,8 @@ export function displaySources(dir,rows) {
 }
 
 // Static exhibits and the Han construction meshes share the tile upload queue.
-const hanInputs=[
+// English exhibition captions are baked from the web dictionary.
+const exhibitInputs=['public/i18n/en.json',
   'public/data/han-river.json','public/data/streamer-shaders.json','public/chunks/manifest.json',
   ...hanShaders,'public/app-ext/han-parts.js',
   'public/lib/view-runs.js','src/han-river-build.js','src/han-river-deps.js','src/han-geo.js',
@@ -107,12 +108,12 @@ const hanInputs=[
 
 export function displayInputs(folder) {
   const dir=join(realpathSync(folder),'public'),path=join(dir,'app-ext/north-world.js');
-  const barrier=[...hanInputs,'public/app-ext/north-world.js','public/north/atlas.bin','public/north/surface.bin'];
+  const barrier=[...exhibitInputs,'public/app-ext/north-world.js','public/north/atlas.bin','public/north/surface.bin'];
   if (!lstatSync(path,{throwIfNoEntry:false})) return barrier;
   if (realpathSync(path)!==path) throw Error('Linked scenery registry');
   const rows=displaySites(readFileSync(path,'utf8'),world,dir);
   if (!rows.length) return barrier;
   const {modules,terrain}=displaySources(dir,rows);
   const registry=paintModules(dir,['app-ext/north-world.js'],'scenery registry');
-  return [...hanInputs,...[...registry,...modules,...terrain].map(n=>'public/'+n)];
+  return [...exhibitInputs,...[...registry,...modules,...terrain].map(n=>'public/'+n)];
 }

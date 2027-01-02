@@ -237,6 +237,25 @@ async function fixture(exe) {
     for (const bad of [0,1,2,6,9,15,16,256,12.1,NaN])
       assert.deepEqual(writer.write({...outside,viewerFlags:bad},2),street);
 
+    // An old build never receives a new tag. Only the joint extension
+    // on a walking, outdoor camera may include an entrance transform.
+    const entry={eye:true,inside:true,reading:true,opening:true,along:.6,across:.776,intensity:38};
+    assert.deepEqual(writer.write({...outside,passage:entry},2),street);
+    const portal=frameWriter(root,126,()=>1100);
+    portal.allowPassage();
+    const extra=Buffer.from(ack);
+    extra.write('KXB1');extra.writeUInt32LE(16384,8);
+    writeFileSync(join(root,'Features2.kxl'),extra);
+    const features=Buffer.from(ack);
+    features.writeUInt32LE(capabilities.landmarks,8);
+    writeFileSync(join(root,'Features.kxl'),features);
+    const through=portal.write({...outside,passage:entry},2);
+    assert.ok(portal.passage && through.subarray(-24,-20).toString('latin1')==='PLS1');
+    writeFileSync(join(root,'Through.kxl'),through);
+    for (const bad of [{eye:false},{prompt:true},{reading:true,inside:false},{button:true},
+      {intensity:81},{along:NaN},{across:-.2},{along:0,across:.1}])
+      assert.throws(()=>portal.write({...outside,passage:{...entry,...bad}},2),/palace passage/);
+
     st.metro.ride={seated:true};st.metro.hideSelf=true;
     const guest={arch:'kr-office-m',phase:.37,gaitMode:1,x:st.pos.x,z:st.pos.z,y:3.7,_gy:8,yaw:.2};
     const offstage={...guest,x:guest.x+.2};

@@ -3,6 +3,7 @@ import { profile,installDetail } from './detail.mjs';
 // process, no WebGL, DOM, network, account, rewards or player save.
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { leaveHall } from '../../../src/hall.js';
 import { createWalking } from '../../../src/walking.js';
 import { createFlightStep,createAutoFly,FLY_MAX } from '../../../src/autofly.js';
 import { axes, fmt, getSh, makeGeo, setStreamerShaders, KOREA_WORLD_BOUNDS as WB } from '../../../src/streamer.js';
@@ -115,7 +116,7 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
     function look(dx,dy) {
       if(![dx,dy].every(Number.isFinite)) throw Error('Invalid camera motion');
       st.camYaw-=dx*.004;
-      st.camPitch=Math.max(-.7,Math.min(1.4,st.camPitch+dy*.004));
+      st.camPitch=Math.max(st.hallEye?-1.53:-.7,Math.min(1.4,st.camPitch+dy*.004));
       manual=1.2;
     }
     const clampWorld=p=>{
@@ -168,6 +169,7 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
       if (autoFly.on) autoFly.stop();
       rising=false;
       if (on && st.mode!=='fly') {
+        leaveHall(st);
         st.flyVel.set(0,14,0);
         st.flight.clear=0;
         st.camDist=7.2;
@@ -221,6 +223,7 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
       if (autoFly.on) autoFly.stop();
       parked=false;
       car.speed=0;
+      leaveHall(st);
       st.mode='drive';
       pos.copy(car.pos);
       st.yaw=car.yaw+pi;
@@ -245,7 +248,12 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
       game.env.tod=sun.alt<0?'night':sun.alt<12?'sunset':'noon';
       const driving=st.mode==='drive', distance=driving ? 10.8 : 6.4;
       if (st.mode==='fly') chase(0);
-      else {
+      else if (st.hallEye && !driving) {
+        // Match the browser's walk camera inside a streamed hall.
+        camera.position.copy(pos);
+        camera.position.y+=1.6;
+        camera.rotation.set(-st.camPitch,st.camYaw,0,'YXZ');
+      } else {
         const a=st.camYaw;
         const reach=distance*Math.cos(st.camPitch);
         const target=pos.clone();
@@ -259,6 +267,10 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
       if (snapshot) {
         // Physics supplies a real calendar instant, not a weekday override.
         snapshot.sky.utcMs=utcMs;
+        if (st.mode==='walk') {
+          const passage=ground.passage;
+          if (passage) snapshot.passage={...passage,eye:!!st.hallEye};
+        }
         delete snapshot.sky.weekday;
         if (game.worldFrames>=nextRegion) {
           nextRegion=game.worldFrames+120;

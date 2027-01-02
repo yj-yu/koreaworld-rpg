@@ -8,6 +8,7 @@ import { inputState, publishFrame, readInput } from './protocol.mjs';
 export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) {
   let serial=0, last, fraction=0, heartbeat=-Infinity;
   const layers=frameWriter(folder,session);
+  if (play.ground?.presentHall) layers.allowPassage();
   const output=join(folder,'Latest.kwf'), input=join(folder,'Keys.kwi');
   const receive=inputState(session,(key,down)=>{
     if (!down) { play.keys.delete(key); return; }
@@ -16,7 +17,11 @@ export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) 
       else play.drive(vehicle);
     } else if (key==='KeyG') play.suit();
     else play.keys.add(key);
-  },play.look,time=>{heartbeat=time;});
+  },play.look,time=>{heartbeat=time;},(ready,press)=>{
+    if (!layers.passage || !play.ground?.presentHall) return;
+    play.ground.presentHall(ready && play.st.mode==='walk');
+    if (press) play.ground.pressHall();
+  });
   let sent=-Infinity;
   const write=async frame=>{
     play.outfits?.apply(frame);

@@ -34,6 +34,7 @@
 #include "KoopEaveLayer.h"
 #include "KoopLanternLayer.h"
 #include "KoopCanopyLight.h"
+#include "KoopPassageLayer.h"
 #include "KoopPavement.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
@@ -594,6 +595,7 @@ struct FLoadedRegion
     TArray<FStreetHead> Streets;
     TArray<FSiteLight> SiteLights;
     TSharedPtr<FKoopCanopyLight> Canopy;
+    TSharedPtr<FKoopPassageLayer> Passage;
     TArray<FYardPart> Outdoor;
     TArray<FKoopSeatLayer> Stands;
     TArray<FKoopEaveLayer> Eaves;
@@ -609,6 +611,8 @@ struct FLoadedRegion
         for (auto& Stand:Stands) Stand.Pitch.Clear();
         if (Canopy) Canopy->Clear();
         Canopy.Reset();
+        if (Passage) Passage->Clear();
+        Passage.Reset();
         Stands.Reset();
         Eaves.Reset();
         SiteLights.Reset();
@@ -841,6 +845,8 @@ struct FKoopLiveView
     float FractionX = 0, FractionY = 0;
     uint32 Session = 0, Sequence = 0, Last = 0, Mask = 0;
     bool bCycleCamera = false;
+    bool bPassage=false, bSheltered=false, bBlockO=false;
+    TWeakPtr<FKoopPassageLayer> Entrance;
     // Layer views borrow this storage for one tick, including during a
     // session change. Do not release it from Remove() while a frame is open.
     TArray<uint8> PacketBytes;
@@ -927,6 +933,8 @@ struct FKoopLiveView
         if ((Features&KoopLayers::WeatherData) && Lunar.Ready()) Capability|=1024u;
         if ((Features&KoopLayers::WeatherData) && Stars.Ready()) Capability|=2048u;
         if ((Features&KoopLayers::WeatherData) && bCinematic && !bBaseOnly) Capability|=4096u;
+        if ((Features&KoopLayers::LandmarkData) && bCinematic && !bBaseOnly &&
+            Catalog.Contains(FKoopPassageLayer::Id())) Capability|=16384u;
         // Namsan has the same wash projection on its authored raster levels.
         if ((Features&KoopLayers::SkylineData) && bCinematic && !bBaseOnly &&
             Catalog.Contains(TEXT("models/heroes/namsan-tower"))) Capability|=16u;
@@ -1059,6 +1067,8 @@ struct FKoopLiveView
         StreetAt = 0;
         for (auto& Pair : Loaded) Pair.Value.Dispose();
         Loaded.Empty();
+        Entrance.Reset();
+        bPassage=bSheltered=bBlockO=false;
         for (auto& Pair : Actors)
             for (auto& Batch : Pair.Value.Batches) if (Batch.IsValid()) Batch->DestroyComponent();
         Actors.Empty();
@@ -1092,6 +1102,24 @@ struct FKoopLiveView
         // Only send the new input bit after a live source has opted in.
         if (!bRelease && bCycleCamera && Owner->IsInputKeyDown(EKeys::C))
             Bits |= 1u << UE_ARRAY_COUNT(Keys);
+        // Advertise residency only to a new direct player, never to
+        // the browser relay or while a replacement tile is staging.
+        if (bPassage)
+        {
+            const auto Active=Entrance.Pin();
+            const bool bDown=Owner->IsInputKeyDown(EKeys::O);
+            if (!bDown) bBlockO=false;
+            if (Active && Active->Ready())
+            {
+                Bits|=1u<<12;
+                if (bRelease || Owner->IsInputKeyDown(EKeys::LeftControl) ||
+                    Owner->IsInputKeyDown(EKeys::RightControl) || Owner->IsInputKeyDown(EKeys::LeftAlt) ||
+                    Owner->IsInputKeyDown(EKeys::RightAlt) || Owner->IsInputKeyDown(EKeys::LeftCommand) ||
+                    Owner->IsInputKeyDown(EKeys::RightCommand)) bBlockO=bDown;
+                if (bDown && !bBlockO) Bits|=1u<<11;
+            }
+            else bBlockO=bDown;
+        }
         float X = 0, Y = 0;
         if (!bRelease) Owner->GetInputMouseDelta(X,Y);
         FractionX += X;
@@ -1612,6 +1640,7 @@ struct FKoopLiveView
             for (const auto& Part : Entry.Outdoor) Yards.Attach(Part);
             Entry.Outdoor.Reset();
             for (auto& Prop : Entry.Props) if (Prop.IsValid()) Prop->SetVisibility(true);
+            if (Entry.Passage) Entrance=Entry.Passage;
             if (bRemovedEdge || (Entry.Ground.IsValid() && Entry.Ground->Fine)) JoinNeighbours(Key);
             if (bCinematic && Entry.Level==KoopScenery::Streets)
             {
@@ -2158,6 +2187,11 @@ void FKoopLiveView::StageGroup(AKoopController* Owner,const FSiteInstances& Set,
     }
     if (bCinematic && !bBaseOnly && Set.Asset==TEXT("models/heroes/gocheok-dome") && !Batches.IsEmpty())
         Hall.Exterior=Batches[0];
+    if (Selected && bSingle && bCinematic && !bBaseOnly && Set.Asset==FKoopPassageLayer::Id())
+    {
+        auto Door=MakeShared<FKoopPassageLayer>();
+        if (Door->Read(*Selected,Batches,Set.Transforms[0])) Prepared.Passage=Door;
+    }
     Prepared.Props.Append(Batches);
     // Only plant for a fully loaded detail variant. The rows are cell
     // transforms, independent of the palace rotation. Keep the trees in
@@ -2313,7 +2347,8 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
         CarSlots.Add(Car ? Car->Id : 0,FVector::DistSquared(Pose.GetLocation(),LightFocus),Index,!bDriver && Output.Headlights());
     };
     const auto PlayerFlags=Layers.Secondary.Options | Layers.Viewer;
-    const bool bHidden=(PlayerFlags&KoopScene::Hidden)!=0;
+    const bool bHidden=(PlayerFlags&KoopScene::Hidden)!=0 ||
+        (Layers.Entry.Flags&KoopLayers::Passage::Eye)!=0;
     const bool bSeated=(PlayerFlags&KoopScene::Seated)!=0;
     if (bHidden || bSeated) Outfit.Visible(false);
     const bool bFitted=!bHidden && !bSeated && Outfit.Apply(Owner,Folder,F);
@@ -2718,6 +2753,10 @@ void AKoopController::TickLocalGame()
             }
             L.Interior(this,Packet,Layers.Interior,Layers.Serving,bTour || Layers.Secondary.Enclosed(
                 [&L](const KoopScene::Pose& Row){return L.Secondary.Visible(Row);}));
+            L.bPassage=L.bCinematic && !L.bBaseOnly && !L.bInside && !L.bCutaway && Layers.HasPassage;
+            L.bSheltered=L.bPassage && (Layers.Entry.Flags&KoopLayers::Passage::Interior)!=0;
+            if (const auto Active=L.Entrance.Pin())
+                Active->Draw(this,L.bPassage ? Layers.Entry : KoopLayers::Passage{});
             const bool bLightPitch=!L.bBaseOnly && PitchLights.GetValueOnGameThread()!=0;
             const bool bLightPaper=!L.bBaseOnly && LanternLights.GetValueOnGameThread()!=0;
             const FVector SeatEye=LivePoint(F.View.Eye);
@@ -2804,10 +2843,11 @@ void AKoopController::TickLocalGame()
     {
         L.Activities.Clear();
         L.Pavement.Hide();
+        if (const auto Active=L.Entrance.Pin()) Active->Clear();
         L.Yards.Update(KoopYard::Sample{});
     }
     L.PumpLayers(this);
-    L.Shower.Draw(this,Now,!L.bBaseOnly && !L.bInside && !L.bCutaway && Now-L.Seen<=.5,ViewHeight);
+    L.Shower.Draw(this,Now,!L.bBaseOnly && !L.bInside && !L.bCutaway && !L.bSheltered && Now-L.Seen<=.5,ViewHeight);
     UGameViewportClient* Client = GetWorld()->GetGameViewport();
     const bool bFocused = Client && Client->Viewport && Client->Viewport->HasFocus();
     // Only measure intervals bounded by two focused play ticks. F8 and

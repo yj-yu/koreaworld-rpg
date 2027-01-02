@@ -37,7 +37,7 @@ export function liveCommands(budget,graphics,platform=process.platform) {
   return commands;
 }
 
-export function unrealClient({editor,client,web,graphics,base}) {
+export function unrealClient({editor,client,web,graphics,base,english}) {
   if (base && (web || (editor===undefined && client===undefined)))
     throw Error('Use --base with an Unreal editor or Development client');
   checkPreset(graphics);
@@ -62,6 +62,7 @@ export function unrealClient({editor,client,web,graphics,base}) {
   const args=game?[]:[project,'-game'];
   args.push('-KoopLink','-windowed');
   if (base) args.push('-KoopBase');
+  if (english) args.push('-KoopEnglish');
   return graphics ? {exe,args,graphics} : {exe,args};
 }
 

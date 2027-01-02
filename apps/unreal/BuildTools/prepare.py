@@ -410,9 +410,19 @@ def check_garden_grounds(slot, grounds, shell):
 def check_garden_entry(entrance, shell, art):
     # The display and stone, wood and brass are the browser exhibition.
     # The last three KHS parts are unquantised fragments of the real door.
-    ensure(isinstance(entrance, dict) and set(entrance) == {"hinges", "lamp", "reach", "removed", "names"}
+    fields = {"hinges", "lamp", "reach", "removed", "names"}
+    ensure(isinstance(entrance, dict) and set(entrance) in (fields, fields | {"captions"})
            and type(entrance["removed"]) is int and 0 < entrance["removed"] <= 65536,
            "Missing palace entrance")
+    if "captions" in entrance:
+        cues = entrance["captions"]
+        names = {"title", "story", "climb", "approach", "pass", "open", "close", "hide", "read"}
+        ensure(isinstance(cues, dict) and set(cues) == {"ko", "en"}, "Missing hall captions")
+        for lang in cues.values():
+            ensure(isinstance(lang, dict) and set(lang) == names, "Incomplete hall guide")
+            for key, text in lang.items():
+                ensure(isinstance(text, str) and 0 < len(text) <= (300 if key == "story" else 90)
+                       and text.isprintable(), "Invalid hall caption")
     pins = entrance["hinges"]
     ensure(isinstance(pins, list) and len(pins) == 2, "Missing door hinge")
     for at in [*pins, entrance["lamp"]]:

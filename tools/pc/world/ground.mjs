@@ -153,7 +153,9 @@ export async function openGround() {
       ...createRoadQueries(chunks)
     };
     return { load,close,heightAt,surfaceAt,collider,ready:streamer.hasTerrainAt,chunks,tiles,
-      streamer,coverAt,observerHeight };
+      streamer,coverAt,observerHeight,
+      presentHall(ready){foot?.present(ready);},pressHall(){foot?.press();},
+      get passage(){return foot?.passage;} };
   } catch(e) {
     close();
     throw e;

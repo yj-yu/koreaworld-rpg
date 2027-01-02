@@ -349,6 +349,7 @@ try {
   assert.deepEqual(fromEditor.args.slice(1),['-game','-KoopLink','-windowed']);
   const gameArgs=['-KoopLink','-windowed'];
   assert.deepEqual(unrealClient({client}),{exe:client,args:gameArgs});
+  assert.deepEqual(unrealClient({client,english:true}).args,[...gameArgs,'-KoopEnglish']);
   assert.deepEqual(unrealClient({client,base:true}).args,[...gameArgs,'-KoopBase']);
   assert.throws(()=>unrealClient({web:true,base:true}),/base/);
   const cinematic=unrealClient({editor,graphics:'cinematic'});

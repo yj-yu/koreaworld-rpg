@@ -6,9 +6,12 @@ import { approachHeight } from '../../../src/landmarks/ground-reference.js';
 import { platformQuery } from '../../../src/landmarks/platforms.js';
 import { prepareGrounds } from '../../../src/landmarks/palace-live.js';
 import { palaceGarden } from './landmarks.mjs';
+import { prepareHall } from '../../../src/hall.js';
+import * as halls from '../../../public/palaces/hall.js';
 import * as grounds from '../../../public/palaces/grounds.js';
 
 await prepareGrounds(grounds);
+await prepareHall(halls);
 
 // Copy the mutable rows. The web query adds bridge ends, slopes,
 // water margins and islands and caches the polygon bounds in place.
@@ -29,7 +32,20 @@ export function palaceFloors(places,heightAt,exporter) {
     return spec ? [{row,spec,tile:row.tile.join(','),entry:entries[i]}] : [];
   });
   const local=new T.Vector3();
-  let bridge;
+  // Enable the web hall only after the viewer confirms the complete
+  // doorway is resident. A base model, a custom package or a cancelled
+  // upload must never add invisible walls or switch the camera.
+  let bridge,entrance,room;
+  function present(ready) {
+    if (!entrance || !!room===ready) return;
+    if (ready) room=halls.stageHall('seokjojeon',entrance.children[0]);
+    else {
+      halls.releaseHall(entrance);
+      for (const leaf of room.leaves) leaf.removeFromParent();
+      room.light.removeFromParent();
+      room=undefined;
+    }
+  }
   const at=platformQuery(entries,heightAt,(x,z,h)=>Math.max(
     grounds.pavingHeight(x,z,h),bridgeFloor(bridge,local,x,z,h)),palaceGarden);
   function surface(x,z) {
@@ -48,12 +64,14 @@ export function palaceFloors(places,heightAt,exporter) {
     if (name==='seokjojeon') {
       // The web platform query blends the shorter scanned stair into
       // the old path only while this particular survey is present.
+      if (!exporter) entrance=obj;
       entry.nearGroup=base;
       entry.khs=[{obj}];
     }
     const release=grounds.surround(T,obj,name,null,surface,palaceGarden,layout=>exporter?.collect(layout));
     return ()=>{
       if (bridge===obj) bridge=undefined;
+      if (entrance===obj) {present(false);entrance=undefined;}
       release();
       entry.khs=entry.nearGroup=undefined;
       base.remove(obj);
@@ -66,7 +84,17 @@ export function palaceFloors(places,heightAt,exporter) {
     }
   }
   return {
-    at,close,
+    at,close,present,
+    press(){room?.press();},
+    get passage(){
+      if (!entrance) return;
+      const r=room?.sample();
+      if (!r) return {};
+      // Resolve the rotated span before conversion to north/east. The
+      // browser scales model depth, not width, at Seokjojeon.
+      const {x,z}=entrance.scale;
+      return {...r,along:Math.cos(r.angle),across:Math.sin(r.angle)*z/x};
+    },
     update(needed) {
       for (const ref of live) {
         const {row,entry}=ref;

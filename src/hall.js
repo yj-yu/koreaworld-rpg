@@ -4,8 +4,8 @@ const T={Group,BufferAttribute,Matrix3,Vector3,InterleavedBuffer,BufferGeometry,
 // Keep the point-light shader variant stable as streamed rooms come and go.
 export const hallLight=new PointLight(0xffebca,0,19,2);
 let runtime;
-export async function prepareHall(){
-  const lib=await import(/* @vite-ignore */ new URL('palaces/hall.js',document.baseURI).href);
+export async function prepareHall(resident){
+  const lib=resident??await import(/* @vite-ignore */ new URL('palaces/hall.js',document.baseURI).href);
   lib.bind(T,claimKey,hallLight);
   runtime=lib;
 }

@@ -130,6 +130,14 @@ const halls={
     stairs:[[20.5,0],[14.1,3]],story:'1910년에 준공된 석조전에서 고종은 외국 사절을 만났습니다. 이 현관 안쪽은 실내 자료가 없어 추정해 구성한 공간입니다.'},
   gyeonghoeru:{title:'경복궁 경회루',story:'왕이 신하들과 연회를 열고 외국 사신을 맞이하던 누각입니다. 바깥 마루를 따라 걸으며 연못과 궁궐을 둘러보세요.'}
 };
+const guide={
+  climb:'정면 계단을 따라 가운데 문으로 가세요.',approach:'중앙 문을 열고 앞으로 걸어가세요.',
+  pass:'열린 문 중앙으로 들어가세요.',open:'문 열기  O',close:'문 닫기  O',hide:'접기  O',read:'해설  O'
+};
+export function hallText(id){
+  const {title,story}=halls[id];
+  return {title,story,...guide};
+}
 export function paintExhibition(title,lines){
   const canvas=document.createElement('canvas');canvas.width=640;canvas.height=800;
   const g=canvas.getContext('2d');
@@ -351,9 +359,9 @@ function panel(r,q,p){
   if(ui.dataset.view!==view||ui.dataset.id!==r.id||ui.hidden)read=q.inside;
   ui.hidden=false;ui.dataset.id=r.id;ui.dataset.view=view;
   const note=c.survey?.open&&!q.inside?'마루를 향해 천천히 걸어가세요.':q.inside?read?c.story:'':c.z?
-    (r.target?'열린 문 중앙으로 들어가세요.':q.near?'중앙 문을 열고 앞으로 걸어가세요.':'정면 계단을 따라 가운데 문으로 가세요.'):
+    (r.target?guide.pass:q.near?guide.approach:guide.climb):
     q.steps?'계단을 따라 마루까지 계속 걸어가세요.':'남쪽 양 끝에 있는 나무 계단으로 2층에 오를 수 있습니다.';
-  const label=action?action.target?'문 닫기  O':'문 열기  O':read?'접기  O':'해설  O';
+  const label=action?action.target?guide.close:guide.open:read?guide.hide:guide.read;
   const title=c.title+(q.inside?(c.survey?.open?'  /  마루':c.z?'  /  실내':'  /  2층 마루'):'');
   const button=ui.querySelector('button');button.hidden=!action&&!q.inside;
   for(const [el,text] of [[ui.querySelector('b'),title],[button,label],[ui.querySelector('p'),note]])

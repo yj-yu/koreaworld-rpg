@@ -163,7 +163,12 @@ export function encodeFrame(frame, session, serial) {
 
 // Input is a mask of movement keys for the isolated game window. Only a
 // currently active session can drive it. A frozen or closed view releases keys.
-export function inputState(session, emit, look = () => {}, heartbeat = () => {}) {
+export const passageButton=1<<11,passageReady=1<<12;
+export function inputState(session, emit, look = () => {}, heartbeat = () => {}, passage) {
+  // Only a direct session accepts the second view's residency bit. It
+  // is state, never a key delivered to a browser or text input.
+  const limit=passage?2*passageReady:1<<keys.length;
+  let latched=false;
   let last = 0, held = 0, time = -Infinity;
   let prevX = 0, prevY = 0;
   async function set(mask) {
@@ -175,11 +180,19 @@ export function inputState(session, emit, look = () => {}, heartbeat = () => {})
   return async function receive(bytes, now, allowed = true) {
     if (bytes?.length === 24 && bytes.toString('latin1', 0, 4) === 'KWI2' &&
         bytes.readUInt32LE(4) === session && bytes.readUInt32LE(8) > last &&
-        bytes.readUInt32LE(12) < (1 << keys.length)) {
+        bytes.readUInt32LE(12) < limit) {
       last = bytes.readUInt32LE(8);
       time = now;
       heartbeat(now);
-      await set(allowed ? bytes.readUInt32LE(12) : 0);
+      const mask=allowed ? bytes.readUInt32LE(12) : 0;
+      await set(mask);
+      if (passage) {
+        const ready=!!(mask&passageReady),button=ready && !!(mask&passageButton);
+        if (allowed) {
+          passage(ready,button && !latched);
+          latched=button;
+        }
+      }
       // Cumulative pixel counts tolerate overwritten files. Signed subtraction
       // also handles rollover when looking around continuously.
       const x = bytes.readUInt32LE(16), y = bytes.readUInt32LE(20);

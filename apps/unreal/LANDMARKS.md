@@ -250,6 +250,17 @@
 한글을 표시하지 못하는 환경에서는 안내판 그림만 생략합니다. 그림이 있으면 위의 삼각형 수에
 안내판 6개 면이 포함됩니다. 기존 실행기와 정적 검사 화면에서는 닫힌 상태입니다.
 
+언리얼 직접 실행은 `npm run pc:dev -- --direct --graphics cinematic --place seokjojeon-garden`을 씁니다.
+`W`로 계단을 올라 중앙에서 `O`로 문을 여세요. 열린 문을 통과한 뒤 같은 키로 해설을 접고 폅니다.
+`--english`를 더하면 브라우저 영어 번역을 씁니다. 전시판 그림은 원래 한글을 유지합니다.
+계단에선 3인칭, 문 앞에서는 1.6m 눈높이로 바뀝니다. 내부에 들어가면 빗줄기를 가리고 정원은 계속 그립니다.
+
+건물 한 채의 두 문짝을 모두 올린 뒤에만 직접 실행의 `KWI2` 12번 비트로 준비를 알립니다.
+`KXB1` 16384와 `PLS1` 16바이트를 주고받기 전에는 11번 비트의 문 입력도 보내지 마세요.
+문 각도와 통과 판정, 해설과 광량은 웹과 같은 함수가 담당합니다. 언리얼은 경첩을 기준으로
+두 메시의 위치만 바꾸고 조명 하나를 켭니다. 별도 전용 패키지와 기본 모델은 기존 동작을 유지합니다.
+`node tools/pc/world/test-player.mjs seokjojeon-garden`으로 입장과 퇴장, 재방문을 확인합니다.
+
 [정원 배치](../../public/palaces/grounds.js)에서 관목 528개와 청동 장식은 표면별로 한 번씩 합칩니다.
 수목은 느티나무 8그루와 소나무 8그루입니다. 북쪽 경계를 넘는 소나무 두 그루는
 이웃 지형의 높이를 쓰되 본관과 함께 꺼집니다. 이 건물의 소나무에만 북쪽으로 8m까지 허용합니다.
@@ -814,6 +825,17 @@ The stone, wood and brass room is the game's interpretive exhibit. Keep it disti
 Reuse the original painter for three boards on one atlas when Chromium and Korean fonts are available.
 Omit only the pictures if Hangul cannot be drawn. The triangle total includes six faces for the boards.
 The original viewer and static inspector keep the leaves closed.
+
+Run `npm run pc:dev -- --direct --graphics cinematic --place seokjojeon-garden --english`.
+Walk up the steps with W. Press O to open the doors, walk through the middle, then press O to fold or
+reopen the guide. Captions come from the web dictionary. The painted panels retain the original Hangul.
+The camera moves to an eye height of 1.6 m at the door. Indoors, hide the rain streaks and keep the garden.
+
+Only acknowledge a committed pair of leaves in bit 12 of the direct player's `KWI2`. Wait for both
+`KXB1` flag 16384 and a 16-byte `PLS1` before sending O in bit 11. Let the web hall own the swing,
+collision, text and lamp power. Move the two existing batches about their hinges and use one local light.
+Keep custom packages and base art independent. Replay entry, departure and a second visit with
+`node tools/pc/world/test-player.mjs seokjojeon-garden`.
 
 The [garden](../../public/palaces/grounds.js) supplies 528 shrubs and the bronze fittings in two batches.
 Reuse the eight zelkovas and eight pines. Sample the adjacent terrain for the two northern pines and retire

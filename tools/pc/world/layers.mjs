@@ -246,6 +246,23 @@ export function hallBlock(frame) {
 
 // Same hidden/seated bits as secondary scenes. Bit 3 leaves the camera
 // switch with the original site and admits KeyC from an opted-in view.
+// The game has already made the clearance, interaction and camera
+// decisions. Send only the current span and the named room's light.
+export function passageBlock(frame) {
+  if (!frame.passage || frame.player.mode!=='walk' || frame.player.inside) return;
+  const {eye,prompt,inside,reading,button,opening,along=1,across=0,intensity=0}=frame.passage;
+  const span=Math.hypot(along,across);
+  if (!(along>=0 && across>=0 && span>=.85 && span<=1.15 && intensity>=0 && intensity<=80) ||
+      ![along,across,intensity].every(Number.isFinite) || (inside && (!eye || prompt)) ||
+      (reading && !inside) || (button && !prompt)) throw Error('Invalid palace passage');
+  const packet=Buffer.alloc(16);
+  packet.writeUInt32LE((eye?1:0)|(prompt?2:0)|(inside?4:0)|(reading?8:0)|(button?16:0)|(opening?32:0));
+  packet.writeFloatLE(along,4);
+  packet.writeFloatLE(across,8);
+  packet.writeFloatLE(intensity,12);
+  return packet;
+}
+
 export function viewerBlock({player,viewerFlags}) {
   if (player.inside || player.mode!=='walk' || ![4,8,10,12,14].includes(viewerFlags)) return;
   const bytes=Buffer.alloc(4);
@@ -282,7 +299,7 @@ export function yardBlock({player,yards}) {
 export function withLayers(base,blocks) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
-  const limit=11+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
+  const limit=11+Number(blocks.PLS1?.length===16)+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
     Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20)+
     Number(!!blocks.MCH1?.length)+Number(!!blocks.ONS1?.length)+Number(!!blocks.JNT1?.length)+
     Number(blocks.NSL1?.length===12)+Number(!!blocks.HRO1?.length)+Number(!!blocks.NDS1?.length)+
@@ -332,7 +349,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   const extension=join(folder,'Features2.kxl');
   let rainbow=false,visibility=false,moon,stars;
   let seasons=false,fineRoster=false,tower=false,sports=false,supporters=false,badges=false,roster=false,partitions=false,onsong=false;
-  let servings=false;
+  let servings=false,passage=false;
   const stores=shopWriter(),trees=windbreakWriter();
   // The old view used bit 24 for yards. Only a current viewer can
   // request the windbreak rows and sessionFeatures remaps old requests.
@@ -421,6 +438,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
               visibility=!!((advertised&capabilities.atmosphere) && (features&4096));
               partitions=!!(features&4);
               servings=!!(features&8192);
+              passage=!!((advertised&capabilities.landmarks) && (features&16384));
               onsong=!!((advertised&capabilities.street) && (features&8));
               seasons=!!((advertised&capabilities.street) && (features&256));
             }
@@ -494,6 +512,7 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
       blocks.RBW1=rainbowBlock(frame.atmosphere.rainbow);
     if (tower && outside && blocks.WIN1) blocks.NSL1=towerBlock(frame.sky?.tower);
     if (outside && (advertised&capabilities.viewer)) blocks.VWR1=viewerBlock(frame);
+    if (outside && !blocks.VWR1 && passage) blocks.PLS1=passageBlock(frame);
     if (outside && (advertised&capabilities.yards)) blocks.YRD1=yardBlock(frame);
     if (outside && (advertised&capabilities.river)) blocks.HAN1=riverBlock(frame);
     if (outside && (advertised&capabilities.shops) && frame.player.mode!=='fly') blocks.SHP1=stores(frame.shops);
@@ -524,6 +543,9 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get scene(){return !!(advertised&capabilities.scene);},
     get partitions(){return partitions;},
     get servings(){return servings;},
+    // An empty direct visit need not build the crowd tables.
+    allowPassage(){enabled|=capabilities.landmarks;},
+    get passage(){return passage;},
     get onsong(){return onsong;},
     get seasons(){return seasons;},
     get match(){return sports;},

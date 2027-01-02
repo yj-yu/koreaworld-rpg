@@ -18,6 +18,7 @@
 #include "KoopYard.h"
 #include "KoopShops.h"
 #include "KoopWindbreaks.h"
+#include <cmath>
 
 // Local development only. A KXL1 envelope keeps an exact KWF4 as its first
 // payload. Each following block is optional, tagged and bounded. No paths,
@@ -208,6 +209,29 @@ struct RoomSections
 };
 static_assert(sizeof(RoomSections)==8);
 
+// The direct player's web hall owns movement, the camera and the door
+// curve. This sample only poses the two resident leaves and the warm pool.
+// No scene replacement. The garden must stay visible from the doorway.
+struct Passage
+{
+    enum : U32 { Eye=1u, Prompt=2u, Interior=4u, Reading=8u, Button=16u, Opening=32u };
+    U32 Flags=0;
+    float Along=1.f,Across=0.f,Intensity=0.f;
+    bool Valid() const
+    {
+        const float Radius2=Along*Along+Across*Across;
+        return !(Flags&~63u) && Along>=0 && Across>=0 && Radius2>=.85f*.85f && Radius2<=1.15f*1.15f &&
+            Intensity>=0 && Intensity<=80 &&
+            (!(Flags&Interior) || ((Flags&Eye) && !(Flags&Prompt))) &&
+            (!(Flags&Reading) || (Flags&Interior)) && (!(Flags&Button) || (Flags&Prompt));
+    }
+    // Unreal coordinates are -Z,X,Y in the original frame. The fitted
+    // site's depth and width can differ, so use the actual projected span.
+    float Angle(int Side) const { return (Side ? -1.f : 1.f)*std::atan2(Across,Along); }
+    float Span() const { return std::sqrt(Along*Along+Across*Across); }
+};
+static_assert(sizeof(Passage)==16);
+
 struct Frame
 {
     KoopLive::Packet Base;
@@ -221,6 +245,8 @@ struct Frame
     KoopRoster::CloseView FineRoster;
     KoopScene::Hall Tour{};
     U32 Viewer=0;
+    Passage Entry;
+    bool HasPassage=false;
     KoopYard::Sample Yard;
     KoopStreet::Batch Fixtures;
     KoopOnsong::Batch Onsong;
@@ -285,7 +311,7 @@ struct Frame
         std::memcpy(Words,Data,sizeof(Words));
         const U32 Length=Words[1],N=Words[2];
         Frame Result;
-        constexpr U32 MaxLayers=25;
+        constexpr U32 MaxLayers=26;
         if (Length>Size-16 || !N || N>MaxLayers || Words[3] || !Result.Base.Open(Data+16,Length)) return false;
         std::size_t Cursor=16+Length;
         U32 Seen[MaxLayers]{};
@@ -453,6 +479,13 @@ struct Frame
             {
                 if (Result.Base.State.Inside || !Result.Yard.Read(Data+Cursor,Bytes)) return false;
             }
+            else if (!std::memcmp(Tag,"PLS1",4))
+            {
+                if (Result.Base.State.Mode!=1 || Result.Base.State.Inside || Bytes!=sizeof(Result.Entry)) return false;
+                std::memcpy(&Result.Entry,Data+Cursor,Bytes);
+                if (!Result.Entry.Valid()) return false;
+                Result.HasPassage=true;
+            }
             else if (!std::memcmp(Tag,"VWR1",4))
             {
                 if (Result.Base.State.Mode!=1 || Result.Base.State.Inside || Bytes!=sizeof(Result.Viewer)) return false;
@@ -536,10 +569,11 @@ struct Frame
         if (Result.Roster.Rows && (!Result.Match.Rows || Result.Match.Info.Mesh!=Result.Roster.Field)) return false;
         if (Result.Match.Rows && (Result.Secondary.Items ||
             (Result.Match.Info.Kind==KoopMatch::Dome)!=(Result.Tour.Id!=0))) return false;
+        if (Result.HasPassage && (Result.Viewer || InScene)) return false;
         if ((Result.Viewer || Result.Yard.Flags || Result.HasRiver || Result.HasTower) && InScene) return false;
         if (Result.Rainbow.Amount && (InScene || !Result.HasAir)) return false;
         if ((Result.Moon.Distance || Result.Stars.Revision || Result.Horizon.End) && InScene) return false;
-        if (N>11u+U32(Result.Stars.Revision!=0)+U32(Result.Moon.Distance>0)+U32(Result.Rainbow.Amount>0)+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
+        if (N>11u+U32(Result.HasPassage)+U32(Result.Stars.Revision!=0)+U32(Result.Moon.Distance>0)+U32(Result.Rainbow.Amount>0)+U32(Result.Viewer!=0)+U32(Result.Yard.Flags!=0)+U32(Result.Shops.Count!=0)+
               U32(Result.Windbreaks.Count!=0)+U32(Result.Onsong.Rows!=nullptr)+
               U32(Result.Sites.Active!=0)+U32(Result.FineRoster.Rows!=nullptr)+U32(Result.HasTower)+U32(Result.HasRiver)+U32(Result.Match.Rows!=nullptr)+U32(Result.Roster.Rows!=nullptr)) return false;
         if (InScene && (Result.Transport.Count || Result.Activities.Count || Result.Fixtures.Count ||
