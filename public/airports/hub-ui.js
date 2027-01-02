@@ -118,6 +118,29 @@ export function hubUi() {
     )));
     const meta = make('p', '', `${tr('수하물표')}: ${tag} · ${tr('현재 장소')}: ${record.location}`);
     body.append(meta);
+    const stateLabel = {
+      accepted: en() ? 'Ready for collection' : '인수 가능',
+      delayed: en() ? 'Delayed' : '지연 중',
+      claimed: en() ? 'Collected' : '인수 완료',
+      cancelled: en() ? 'Cancelled' : '인수 취소',
+    }[record.state] || record.state;
+    body.append(make('p', '', `${tr('상태')}: ${stateLabel}`));
+    if (record.ownerId || record.delegateCode) {
+      const identity = [];
+      if (record.ownerId) identity.push(en() ? 'owner ID required' : '소유자 ID 확인 필요');
+      if (record.delegateCode) {
+        const expires = record.delegateExpiresAt == null
+          ? ''
+          : en() ? ` · delegate valid until ${record.delegateExpiresAt}` : ` · 대리 수령 만료 ${record.delegateExpiresAt}`;
+        identity.push((en() ? 'delegate code available' : '대리 수령 코드 사용 가능') + expires);
+      }
+      body.append(make('p', '', identity.join(' · ')));
+    }
+    if (screen.revision != null) {
+      body.append(make('p', '', en()
+        ? `Recovery record revision ${screen.revision}; reopen this desk after a location change.`
+        : `인수 기록 ${screen.revision}차 상태입니다. 장소 변경 뒤에는 이 데스크를 다시 여세요.`));
+    }
     if (screen.notice?.reason) {
       const reason = screen.notice.reason;
       const noticeText = en()
