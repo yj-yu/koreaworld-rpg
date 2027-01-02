@@ -55,7 +55,6 @@ export async function trainGuide(command, value, state, context) {
     let html = back + legs + '<b>' + title(leg) + '</b>' + warning;
     days.forEach((d, i) => { html += button('trainday:' + i, i === day ? '✓ ' + d : d, i === day); });
     html += button('trainx', '주변 역에서 한 번 갈아타기');
-    html += button('trainlast', '막차·놓친 열차 대안');
     html += '<b>직행은 양쪽 30 km 이내 역까지의 직선거리 합이 짧은 순서로 최대 8개를 표시합니다.</b>';
     if (!results.length) html += '<b>이 요일에는 두 장소 근처를 잇는 직행열차가 없습니다.</b>';
     results.forEach((p, i) => {
@@ -79,6 +78,7 @@ export async function trainGuide(command, value, state, context) {
     }
     if (plan.selected) html += button('trainlastadd', '선택한 대안을 일정에 넣기');
     html += button('trainlastsave', '막차 대안 보관');
+    html += button('trainlastrestore', '보관한 대안 복원');
     if (extra.saved) html += '<b>막차 대안을 보관했습니다. 이 화면을 다시 열어 복원할 수 있습니다.</b>';
     return show(html, { leg, data, day, results, pair, calls, window, page, lastTrain: serializeLastTrainPlan(plan) });
   };
@@ -119,6 +119,7 @@ export async function trainGuide(command, value, state, context) {
   const ordered = arrivals(calls, hours[window]);
   if (command === 'trainpage') page = pick(value, Math.ceil(ordered.length / SIZE));
   let html = list + back + '<b>' + label(pair) + ' (' + weekdayLabel(day) + ')</b>' + warning;
+  html += button('trainlast', '막차·놓친 열차 대안');
   html += '<b>선택 시각 이후 출발, 도착이 빠른 순서</b>';
   hours.forEach((hour, i) => {
     html += button('trainhour:' + i, (window === i ? '✓ ' : '') + clock(hour * 60), window === i);

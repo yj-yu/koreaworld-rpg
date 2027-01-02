@@ -22,5 +22,5 @@ assert.equal(chosen.selected.number, 1003);
 assert.equal(chosen.selected.departure, 1470);
 const restored = restoreLastTrainPlan(serializeLastTrainPlan(chosen));
 assert.equal(restored.selected.number, 1003);
-assert.throws(() => lastTrainOptions(page, 1, { destination, now: 0, via: ['없는 역'] }));
+assert.equal(lastTrainOptions(page, 1, { destination, now: 0, via: ['없는 역'] }).alternatives.length, 0);
 console.log('OK: last train, midnight rollover, missed alternative, and save/restore');
