@@ -10,7 +10,7 @@ const update = reconcileShipmentPlan(book, { countyId: 'goseong', marketDays: [{
 assert.deepEqual(update.changes.map(x => x.kind), ['reassigned']);
 assert.equal(update.book.state.shipments[moved.id].marketId, 'm-15');
 assert.equal(update.book.state.shipments[moved.id].remaining, 4);
-assert.equal(update.book.getMarketDayCard('m-05').shipments[0].status, 'partial');
+assert.equal(update.book.getMarketDayCard('m-05').shipments.length, 0);
 assert.equal(update.book.getMarketDayCard('m-05').open, false);
 update.book.deliver({ shipmentId: moved.id, quantity: 4 });
 update.book.settle({ shipmentId: moved.id });
