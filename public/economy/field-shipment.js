@@ -19,6 +19,20 @@ const statusText = status => ({
 const byId = (root, prefix, id) => root.querySelector('[data-field="' + prefix + id.replace(/[^\w-]/g, '') + '"]');
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const syncGameState = book => {
+  const game = globalThis.__game;
+  if (!game || !book) return;
+  const summary = book.getSettlementSummary();
+  const inventory = book.getInventoryReport();
+  const snapshot = book.state;
+  // Keep the phone ledger authoritative while exposing a small, immutable bridge
+  // for the existing game economy and radio plan modules.
+  game.fieldInventory = inventory.map(x => ({ ...x, quantity: x.available }));
+  game.fieldCash = summary.cash;
+  game.fieldShipmentSummary = summary;
+  game.fieldShipmentLedger = book.listLedger();
+  game.fieldShipmentSnapshot = snapshot;
+};
 const emitUpdate = (book, marketId) => {
   try { globalThis.dispatchEvent(new CustomEvent('koop:field-shipment-updated', { detail: {
     marketId, summary: book.getSettlementSummary(), inventory: book.getInventoryReport(), audit: book.getAuditReport(),
@@ -33,7 +47,7 @@ const defaultPlan = {
 const defaultInventory = [{ id: 'radish', cropId: 'radish', name: '무 / Radish', unit: '상자 / crate', available: 30, unitPrice: 12000 }];
 
 function planFrom(detail) {
-  const raw = detail?.marketDays || detail?.markets || detail?.schedule ? detail : read(PLAN_KEY, defaultPlan);
+  const raw = detail?.marketDays || detail?.markets || detail?.schedule ? detail : globalThis.__game?.fieldPlan || read(PLAN_KEY, defaultPlan);
   try {
     const normalized = normalizeFieldPlan(raw);
     return normalized.length ? { countyId: raw.countyId || normalized[0].countyId, marketDays: normalized } : defaultPlan;
@@ -49,7 +63,7 @@ function style() {
 export function createFieldShipment({ toast = () => {}, inventory = null } = {}) {
   let plan = planFrom(), book = null, panel = null, selectedMarket = '';
   const seedInventory = () => inventory || globalThis.__game?.fieldInventory || read('seoulworld-rpg.field-inventory.v1', defaultInventory);
-  const save = () => write(SAVE_KEY, book.serialize());
+  const save = () => { write(SAVE_KEY, book.serialize()); syncGameState(book); };
   const rebuildForPlan = nextPlan => {
     const old = book?.state;
     if (old) {
@@ -63,7 +77,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
     const saved = read(SAVE_KEY, null);
     try { book = saved ? restoreProduceShipmentBook(saved) : createProduceShipmentBook({ plan, inventory: seedInventory() }); }
     catch { book = createProduceShipmentBook({ plan, inventory: seedInventory() }); }
-    selectedMarket ||= book.listMarketDays()[0]?.id || '';
+    selectedMarket ||= book.listMarketDays()[0]?.id || ''; syncGameState(book);
     return book;
   };
   const notify = message => { try { toast(message); } catch {} };
@@ -87,7 +101,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
         '<button class="danger" data-action="cancel" data-id="' + esc(x.id) + '">취소</button></div></div>') : '<div class="card muted">진행 중인 출하가 없습니다. 다음 장날 물량을 예약해 보세요.</div>') + '</div>' +
       '<div class="card"><strong>완료·정산 기록 / Shipment timeline</strong>' + (shipments.filter(x => x.status === STATUS.SETTLED || x.status === STATUS.CANCELLED).slice(-5).reverse().map(x => '<details><summary>' + esc(x.cropName) + ' · ' + esc(statusText(x.status)) + ' · ' + (x.paid ? won(x.paid) : '재고 반환') + '</summary><div class="muted">' + b.getShipmentTimeline(x.id).map(e => esc(e.type) + ' · ' + esc(e.at)).join('<br>') + '</div></details>').join('') || '<br><span class="muted">아직 기록이 없습니다.</span>') + '</div>';
   }
-  function open() { ensure(); style(); if (!panel) { panel = document.createElement('section'); panel.id = 'koop-field-shipment'; document.body.appendChild(panel); panel.addEventListener('click', onClick); panel.addEventListener('change', e => { if (e.target.dataset.field === 'market') selectedMarket = e.target.value; }); } panel.hidden = false; render(); return api; }
+  function open() { ensure(); style(); if (!panel) { panel = document.createElement('section'); panel.id = 'koop-field-shipment'; document.body.appendChild(panel); panel.addEventListener('click', onClick); panel.addEventListener('change', e => { if (e.target.dataset.field === 'market') { selectedMarket = e.target.value; render(); } }); } panel.hidden = false; render(); return api; }
   function onClick(event) {
     const button = event.target.closest('button[data-action]'); if (!button) return;
     const action = button.dataset.action;
@@ -108,7 +122,7 @@ export function createFieldShipment({ toast = () => {}, inventory = null } = {})
   }
   const api = {
     open, close: () => { if (panel) panel.hidden = true; }, get book() { return ensure(); },
-    setPlan: next => rebuildForPlan(planFrom(next)), setInventory: next => { write('seoulworld-rpg.field-inventory.v1', next); book = createProduceShipmentBook({ plan, inventory: next, cash: book?.state.cash || 0 }); save(); render(); },
+    setPlan: next => rebuildForPlan(planFrom(next)), setInventory: next => { write('seoulworld-rpg.field-inventory.v1', next); book = createProduceShipmentBook({ plan, inventory: next, cash: book?.state.cash || 0 }); save(); render(); emitUpdate(book, selectedMarket); },
     snapshot: () => ensure().state,
   };
   addEventListener('koop:field-plan', event => rebuildForPlan(planFrom(event.detail)));
