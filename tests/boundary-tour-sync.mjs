@@ -17,7 +17,7 @@ assert.ok(first.open(routes[0].id,{hub:'서쪽 거점'}));
 first.step(0,0,1);
 assert.equal(first.snapshot().next.stop.name,'경계 마을');
 
-const remote=createBoundaryTourSession({routes,storage,key:'remote'});
+const remote=createBoundaryTourSession({routes,storage,key:'shared',saved:structuredClone(first.saved)});
 assert.ok(remote.open(routes[0].id,{hub:'서쪽 거점'}));
 remote.step(0,0,2);
 remote.step(200,0,3);
