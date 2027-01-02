@@ -53,4 +53,20 @@ assert.equal(restored.claim('KW12-READY-MOVE', {
 }).reason, 'already-claimed');
 assert.equal(restored.rewardStatus('KW12-READY-MOVE').granted, true);
 
-console.log('[PASS] KW12 expired delay normalizes before direct reroute and survives restore');
+// A traveller can leave before the belt timer expires. Re-entry and autosave
+// must normalize the elapsed timer without requiring a stale desk window.
+recovery.accepted({
+  tag: 'KW12-REENTRY-READY',
+  flight,
+  ownerId: 'player',
+  acceptedAt: now,
+  handoffAt: [50, 60],
+});
+recovery.delay('KW12-REENTRY-READY', { until: now + 5_000, reason: 'late-belt' });
+now += 5_000;
+assert.equal(recovery.activeFor('player', 'RSU-REGIONAL').state, BAGGAGE_STATES.accepted);
+const snapshot = recovery.exportState().find(row => row.tag === 'KW12-REENTRY-READY');
+assert.equal(snapshot.state, BAGGAGE_STATES.accepted);
+assert.equal(snapshot.notice, null);
+
+console.log('[PASS] KW12 expired delay normalizes before direct reroute, re-entry and autosave');

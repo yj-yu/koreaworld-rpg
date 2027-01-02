@@ -395,6 +395,12 @@ export function createBaggageRecovery({
   // Used when a player leaves the terminal and later re-enters. Only active
   // records for this owner and terminal can resurrect the physical baggage loop.
   function activeFor(ownerId, terminal = null) {
+    // Re-entry is often the first read after a player was away from the
+    // terminal. Normalize expired delay windows before choosing the record,
+    // otherwise the physical restore path can resurrect an already-ready bag
+    // as delayed and hide the claim desk until another frame advances it.
+    const now = at();
+    for (const record of records.values()) status(record.tag, now);
     const rows = [...records.values()].filter(record =>
       record.ownerId === ownerId &&
       (record.state === BAGGAGE_STATES.accepted || record.state === BAGGAGE_STATES.delayed) &&
@@ -415,6 +421,10 @@ export function createBaggageRecovery({
   }
 
   function exportState() {
+    // Saves are authoritative snapshots, so do not persist an elapsed delay
+    // merely because no UI happened to read the record before autosave.
+    const now = at();
+    for (const record of records.values()) status(record.tag, now);
     return [...records.values()].map(copy);
   }
 
