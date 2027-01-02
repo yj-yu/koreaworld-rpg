@@ -7,6 +7,12 @@ const run = (stationId = 'daejeon') => {
   state = reduce(state, ACTIONS.ACCEPT);
   return state;
 };
+assert.ok(STATIONS.every(station => station.shifts.length >= 2), 'every regional desk offers more than one roster');
+let evening = freshState('daejeon');
+evening = reduce(evening, ACTIONS.SIGN_ON, { shiftId: 'daejeon-evening' });
+assert.equal(evening.shiftId, 'daejeon-evening');
+assert.equal(shiftFor(STATIONS.find(s => s.id === 'daejeon'), evening.shiftId).route[0], '대전→조치원');
+assert.match(evening.lastResult, /열차를 인수/);
 let state = run();
 assert.equal(state.phase, 'on-board');
 const expected = ['general', 'transfer', 'child', 'transfer', 'general', 'child', 'child', 'general', 'transfer'];
@@ -48,6 +54,14 @@ assert.equal(noReport.phase, 'service-check');
 noReport = reduce(noReport, ACTIONS.REPORT_DELAY, { minutes: 0 });
 noReport = reduce(noReport, ACTIONS.HANDOVER, { note: '짧음' });
 assert.equal(noReport.handedOver, false);
+assert.equal(noReport.phase, 'complete');
+
+let noNote = run();
+for (const ticket of expected) noNote = reduce(noNote, ACTIONS.CHECK_TICKET, { ticket });
+noNote = reduce(noNote, ACTIONS.REPORT_DELAY, { minutes: 5 });
+noNote = reduce(noNote, ACTIONS.HANDOVER, { note: '' });
+assert.equal(noNote.handedOver, false);
+assert.match(noNote.lastResult, /재교육/);
 
 const duplicate = { ...state, rewardedShifts: [state.shiftId] };
 assert.equal(canReward(duplicate), false);
