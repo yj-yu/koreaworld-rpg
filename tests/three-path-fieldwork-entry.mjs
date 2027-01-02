@@ -30,6 +30,9 @@ assert.equal(resumed.state, null);
 resumed.begin();
 const partial = resumed.observe(resumed.choices()[0].id, resumed.choices()[0].siteKey);
 assert.equal(partial.ok, true);
+const unfinished = resumed.state;
+assert.equal(resumed.begin().section, unfinished.section);
+assert.equal(resumed.setRegion('jn'), unfinished.region);
 const restored = createFieldworkController(storage);
 assert.equal(restored.state.section, 1);
 restored.cancel();
@@ -46,6 +49,12 @@ for (let i = 0; i < 9; i++) {
 snapshot = fieldworkSnapshot(storage);
 assert.equal(snapshot.completed, 2);
 assert.equal(snapshot.rewards.length, 1);
+
+const restart = createFieldworkController(storage);
+restart.begin();
+const restartState = restart.restart();
+assert.equal(restartState.section, 0);
+assert.equal(fieldworkSnapshot(storage).active.section, 0);
 
 const collection = duplicate.collection();
 assert.equal(collection.entries.length, 2);

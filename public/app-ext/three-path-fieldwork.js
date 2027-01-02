@@ -42,8 +42,24 @@ export function createFieldworkController(storage, {english = false} = {}) {
   return {
     get state() { return state ? {...state, path: state.path.slice(), observations: state.observations.map(row => ({...row, tags: row.tags.slice()}))} : null; },
     get region() { return region; },
-    setRegion(value) { if (REGIONS.some(row => row[0] === value)) region = value; return region; },
-    begin() { state = journal.begin(currentMeta()); return this.state; },
+    setRegion(value) {
+      if (!REGIONS.some(row => row[0] === value)) return region;
+      // Never silently move an unfinished notebook to another region. The UI
+      // must explicitly discard it before changing the active field site.
+      if (state && state.section < SECTION_COUNT && state.region !== value) return region;
+      region = value;
+      return region;
+    },
+    begin({restart = false} = {}) {
+      if (state && state.section < SECTION_COUNT && !restart) return this.state;
+      state = journal.begin(currentMeta());
+      return this.state;
+    },
+    restart() {
+      journal.discard();
+      state = null;
+      return this.begin({restart: true});
+    },
     choices() { return choicesFor(this.state, english); },
     observe(id, siteKey = null) {
       const route = ensure();
@@ -133,7 +149,7 @@ export function installThreePathFieldwork(W = window) {
     const h = W.document.createElement('h2'); h.textContent = t(endings[finished.entry.ending][0], endings[finished.entry.ending][1]); body.append(h);
     const p = W.document.createElement('p'); p.textContent = t(endings[finished.entry.ending][2], endings[finished.entry.ending][2]); body.append(p);
     body.append(button(t('결말 도감 보기', 'View ending collection'), renderCollection));
-    body.append(button(t('다른 선택으로 재답사', 'Replay with different choices'), () => { controller.begin(); renderPlay(); }, 'tp-choice'));
+    body.append(button(t('다른 선택으로 재답사', 'Replay with different choices'), () => { controller.restart(); renderPlay(); }, 'tp-choice'));
     body.append(button(t('답사 메뉴로 돌아가기', 'Back to fieldwork menu'), renderHome));
   }
   function renderCollection() {
