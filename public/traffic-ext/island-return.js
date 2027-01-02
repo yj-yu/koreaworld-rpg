@@ -146,9 +146,20 @@ export function createIslandReturn(config = {}) {
   }
   function reachStop(at = state.now) {
     if (state.status !== RETURN_STATUS.PORT_WALK || !state.plan) return fail('항구 보행 중인 여정이 없습니다.');
-    const bus = state.plan.bus || chooseBus(buses, state.plan.busStop, at, 0, state.day || 0, state.plan.finalStop);
-    if (!bus) return emit('no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus' });
-    if (bus.day > (state.plan.arrivalDay ?? (state.day || 0))) return emit('next-day-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan: { ...state.plan, bus } });
+    const now = Number(at);
+    const arrivalDay = state.plan.arrivalDay ?? (state.day || 0);
+    // A saved timetable entry is only a proposal. If the player spent too
+    // long walking, never resurrect a bus that has already left; recalculate
+    // from the actual stop-arrival time and preserve the ferry leg.
+    const savedBus = state.plan.bus;
+    const bus = savedBus && Number(savedBus.at) >= now
+      ? savedBus
+      : chooseBus(buses, state.plan.busStop, now, 0, arrivalDay, state.plan.finalStop);
+    if (!bus) return emit('no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus', plan: { ...state.plan, bus: null } });
+    if (bus.day > arrivalDay) return emit('next-day-connection', {
+      status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection',
+      plan: { ...state.plan, bus },
+    });
     return emit('reach-stop', { status: RETURN_STATUS.BUS_WAIT, now: at, plan: { ...state.plan, bus } });
   }
   function boardBus(at = state.plan?.bus?.at) {
@@ -185,7 +196,8 @@ export function createIslandReturn(config = {}) {
   function refreshConnection(at = state.now) {
     if (![RETURN_STATUS.PORT_WALK, RETURN_STATUS.INTERRUPTED].includes(state.status) || !state.plan) return fail('연결편을 다시 계산할 여정이 없습니다.');
     const arrivalDay = state.plan.arrivalDay ?? state.day ?? 0;
-    const bus = chooseBus(buses, state.plan.busStop, Number(at), state.plan.walkMinutes || 0, arrivalDay, state.plan.finalStop);
+    // The walk has already been consumed by the port-walk state.
+    const bus = chooseBus(buses, state.plan.busStop, Number(at), 0, arrivalDay, state.plan.finalStop);
     if (!bus) return emit('refresh-no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus', plan: { ...state.plan, bus: null } });
     const plan = { ...state.plan, bus, sameDay: bus.day === arrivalDay };
     return emit('refresh-connection', { status: RETURN_STATUS.PORT_WALK, now: at, reason: bus.day > arrivalDay ? 'next-day-connection' : 'connected', plan });
