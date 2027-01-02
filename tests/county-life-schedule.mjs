@@ -158,6 +158,8 @@ console.log('[PASS] county life schedule handoff, restore, branches and reward g
   assert.equal(current.history.at(-1).county, '현재시군', 'latest completed cycle is retained');
   assert.equal(current.rewarded.includes('20:현재시군'), true, 'reward ledger survives history trimming');
   assert.match(labels.at(-1), /이전 일정 16회/, 'history count is visible in the schedule label');
+  assert.equal(schedule.revisitSummary('이전시군-5').visits, 1, 'revisit summary exposes prior county visits');
+  assert.equal(schedule.revisitSummary('없는시군').visits, 0, 'revisit summary handles unseen counties');
   console.log('PASS bounded NPC schedule history');
 }
 
