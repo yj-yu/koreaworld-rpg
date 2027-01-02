@@ -26,7 +26,7 @@ async function open(station){
   if(a==='delay'){const r=await card(text('지연 보고','Delay report'),text('지연 원인과 시간을 운행일지에 남기세요.','Record the delay cause and minutes.'),[{label:text('신호 5분','Signal · 5 min'),aria:'signal-5'},{label:text('출입문 20분','Door · 20 min'),aria:'door-20'},{label:text('기상 0분','Weather · 0 min'),aria:'weather-0'},{label:text('취소','Cancel')}]);if(r>=0&&r<3){const x=[['signal',5],['door',20],['weather',0]][r];state=reduce(state,ACTIONS.REPORT_DELAY,{cause:x[0],minutes:x[1]});}}
   if(a==='handover'){const r=await card(text('교대 인계','Shift handover'),text('다음 승무원이 재현할 수 있는 메모를 고르세요.','Leave a reproducible note for the next crew.'),[{label:text('원인·시각·승객 상황 기록','Cause, time and passenger status recorded'),aria:'complete-note'},{label:text('짧은 메모','Short note'),aria:'short-note'},{label:text('취소','Cancel')}]);if(r===0)state=reduce(state,ACTIONS.HANDOVER,{note:'신호 지연 5분, 1구간 환승 승객 안내 완료'});if(r===1)state=reduce(state,ACTIONS.HANDOVER,{note:'짧음'});}
   if(a==='finish'){const reward=canReward(state);const before=state.completed;state=reduce(state,ACTIONS.FINISH);if(reward&&state.completed>before){const q=await G()?.ensureQuests?.().catch(()=>null);q?.addXp?.(evaluation(state).grade==='우수'?30:15);}}
-  save();if(state.phase!=='off-duty'||['roster','accept'].includes(a))setTimeout(()=>open(station),0);
+  save();if(state.phase!=='off-duty'||['roster','accept','finish'].includes(a))setTimeout(()=>open(station),0);
 }
 export function start(){const game=G();if(!game?.interact?.register||mounted)return mounted;const origin=game.manifest?.origin;if(!origin)return false;
   const desks=STATIONS.map(station=>({station,px:(station.lon-origin.lon)*origin.kx,pz:(origin.lat-station.lat)*origin.kz}));

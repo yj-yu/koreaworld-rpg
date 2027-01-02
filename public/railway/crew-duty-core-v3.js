@@ -34,7 +34,7 @@ export const shiftFor=(station,shiftId)=>station?.shifts.find(x=>x.id===shiftId)
 export const freshState=(stationId=STATIONS[0].id)=>({
   v:VERSION,stationId,shiftId:null,phase:'off-duty',segmentIndex:0,passengerIndex:0,
   checked:0,correctChecks:0,guided:0,correctGuidance:0,delayMinutes:0,delayCause:null,
-  delayReported:false,handedOver:false,score:0,completed:0,rewardedShifts:[],lastResult:null,log:[]
+  delayReported:false,handedOver:false,pendingAction:null,score:0,completed:0,rewardedShifts:[],lastResult:null,log:[]
 });
 export const encode=s=>JSON.stringify({...freshState(s.stationId),...s,v:VERSION});
 export const decode=raw=>{try{const v=JSON.parse(raw);if(!v||v.v!==VERSION||typeof v.stationId!=='string')return null;return {...freshState(v.stationId),...v,rewardedShifts:Array.isArray(v.rewardedShifts)?v.rewardedShifts:[]};}catch{return null;}};
@@ -59,14 +59,14 @@ export function reduce(state,action,payload={}){
     if(s.passengerIndex>=3)return note(s,'이 구간 개찰을 마쳤습니다.');
     const p=current(s), answer=['general','transfer','child'].includes(payload.ticket)?payload.ticket:'general';
     const correct=answer===p.ticket,nextPassenger=s.passengerIndex+1,done=nextPassenger>=3;
-    const next={...s,passengerIndex:done?0:nextPassenger,segmentIndex:done?s.segmentIndex+1:s.segmentIndex,checked:s.checked+1,correctChecks:s.correctChecks+(correct?1:0),score:s.score+(correct?10:-5)};
+    const next={...s,passengerIndex:done?0:nextPassenger,segmentIndex:done?s.segmentIndex+1:s.segmentIndex,checked:s.checked+1,correctChecks:s.correctChecks+(correct?1:0),score:s.score+(correct?10:-5),pendingAction:p.action};
     if(next.segmentIndex>=3)next.phase='service-check';
     return note(next,correct?'승차권과 승객 정보를 정확히 확인했습니다.':'승차권 유형이 맞지 않습니다. 오판이 기록되었습니다.',{type:'check',passenger:p.id,correct});
   }
   if(action===ACTIONS.GUIDE){
     if(!['on-board','service-check'].includes(s.phase))return note(s,'승객 안내는 열차 안에서만 할 수 있습니다.');
-    const p=current(s),answer=payload.destination==='transfer'?'transfer':'board',correct=answer===p.action;
-    return note({...s,guided:s.guided+1,correctGuidance:s.correctGuidance+(correct?1:0),score:s.score+(correct?8:-6)},correct?'오승객을 맞는 승강장으로 안내했습니다.':'안내가 어긋나 승객이 다시 물었습니다.',{type:'guide',passenger:p.id,correct});
+    const p=current(s),expected=s.pendingAction||p.action,answer=payload.destination==='transfer'?'transfer':'board',correct=answer===expected;
+    return note({...s,pendingAction:null,guided:s.guided+1,correctGuidance:s.correctGuidance+(correct?1:0),score:s.score+(correct?8:-6)},correct?'오승객을 맞는 승강장으로 안내했습니다.':'안내가 어긋나 승객이 다시 물었습니다.',{type:'guide',passenger:p.id,correct});
   }
   if(action===ACTIONS.REPORT_DELAY){
     if(s.phase!=='service-check')return note(s,'세 구간 개찰을 마친 뒤 지연을 보고할 수 있습니다.');
