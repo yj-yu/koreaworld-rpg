@@ -56,7 +56,7 @@ export function createAirportBusSettlement({ store = globalThis.localStorage, no
   const R = rulesOf(rules);
   let state = read(store);
   const save = () => { state.events = state.events.slice(-120); write(store, state); };
-  const find = id => state.events.find(e => e.id === id);
+  const find = id => [...state.events].reverse().find(e => e.id === id);
   const lastAlight = () => [...state.events].reverse().find(e => e.type === 'alight' && !e.refunded);
   function begin(input = {}) {
     const at = Number.isFinite(input.at) ? input.at : now();
