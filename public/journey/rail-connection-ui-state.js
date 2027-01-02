@@ -5,7 +5,7 @@ export const TIMED_UI_KEY = 'koop:rail-timed-ui:1';
 export const TIMED_UI_VERSION = 1;
 const days = new Set(['weekday', 'saturday', 'sunday']);
 const text = value => typeof value === 'string' && value.length > 0 && value.length <= 1024;
-const time = value => typeof value === 'string' && /^(?:[01]?\\d|2[0-3]):[0-5]\\d$/.test(value);
+const time = value => typeof value === 'string' && /^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(value);
 const valid = value => value && value.v === TIMED_UI_VERSION && text(value.routeKey) &&
   days.has(value.day) && time(value.now) && Number.isInteger(value.transferMinutes) &&
   value.transferMinutes >= 0 && value.transferMinutes <= 60 &&
