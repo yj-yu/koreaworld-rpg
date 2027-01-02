@@ -53,9 +53,12 @@ assert.equal(createFieldworkController(gwStorage).state.section, 1);
 
 const jnStorage = storage();
 const jn = createFieldworkController(jnStorage);
+jn.begin();
+assert(jn.choices().some(option => /상왕산/.test(option.siteName)));
+jn.restart();
 finish(jn, options => options.at(-1));
 const jnReview = reviewEntry(readThreePath(jnStorage).completed[0]);
-assert(jnReview.rows.some(row => /상왕산/.test(row.siteName)));
+assert(jnReview.rows.every(row => row.siteName && row.siteName !== row.siteKey));
 assert.notEqual(jnReview.signature, review.signature);
 
 const duplicate = threePathJournal(gwStorage);
