@@ -87,4 +87,29 @@ const ordered = createIslandReturn({ routes: [{ ...routes[0], alternatives: ['mi
 ordered.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
 assert.equal(ordered.cancel(7 * 60 + 30).plan.routeId, 'mokpo-jeju');
 
-console.log('island-return: 8 scenarios passed');
+// A cancelled primary route automatically hands the player its declared
+// alternative instead of ending selection with a dead-end notice.
+const cancelledPrimaryRoutes = [
+  { ...routes[0], alternatives: ['fallback'], services: [{ ...routes[0].services[0], cancelled: true }] },
+  { id: 'fallback', from: 'wando', to: 'jeju', sailMinutes: 100, boardingMinutes: 10,
+    services: [{ id: 'fallback-morning', departures: [9 * 60], sailMinutes: 100 }] },
+];
+const autoFallback = createIslandReturn({ routes: cancelledPrimaryRoutes, ports, buses: { 'jeju-port-gate': [{ id: 'fallback-bus', to: 'home', departures: [12 * 60], rideMinutes: 35 }] } });
+const autoSelected = autoFallback.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
+assert.equal(autoSelected.status, RETURN_STATUS.BOARDING);
+assert.equal(autoSelected.plan.routeId, 'fallback');
+assert.equal(autoSelected.plan.reason, 'alternative-route');
+
+// A delay crossing midnight must not add the day index twice when selecting
+// the first bus at the arrival port.
+const midnightBuses = { 'jeju-port-gate': [{ id: 'midnight-bus', to: 'home', departures: [60], rideMinutes: 35 }] };
+const midnightRoutes = [{ ...routes[0], services: [{ ...routes[0].services[0], delayMinutes: 600 }] }];
+const midnight = createIslandReturn({ routes: midnightRoutes, ports, buses: midnightBuses });
+midnight.select({ routeId: 'wando-jeju', now: 7 * 60, day: 3, finalStop: 'home' });
+midnight.depart(8 * 60);
+const midnightState = midnight.arrive(8 * 60 + 90 + 600, 600);
+assert.equal(midnightState.plan.arrivalDay, 4);
+assert.equal(midnightState.plan.bus.day, 4);
+assert.equal(midnightState.plan.bus.at, 24 * 60 + 60);
+
+console.log('island-return: 10 scenarios passed');

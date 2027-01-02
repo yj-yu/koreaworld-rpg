@@ -26,11 +26,11 @@ const ROUTES = [
 ];
 
 const PORTS = {
-  mokpo: { id: 'mokpo-passenger-terminal', busStop: 'mokpo-terminal', walkMinutes: 12, lat: 34.7898, lon: 126.3922 },
-  wando: { id: 'wando-passenger-terminal', busStop: 'wando-terminal', walkMinutes: 10, lat: 34.3108, lon: 126.7550 },
-  pohang: { id: 'pohang-passenger-terminal', busStop: 'pohang-terminal', walkMinutes: 14, lat: 36.0190, lon: 129.3650 },
-  donghae: { id: 'donghae-passenger-terminal', busStop: 'donghae-terminal', walkMinutes: 11, lat: 37.5030, lon: 129.1300 },
-  heuksando: { id: 'heuksando-passenger-terminal', busStop: 'heuksando-terminal', walkMinutes: 9, lat: 34.6850, lon: 125.4300 },
+  mokpo: { id: 'mokpo-passenger-terminal', busStop: 'mokpo-terminal', walkMinutes: 12, lat: 34.7898, lon: 126.3922, stop: { lat: 34.7891, lon: 126.3914, label: '목포여객선터미널 정류장' } },
+  wando: { id: 'wando-passenger-terminal', busStop: 'wando-terminal', walkMinutes: 10, lat: 34.3102, lon: 126.7542, stop: { lat: 34.3099, lon: 126.7539, label: '완도여객선터미널 정류장' } },
+  pohang: { id: 'pohang-passenger-terminal', busStop: 'pohang-terminal', walkMinutes: 14, lat: 36.0190, lon: 129.3650, stop: { lat: 36.0184, lon: 129.3642, label: '포항여객선터미널 정류장' } },
+  donghae: { id: 'donghae-passenger-terminal', busStop: 'donghae-terminal', walkMinutes: 11, lat: 37.5030, lon: 129.1300, stop: { lat: 37.5024, lon: 129.1293, label: '동해항 여객터미널 정류장' } },
+  heuksando: { id: 'heuksando-passenger-terminal', busStop: 'heuksando-terminal', walkMinutes: 9, lat: 34.6850, lon: 125.4300, stop: { lat: 34.6846, lon: 125.4296, label: '흑산도항 정류장' } },
 };
 const finalStop = 'mainland-home';
 const buses = {};
@@ -102,7 +102,9 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     actions.replaceChildren(); routes.replaceChildren();
     text(status, '상태: ' + (koStatus[s.status] || s.status));
     const p = s.plan;
-    text(detail, p ? (p.from + ' → ' + p.to + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
+    const routeNote = p?.reason === 'alternative-route' ? ' · 결항 대체항로' : '';
+    const delayNote = p?.delayMinutes ? ' · 지연 ' + p.delayMinutes + '분' : '';
+    text(detail, p ? (p.from + ' → ' + p.to + routeNote + delayNote + ' · ' + (p.bus ? '버스 ' + p.bus.departure + '분' : '연결편 재계산 필요')) : (s.reason || '출발 섬과 귀환 항구를 선택하세요.'));
     if (s.status === RETURN_STATUS.IDLE || s.status === RETURN_STATUS.SELECTING) {
       for (const route of ROUTES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = route.name; b.style.cssText = 'text-align:left;padding:10px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#f8fafc';
@@ -112,7 +114,12 @@ export function mountIslandReturn({ G = window.__game, toast } = {}) {
     }
     if (s.status === RETURN_STATUS.BOARDING) button('여객선 승선', () => controller.depart(s.plan.departure), true);
     if (s.status === RETURN_STATUS.SAILING) button('항구 도착', () => { controller.arrive(s.plan.arrival, s.plan.delayMinutes); move(G, PORTS[s.plan.to], toast); }, true);
-    if (s.status === RETURN_STATUS.PORT_WALK) button('정류장까지 걷기', () => controller.reachStop(s.plan.arrival + s.plan.walkMinutes), true);
+    if (s.status === RETURN_STATUS.PORT_WALK) button('정류장까지 걷기', () => {
+      const port = PORTS[s.plan.to];
+      const next = controller.reachStop(s.plan.arrival + s.plan.walkMinutes);
+      move(G, port?.stop || port, toast);
+      return next;
+    }, true);
     if (s.status === RETURN_STATUS.BUS_WAIT) button('연계버스 탑승', () => controller.boardBus(s.plan.bus.at), true);
     if (s.status === RETURN_STATUS.BUS_RIDE) button('귀환 완료', () => { controller.complete(s.now + s.plan.bus.rideMinutes); toast?.('연계버스 여정을 마쳤습니다.'); }, true);
     if (s.status === RETURN_STATUS.INTERRUPTED) {
