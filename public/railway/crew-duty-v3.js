@@ -126,10 +126,10 @@ export function start() {
   game.interact.register({ near(x, z, out) {
     for (const {station, px, pz} of desks) {
       const distance = Math.hypot(x - px, z - pz);
-      if (distance < 52) out.push({ kind: 'railway-crew-duty-v2', placeId: `railway-v2-${station.id}`, x: px, z: pz, r: 52,
+      if (distance < 52) out.push({ kind: 'railway-crew-duty-v3', placeId: `railway-v3-${station.id}`, x: px, z: pz, r: 52,
         d: distance, icon: '🚆', label: text('승무 교대실', 'Crew change room'), run: () => open(station) });
     }
   }});
-  game.railwayCrewDutyV2 = { get state() { return state; }, stationAt, evaluation, reset() { state = freshState(); save(); } };
+  game.railwayCrewDutyV3 = { get state() { return state; }, stationAt, evaluation, reset() { state = freshState(); save(); } };
   return true;
 }

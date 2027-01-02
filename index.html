@@ -121,16 +121,23 @@
       }, true);
     } catch {} })();
 
-    // 저장소가 차단된 탭에서도 동작한다. 설정에서 고른 한 번의 이동만 허용하고 새로고침에는 쓰지 않는다.
+    // 저장소가 차단된 탭에서도 동작한다. 누른 링크나 고른 설정으로 한 번만 이동한다.
     (() => {
       const W = window, D = document;
       const playing = () => W.__game?.st?.pos && D.getElementById('loading')?.style.display === 'none';
-      let until = 0;
-      W.__koopGo = () => { until = Date.now() + 2000; };
+      let until = 0, link = '';
+      // WebKit can mark a scripted reload after a tap as userInitiated and a real link as the opposite.
+      // Its link navigation can also arrive after a zero delay timer. Remember only the tapped address.
+      if (W.navigation) addEventListener('click', e => {
+        const a = e.isTrusted && e.target?.closest?.('a[href],area[href]');
+        if (!a || a.href === W.location.href || a.target === '_blank' || a.hasAttribute('download')) return;
+        link = a.href; until = Date.now() + 1000;
+      }, true);
+      W.__koopGo = () => { link = ''; until = Date.now() + 2000; };
       W.navigation?.addEventListener('navigate', e => {
-        if (!e.cancelable || e.userInitiated || e.hashChange || e.downloadRequest != null || e.destination.sameDocument || e.navigationType === 'traverse') return;
-        const chosen = e.navigationType !== 'reload' && Date.now() < until;
-        until = 0;
+        if (!e.cancelable || e.hashChange || e.downloadRequest != null || e.destination.sameDocument || e.navigationType === 'traverse') return;
+        const chosen = e.navigationType !== 'reload' && Date.now() < until && (!link || link === e.destination.url);
+        until = 0; link = '';
         if (chosen || !playing()) return;
         e.preventDefault();
         W.__koopEnd?.('reload-blocked');
@@ -1412,7 +1419,7 @@
     // 프레임 코드, 타이머 없음. 아래 기능 스크립트들보다 먼저 키 듣기를 걸어야 그쪽이 키를 가로채도 기록된다.
     (function () {
       const K = 'seoulworld-rpg.god.v1'; let s = {}; try { s = JSON.parse(localStorage.getItem(K) || '{}') || {}; } catch {} s.a ||= {}; s.a.possess ||= 1;
-      const sv = () => { try { localStorage.setItem(K, JSON.stringify(s)); } catch {} };
+      const sv = () => { try { localStorage.setItem(K, JSON.stringify(s)); return true; } catch { return false; } };
       let m = null; const load = () => (m ||= import(new URL('god/god.js', document.baseURI).href));
       const hit = id => { if (s.a[id] || !(window.__game && window.__game.st)) return; s.a[id] = Date.now(); sv(); load().then(g => g.wake(id)).catch(() => {}); };
       // 지난번에 놀던 때(이번 접속이 자리 기록을 덮어쓰기 전에 읽는다): 다시 온 사람의 소식 카드 (public/god/day.js)
@@ -1579,15 +1586,6 @@
         if (document.getElementById('loading')?.style.display !== 'none') return;
         clearInterval(keep); setTimeout(() => import(new URL('lib/keep-files.js', document.baseURI).href).then(m => m.start()).catch(() => {}), 3e4);
       }, 5e3);
-    })();
-  </script>
-
-  <script>
-    // KW24 railway crew-duty v2: load the regional job only after the world is interactive.
-    (function () {
-      let loaded = false;
-      const load = () => { if (loaded) return; loaded = true; import(new URL('railway/crew-duty-v2.js', document.baseURI).href).then(m => m.start()).catch(e => console.warn('[railway-crew-duty-v2]', e)); };
-      (function wait(n) { const game = window.__game; if (game?.st?.pos && game?.interact) load(); else if (n < 240) setTimeout(() => wait(n + 1), 1500); })(0);
     })();
   </script>
 </body>

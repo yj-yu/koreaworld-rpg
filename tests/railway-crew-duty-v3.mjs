@@ -14,7 +14,7 @@ for (const ticket of expected) state = reduce(state, ACTIONS.CHECK_TICKET, { tic
 assert.equal(state.phase, 'service-check');
 assert.equal(state.checked, 9);
 assert.equal(state.correctChecks, 9);
-for (const destination of ['transfer', 'board', 'board', 'transfer', 'board', 'board', 'board', 'transfer', 'transfer']) state = reduce(state, ACTIONS.GUIDE, { destination });
+for (const destination of ['board', 'board', 'board', 'transfer', 'board', 'board', 'board', 'board', 'board']) state = reduce(state, ACTIONS.GUIDE, { destination });
 assert.equal(state.guided, 9);
 assert.equal(state.correctGuidance, 7);
 assert.equal(state.segmentHandoffs, 3);
