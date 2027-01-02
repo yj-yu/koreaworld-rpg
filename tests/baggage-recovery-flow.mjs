@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { BAGGAGE_DELAY_NOTICE_MS } from '../public/airports/baggage-recovery-flow.js';
 import { createBaggageRecovery } from '../public/airports/baggage-recovery.js';
 import { baggageHandoffTarget, baggageLocationLabel, createBaggageRecoveryFlow } from '../public/airports/baggage-recovery-flow.js';
 
@@ -45,7 +46,7 @@ assert.equal(delayed.step, 'waiting');
 assert.equal(delayed.notice.reason, 'belt-transfer');
 const wait = restoredFlow.choose('KW12-SEOUL-01', 'wait');
 assert.equal(wait.step, 'waiting');
-now = 2000;
+now = 1000 + BAGGAGE_DELAY_NOTICE_MS;
 const blocked = restoredFlow.choose('KW12-SEOUL-01', 'owner', { ownerId: 'player', location: 'baggage-desk' });
 assert.equal(blocked.reason, 'stale-request');
 assert.equal(restoredFlow.revisit('KW12-SEOUL-01').step, 'choice');

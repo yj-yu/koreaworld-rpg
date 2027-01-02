@@ -199,6 +199,8 @@ export function createBaggageRecoveryFlow({
         notice: after.notice,
         location: after.location,
         record: after.record,
+        notifications: after.notifications,
+        remainingMs: after.remainingMs,
       });
     }
 
@@ -224,6 +226,8 @@ export function createBaggageRecoveryFlow({
         notice: after.notice,
         location: after.location,
         record: after.record,
+        notifications: after.notifications,
+        remainingMs: after.remainingMs,
       });
     }
 
@@ -244,6 +248,8 @@ export function createBaggageRecoveryFlow({
         location: after.location,
         notice: after.notice,
         record: after.record,
+        notifications: after.notifications,
+        remainingMs: after.remainingMs,
       });
     }
 
