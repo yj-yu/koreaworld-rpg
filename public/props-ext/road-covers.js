@@ -18,7 +18,7 @@
 // Yellow carpets (옐로카펫, 2026-12-26), kind 8: the waiting place at a crossing near a school painted yellow, wide at the kerb and narrower behind,
 //   so that drivers see a child from far (mediahub.seoul.go.kr/archives/978318). Seoul laid some 100 a year from 2016 and 90 in 2025
 //   (archives/2013448). The real ones go up a wall behind, where there is a blank one; here only the floor is drawn (simplification). Which
-//   crossings have one is not public: CARPET_SHARE of those in the school zones (public/data/school-zones.json). Share and size are estimates.
+//   crossings have one is not public: CARPET_SHARE of those in the school zones (public/lib/school-zones.js: Seoul and, once the player is there, the rest of the country). Share and size are estimates.
 const R = 220, RLOW = 140, MAX = 4500, BMAX = 1200, GRATE = 25, HOLE = 45;
 const forceLow = new URLSearchParams(globalThis.location?.search).get('lowspec') === '1';
 export const hash = (a, b) => { let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -30,6 +30,7 @@ import { attachLevels } from '../app-ext/prop-levels.js';
 import { createLanePosts } from './lane-posts.js';
 import { wearProp } from '../app-ext/prop-wear.js';
 import { nextTurn } from '../lib/build-turn.js';
+import { watchZones, zonesNear } from '../lib/school-zones.js';
 const inZone = (z, x, y) => { const dx = x - z[0], dy = y - z[1]; return Math.abs(dx * z[2] + dy * z[3]) < z[4] && Math.abs(-dx * z[3] + dy * z[2]) < z[5]; };
 
 // What the street light adds to a flat thing on the road after dark, the same as road.4.1.glsl gives the asphalt and its paint: a flat lift
@@ -171,7 +172,8 @@ export function coverSpots(w, seed) {
 export function createRoadCovers({ THREE }, scene) {
   const G = () => globalThis.__game, per = new Map(), o3 = new THREE.Object3D();
   let mesh = null, bol = null, levels = null, posts = null, key = '', dead = 0, EX = null, zones = null;
-  fetch(new URL('data/school-zones.json', document.baseURI)).then(r => r.json()).then(a => { zones = a; }, () => { zones = []; });
+  // Seoul first, the rest of the country once the player is there (lib/school-zones.js): chunks are computed again with the longer list
+  const unwatch = watchZones(a => { zones = a; per.clear(); key = ''; });
   // subway exit points (public/data/subway-stations.json): a guide strip stops short of an exit structure (its walls are not solid colliders)
   fetch(new URL('data/subway-stations.json', document.baseURI)).then(r => r.json()).then(j => {
     const o = G()?.manifest?.origin || { lat: 37.5665, lon: 126.978, kx: 88237.38, kz: 110950 }, M = new Map();
@@ -254,7 +256,7 @@ export function createRoadCovers({ THREE }, scene) {
     // tactile paving at both ends of every drawn zebra in this chunk
     const pk = coll.hasRoad?.(tx, tz);
     if (pk) {
-      const paved = pavedBy(coll);
+      const paved = pavedBy(coll), near = zonesNear(zones, tx * 500 + 250, tz * 500 + 250, 650); // zones that can reach into this chunk (none is longer than 210 m from its centre)
       const bars = (yield* paintedCrossings(pk)) || [];
       // a street with a median has one zebra for each carriageway: together they are the road that counts
       const wide = p => p.w * 2 >= LAMP_ROAD || bars.some(q => q !== p && (p.w + q.w) * 2 >= LAMP_ROAD && Math.abs(p.ux * q.ux + p.uz * q.uz) > .95
@@ -262,7 +264,7 @@ export function createRoadCovers({ THREE }, scene) {
       for (const bar of bars) for (const dir of (yield, [-1, 1])) for (const [x, z, y, yaw, kind, a, b] of tactileEnd(bar, dir, paved, (x, z) => !coll.hits?.({ x, z }, .45) && !nearExit(x, z)) || []) {
         if (x < tx * 500 || x >= tx * 500 + 500 || z < tz * 500 || z >= tz * 500 + 500) continue;
         out.push([x, y + .012, z, yaw, kind, a, b]);
-        if (kind === 3 && hash(Math.round(bar.x), Math.round(bar.z) + 5) < CARPET_SHARE && zones.some(q => inZone(q, bar.x, bar.z)) && !(g.busStops?.stops || []).some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < 49)) { const c = carpet([x, z, y, yaw, kind, a, b], paved); if (c) out.push(c); }
+        if (kind === 3 && hash(Math.round(bar.x), Math.round(bar.z) + 5) < CARPET_SHARE && near.some(q => inZone(q, bar.x, bar.z)) && !(g.busStops?.stops || []).some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < 49)) { const c = carpet([x, z, y, yaw, kind, a, b], paved); if (c) out.push(c); }
         if (kind === 3 && wide(bar)) {
           const [lx, lz, , la, lb] = groundLamp([x, z, y, yaw, kind, a, b]), ly = paved(lx, lz);
           if (ly != null && Math.abs(ly - y) < .1) out.push([lx, Math.max(ly, y) + .014, lz, yaw, 5, la, lb, bar]);
@@ -508,6 +510,6 @@ totalEmissiveRadiance += vK > 2.5 ? ${GROUND_NIGHT('c')} : uFill * (min(c / .17,
   }, 1000);
   return {
     get count() { return mesh ? mesh.count : 0; },
-    dispose() { dead = 1; clearInterval(tick); if (scene.userData.roadCoverRows === chunkCovers) delete scene.userData.roadCoverRows; levels?.dispose(); posts?.dispose(); if (bol) { bol.removeFromParent(); bol.geometry.dispose(); bol.material.dispose(); } if (mesh) { mesh.removeFromParent(); uWord.value?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
+    dispose() { dead = 1; unwatch(); clearInterval(tick); if (scene.userData.roadCoverRows === chunkCovers) delete scene.userData.roadCoverRows; levels?.dispose(); posts?.dispose(); if (bol) { bol.removeFromParent(); bol.geometry.dispose(); bol.material.dispose(); } if (mesh) { mesh.removeFromParent(); uWord.value?.dispose(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose?.(); } },
   };
 }
