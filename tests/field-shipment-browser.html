@@ -15,6 +15,7 @@ const wait = () => new Promise(resolve => setTimeout(resolve, 20));
 
 try {
   localStorage.clear();
+  globalThis.__game = {};
   const shipment = createFieldShipment({ toast: message => { result.dataset.toast = message; } });
   shipment.setPlan(plan);
   shipment.setInventory([{ id: 'cabbage', name: '배추', unit: '상자', available: 10, unitPrice: 9000 }]);
@@ -25,6 +26,13 @@ try {
   document.querySelector('[data-field="qty"]').value = '2';
   click('[data-action="reserve"]'); await wait();
   ids.push(Object.keys(shipment.snapshot().shipments).find(x => !ids.includes(x)));
+  const cancelledId = shipment.book.reserve({ marketId: 'm-05', cropId: 'cabbage', quantity: 3 }).id;
+  await wait();
+  document.querySelector(`[data-field="deliver-${cancelledId}"]`).value = '1';
+  click(`[data-action="deliver"][data-id="${cancelledId}"]`); await wait();
+  document.querySelector(`[data-field="reassign-${cancelledId}"]`).value = 'm-10';
+  click(`[data-action="reassign"][data-id="${cancelledId}"]`); await wait();
+  click(`[data-action="cancel"][data-id="${cancelledId}"]`); await wait();
   for (const id of ids) {
     document.querySelector(`[data-field="deliver-${id}"]`).value = '2';
     click(`[data-action="deliver"][data-id="${id}"]`); await wait();
@@ -36,9 +44,11 @@ try {
   click('[data-action="settle-market"]'); await wait();
   const settled = shipment.snapshot();
   if (settled.cash !== 36000 || ids.some(id => settled.shipments[id].status !== 'settled')) throw Error('bulk settlement did not reach saved game state');
+  if (settled.shipments[cancelledId].status !== 'cancelled' || shipment.book.listInventory()[0].available !== 5) throw Error('cancel/reassignment did not return the remaining inventory');
+  if (!globalThis.__game.fieldShipmentSummary || globalThis.__game.fieldCash !== 36000 || globalThis.__game.fieldShipmentLedger.length < 7) throw Error('game economy bridge was not updated');
   click('[data-action="close"]'); shipment.open(); await wait();
   const reopened = shipment.snapshot();
-  if (reopened.cash !== 36000 || !document.querySelector('#koop-field-shipment') || shipment.book.getSettlementSummary().deliveredUnsettledQuantity !== 0) throw Error('re-entry lost shipment ledger');
+  if (reopened.cash !== 36000 || !document.querySelector('#koop-field-shipment') || shipment.book.getSettlementSummary().deliveredUnsettledQuantity !== 0 || reopened.shipments[cancelledId].status !== 'cancelled') throw Error('re-entry lost shipment ledger');
   result.textContent = JSON.stringify({ ok: true, cash: reopened.cash, status: ids.every(id => reopened.shipments[id].status === 'settled') ? 'settled' : 'unexpected', inventory: shipment.book.getConservationReport() });
 } catch (error) {
   result.textContent = JSON.stringify({ ok: false, error: error.message });
