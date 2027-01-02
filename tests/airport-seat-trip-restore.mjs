@@ -28,6 +28,7 @@ const blocked={airTrip:{flightKey:key,seat:'14A'},tpFrom:1,airCrew:{
 const fallback=passengerTrip(blocked,from,terminal,run,noop,time);
 assert.notEqual(fallback.seats.mine.label,'14A');
 assert.equal(blocked.airTrip.seat,fallback.seats.mine.label);
+assert.equal(blocked.airTrip.companion,fallback.seats.companion?.label??null);
 assert.equal(fallback.seats.busy(fallback.seats.mine),false);
 fallback.seats.close();
 

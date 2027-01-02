@@ -522,7 +522,16 @@ export function boarding(field,stands,ready,detach,time=clock) {
     // Hub belts use the original ticket. A regional walk retains just
     // the claim number, or true for older tickets without a number.
     if(regional&&trip?.bag==='sent')claimTag=trip.tag||true;
-    if(regional)st.airTrip=null;
+    if(regional){
+      st.airRecord={
+        flightKey:trip?.flightKey??null,
+        seat:trip?.seat??row?.label??null,
+        companion:trip?.companion??null,
+        companionPolicy:trip?.companionPolicy??null,
+        arrived:true
+      };
+      st.airTrip=null;
+    }
     if(row){
       toast(sign(claimTag?'통로를 따라 앞으로 이동하세요. 부친 가방은 1층 중앙 벨트에서 찾으세요.':'도착했습니다. 통로를 따라 기내 앞쪽으로 이동하세요.'));
       return;
