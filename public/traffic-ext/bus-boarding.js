@@ -72,10 +72,16 @@ export function createBusBoarding(c) {
   const { st } = c, fleet = () => c.fleet(), P = st.pos, G = () => globalThis.__game, now = c.now;
   const storage = globalThis.localStorage;
   const recovery = createCoachRecovery({ now, read: key => storage?.getItem?.(key), write: (key, value) => storage?.setItem?.(key, value), remove: key => storage?.removeItem?.(key) });
-  const recoveryDue = e => c.service?.()?.due?.(e, fleet(), 4)?.map(d => ({
-    bus: d.bus && retryId(d.bus), target: c.service?.()?.wish, min: d.min,
-    available: !!d.bus,
-  })) || [];
+  const recoveryDue = e => {
+    const S = c.service?.();
+    const rows = S?.due?.(e, fleet(), 4)?.map(d => ({
+      bus: d.bus && retryId(d.bus), target: S.wish, min: d.min,
+      available: !!d.bus,
+    })) || [];
+    // The same filtered board feeds both the HUD and the modal. A quarantined
+    // departure must never be rendered as an actionable replacement.
+    return recovery.alternatives(rows, { stop: e?.sn || e?.id, target: S?.wish });
+  };
   // 막대 글자는 채운 한국어로 두면 i18n이 화면에서 바꾼다. 번호 없는 버스(노선 추정)는 앞의 문구를 쓴다
   const tr = s => globalThis.__i18n?.tr?.(s) ?? s;
   // 번호가 '서초09', 'N37', 'M5107'이면 채운 뒤에는 못 옮긴다. 틀을 먼저 번역하고 채운다
