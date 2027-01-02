@@ -37,6 +37,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
       transferTo: transferValid ? state.transfer.to : '',
       transferStartedAt: transferValid ? state.transfer.at : null,
       transferExpiresAt: transferValid ? state.transfer.at + TRANSFER_WINDOW_MIN * 60000 : null,
+      transferRemainingMin: transferValid ? Math.max(0, Math.ceil((state.transfer.at + TRANSFER_WINDOW_MIN * 60000 - at) / 60000)) : 0,
       active: state.active ? {
         id: state.active.id,
         route: state.active.route,
@@ -45,6 +46,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
         charged: state.active.charged,
         transfer: state.active.transfer,
         at: state.active.at,
+        boardedAt: state.active.at,
       } : null,
       // The UI receives copies so an old render cannot mutate the ledger.
       ledger: state.ledger.slice(0, 8).map(r => ({ ...r })),
@@ -59,6 +61,12 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     return state.balance;
   };
   const bindWallet = adapter => { wallet = adapter || null; return api; };
+  const refreshWallet = async () => {
+    if (!wallet) return state.balance;
+    const balance = await walletBalance();
+    persist();
+    return balance;
+  };
   const clearExpired = at => {
     if (state.transfer && at - state.transfer.at > TRANSFER_WINDOW_MIN * 60000) state.transfer = null;
   };
@@ -160,6 +168,6 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     persist();
     return { ok: true, refunded: last.charged, balance: state.balance };
   };
-  const api = { snapshot, quote, board, boardWallet, alight, cancel, cancelWallet, refundLast, refundLastWallet, bindWallet, transferWindow: TRANSFER_WINDOW_MIN };
+  const api = { snapshot, quote, board, boardWallet, alight, cancel, cancelWallet, refundLast, refundLastWallet, bindWallet, refreshWallet, transferWindow: TRANSFER_WINDOW_MIN };
   return api;
 }

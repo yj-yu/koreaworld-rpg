@@ -48,13 +48,16 @@ export function history(ui, pack, settlement) {
       won(row.charged) + (row.refunded ? ' · ' + t('fareReturned') + ' ' + won(row.refunded) : '')) +
     m(esc(row.from) + ' → ' + esc(row.to) + ' · ' + fareStatus(row) +
       (row.alightAt ? ' · ' + t('fareAlighted') + ' ' + new Date(row.alightAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') +
-      (row.transferExpiresAt ? ' · ' + t('fareExpires') + ' ' + new Date(row.transferExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''))
+      (row.transferExpiresAt ? ' · ' + t('fareExpires') + ' ' + new Date(row.transferExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') +
+      (row.canceledAt ? ' · ' + t('fareCanceledAt') + ' ' + new Date(row.canceledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''))
   ).join('<hr>') : note(t('fareHistoryEmpty'));
   const fareWallet = money ? card(t('fareLedger'),
     arr(t('balance'), won(money.balance)) +
     (money.transfer ? arr(t('transferValid'), esc(money.transferTo) + ' · ' + t('fareExpires') + ' ' +
       new Date(money.transferExpiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '') +
-    (money.active ? arr(t('fareActive'), esc(money.active.route) + ' · ' + won(money.active.charged)) : '') +
+    (money.active ? arr(t('fareActive'), esc(money.active.route) + ' · ' + won(money.active.charged) +
+      ' · ' + t('fareBoarded') + ' ' + new Date(money.active.boardedAt || money.active.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '') +
+    (money.transfer ? note(t('fareRemaining') + ': ' + money.transferRemainingMin + '분') : '') +
     fareRows
   ) : '';
   const recent = trips.map(r => arr('<span style="overflow-wrap:anywhere">' + place(r.region) + ' ' +

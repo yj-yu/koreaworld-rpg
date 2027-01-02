@@ -148,3 +148,46 @@ test('cancel receipt records a terminal event without leaving a transfer window'
   assert.equal(row.transferExpiresAt, null);
   assert.equal(s.snapshot().transfer, false);
 });
+
+test('refreshWallet replaces a stale local balance before the phone home screen renders', async () => {
+  const sv = { airportBusSettlement: { version: 1, balance: 50000, ledger: [], transfer: null, active: null } };
+  let won = 32100;
+  const s = createAirportBusSettlement(sv, null, () => 8000000).bindWallet({
+    async balance() { return won; },
+    async charge(n) { won -= n; },
+    async refund(n) { won += n; },
+  });
+  assert.equal(await s.refreshWallet(), 32100);
+  assert.equal(s.snapshot().balance, 32100);
+});
+
+test('snapshot exposes a bounded transfer countdown and clears it after expiry', () => {
+  const sv = {};
+  let now = 9000000;
+  const s = createAirportBusSettlement(sv, null, () => now);
+  s.board({ route, from: route.from, to: route.to, air: { fare: () => 9000 }, at: now });
+  s.alight({ to: route.to, at: now });
+  now += 31 * 60000;
+  assert.equal(s.snapshot().transferRemainingMin, 59);
+  now += 60 * 60000;
+  assert.equal(s.snapshot().transferRemainingMin, 0);
+  assert.equal(s.snapshot().transfer, false);
+});
+
+test('zero-fare transfer cancellation leaves the real wallet untouched', async () => {
+  const sv = {}, now = 10000000;
+  let won = 22000, refunds = 0;
+  const wallet = {
+    async balance() { return won; },
+    async charge(n) { won -= n; },
+    async refund(n) { refunds++; won += n; },
+  };
+  const s = createAirportBusSettlement(sv, null, () => now).bindWallet(wallet);
+  await s.boardWallet({ route, from: route.from, to: route.to, air: { fare: () => 9000 }, at: now });
+  s.alight({ to: route.to, at: now });
+  const free = await s.boardWallet({ route, from: route.to, to: '구미', air: { fare: () => 8000 }, at: now + 1000 });
+  assert.equal(free.charged, 0);
+  await s.cancelWallet({ at: now + 2000 });
+  assert.equal(won, 13000);
+  assert.equal(refunds, 0);
+});

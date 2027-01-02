@@ -114,6 +114,10 @@ const labels = {
   fareRefunded: '반환',
   fareReturned: '반환액',
   fareExpires: '만료',
+  fareRemaining: '환승 잔여',
+  fareBoarded: '승차',
+  fareAlighted: '하차',
+  fareCanceledAt: '취소 시각',
   fareActive: '처리 중인 승차',
 };
 

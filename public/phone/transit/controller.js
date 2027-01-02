@@ -120,7 +120,8 @@ export function createRegional(ui) {
   const onDay = () => { if (stale()) redraw(); };
   globalThis.addEventListener?.('koop:gameday', onDay);
 
-  function reload() {
+  async function reload() {
+    await settlement.refreshWallet();
     const pos = { x: P.x, z: P.z };
     state.regions = null;
     return fetchArea(async (get, signal) => {
