@@ -419,7 +419,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const onWalk = (person, mv) => {
     // The vehicle interaction can still call this delegate after parking
     // or returning the bike. A fall keeps the pass bound until recovery.
-    if (st.parkBike !== parkBike) return;
+    if (!currentPark || st.parkBike !== currentPark) return;
     if (fallenBike) {
       const b = fallenBike, dt = st.bikeDt || 1/60, p = bikeM.position;
       b.time += dt;
@@ -442,15 +442,21 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   };
   // The rental belongs to the player. Only bind a rider while pedalling.
   // A parked pass stores one timestamp, so reloading needs no ticking clock.
+  let currentPark;
   const bikeOn = on => {
     fallenBike = null;
     if (bikeM) bikeM.rotation.z = 0;
     if (on) {
-      st.bike = true; st.onWalk = onWalk; st.parkBike = parkBike;
+      // A pending entrance may own a previous rental. Even resuming the
+      // same pass starts a new ride, so old park actions must expire.
+      const park = () => st.parkBike === park && parkBike();
+      currentPark = park;
+      st.bike = true; st.onWalk = onWalk; st.parkBike = park;
       (bikeM ||= mkBike()).visible = true;
     } else {
       if (st.onWalk === onWalk) st.onWalk = null;
-      if (st.parkBike === parkBike) { st.bike = false; st.parkBike = null; }
+      if (currentPark && st.parkBike === currentPark) { st.bike = false; st.parkBike = null; }
+      currentPark = null;
       leaveSaddle();
       if (bikeM) bikeM.visible = false;
     }

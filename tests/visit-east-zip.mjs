@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { decodeDemPatches, patchHeight } from '../src/dem-patches.js';
 import { decodeTerrainOverview } from '../src/chunk-format.js';
 import { sampleTri } from '../src/streamer.js';
+import { interruptVisitors } from '../public/lib/visitor.js';
 import { GAP } from '../public/visit/east/zip/build.js';
 import { visit, onRoad } from './helpers/east-world.mjs';
 import { EAST } from '../public/visit/east/list.js';
@@ -190,6 +191,11 @@ assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
     await first().run();
     assert.match(w.said.at(-1), /5,000원.*생활/);
     assert.equal(w.P.rider, null);
+    let paidWith;
+    w.G.ensureQuests = async () => ({ stats: () => ({ won: 100000 }), addWon(n, opts) { paidWith = opts; return false; } });
+    await first().run();
+    assert.ok(paidWith?.requireSave, 'do not issue a ticket for an unsaved fare');
+    assert.equal(w.P.rider, null);
     w.G.ensureQuests = async () => { throw Error('wallet unavailable'); };
     await first().run();
     assert.match(w.said.at(-1), /결제.*다시/);
@@ -224,6 +230,34 @@ assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
   assert.equal(w.won, before - R.PRICE); assert.equal(w.xp, points);
   w.go(px, pz); await returnOffer.run(); assert.equal(returns, 3, 'the return is not reusable');
   delete w.G.teleport;
+  // A failed ride has already earned a refund. A different trip must
+  // neither cancel that credit nor carry an old seat or XP with it.
+  for (const change of ['travel', 'subway', 'loaded']) {
+    let resolve, reads = 0, credits = 0;
+    let receipt;
+    const wallet = { addWon(n, opts) { receipt = opts; w.won += n; credits++; return true; } };
+    restored(); await first().run(); sit(7);
+    w.G.ensureQuests = () => { reads++; return new Promise(done => { resolve = done; }); };
+    if (change === 'loaded') {
+      w.G.made = k => k === 'quests';
+      w.G.quests = wallet;
+    }
+    w.G.heightAt = overview; sit(.6);
+    assert.equal(w.G.st.seat, null);
+    if (change === 'loaded') {
+      assert.equal(reads, 0, 'use the open wallet before another body can take over');
+      delete w.G.made; delete w.G.quests;
+    } else {
+      assert.equal(w.won, before - 2 * R.PRICE);
+      if (change === 'travel') w.G.st.tpFrom = [];
+      else interruptVisitors(w.G.st);
+      resolve(wallet); await Promise.resolve();
+    }
+    assert.equal(credits, 1, 'return the fare to the same visitor after ' + change);
+    assert.ok(receipt?.requireSave && receipt.refundTo === 'me', 'recheck the payer against shared storage');
+    assert.equal(w.won, before - R.PRICE);
+    assert.equal(w.xp, points);
+  }
   // A different body cannot collect a delayed refund.
   restored(); await first().run(); sit(7);
   let finish;

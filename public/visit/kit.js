@@ -1,6 +1,6 @@
 // What the modules of this folder share: map to world, one merged mesh from simple shapes, people, money, words, saved progress.
 import { gameNow } from '../lib/game-day.js';
-import { samePlayer, visitor } from '../lib/visitor.js';
+import { samePlayer, visitor, withPassLock } from '../lib/visitor.js';
 import { loadPerson, releaseCitizen, keepDoing } from '../npc/citizen-double.js';
 
 import { xz } from './places.js';
@@ -49,7 +49,9 @@ export function makeKit({ THREE, scene, place }) {
   const K = {
     THREE, scene, place, G, xz, signal: visit.signal, shapes: () => shapes(THREE), keepDoing,
     L: (s, slots) => { let t = globalThis.__i18n?.tr?.(s) ?? s; for (const k in slots || {}) t = t.replaceAll('{' + k + '}', slots[k]); return t; },
-    say: (s, slots) => !visit.signal.aborted && G().toast?.(K.L(s, slots)),
+    // Holding a direction several seconds after launch is no longer a
+    // button press. Let an activity identify its next input or result.
+    say: (s, slots, reply) => !visit.signal.aborted && G().toast?.(K.L(s, slots), reply === true),
     /** adds to the world and gives it back in clear() */
     show(o) { scene.add(o); made.push(o); return o; },
     drop(o) { o.removeFromParent(); o.traverse?.(q => { q.geometry?.dispose(); for (const m of [q.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); const i = made.indexOf(o); if (i >= 0) made.splice(i, 1); },
@@ -60,18 +62,38 @@ export function makeKit({ THREE, scene, place }) {
     onFoot: () => { const { st, traffic, interact } = G(); return st.mode === 'walk' && !st.metro && !st.seat && !st.home?.active && !traffic?.riding && !interact?.inside; },
     /** False means nothing taken. An optional decline handler gets
      * the shortfall, or null if payment itself was unavailable. */
-    async pay(won, valid, decline, issue) {
+    async pay(won, valid, decline, issue, pass) {
       if (visit.signal.aborted) return false;
       const current = visitor(K);
       const q = await G().ensureQuests?.().catch(() => null);
       if (!current()) return false;
+      if (pass && q?.payPass) {
+        let started = false;
+        const settle = () => {
+          started = true;
+          if (!current()) return false;
+          const result = q.payPass(won, pass, valid);
+          if (result !== true) { decline?.(result); return false; }
+          pass.bindWallet(q);
+          issue?.();
+          return true;
+        };
+        try { return await withPassLock(settle); }
+        catch (error) {
+          // A private context may expose locks but deny the request.
+          // Do not retry a checkout that has already started.
+          if (started) throw error;
+          decline?.(null);
+          return false;
+        }
+      }
       const balance = q?.addWon && q.stats?.()?.won;
       if (Number.isFinite(balance) && Number.isFinite(won) && won >= 0) {
         if (balance < won) { decline?.(won - balance); return false; }
         // A boarding check can park a rental. Only run it for a payable fare.
         if (valid && !valid()) return false;
         // Do not yield to a save or citizen switch between debit and delivery.
-        if (q.addWon(-won) !== false) { issue?.(); return true; }
+        if (q.addWon(-won, { requireSave: won > 0 }) !== false) { issue?.(); return true; }
       }
       decline?.(null);
       return false;

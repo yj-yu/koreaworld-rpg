@@ -91,13 +91,16 @@ export function createSurfer(sea, u, v, B = BOARD) {
       // Settle onto the face over one pop-up, preserving the board's position and heading at the catch.
       const r = s.ride, f = min(1, (r.t + dt) / B.pop), k = 1 - f * f * (3 - 2 * f);
       const u = w.u - 1.6 + k * r.takeoff, along = speed(w.u) * tan(s.trim) * (s.stand >= 1 ? 1.5 : 1);
-      s.sp = hypot(dt > 0 ? (s.u - u) / dt : 0, along);
+      // A shoreward ride can reach the end of the playable beach. Count
+      // the board's actual displacement, including the last partial step.
+      const oldU = s.u, oldV = s.v;
       s.u = u; s.v += along * dt; s.a = PI + s.trim + k * r.heading;
+      edge();
+      s.sp = dt > 0 ? hypot(s.u - oldU, s.v - oldV) / dt : 0;
       r.t += dt; r.far += s.sp * dt; if (!foam) r.clean += dt; if (s.stand >= 1) r.stood += dt;
       // the foam takes a standing rider who is still across the wave; a wave that is not steep any more lets the board go; it is spent in the shallows
       if (!foam && sea.high(w, s.v) < .4 * BREAK * depth(s.u) || sea.high(w, s.v) < .12 || !sea.waves.includes(w)) return end('shoulder');
       if (depth(s.u) < B.shallow) return end('beach');
-      return edge();
     },
   };
   function meet(w) {

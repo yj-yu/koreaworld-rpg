@@ -36,6 +36,21 @@ for (const H of [.6, 1, 1.6]) {
   const { s, notes } = session(H); assert.equal(s.mode, 'out', `H ${H}: back on the beach`); assert.ok(notes.includes('caught') && notes.at(-1) === 'beach', notes.join(' ')); const r = s.last;
   assert.ok(r.stood > 8 && r.far > 40 && r.far < 260 && r.t > 10 && r.t < 60, JSON.stringify(r)); assert.ok(r.clean > 2, 'some of it on the open face'); assert.ok(r.far / r.t > 2.5 && r.far / r.t < 9, `${(r.far / r.t).toFixed(1)} m/s`);
 }
+// Steering against either end of the beach cannot make a shorter wave beat the day's best.
+for (const dir of [-1, 1]) {
+  const sea = R.createSea(1, 1), s = R.createSurfer(sea, 7, dir * (R.WIDE - 1)), input = { dir };
+  let path = 0, reached = false;
+  for (let i = 0; i < 20 * 240 && !s.last; i++) {
+    const { u, v, mode } = s;
+    sea.step(.05); s.step(.05, ...bot(sea, s, input));
+    if (mode !== 'ride') continue;
+    reached ||= Math.abs(s.v) === R.WIDE;
+    path += Math.hypot(s.u - u, s.v - v);
+  }
+  assert.ok(reached && s.last, 'an actual wave reaches the edge');
+  assert.ok(Math.abs(path - s.last.far) < 1e-6, 'score only the path travelled');
+  assert.ok(Math.abs(s.v) <= R.WIDE, 'stay in bounds through dismount');
+}
 // lying down the wave still carries one in, straight and slower along the shore; without paddling nothing is caught and the foam pushes one back
 { const a = session(1, { prone: true }).s.last, b = session(1).s.last; assert.equal(a.stood, 0); assert.ok(a.far < b.far, `${a.far} ${b.far}`); const { s, notes } = session(1, { lazy: true }, 240); assert.equal(s.rides, 0); assert.ok(!notes.includes('caught')); }
 { const sea = R.createSea(1.2, 2), s = R.createSurfer(sea, 30, 0); let pushed = 0; for (let i = 0; i < 20 * 60; i++) { sea.step(.05); const u = s.u; s.step(.05, 0, 0, false); if (s.note === 'washed') pushed++; assert.ok(s.u <= u + 1e-9, 'never carried out to sea'); } assert.ok(pushed >= 2, 'broken waves wash over one who sits inside the break'); }
@@ -113,8 +128,15 @@ first().run(); const m = w.P.me; assert.ok(m && w.G.st.seat, 'on the board'); as
 assert.equal(w.P.destination(), null, 'stop guiding while riding');
 assert.equal(w.G.st.costume?.id, 'surf'); w.G.st.seat(.05); w.run(.05);
 assert.equal(w.G.st.seat.doing.sit, .3, 'seated while waiting for a set');
-const o = {}, play = secs => { for (let t = 0; t < secs && w.G.st.seat && m.mode !== 'ride'; t += .05) { const [steer, go] = bot(w.P.sea, m, o); w.G.keys = new Set([...(steer > 0 ? ['KeyA'] : steer < 0 ? ['KeyD'] : []), ...(go ? ['KeyW'] : [])]); w.G.st.seat(.05); w.run(.05); } };
-play(400); assert.equal(m.mode, 'ride', 'caught a wave'); assert.ok(/잡았습니다/.test(w.said.join(' '))); assert.equal(w.G.coverAt(w.pos.x, w.pos.z), 3, 'out on the sea');
+function play(m, secs = 400) {
+  const o = {};
+  for (let t = 0; t < secs && w.G.st.seat && m.mode !== 'ride'; t += .05) {
+    const [steer, go] = bot(w.P.sea, m, o);
+    w.G.keys = new Set([...(steer > 0 ? ['KeyA'] : steer < 0 ? ['KeyD'] : []), ...(go ? ['KeyW'] : [])]);
+    w.G.st.seat(.05); w.run(.05);
+  }
+}
+play(m); assert.equal(m.mode, 'ride', 'caught a wave'); assert.ok(/잡았습니다/.test(w.said.join(' '))); assert.equal(w.G.coverAt(w.pos.x, w.pos.z), 3, 'out on the sea');
 const act = w.G.st.seat.doing; assert.equal(act.sit, 0, 'no seated legs while lying down'); assert.equal(act.do, 'fly');
 w.G.keys = new Set(['KeyW']);
 for (let i = 0; i < 18; i++) {
@@ -136,10 +158,25 @@ for (const body of ['m', 'f']) {
 }
 w.G.keys = new Set(['KeyW']); for (let t = 0; t < 90 && w.G.st.seat; t += .05) { w.G.st.seat(.05); w.run(.05); } w.G.keys = new Set();
 assert.equal(w.G.st.seat, null, 'the ride ends on the beach'); assert.equal(w.P.me, null); assert.ok(m.last.stood > 3, 'stood up'); assert.ok(/서서 탔습니다|일어서서 파도를 탔습니다/.test(w.said.join(' ')), w.said.slice(-3).join(' | ')); assert.ok(/물가로 나왔습니다/.test(w.said.at(-1)));
+assert.ok(w.said.at(-1).includes(Math.round(m.last.stood * 10) / 10 + '초 서서'), w.said.at(-1));
 assert.ok(w.P.uv(w.pos.x, w.pos.z)[0] < 6, 'set down at the waterline'); assert.ok(w.mesh().skeleton.boneMatrices.every(Number.isFinite), 'bones');
 assert.notEqual(w.G.coverAt(w.pos.x, w.pos.z), 3, 'dismount on dry sand');
 assert.equal(first()?.icon, '🌊', 'immediately in range to paddle back out');
 assert.equal(w.G.st.costume, null, 'returns the suit with the board');
+// A late pop-up does not earn the first stand award, but still counts as a stand.
+{
+  first().run();
+  const short = w.P.me;
+  play(short);
+  for (let i = 0; i < 1500 && w.G.st.seat && short.mode === 'ride'; i++) {
+    w.G.keys = new Set(short.u <= 15.2 ? ['KeyW'] : []);
+    w.G.st.seat(.05); w.run(.05);
+  }
+  w.G.keys.clear();
+  assert.ok(short.last?.stood > 0 && short.last.stood <= 2 && !w.G.st.seat, JSON.stringify(short.last));
+  assert.match(w.said.at(-1), /잠깐.*2초/, w.said.at(-1));
+  assert.doesNotMatch(w.said.at(-1), /엎드린 채|첫 성공/);
+}
 // Part of the launch strip is already deep enough to swim on the return trip.
 {
   const { st } = w.G, swim = createSwim({ G: w.G, THREE: w.K.THREE });
@@ -268,6 +305,63 @@ first().run(); assert.match(w.said.at(-1), /빌려주지 않습니다/); assert.
   const other = w.P.me.a;
   hold('', 1); hold('KeyD', 3);
   assert.ok(w.P.me.a < other - .3, 'release and turn again to aim along the beach');
+  // Getting back onto the same board after a fall starts a new approach.
+  // Keep the day's rental and the touch controls from the app visit above.
+  {
+    w.P.ride.stop();
+    weather.liveData = { live: true, waveM: .6 };
+    // Test what the message gate actually admits. A held direction does
+    // not extend the 800 ms reply window from the tap at the kiosk.
+    const { createMessages } = await import('../public/ui/messages.js');
+    const { makeKit } = await import('../public/visit/kit.js');
+    const say = w.K.say, toast = w.G.toast, visible = [];
+    let ms = 0;
+    const messages = createMessages({ store: null, now: () => ms });
+    w.K.say = makeKit(w.K).say;
+    w.G.toast = (line, priority) => { if (messages.gate(line, priority, ms < 800)) visible.push(line); };
+    await goThing(w.G, name, pin);
+    await first().run();
+    const rider = w.P.me, lineup = R.breakAt(w.P.sea.H * 1.3) + 4;
+    assert.ok(rider && st.seat, 'relaunch at Jukdo from the touch app');
+    const cues = re => visible.filter(t => re.test(t)).length;
+    function until(done, ...keys) {
+      w.G.keys = new Set(keys);
+      for (let i = 0; i < 1600 && st.seat && !done(); i++) {
+        ms += 50;
+        st.seat(.05);
+        w.run(.05);
+      }
+      assert.ok(done(), 'reach the next surfing phase with the same rented board');
+    }
+    function approach(n) {
+      until(() => rider.u >= lineup, 'KeyW');
+      assert.equal(cues(/이제 스틱.*해변/), n, 'one turn cue per approach');
+      until(() => Math.cos(rider.a) < -.995, 'KeyA');
+      until(() => rider.standing, 'KeyW');
+      assert.equal(cues(/해변을 향했어요.*스틱/), n, 'one forward cue per turn');
+    }
+    approach(1);
+    until(() => rider.mode === 'swim', 'KeyW', 'KeyA');
+    assert.equal(rider.last.why, 'foam');
+    until(() => rider.mode === 'paddle', 'KeyW');
+    assert.equal(cues(/이제 스틱.*해변/), 1, 'do not ask a swimmer to steer');
+    approach(2);
+    until(() => rider.mode === 'out', 'KeyW');
+    assert.equal(rider.last.why, 'beach');
+    assert.equal(st.seat, null);
+    assert.equal(cues(/이제 스틱.*해변/), 2);
+    assert.equal(cues(/해변을 향했어요.*스틱/), 2);
+    assert.equal(cues(/위로 밀어 일어서고.*좌우/), 2);
+    // Touch toasts page one sentence at a time. Show this wave's distance
+    // immediately, beside the replay action which names the day's best.
+    const { pieces, plain } = await import('../public/ui/messages.js');
+    const [firstLine] = pieces(plain(visible.at(-1)), s => s.length <= 22);
+    assert.ok(firstLine.includes(Math.round(rider.last.far) + 'm'), firstLine);
+    assert.equal(w.won, cash - R.RENT, 'the second wave uses the same board');
+    w.K.say = say; w.G.toast = toast;
+    w.G.keys.clear();
+    weather.liveData = savedWaves;
+  }
   classList.contains = saved;
 }
 w.P.dispose(); assert.equal(w.shown.size, 0);
@@ -337,5 +431,101 @@ w.P.dispose(); assert.equal(w.shown.size, 0);
   onFoot.run(); assert.ok(!st.seat);
   assert.equal(walk.won, cash);
   P.dispose();
+}
+// Pass the instructions through the same filter as the game. Neither a
+// held stick nor WASD extends the ordinary 800 ms button reply window.
+{
+  const { makeKit } = await import('../public/visit/kit.js');
+  const { createMessages } = await import('../public/ui/messages.js');
+  const { goThing } = await import('../public/ui/things-to-do.js');
+  const [name, , [pin]] = THINGS.flatMap(g => g[1]).find(r => r[0] === '서핑');
+  const classes = document.body.classList, original = classes.contains;
+  for (const touch of [false, true]) {
+    classes.contains = key => touch && key === 'mb-touch';
+    const trip = await visit('surf', load, lat, lon, {}), { P, G } = trip, { st } = G;
+    const cover = G.coverAt, snap = x => Math.round(x / 10) * 10;
+    G.coverAt = (x,z) => cover(snap(x),snap(z));
+    trip.go(bx,bz).set(2026,7,3,13);
+    // Count from when the beach is built. Its mesh can take a different
+    // number of frames to finish on the CI worker and a phone.
+    for (let i = 0; !P.on && i < 100; i++) trip.run(.05);
+    assert.ok(P.on);
+    trip.run(3);
+    G.visit = { get: id => id === 'surf' ? P : null };
+    G.ensureSearch = async () => ({ visit(row) { trip.go(row[3],row[4]); return { ok: true }; } });
+    let time = 40000, start;
+    const visible = [], messages = createMessages({ store: null, now: () => time });
+    const kit = makeKit(trip.K);
+    trip.K.say = kit.say;
+    G.toast = (line, priority) => { if (messages.gate(line, priority, time - start < 800)) visible.push(line); };
+    function hold(key, seconds, until) {
+      G.keys = new Set([key]);
+      if (touch) {
+        // Even a nearly upright thumb can cross both key thresholds.
+        // Keep the same input when the rider catches the wave.
+        const straight = key === 'KeyW';
+        const side = straight ? .30 : -.95, fwd = straight ? .95 : .30;
+        G.mobile = { moveVector: { side, fwd } };
+        G.keys.add(straight ? 'KeyD' : 'KeyW');
+      }
+      for (let i = 0; i < seconds * 20 && st.seat && !until?.(); i++) {
+        time += 50; st.seat(.05); trip.run(.05);
+      }
+      G.keys.clear();
+      if (touch) delete G.mobile;
+    }
+    const cash = trip.won;
+    let best = 0;
+    await goThing(G, name, pin);
+    for (let n = 1; n <= 2; n++) {
+      visible.length = 0;
+      start = time;
+      const offer = st.activityTrip?.select(trip.offers().map(o => ({ ...o, placeId: 'surf' }))) || trip.offers()[0];
+      await offer.run();
+      const board = P.me, turn = () => visible.some(line => line.includes(touch ? '이제 스틱' : '이제 A'));
+      hold('KeyW', 145, turn);
+      assert.ok(turn(), 'show the turn prompt on ride ' + n);
+      hold('KeyA', 3.15);
+      hold('KeyW', 150);
+      assert.equal(board.mode, 'out');
+      assert.ok(board.best?.stood > 2);
+      assert.equal(trip.won, cash - R.RENT);
+      for (const step of [/해변을 향했어요/, touch ? /위로 밀어 일어서고 좌우로/ : /파도를 잡았습니다! W로 일어서고/, /서서.*탔습니다/, /물가로 나왔습니다/])
+        assert.match(visible.join(' '), step, 'visible on ride ' + n + ': ' + step);
+      assert.equal(visible.filter(line => line.includes('물가로 나왔습니다')).length, 1);
+      const distance = Math.round(board.best.far);
+      if (n === 2) assert.ok(touch ? distance < best : distance > best, [distance, best]);
+      best = Math.max(best, distance);
+      // A shorter pause catches a different wave on the same swell.
+      const pause = touch ? 1 : 7;
+      time += pause * 1000; trip.run(pause);
+      const again = trip.offers().find(o => o.icon === '🌊');
+      assert.equal(again?.label, '다시 타기 (오늘 최고 ' + best + 'm)');
+      assert.equal(trip.won, cash - R.RENT);
+    }
+    // Come back from the phone with the saved receipt. Another renter
+    // should not see our record, even with a paid board of their own.
+    trip.K.kept = JSON.parse(JSON.stringify(trip.K.kept));
+    const revisit = async () => {
+      await goThing(G, name, pin);
+      trip.run(1);
+      return trip.offers().find(o => o.quick)?.label;
+    };
+    const record = '다시 타기 (오늘 최고 ' + best + 'm)';
+    assert.equal(await revisit(), record);
+    const npc = G.npc;
+    G.npc = { life: { n: { uuid: 'neighbour' } } };
+    assert.match(await revisit(), /30,000/);
+    const { issuePass } = await import('../public/visit/day-sale.js');
+    issuePass(trip.K, 'rent', trip.K.kept.rent)();
+    assert.equal(await revisit(), '서핑 시작');
+    G.npc = npc;
+    assert.equal(await revisit(), record);
+    trip.set(2026, 7, 4, 13).run(3);
+    assert.match(await revisit(), /30,000/);
+    P.dispose();
+    kit.clear();
+  }
+  classes.contains = original;
 }
 console.log('visit-east-surf ok:', tri, 'triangles');

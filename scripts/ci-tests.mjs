@@ -873,6 +873,7 @@ const owners = [
   [/^public\/sights\/seoulham(?:-ships)?\.js$/, ['sights-seoulham']],
   // 한강에 뜬 건물: 모양, 자리, 부잔교, 지도에서 뺀 블록
   [/^(?:public\/(?:hanriver\/(?:float-(?:houses|shapes)|river-pack|fleet-mesh|pier-houses|han-water)|nature\/river-floats|traffic-ext\/(?:boat-geometry|moving-solids))\.js|public\/data\/nature\/river-floats\.json|data\/hangang\/float-houses\.json|scripts\/(?:hide-float-buildings|nature\/river-floats|lib\/han-ground)\.mjs)$/, ['float-houses']],
+  [/^(?:public\/(?:hanriver\/(?:park-(?:houses|shapes)|float-shapes|river-pack|pier-houses)|traffic-ext\/(?:boat-geometry|moving-solids))\.js|public\/data\/hangang-park-houses\.json|data\/hangang\/park-houses\.json|scripts\/(?:hide-float-buildings|nature\/park-houses|lib\/(?:han-ground|park-houses))\.mjs)$/, ['park-houses']],
   [/^public\/(?:(?:sights|nature)\/seonyudo(?:-\w+)?\.js|data\/(?:sights|nature)\/seonyudo\.json)$/, ['sights-seonyudo']],
   [/^public\/(?:(?:sights|nature)\/seouldal(?:-\w+)?\.js|data\/(?:sights|nature)\/seouldal\.json)$/, ['sights-seouldal']],
   [/^public\/(?:(?:sights|nature)\/seoulsup(?:-\w+)?\.js|data\/(?:sights|nature)\/seoulsup\.json)$/, ['sights-seoulsup']],

@@ -604,6 +604,8 @@ async function teleport(x, z, prepared = false, options) {
   if (prepared !== true && border.needed(x,z)) {
     if (!await border.travel(x,z) || tripEnded(id, options)) return false;
   }
+  // A new train or destination may have replaced the one that requested the jump.
+  if (options?.beforeRelease?.() === false) return false;
   st.metro?.cancel();
   R.hw?.ride?.release(st);
   trip.stop();

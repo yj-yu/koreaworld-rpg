@@ -39,6 +39,7 @@ globalThis.document = {
 globalThis.window = globalThis;
 const events = new EventTarget(), saves = new Map();
 globalThis.addEventListener = events.addEventListener.bind(events);
+globalThis.removeEventListener = events.removeEventListener.bind(events);
 globalThis.dispatchEvent = events.dispatchEvent.bind(events);
 globalThis.__koopLib = {
   THREE, mergeGeometries, colGeo, fmt, getSh: () => shaders,
@@ -276,6 +277,7 @@ manager.dispose();
   };
   await outward();
   const paid = q.stats();
+  const paidOrder = structuredClone(saves.get(key));
   assert.equal(q.state.xp, 45, 'jumping to the destination outside the quest HUD pays 25%');
   assert.ok(notes.at(-1).includes('알바 앱'));
   q.dispose(); q = reload();
@@ -337,6 +339,56 @@ manager.dispose();
   await outward();
   await q.startJob('delivery', true);
   assert.equal(q.returnOffer, null, 'fully searched, no meal available');
+  q.dispose();
+
+  // Stale orders can be withdrawn while the two store tiles load.
+  // A real wallet read deserializes the shop even if just XP changed.
+  const offer = paidOrder.returnTrip;
+  const replacement = { ...offer, atZ: offer.atZ + 1 };
+  const openOrder = () => {
+    saves.set(key, structuredClone(paidOrder));
+    pos.set(bx, 0, bz);
+    q = reload();
+    saves.set(key, structuredClone(saves.get(key)));
+  };
+  const otherTab = request => {
+    const next = structuredClone(saves.get(key));
+    if (request) next.returnTrip = request;
+    else delete next.returnTrip;
+    saves.set(key, next);
+    dispatchEvent(Object.assign(new Event('storage'), { key, newValue: JSON.stringify(next) }));
+  };
+  foods = [meal];
+  openOrder();
+  const waiting = q.startJob('delivery', true);
+  q.addXp(1);
+  const ordinary = await waiting;
+  assert.equal(ordinary?.shopName, meal[4], 'recording XP did not cancel acceptance');
+  move(bx, bz);
+  otherTab({ ...offer });
+  move(ax, az);
+  assert.ok(ordinary.paid);
+  assert.equal(q.state.lastMeal, [home[0], home[1], home[4]].join(','));
+  q.dispose();
+  for (const request of [undefined, replacement]) {
+    openOrder();
+    const job = await q.startJob('delivery', true);
+    move(bx, bz);
+    otherTab(request);
+    move(ax, az);
+    assert.equal(q.activeMission, null);
+    assert.ok(!job.paid, 'do not pay or remember a withdrawn favour');
+    assert.equal(q.state.lastMeal, paidOrder.lastMeal);
+    assert.deepEqual(q.state.returnTrip, request);
+    assert.equal(q.state.won, paidOrder.won);
+    q.dispose();
+  }
+  openOrder();
+  shops = [];
+  const gone = q.startJob('delivery', true);
+  otherTab(replacement);
+  await gone;
+  assert.deepEqual(q.state.returnTrip, replacement, 'a late tile cannot withdraw a new request');
   q.dispose();
 }
 // Use the live quest manager to exercise arrival and the periodic visit

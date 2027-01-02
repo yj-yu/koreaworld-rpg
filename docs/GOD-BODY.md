@@ -18,11 +18,13 @@
 | 상태 | 주인 | 저장 |
 |---|---|---|
 | 권능, 레벨마다 고른 선물(`gf`), 프롤로그, 성향 검사(Big Five), 인연(도와준 시민), 흔적, 소원 수, 나의 분신 | 신 | `seoulworld-rpg.god.v1` |
-| 레벨과 경험치, 탐험한 구, 사진 명소, 시간의 문, 일 횟수, 일의 연속(`shift`)과 순간이동으로 마친 횟수(`jumps`), 시험에 붙어 열린 직업(`career`) | 신 | `seoulworld.quests.v1`의 `won` 말고 전부 |
+| 레벨과 경험치, 탐험한 구, 사진 명소, 시간의 문, 일 횟수, 일의 연속(`shift`)과 순간이동으로 마친 횟수(`jumps`), 시험에 붙어 열린 직업(`career`) | 신 | `seoulworld.quests.v1`의 `won`과 `dayPasses`를 제외한 기록 |
 | 플레이 기록 | 신 | `seoulworld-rpg.playlog.v1` |
 | 폰 설정(배경, 소리, 음성), 찍은 사진, 업적 (깃든 몸이 원래 가진 지인과 집은 업적에 세지 않음) | 신 | `seoulworld-rpg.phone.v1`의 몸 필드 말고 전부 |
 | 욕구, 기분 효과, 생활 능력, 행복 포인트와 특성, 인생 목표, 일기, 방 꾸미기, 마지막으로 받은 기적(`miracle`)과 최근 기억(`afterWish`) | 몸 | `seoulworld-rpg.life.v1` 전체 |
 | 지갑(돈) | 몸 | `seoulworld.quests.v1`의 `won` |
+| 죽도에서 가장 길게 탄 파도 | 보드를 탄 몸 | `visit.surf.surfBest`에 게임 날짜와 시민별 최장 거리(m)를 저장한다. 같은 날짜에 보드를 다시 빌리거나 물가로 돌아오면 해당 시민의 기록을 보여준다. |
+| 죽도 보드 대여권, 화천 입장권과 상품권 | 결제한 몸 | `seoulworld.quests.v1`의 `dayPasses["@<id>"]`에 잔액 변경과 함께 저장한다. 몸을 바꿔도 구매자가 같은 날 다시 이용하면 재결제하지 않는다. 예전 장소 기록에 구매자 없이 남은 표는 저장된 날짜에만 인정한다. 낚시 최고 기록과 하루 첫 경험치는 계속 공유한다. |
 | 가진 차, 집 계약, 할부, 서울살이 열 단계 | 몸 | `seoulworld-rpg.own.v1` (`public/life/own.js`) |
 | 깃들어 일한 임금 중 다음 월급날 실수령에서 뺄 몫 | 몸 | `seoulworld-rpg.wage.v1` (12차, `public/npc/life-pay.js`) |
 | 최근 지출과 한국 시간 기준 월별 합계 | 몸 | `seoulworld-rpg.spend.v1`, `seoulworld-rpg.spend-month.v1` |
@@ -44,6 +46,10 @@
 소원 들어주기 권능의 첫 사용은 신에게 기록합니다. 시민이 받은 기적은 이 몸의 생활 저장에 `miracle: [게임 날짜, 이야기 ID, 선택 번호, 행동 코드]` 하나만 남깁니다. 사연을 읽기만 하면 기록하지 않습니다. 답장과 생활 변화는 같은 저장에 들어가며, 공간이 부족하면 효과를 다시 주지 않고 저장만 재시도합니다. 저장에 이 필드가 없던 몸도 바로 시작할 수 있습니다. 행동 코드가 없던 예전 답장도 읽을 수 있습니다.
 
 그 사람이 직접 행동을 마치면 같은 저장의 `afterWish` 한 칸에 그 기적의 네 값과 행동한 날짜, 시각, 강수(비, 눈 또는 빈 값), 실천한 날 수(최대 3)를 남깁니다. 새 기적을 골라도 그 행동을 해 보기 전까지 지난 기억은 남습니다. 같은 날짜에 다시 하거나 온라인 시계가 뒤로 가도 횟수는 늘지 않습니다. 행동과 이야기의 짝이 맞을 때만 일기에서 보여 줍니다. 개인적인 감상은 표시할 때 언어에 맞춰 읽어 옵니다.
+
+죽도나 화천의 이용권이 있는 저장에서는 보상을 먼저 화면에 보여 준다. Web Locks를 지원하는 브라우저에서는 탭들이 이용권 결제와 보상 저장을 한 번에 하나씩 처리한다. 뒤에 저장하는 탭은 자신이 얻은 경험치와 사진만 최신 기록에 반영한다. 몸을 바꾸거나 페이지를 떠날 때는 대기 중인 보상을 즉시 저장한다. Web Locks가 없으면 즉시 저장한다. 다른 여행을 먼저 선택하면 검색 중에도 앞서 매표소에서 시작한 미결제 요청을 취소한다. 이미 결제한 표는 유지한다.
+
+모든 잔액 변경에 탭 간 잠금이 걸리지는 않는다. 첫 표를 인식하기 전의 보상 저장, 일반 수입과 지출, 종료 시 즉시 저장은 잠금 밖에서 실행될 수 있다. 다른 탭에서 그 짧은 읽기와 쓰기 사이에 결제를 끝내면 저장 순서를 보장하지 않는다.
 
 ## 몸을 바꾸는 순서
 
@@ -128,11 +134,13 @@ The active ID in `seoulworld-rpg.body.v1` must agree with the citizen resume key
 | State | Owner | Storage |
 |---|---|---|
 | Powers, prologue, personality, bonds, wishes and avatar | God | `seoulworld-rpg.god.v1` |
-| XP, level, exploration, photos, gates, job counts, the job streak (`shift`) and jobs finished by teleport (`jumps`), jobs opened by a test (`career`) | God | Everything except `won` in `seoulworld.quests.v1` |
+| XP, level, exploration, photos, gates, job counts, the job streak (`shift`) and jobs finished by teleport (`jumps`), jobs opened by a test (`career`) | God | All fields except `won` and `dayPasses` in `seoulworld.quests.v1` |
 | Play history | God | `seoulworld-rpg.playlog.v1` |
 | Settings, photos and achievements | God | Other fields of `seoulworld-rpg.phone.v1` |
 | Needs, mood, skills, traits, goals, diary, furnishings, latest miracle (`miracle`) and recent memory (`afterWish`) | Body | `seoulworld-rpg.life.v1` |
 | Wallet | Body | `won` in `seoulworld.quests.v1` |
+| Longest wave at Jukdo | Rider | `visit.surf.surfBest` stores the in-game day and each rider's longest distance in metres. The same renter sees it again at the water or when returning through the app that day. |
+| Jukdo board rental, Hwacheon admission and vouchers | Paying body | The balance and `dayPasses["@<id>"]` are saved together in `seoulworld.quests.v1`. The buyer can return on the same day without paying again. Legacy receipts without an owner cover only their recorded dates. Personal bests for fishing and the first XP award of the day remain shared. |
 | Vehicles owned, lease, loans and the ten steps of Life in Seoul | Body | `seoulworld-rpg.own.v1` (`public/life/own.js`) |
 | Advance against the next paycheck, receipts and KST monthly totals | Body | `seoulworld-rpg.wage.v1`, `seoulworld-rpg.spend.v1`, `seoulworld-rpg.spend-month.v1` |
 | K-Pass rides and pending tickets | Body | `seoulworld-rpg.kpass.v1`, `seoulworld-rpg.lotto.v1` |
@@ -160,6 +168,10 @@ Older web saves can have a combined monthly total with no reliable attribution. 
 - Prize races (`public/racing/cup.js`, rules and amounts in `prize-rules.js`): you pay an entry fee and race your own car or a loan car against five rivals in the same class. The first three places are paid. A course pays once per game day, and a first win once per course and class. The record is `n.cup` in `own.v1`. Damage to your own car is billed after the race at 400 won per point (the garage's 40,000 won for a full repair) and the car returns as it was. Loan cars are never billed. A car stops at 16 points and does not finish, so your own car never explodes. Without enough money it stays damaged.
 - Rivals follow the lines in `racing-lines.json` with the same power and grip as the player's car and never speed up or slow down for the player. Skills and amounts are estimates. When you race alone, the rivals and the closed road exist only on your screen and others in the room see only your car.
 - Racing together (`public/racing/meet.js`, rules in `meet-rules.js`): anyone on the same server can pick a course and class and gather players for 45 seconds. Everybody starts at the same moment once all stand on the grid. Up to eight can race, and rivals fill the field up to six. Without a car of that class you get a loan car. If today's prize is taken or money is short you race without fee and prize. The server is unchanged: one look token (`q...`) carries the state, the start time and the finish time. Rivals are seeded by the race number and follow the same plan on every screen, so the places agree. Each device times its own run, so cheating is not prevented, and players' cars do not collide with each other (simplifications).
+
+For saves with a Jukdo or Hwacheon pass, rewards appear on screen immediately. Browsers with Web Locks serialize pass purchases and reward writes across tabs. Each tab adds its own progress to the latest quest record. A body switch or page exit flushes queued rewards immediately. Without Web Locks, writes are immediate. Selecting another trip cancels a pending counter charge as soon as search starts. A completed sale keeps its receipt.
+
+The lock does not order all balance changes. Rewards before a tab sees its first pass, ordinary deposits and withdrawals, and shutdown writes can bypass it. If a sale in another tab commits between that read and write, the wallet and receipt can still be overwritten.
 
 ### Switching and recovery
 
