@@ -786,6 +786,13 @@ class LocalTools(unittest.TestCase):
                    nanite=True, twoSided=True)
         complete = dict(filled, names=filled["names"] + [rim["sourceNode"]])
         verify(complete, [cast, hedge, spray, water, rim])
+        court = dict(rim, sourceNode="palace-court-seokjojeon", vertices=622 * 81, indices=622 * 258)
+        dressed = dict(complete, names=complete["names"] + [court["sourceNode"]])
+        verify(dressed, [cast, hedge, spray, water, rim, court])
+        for broken in (dict(court, vertices=622 * 81 - 1), dict(court, indices=622 * 258 - 3),
+                       dict(court, twoSided=False), dict(court, nanite=False), dict(court, alpha="Blend")):
+            with self.assertRaises(ValueError):
+                verify(dressed, [cast, hedge, spray, water, rim, broken])
         for broken in (dict(rim, vertices=5778), dict(rim, indices=18357), dict(rim, twoSided=False),
                        dict(rim, alpha="Blend"), dict(rim, nanite=False), dict(rim, maps={})):
             with self.assertRaises(ValueError):
@@ -806,6 +813,11 @@ class LocalTools(unittest.TestCase):
                      parts=[shell, cast, hedge, spray, water, rim, *frame, lamp, *leaves])
             prepare.check_palace_survey(group, v)
         entrance(entry, joinery, door)
+        lines = {name: "Guide" for name in ("title", "story", "climb", "approach", "pass", "open", "close", "hide", "read")}
+        entrance(dict(entry, captions=dict(ko=lines, en=lines)), joinery, door)
+        for bad in (None, dict(ko=lines), dict(ko=lines, en=dict(lines, hide="")), dict(ko=lines, en=dict(lines, title=2))):
+            with self.assertRaises(ValueError):
+                entrance(dict(entry, captions=bad), joinery, door)
         labelled = dict(entry, names=entry["names"] + [panels["sourceNode"]])
         entrance(labelled, joinery + [panels], door)
         for bad in (dict(entry, hinges=pins[::-1]), dict(entry, hinges=pins[:1]), dict(entry, removed=1824),

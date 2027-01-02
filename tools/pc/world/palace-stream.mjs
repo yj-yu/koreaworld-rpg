@@ -1,6 +1,7 @@
 // Cook the gate and bridge surrounds from public/palaces/grounds.js. The measured
 // deck remains separate. Each family uses one batch for the whole crossing.
 import * as T from 'three';
+import { palaceGarden } from './landmarks.mjs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dressPath,dressTerrace } from './palace-paving.mjs';
 import { FLOOR,TURN,terraceGeometry } from '../../../public/palaces/terrace.js';
@@ -124,6 +125,8 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
     put('basin',basinGeometry(layout),.125);
     const {gardenCoping}=await import('./palace-coping.mjs');
     put('coping',gardenCoping(layout),.87);
+    const {courtGeometry}=await import('./palace-court.mjs');
+    put('court',courtGeometry(layout),.89,null,new T.Matrix4().makeRotationY(palaceGarden.ry));
   }
   if (plan) {
     const {water,lining}=channelGeometry(plan,foundations(group,survey,plan));

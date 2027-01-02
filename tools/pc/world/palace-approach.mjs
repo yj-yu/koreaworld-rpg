@@ -45,9 +45,13 @@ export async function fitApproach(id,obj,name) {
     // fittings. Keep the building and every tree owned by the host tile.
     const surfaces=new Map(),garden=name==='seokjojeon';
     const {x,z}=row,r=garden?row.radius:0;
+    const grade=garden?createHash('sha256'):null;
     for (let a=Math.floor((x-r)/size);a<=Math.floor((x+r)/size);++a) {
-      for (let b=Math.floor((z-r)/size);b<=Math.floor((z+r)/size);++b)
-        surfaces.set(a+','+b,surfaceAt(await map.mesh(a,b)));
+      for (let b=Math.floor((z-r)/size);b<=Math.floor((z+r)/size);++b) {
+        const mesh=await map.mesh(a,b);
+        if (grade) grade.update(mesh.pos).update(mesh.idx);
+        surfaces.set(a+','+b,surfaceAt(mesh));
+      }
     }
     const heightAt=(x,z)=>{
       const sample=surfaces.get(Math.floor(x/size)+','+Math.floor(z/size));
@@ -77,7 +81,10 @@ export async function fitApproach(id,obj,name) {
     const grounds={trees:grove(layout,row.tile)};
     if (garden) {
       if (!layout.fountainSource) throw Error('Missing garden basin');
-      for (const path of ['./palace-jets.mjs','./palace-bronze.mjs','./palace-bowl.mjs','./palace-basin.mjs',
+      const yaw=row.ry+obj.rotation.y,ca=Math.cos(yaw),sa=Math.sin(yaw);
+      layout.grade=(u,v)=>heightAt(x+u*ca+v*sa,z-u*sa+v*ca)-origin.hostY;
+      key.update(grade.digest()).update(JSON.stringify([x,z,yaw,origin.hostY]));
+      for (const path of ['./palace-court.mjs','./palace-jets.mjs','./palace-bronze.mjs','./palace-bowl.mjs','./palace-basin.mjs',
                           './palace-boxwood.mjs','./palace-coping.mjs','../../../public/app-ext/fountains.js',
                           '../../../public/landmarks/shapes.js'])
         key.update(readFileSync(new URL(path,import.meta.url)));
@@ -98,7 +105,7 @@ export async function fitApproach(id,obj,name) {
       key.update(readFileSync(new URL(path,import.meta.url)));
     return {
       key:key.digest('hex'),
-      async refine(doc) {
+      async refine(doc,survey) {
         if (!garden) return 0;
         const {detachBowl}=await import('./palace-bowl.mjs');
         const {detachBasin}=await import('./palace-basin.mjs');
@@ -106,7 +113,9 @@ export async function fitApproach(id,obj,name) {
         layout.basin=detachBasin(doc);
         const {detachCoping}=await import('./palace-coping.mjs');
         layout.coping=detachCoping(doc);
-        return layout.bowl.removed+layout.basin.faces.length+layout.coping.removed;
+        const {detachCourt}=await import('./palace-court.mjs');
+        layout.court=detachCourt(doc,survey);
+        return layout.bowl.removed+layout.basin.faces.length+layout.coping.removed+layout.court.removed;
       },
       async appendTo(doc,survey) {
         const scene=doc.getRoot().listScenes()[0];

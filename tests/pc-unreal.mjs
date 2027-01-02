@@ -476,7 +476,7 @@ try {
           }
           parts.push({name:m.getName(),sourceNode:n.getName(),indices:p.getIndices().getCount(),metal:m.getMetallicFactor(),
                       pose:survey?new T.Matrix4().copy(model.matrixWorld).invert()
-                        .multiply(new T.Matrix4().fromArray(n.getWorldMatrix())).toArray():null,
+                        .multiply(new T.Matrix4().fromArray(n.getWorldMatrix())).toArray():n.getWorldMatrix(),
                       mesh:survey||n.getName().startsWith('palace-')?p:null});
         }
       });
@@ -488,7 +488,7 @@ try {
     const detail=await addSurvey(id,variants,()=>glb,record,always);
     const {grounds}=detail.palaceSurvey;
     assert.deepEqual(grounds.names,['palace-seals-seokjojeon','palace-boxwood-seokjojeon',
-      'palace-spray-seokjojeon','palace-basin-seokjojeon','palace-coping-seokjojeon']);
+      'palace-spray-seokjojeon','palace-basin-seokjojeon','palace-coping-seokjojeon','palace-court-seokjojeon']);
     const {pine,zelk}=grounds.trees;
     assert.equal(pine.length,8);
     assert.equal(zelk.length,8);
@@ -763,7 +763,34 @@ try {
     const {detachCoping}=await import('../tools/pc/world/palace-coping.mjs');
     const lip=detachCoping(sample);
     assert.equal(lip.removed,6*outline.length);
-    assert.equal(trim.removed+hero+sheet.faces.length+lip.removed,detail.palaceSurvey.removed);
+    assert.equal(trim.removed+hero+sheet.faces.length+lip.removed+240,detail.palaceSurvey.removed);
+    const court=extra[5].mesh;
+    const deck=court.getAttribute('POSITION'),surface=court.getAttribute('NORMAL'),run=court.getIndices().getArray();
+    assert.equal(deck.getCount(),622*81);
+    assert.equal(run.length,622*86*3);
+    // Every block needs a solid bed and positive faces at the actual
+    // Nanite position precision. Look at the baked world orientation.
+    const stonePose=new T.Matrix4().fromArray(extra[5].pose);
+    const courtAxes=new T.Matrix4().makeRotationY(palaceGarden.ry).elements;
+    assert.ok(stonePose.elements.every((v,i)=>Math.abs(v-courtAxes[i])<1e-6));
+    // All centre-line samples from the last KHS tread to the pool
+    // have a bed. The old five treads rose a second time after a gap.
+    const lane=[];
+    for (let j=77;j<deck.getCount();j+=81) {
+      const lo=vec(deck,j),hi=vec(deck,j+2);
+      if (lo.x<=0 && hi.x>0) lane.push([lo.z,hi.z,Math.max(lo.y,hi.y)+.024]);
+    }
+    lane.sort((a,b)=>a[0]-b[0]);
+    assert.ok(lane[0][0]<22.412 && lane.at(-1)[1]>=46);
+    assert.ok(lane.every(([z,far,y],i)=>far>z && y<.001 && y>-.8 &&
+      (!i || Math.abs(z-lane[i-1][1])<1e-4)));
+    const p=j=>vec(deck,j).applyMatrix4(stonePose).multiplyScalar(1600).round();
+    for (let i=0;i<run.length;i+=3) {
+      const [x,y,z]=run.subarray(i,i+3);
+      const start=p(x);
+      axis.copy(vec(surface,x)).add(vec(surface,y)).add(vec(surface,z)).transformDirection(stonePose);
+      assert.ok(p(y).sub(start).cross(p(z).sub(start)).dot(axis)>0);
+    }
     assert.throws(()=>detachCoping(sample),/Unmatched garden coping/);
     const coping=extra[4].mesh;
     const stones=coping.getAttribute('POSITION'),grad=coping.getAttribute('NORMAL');

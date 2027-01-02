@@ -334,6 +334,19 @@ def check_garden_grounds(slot, grounds, shell):
     basin = "palace-basin-" + slot
     fixtures = grounds["names"]
     rim = "palace-coping-" + slot
+    court = "palace-court-" + slot
+    if fixtures == names + [spray, basin, rim, court]:
+        ensure(len(shell) > len(names) + 4, "Missing palace landing")
+        top = shell[-1]
+        count = top.get("indices")
+        ensure(type(count) is int, "Missing landing stones")
+        blocks, rem = divmod(count, 86 * 3)
+        ensure(not rem and 100 <= blocks <= 4096 and top.get("vertices") == blocks * 81
+               and top.get("sourceNode") == court and top.get("material") == "prop"
+               and top.get("nanite") is True and top.get("twoSided") is True
+               and not ({"maps", "alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
+                         "vertexLight"} & top.keys()), "Incomplete landing")
+        shell, fixtures = shell[:-1], fixtures[:-1]
     coping = None
     if fixtures == names + [spray, basin, rim]:
         ensure(len(shell) > len(names) + 3, "Missing garden coping")

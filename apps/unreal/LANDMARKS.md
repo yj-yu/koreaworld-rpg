@@ -278,7 +278,14 @@
 [자세와 지느러미, 눈꺼풀, 수염 자국, 노즐](../../tools/pc/world/palace-bronze.mjs)을 추정했습니다.
 실측 자료의 범위는 본관입니다. 받침과 물개 네 마리는 Nanite 메시 하나에 삼각형 120,256개입니다.
 같은 메시에 수반과 수직 노즐을 더하면 삼각형 205,536개입니다.
-석조전 상세 모델은 현재 삼각형 1,492,940개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
+[정원 포장](../../tools/pc/world/palace-court.mjs)은 실측 계단 맨 아래의 양 끝에서 시작합니다.
+기존 조립본에 남은 하단 다섯 단, 폭이 좁은 옆 돌, 정원 길과 화단 경계의 240개 면을 교체합니다.
+원래 길의 구획과 화단 모양은 유지하고 622개 석재를 한 묶음으로 만듭니다.
+높이는 웹 현관의 보행 함수와 최종 지형을 사용합니다. 돌 이음과 마모는 추정 표현입니다.
+원본 계단, 지형 충돌과 저장 좌표는 수정하지 않습니다. 접근로 가운데에서 석재 밑면이 끊기거나
+계단을 다 내려온 뒤 다시 솟으면 안 됩니다.
+
+석조전 상세 모델은 현재 삼각형 1,546,192개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
 
 [청동 재질](Source/KOOPWorldEditor/KoopGardenBronze.h)의 UV0은 물개 기준 가로 위치와
 수면 위 높이(m), UV1은 깊이(m)와 마찰로 드러난 금속 비율입니다. 수면은 원본 수반의 유리 면에서 읽습니다.
@@ -857,7 +864,15 @@ and eight original [jet starts](../../public/app-ext/fountains.js).
 The [sculpt](../../tools/pc/world/palace-bronze.mjs) estimates pose, fins, eyelids, whisker pores and fittings
 from the [documented subject](https://www.kmib.co.kr/article/20110720500451). The survey covers the hall.
 Plinths and figures contribute 120,256 triangles. With the bowls and vertical nozzles the same Nanite mesh
-has 205,536 triangles. The current detail scene has 1,492,940
+has 205,536 triangles.
+
+Start the [court paving](../../tools/pc/world/palace-court.mjs) at the two ends of the last KHS tread.
+Remove 240 remaining faces of the old five steps, flank stones, garden path and edging on the detail copy.
+Keep the original path sections and bed outlines. Seat 622 stones as one batch on the web hall approach
+and the final terrain. Joint layout and wear are estimates. Keep the measured stairs, collision and save
+coordinates intact. Check for continuous bedding and a clear descent all the way to the pool.
+
+The current detail scene has 1,546,192
 triangles. Retain the 17,034 triangle base and the existing priority of custom packages.
 
 The [bronze material](Source/KOOPWorldEditor/KoopGardenBronze.h) reads local width and height above water
