@@ -4,7 +4,7 @@ import { stationKey, trainStop, validate, clock, types, weekdayLabel } from './r
 import { connectionChoices } from './rail-change.js';
 import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
-import { rankLateTransfers, MIN_TRANSFER } from './rail-last.js';
+import { rankLateTransfers, MIN_TRANSFER, transferWindow } from './rail-last.js';
 
 const SIZE = 12, OPTIONS = 4;
 
@@ -142,7 +142,8 @@ export async function changeGuide(command, value, state, context) {
     const start = resultPage * OPTIONS;
     for (let i = start; i < Math.min(start + OPTIONS, options.length); i++) {
       const item = options[i], via = rail.places[item.via];
-      const label = describe(item, via, enN) + (lateTransfer ? '<small>' + (item.safe ? '환승 여유 확보' : '환승 여유 부족') + ' · ' + item.wait + '분</small>' : '');
+      const window = lateTransfer ? transferWindow(item, MIN_TRANSFER) : null;
+      const label = describe(item, via, enN) + (window ? '<small>' + window.label + (window.fromPlatform ? ' · ' + window.fromPlatform + ' → ' + window.toPlatform : '') + '</small>' : '');
       const repeated = stops.some(s => [via, dest].some(p => (s[3] === p[1] && s[4] === p[2]) || sameStation(p, s)));
       html += repeated || stops.length > MAX_STOPS - 2 ? '<b>' + label + '</b>' : button('railxadd:' + i, label);
     }
