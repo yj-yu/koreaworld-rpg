@@ -2,7 +2,7 @@ import { checkAbort } from '../abort.js';
 import { clock, departures, destinations, timetable, trainStop, types } from './rail-data.js';
 import { appendStop, MAX_STOPS, sameStation } from './plan.js';
 import { button, itinerary } from './view.js';
-import { lateDepartures, recoverMissed, encodeLatePlan } from './rail-last.js';
+import { lateDepartures, recoverMissed, encodeLatePlan, decodeLatePlan } from './rail-last.js';
 
 const SIZE = 8;
 const days = ['일', '월', '화', '수', '목', '금', '토'];
@@ -26,7 +26,13 @@ export async function railGuide(command, value, state, context) {
   const { base, stops } = state;
   const anchor = stops.at(-1);
   if (anchor[1].split(',')[0] !== '기차역') throw Error('Expected a station');
-  let { rail, day = 1, page = 0, to, listPage = 0, late = false, lateRows = null, latePlan = null } = state;
+  let { rail, day = 1, page = 0, to, listPage = 0, late = false, lateRows = null, latePlan = null, latePlanSaved } = state;
+  // A restored session may only carry the compact JSON boundary. Decode it
+  // before rendering so re-entry keeps the selected replacement services.
+  if (!latePlan && latePlanSaved) {
+    try { latePlan = decodeLatePlan(latePlanSaved); }
+    catch { latePlan = null; latePlanSaved = undefined; }
+  }
   if (command === 'rail') {
     try {
       rail = await timetable(anchor, context);
@@ -126,5 +132,5 @@ export async function railGuide(command, value, state, context) {
   }
   return { head: '<nav class=kr>' + html + '</nav>', rows: [],
     access: { base, stops, rail, day, page, to, listPage, late, lateRows, latePlan,
-      latePlanSaved: latePlan ? encodeLatePlan(latePlan) : undefined } };
+      latePlanSaved: latePlan ? encodeLatePlan(latePlan) : latePlanSaved } };
 }
