@@ -15,7 +15,7 @@ THREE.CanvasTexture.prototype.dispose = () => {};
 
 const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
 const { buildInterior, LAYER } = await import('../public/interact/interiors.js');
-const { shopPeople, shopGrid, seatApproach, partyCanEnter, betweenVisits } = await import('../public/interact/shop-people.js');
+const { shopPeople, shopStaff, shopGrid, seatApproach, partyCanEnter, betweenVisits } = await import('../public/interact/shop-people.js');
 const { sharedOrder } = await import('../public/npc/bond-greeting.js');
 
 // 가짜 시민 명단: 나이 고르게, 절반은 지금(12~13시) 점심 일과
@@ -23,10 +23,83 @@ const citizens = Array.from({ length: 160 }, (_, i) => ({ uuid: 'c' + i, display
 const mkN = () => ({ pool: () => citizens, citizens, guests: [], guestOnly: false, open: false, opened: null, openDrawer(u) { this.opened = u; } });
 const board = J.board.food.map(r => [r[0], r[1]]);
 function open(sk, hour, name = '석촌 손칼국수', opts = {}) {
-  const kind = J.rooms[sk], room = buildInterior(THREE, kind, name, J.menu[kind], sk, { real: true, board }), N = opts.N || mkN();
+  const kind = J.rooms[sk], room = opts.stagedRoom || buildInterior(THREE, kind, name, J.menu[kind], sk, { real: true, board }), N = opts.N || mkN();
   new THREE.Scene().add(room.group);
   const sp = shopPeople({ G: {}, N, room, O: new THREE.Vector3(100, 20, 200), name, kind, sk, J, hourNow: () => hour, T: J.t, fmt: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? ''), THREE, LAYER, ...opts });
   return { room, N, sp };
+}
+
+// Meeting a cashier at another branch a few steps away should not duplicate a shift.
+for (const sk of ['conv', 'cafe', 'food']) {
+  const diners = new Map(), teams = new Map(), G = { manifest: { worldId: 'city' }, life: { state: {} } }, N = mkN();
+  const door = { x: 112, z: 53, groundFloor: true, signY: 2, clockId: '은하수@112,53' };
+  let now = 1e6, room;
+  function visit(shop, h = 12.5) {
+    const entry = open(sk, h, '은하수', { N, G, shop, stagedRoom: room, low: true, diners, teams, now: () => now });
+    const { sp } = entry;
+    room = entry.room;
+    const roles = N.guests.filter(q => q.duty && q.npc).map(q => q.id);
+    const all = N.guests.filter(q => q.npc).map(q => q.id);
+    assert.equal(new Set(all).size, all.length);
+    if (roles.length) {
+      const keeper = sp.crew.keeper;
+      assert.ok(keeper.c);
+      const here = [];
+      sp.near(keeper.x, keeper.z, here);
+      assert.ok(here.length);
+      N.opened = null;
+      here[0].run();
+      assert.equal(N.opened, keeper.c.uuid, 'the person I speak to must be the one at this counter');
+    }
+    const present = new Set();
+    sp.reserveStaff(present);
+    assert.deepEqual(present, new Set(roles));
+    sp.depart(); sp.dispose();
+    now += 1000;
+    return { roles, all };
+  }
+  const first = visit(door);
+  const saved = teams.values().next().value;
+  assert.equal(saved.staff.length, first.roles.length);
+  assert.deepEqual(shopStaff(teams, 'city', 12.5, now), new Set(first.roles));
+  assert.equal(shopStaff(new Map(teams), 'elsewhere', 12.5, now).size, 0);
+  assert.equal(shopStaff(new Map(teams), 'city', 12, now).size, 0);
+  assert.ok(saved.staff.every(([id, post]) => first.roles.includes(id) && typeof post === 'string'));
+  assert.ok(first.roles.length);
+  // If only the first team's IDs are loaded there is no second team to borrow.
+  N.pool = () => citizens.filter(c => first.roles.includes(c.uuid));
+  const sparse = visit({ ...door, x: 190, clockId: '은하수@190,53' });
+  assert.deepEqual(sparse.all, []);
+  N.pool = () => citizens;
+  const next = visit({ ...door, x: 190, clockId: '은하수@190,53' });
+  assert.ok(next.roles.length);
+  assert.ok(first.roles.every(id => !next.all.includes(id)), sk + ' staff in both branches');
+  const upstairs = visit({ ...door, groundFloor: false, signY: 5.5 });
+  assert.ok(upstairs.roles.length);
+  assert.ok([...first.roles, ...next.roles].every(id => !upstairs.all.includes(id)), sk + ' staff moved upstairs');
+  N.pool = () => [...citizens].reverse();
+  // Different leaves sharing a pin lead to the same counter. The pool may be in another order.
+  assert.deepEqual(visit({ ...door, x: 120, signY: 3.62 }).roles, first.roles);
+  const away = first.roles[0];
+  N.active = [{ npc: citizens.find(c => c.uuid === away) }];
+  const cover = visit(door);
+  assert.ok(!cover.all.includes(away), 'the same worker is outside');
+  assert.equal(cover.roles.length, first.roles.length);
+  assert.deepEqual(cover.roles.slice(1), first.roles.slice(1));
+  N.active = [];
+  assert.deepEqual(visit(door).roles, cover.roles, 'the replacement stays at the counter');
+  now += saved.until * 1000 + 1;
+  assert.equal(shopStaff(teams, 'city', 12.5, now).size, 0);
+  assert.equal(teams.size, 0, 'expiry does not need a second visit');
+  N.pool = () => citizens;
+  assert.deepEqual(visit(door).roles, first.roles);
+  assert.equal(teams.size, 1);
+  G.manifest.worldId = 'another';
+  visit(door);
+  assert.equal(teams.size, 1);
+  assert.equal(teams.values().next().value.world, 'another');
+  assert.deepEqual(G.life.state, {});
+  room.dispose();
 }
 
 // 1. 실제 모드에서는 구 인형을 만들지 않고 cast로 넘긴다. 식당: 계산대 직원과 요리사, 좌석 28
