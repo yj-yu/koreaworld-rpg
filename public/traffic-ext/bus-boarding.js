@@ -395,6 +395,7 @@ export function createBusBoarding(c) {
   } });
   rebookPicker = createRebookPicker({
     tr, place,
+    cancel() { recovery.cancel('cancelled'); view(); },
     pick(choice) {
       const S = c.service?.();
       const rs = recovery.status();
