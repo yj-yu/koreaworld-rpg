@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { visit, inBuilding } from './helpers/east-world.mjs';
+import { THINGS, goThing } from '../public/ui/things-to-do.js';
 import { xz } from '../public/visit/places.js';
 import { CABLEWAYS } from '../public/cableways/list.js';
 import { createCourse, TOP, BED } from '../public/cableways/rails/course.js';
@@ -42,6 +43,50 @@ const open = id => () => CABLEWAYS.find(c => c[0] === 'rail-' + id)[4](), ride =
 {
   const W = await start('samcheok'); await W.offers().find(e => e.label.includes('타기')).run(); W.G.keys = new Set(['KeyW']); ride(W, 20); W.G.keys = new Set(['KeyS']); ride(W, 8); assert.equal(W.P.me.v, 0); assert.ok(W.offers().some(e => e.label.includes('내리기'))); W.G.keys = new Set(['KeyW']); W.P.me.s = W.P.END - 30; { const q = W.P.W.at(W.P.me.s); W.pos.set(q.x, q.y, q.z); W.P.me && (W.P.me.v = 3); }
   W.G.st.seat(.05); assert.equal(W.P.me, null, 'something else moved the player: the cart lets go'); W.P.dispose();
+}
+// Each city scan can put a new action under the same thumb. Reuse the app
+// and the wallet for a return to the same station, including during step-off.
+{
+  const [title,, pins] = THINGS.flatMap(([, rows]) => rows).find(r => r[0] === '레일바이크');
+  const id = 'rail-jeonju', pin = pins.find(p => p[3] === id);
+  const W = await start('jeonju'), { G, P } = W, { st } = G, won = W.won;
+  G.ensureSearch = async () => ({ visit([,,, x, z]) { W.go(x, z); st.tpFrom = []; } });
+  G.visit = { get: key => key === id ? P : null };
+  W.K.onFoot = () => st.mode === 'walk' && !st.seat;
+  const scan = () => {
+    const list = W.offers().map(o => ({ ...o, placeId: id }));
+    return st.activityTrip.select(list) || list[0];
+  };
+  for (const n of [1, 2]) {
+    assert.ok(await goThing(G, title, pin));
+    await scan().run();
+    const seat = st.seat;
+    assert.ok(seat && P.me);
+    G.keys = new Set(['KeyW']);
+    for (let i = 0; i < 2; i++) {
+      ride(W, .25);
+      await scan()?.run();
+      assert.equal(st.seat, seat, 'a second tap must not throw the rider off at launch');
+    }
+    ride(W, 1.5);
+    assert.ok(P.me.far > .4, 'the first pedals move the cart');
+    G.keys = new Set(['KeyS']); ride(W, 1.5);
+    const leave = scan();
+    assert.match(leave.label, /내리기/);
+    G.keys = new Set(['KeyW']); ride(W, 2);
+    leave.run();
+    assert.equal(st.seat, seat, 'a stale stop cannot dismount a moving rider');
+    G.keys = new Set(['KeyS']); ride(W, 1.5);
+    scan().run();
+    assert.ok(!st.seat && !P.me);
+    ride(W, .25);
+    await scan()?.run();
+    assert.ok(!st.seat && !P.me, 'a second tap on exit cannot buy another trip');
+    assert.equal(won - W.won, n * line('jeonju').fare);
+  }
+  ride(W, 1.5);
+  assert.match(scan().label, /타기/, 'the station can sell again after stepping off');
+  P.dispose();
 }
 // Jumping from a still-loading terminus back to the selected departure
 // must release the demand for the other end's near road tiles.

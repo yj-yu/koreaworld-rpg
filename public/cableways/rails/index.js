@@ -2,6 +2,7 @@
 // game draws anyway; here come the carts, the booth at the start and the inside of the tunnels round the player.
 //   Simplified: one may start at any time of the open hours, the timetable is only told.
 import { createSite } from '../../visit/east/site.js';
+import { visitor } from '../../lib/visitor.js';
 import { startRide } from '../../visit/east/ride.js';
 import { sound } from '../../visit/east/sound.js';
 import { stopped, span, clockText } from '../hours.js';
@@ -22,6 +23,10 @@ export function create(K, line) {
   const { G } = K, W = createCourse(line), END = min(W.length - 6, line.ride || Infinity), START = 16, round = line.back === 'round', ground = (x, z) => G().heightAt(x, z), P0 = G().st.pos;
   const a = W.at(START, {}), z = W.at(END, {}), home = hypot(P0.x - z.x, P0.z - z.z) < hypot(P0.x - a.x, P0.z - a.z) ? z : a, at = [home.x, home.z], q = {}, eye = { x: 0, y: 0, z: 0 }, won = line.fare.toLocaleString('en-US');
   let base = null, me = null, seat = null, angle = 0, clack = 0, spots = [], others = [{ s: END * .3, v: 0 }, { s: END * .7, v: 0 }];
+  // The action key hires, dismounts and hires again in the same spot.
+  // Let the rider settle on each side of the step before switching actions.
+  let until = 0, current;
+  const canLeave = () => me && !S.settling && me.v < .4;
   const S = createSite(K, {
     choice: '레일바이크 선택',
     at, r: 60, seen: W.length + 1500,
@@ -40,7 +45,7 @@ export function create(K, line) {
     },
     offers(S, offer) {
       const p = S.P;
-      if (me) { if (me.v < .4) { offer(p.x, p.z, 3, '🚲', '레일바이크에서 내리기', () => S.ride?.stop()); } return; }
+      if (me) { if (canLeave()) offer(p.x, p.z, 3, '🚲', '레일바이크에서 내리기', () => { if (canLeave()) S.ride?.stop(); }); return; }
       const first = spots[0], last = spots[1];
       if (first) choices((...args) => offer(first.x, first.z, 5, ...args), false);
       if (last && !round) offer(last.x, last.z, 5, line.back === 'train' ? '🚂' : '🚌', homeward(), back, { to: K.L(line.ends[0]) });
@@ -51,6 +56,7 @@ export function create(K, line) {
   const homeward = () => line.back === 'train' ? '풍경열차로 {to}에 돌아가기' : '셔틀버스로 {to}에 돌아가기';
   const distance = g => g ? hypot(S.P.x - g.x, S.P.z - g.z) : Infinity;
   S.guide(() => {
+    if (S.settling) return null;
     const [first, last] = spots;
     if (!round && distance(last) < distance(first)) return { x: last.x, z: last.z, r: 5, label: K.L(homeward(), { to: K.L(line.ends[0]) }) };
     if (!first) return null;
@@ -61,6 +67,7 @@ export function create(K, line) {
     if (!me && spots[0] && distance(a) < 150) choices(offer, true);
   });
   function choices(offer, trip) {
+    if (S.settling) return;
     const why = closed();
     if (!why) offer('🎫', '4인승 레일바이크 타기 ({won}원)', start, { won });
     if (!trip || why) offer('🚲', '{name} 안내 보기', () => about(closed()), { name: K.L(line.name) });
@@ -96,7 +103,7 @@ export function create(K, line) {
     K.say(why === 'rest' ? '🚲 {name}: 오늘은 쉬는 날입니다' : why === 'wind' || why === 'bolt' ? '💨 {name}: 날씨 때문에 잠시 멈췄습니다' : why ? '🚲 {name}: 지금은 닫혀 있습니다. {a}부터 {b}까지 엽니다' : h ? '🚲 {name}: {from}에서 {to}까지 {km}km. 시간표의 다음 출발은 {t}입니다' : round ? '🚲 {name}: {from}에서 {to}까지 갔다가 돌아오는 {km}km. {a}부터 {b}까지 엽니다' : '🚲 {name}: {from}에서 {to}까지 {km}km. 오늘 시간표의 출발은 모두 끝났습니다', o);
   }
   function start() {
-    return S.board(spots[0], 5, line.fare, () => !me && distance(a) < 150 && !closed(), () => {
+    return S.board(spots[0], 5, line.fare, () => !me && !S.settling && distance(a) < 150 && !closed(), () => {
       sound('chae', .3); for (const o of others) if (o.s < START + 40) o.s += 80; go();
     });
   }
@@ -118,13 +125,14 @@ export function create(K, line) {
         if (r.told < 1 && r.far > END * .3) { r.told = 1; K.say('🌿 ' + K.L(line.note)); }
         return true;
       },
-      leave() {
+      leave(o, interrupted) {
         if (seat) seat.off(); const who = body(); if (who) who.visible = st.mode !== 'drive'; if (me !== r) return; me = null;
+        until = interrupted ? 0 : S.t + 1;
         const e = r.over ? (round ? 0 : 1) : -1; if (e >= 0) stepOff(e); else { W.at(r.s, q); const [x, z] = S.clear(q.x + cos(q.yaw) * 3.4, q.z - sin(q.yaw) * 3.4, .6, 30); if (hypot(x - st.pos.x, z - st.pos.z) < 60) st.pos.set(x, S.ground(x, z), z); return; }
         K.say(S.once('ride', 60) ? '🚲 오늘 첫 레일바이크! {km}km를 달렸습니다. 가장 빠를 때 시속 {v}km' : '🚲 {km}km를 달렸습니다. 가장 빠를 때 시속 {v}km', { km: (r.far / 1000).toFixed(1), v: Math.round(r.best * 3.6) });
       },
     });
-    if (!ride) return; me = r; ride.act.arg = null; K.say(S.touch ? '🚲 스틱을 앞으로 밀면 페달을 밟고, 뒤로 당기면 멈춥니다' : '🚲 W로 페달을 밟고 S로 멈춥니다');
+    if (!ride) return; current = visitor(K); until = S.t + 1; me = r; ride.act.arg = null; K.say(S.touch ? '🚲 스틱을 앞으로 밀면 페달을 밟고, 뒤로 당기면 멈춥니다' : '🚲 W로 페달을 밟고 S로 멈춥니다');
   }
   /** beside the track at one of the two stations */
   function stepOff(e) {
@@ -134,5 +142,8 @@ export function create(K, line) {
   // Re-entering from the opposite terminus while the first station is
   // still loading requires the near tiles of the new arrival.
   const needsRefresh = () => !S.on && distance(home) > 150 && distance(home === a ? z : a) <= 150;
-  return S.expose({ W, START, END, needsRefresh, spots: () => spots, go, back, get me() { return me; }, others: () => others });
+  return S.expose({
+    W, START, END, needsRefresh, spots: () => spots, go, back, get me() { return me; }, others: () => others,
+    get settling() { return S.t < until && current() && distance(a) < 150; },
+  });
 }
