@@ -72,6 +72,9 @@ export function openRailObservation(options = {}, cd = {}) {
       element('b', card, `${route.earned ? '✓' : '○'} ${route.badge}`, `ro-badge${route.earned ? '' : ' locked'}`);
       element('small', card, `${route.name} · ${route.stations}/${route.totalStations}역 · ${route.clues}/${route.totalClues}단서`);
     }
+    for (const [id, badge] of Object.entries(obs.saved.badges).filter(([id]) => !obs.routes.some(route => route.id === id))) {
+      element('span', badgeGrid, `✓ ${badge.name}`, 'ro-badge');
+    }
     if (!earned.size) element('small', badgeGrid, tr('코스 전체를 방문하면 배지가 기록됩니다.'));
     root.focus({ preventScroll: true });
   };

@@ -2,7 +2,8 @@
 // saved는 게임 저장 객체의 railObservation 필드에 그대로 넣을 수 있는 JSON 형태다.
 export const OBSERVATION_VERSION = 1;
 const CLUE_KINDS = ['platform', 'neighborhood', 'landscape'];
-const BADGE_NAMES = ['철길의 시작', '강변의 창', '산마을 기록', '항구의 시간', '옛 역사의 흔적', '생활선 탐방', '환승의 기억', '느린 여행자', '전국 철도 수첩'];
+const ROUTE_BADGE_NAMES = ['철길의 시작', '강변의 창', '산마을 기록', '항구의 시간', '옛 역사의 흔적', '생활선 탐방', '환승의 기억', '느린 여행자', '전국 철도 수첩'];
+const BADGE_NAMES = [...ROUTE_BADGE_NAMES, '세 번의 귀환', '갈림길의 기록', '현장 수첩', '전국 철도 도감'];
 
 const clean = value => String(value ?? '').trim();
 const idOf = (route, station, kind) => `${route.id}:${station.i}:${kind}`;
@@ -28,7 +29,7 @@ function makeRoutes(data, stations) {
 }
 
 function defaultSaved() {
-  return { version: OBSERVATION_VERSION, visits: {}, clues: {}, choices: {}, badges: {}, current: null };
+  return { version: OBSERVATION_VERSION, visits: {}, revisits: {}, clues: {}, choices: {}, badges: {}, current: null };
 }
 
 function copySaved(input) {
@@ -36,6 +37,7 @@ function copySaved(input) {
   return {
     version: OBSERVATION_VERSION,
     visits: { ...(s.visits || {}) },
+    revisits: { ...(s.revisits || {}) },
     clues: { ...(s.clues || {}) },
     choices: { ...(s.choices || {}) },
     badges: { ...(s.badges || {}) },
@@ -93,7 +95,7 @@ export function createRailObservations(data, saved = {}) {
     const visited = stops.filter(name => state.visits[name]).length;
     return { id: route.id, name: route.name, index: route.index, stations: visited,
       totalStations: stops.length, clues: collected, totalClues: clues.length,
-      complete: visited === stops.length, badge: state.badges[route.id]?.name || BADGE_NAMES[route.index] || `${route.name} 기록`,
+      complete: visited === stops.length, badge: state.badges[route.id]?.name || ROUTE_BADGE_NAMES[route.index] || `${route.name} 기록`,
       earned: !!state.badges[route.id] };
   };
   const compendium = () => routes.map(routeProgress);
@@ -102,14 +104,19 @@ export function createRailObservations(data, saved = {}) {
   const award = () => {
     for (const route of routes) {
       const stops = route.stops.map(s => s.name);
-      if (stops.length >= 2 && stops.every(name => state.visits[name])) state.badges[route.id] ||= { name: BADGE_NAMES[route.index] || `${route.name} 기록`, at: Date.now() };
+      if (stops.length >= 2 && stops.every(name => state.visits[name])) state.badges[route.id] ||= { name: ROUTE_BADGE_NAMES[route.index] || `${route.name} 기록`, at: Date.now() };
     }
-    if (allClues.every(c => state.clues[c.id])) state.badges.complete ||= { name: BADGE_NAMES.at(-1), at: Date.now() };
+    const returnCount = Object.values(state.revisits).reduce((sum, count) => sum + count, 0);
+    if (returnCount >= 3) state.badges.returning ||= { name: '세 번의 귀환', at: Date.now() };
+    if (Object.keys(state.choices).length >= 3) state.badges.wayfinder ||= { name: '갈림길의 기록', at: Date.now() };
+    if (Object.keys(state.clues).length >= 3) state.badges.observer ||= { name: '현장 수첩', at: Date.now() };
+    if (allClues.every(c => state.clues[c.id])) state.badges.complete ||= { name: '전국 철도 도감', at: Date.now() };
   };
   const visit = (name, now = Date.now()) => {
     const station = byName.get(clean(name));
     if (!station || !stationRoutes(station.name).length) throw Error('관찰 코스에 없는 역입니다');
     const first = !state.visits[station.name];
+    if (!first) state.revisits[station.name] = (state.revisits[station.name] || 0) + 1;
     state.visits[station.name] = state.visits[station.name] || now || 1;
     state.current = station.name;
     award();
@@ -129,6 +136,7 @@ export function createRailObservations(data, saved = {}) {
     const option = options.find(o => o.id === destinationId);
     if (!option) throw Error('선택할 수 없는 다음 목적지입니다');
     state.choices[clean(from)] = { ...option, at: Date.now() };
+    award();
     return { from: clean(from), ...option, pending: pendingFor(option.station), progress: progress() };
   };
   const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });

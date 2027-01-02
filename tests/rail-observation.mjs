@@ -65,6 +65,30 @@ test('9개 코스 도감은 역·단서 진행률과 잠금 상태를 보존한�
   assert.equal(o.routeProgress(o.routes[0]).clues, 1);
 });
 
+test('재방문·갈림길·관찰을 서로 다른 여행 배지로 기록하고 복원한다', () => {
+  const o = createRailObservations({
+    stations: Array.from({ length: 4 }, (_, i) => [`역${i}`, 36, 127 + i / 10]),
+    lines: [['a', '기록길', [0, 1, 2, 3], [0, 1, 2, 3]]],
+  });
+  o.visit('역0');
+  for (let i = 0; i < 3; i++) o.visit('역0');
+  const clues = o.visit('역0').pending.slice(0, 3).map(clue => clue.id);
+  for (const clue of clues) o.observe(clue);
+  o.chooseDestination('역0', o.visit('역0').destinations[0].id);
+  o.chooseDestination('역1', o.visit('역1').destinations[0].id);
+  o.chooseDestination('역2', o.visit('역2').destinations[0].id);
+  const names = Object.values(o.saved.badges).map(b => b.name);
+  assert(names.includes('세 번의 귀환'));
+  assert(names.includes('갈림길의 기록'));
+  assert(names.includes('현장 수첩'));
+  const restored = createRailObservations({
+    stations: Array.from({ length: 4 }, (_, i) => [`역${i}`, 36, 127 + i / 10]),
+    lines: [['a', '기록길', [0, 1, 2, 3], [0, 1, 2, 3]]],
+  }, o.saved);
+  assert.equal(restored.saved.revisits['역0'], 5);
+  assert.equal(restored.progress().badges, 3);
+});
+
 test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
   const o = createRailObservations({ stations: [['서울역', 37.55, 126.97], ['대전역', 36.33, 127.43]], lines: [['x', '간선 기록길', [0, 1], [0, 1]]] });
   const v = o.visit('서울역');
