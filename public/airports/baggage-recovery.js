@@ -97,7 +97,7 @@ export function createBaggageRecovery({
     if (!tag) return null;
     const acceptedTime = at(acceptedAt);
     const closingTime = checkInClosesAt == null ? null : at(checkInClosesAt);
-    if (closingTime != null && acceptedTime > closingTime) {
+    if (closingTime != null && acceptedTime >= closingTime) {
       return result(false, 'intake-closed', null, {
         tag,
         acceptedAt: acceptedTime,
