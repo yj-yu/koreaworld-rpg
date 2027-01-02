@@ -220,7 +220,6 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     if (!hadLive) return false;
     state.revision++;
     state.controlled = false;
-    state.controlled = false;
     state.recovered = true;
     state.phase = 'restored';
     state.reason = 'control-cleared';
@@ -289,9 +288,19 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     state.rerouteCount++;
     state.recovered = !!route;
     state.phase = route ? 'rerouted' : 'closed';
-    state.reason = route ? 'temporary-control' : 'no-legal-exit';
+    state.reason = route ? (controls.length ? 'temporary-control' : 'turn-restriction') : 'no-legal-exit';
+    persist();
     emit(time);
-    return { ...decision, route, rerouted: !!route, restored: false, status: route ? 'rerouted' : 'closed' };
+    return { ...decision, route, rerouted: !!route, restored: false, status: route ? 'rerouted' : 'closed', decision: decisionMeta(time) };
+  }
+
+  function decisionMeta(time = now()) {
+    return {
+      legalExitIds: [...state.lastLegalExits],
+      blockedControlIds: [...state.lastBlockedBy],
+      nextTransition: nextTransition(time),
+      rerouteCount: state.rerouteCount,
+    };
   }
 
   function observeDeviation(context = {}) {
@@ -323,8 +332,6 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     if (!deviation.rerouted) return { ...(await chooseRoute(context, exits, time)), deviation };
 
     const decision = legalExits(context.arriving, exits, time);
-    state.lastLegalExits = decision.legal.map(exit => exit.id);
-    state.lastBlockedBy = decision.blockedBy.map(control => control.id);
     const route = await reroute({
       ...context,
       reason: 'route-deviation',
@@ -340,7 +347,9 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.recovered = true;
       state.phase = 'rerouted';
       state.reason = 'route-deviation';
-      return { ...decision, route, rerouted: true, restored: false, deviation, status: 'rerouted' };
+      persist();
+      emit(time);
+      return { ...decision, route, rerouted: true, restored: false, deviation, status: 'rerouted', decision: decisionMeta(time) };
     }
     // A failed route service must still choose a legal local exit rather than
     // silently driving into the old route. Do not call the remote planner twice:
@@ -351,14 +360,16 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       state.recovered = false;
       state.phase = 'guiding';
       state.reason = null;
+      persist();
       emit(time);
-      return { ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true, status: 'ok' };
+      return { ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true, status: 'ok', decision: decisionMeta(time) };
     }
     state.recovered = false;
     state.phase = 'closed';
     state.reason = 'no-legal-exit';
+    persist();
     emit(time);
-    return { ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true, status: 'closed' };
+    return { ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true, status: 'closed', decision: decisionMeta(time) };
   }
 
   function acceptRoute(routeId) {
@@ -454,6 +465,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
           : { phase: 'normal', action: 'follow', labelKo: '현재 경로를 따라 이동', labelEn: 'Follow the current route' };
     return {
       state: clone(state),
+      decision: decisionMeta(time),
       activeControls: active,
       scheduledControls: [...works.values()]
         .filter(control => !activeWindow(control, time) &&
