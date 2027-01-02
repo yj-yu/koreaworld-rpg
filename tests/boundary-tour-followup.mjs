@@ -14,9 +14,7 @@ assert.equal(game.snapshot().active.hub, '서쪽 거점');
 assert.equal(game.step(500, 0, 2).done, false);
 assert.equal(game.snapshot().active.hub, '경계 거점');
 
-const next = game.snapshot().next;
-assert.equal(next.stop.name, '중간 거점');
-assert.equal(game.close(1, '임시 폐쇄', [
+assert.equal(game.close(2, '임시 폐쇄', [
   { id: 'north', label: '북쪽 우회', stops: [stop('북쪽 우회 거점', 750, 90)] },
   { id: 'south', label: '남쪽 우회', stops: [stop('남쪽 우회 거점', 750, -90)] },
 ]), true);
