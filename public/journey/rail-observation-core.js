@@ -65,6 +65,7 @@ export function createRailObservations(data, saved = {}) {
   }
   const clueById = new Map(allClues.map(c => [c.id, c]));
   const stationRoutes = name => routeFor.get(name) || [];
+  const journeyStations = stations.filter(station => stationRoutes(station.name).length);
   const pendingFor = name => allClues.filter(c => c.station.name === name && !state.clues[c.id]);
   const destinationOptions = name => {
     const out = [], seen = new Set();
@@ -85,6 +86,19 @@ export function createRailObservations(data, saved = {}) {
     badges: Object.keys(state.badges).length,
     totalBadges: BADGE_NAMES.length,
   });
+  const routeProgress = route => {
+    const stops = [...new Set(route.stops.map(s => s.name))];
+    const clues = allClues.filter(c => c.routeId === route.id);
+    const collected = clues.filter(c => state.clues[c.id]).length;
+    const visited = stops.filter(name => state.visits[name]).length;
+    return { id: route.id, name: route.name, index: route.index, stations: visited,
+      totalStations: stops.length, clues: collected, totalClues: clues.length,
+      complete: visited === stops.length, badge: state.badges[route.id]?.name || BADGE_NAMES[route.index] || `${route.name} 기록`,
+      earned: !!state.badges[route.id] };
+  };
+  const compendium = () => routes.map(routeProgress);
+  const missedStations = () => journeyStations.filter(station => state.visits[station.name] && pendingFor(station.name).length)
+    .map(station => ({ station, clues: pendingFor(station.name), destinations: destinationOptions(station.name) }));
   const award = () => {
     for (const route of routes) {
       const stops = route.stops.map(s => s.name);
@@ -94,7 +108,7 @@ export function createRailObservations(data, saved = {}) {
   };
   const visit = (name, now = Date.now()) => {
     const station = byName.get(clean(name));
-    if (!station) throw Error('알 수 없는 역입니다');
+    if (!station || !stationRoutes(station.name).length) throw Error('관찰 코스에 없는 역입니다');
     const first = !state.visits[station.name];
     state.visits[station.name] = state.visits[station.name] || now || 1;
     state.current = station.name;
@@ -119,7 +133,7 @@ export function createRailObservations(data, saved = {}) {
   };
   const missed = name => ({ station: clean(name), clues: pendingFor(clean(name)), destinations: destinationOptions(clean(name)), progress: progress() });
   const serialize = () => JSON.parse(JSON.stringify(state));
-  return Object.freeze({ routes, stations, allClues, visit, observe, chooseDestination, missed, progress, get saved() { return serialize(); }, get current() { return state.current; } });
+  return Object.freeze({ routes, stations: journeyStations, allClues, visit, observe, chooseDestination, missed, missedStations, routeProgress, compendium, progress, get saved() { return serialize(); }, get current() { return state.current; } });
 }
 
 export { BADGE_NAMES, CLUE_KINDS };

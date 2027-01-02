@@ -5,7 +5,7 @@ import { createRailObservations } from './rail-observation-core.js';
 const css = `
 .rail-observe{display:grid;gap:12px;max-width:680px}.rail-observe section{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;background:rgba(255,255,255,.04)}
 .rail-observe .ro-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.rail-observe .ro-head b{font-size:16px}.rail-observe small{color:#aeb8c7}.rail-observe select{width:100%;padding:10px;border-radius:9px;background:#101722;color:inherit;border:1px solid rgba(255,255,255,.2);font:inherit}
-.rail-observe .ro-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.rail-observe button{width:100%;text-align:left}.rail-observe .ro-clue{display:grid;gap:5px;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:9px}.rail-observe .ro-clue.done{opacity:.55}.rail-observe .ro-badges{display:flex;flex-wrap:wrap;gap:6px}.rail-observe .ro-badge{padding:6px 8px;border-radius:999px;background:#244d4a;color:#c8fff0;font-size:12px}
+.rail-observe .ro-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}.rail-observe button{width:100%;text-align:left}.rail-observe .ro-clue{display:grid;gap:5px;padding:10px;border:1px solid rgba(255,255,255,.12);border-radius:9px}.rail-observe .ro-clue.done{opacity:.55}.rail-observe .ro-badges{display:grid;gap:6px}.rail-observe .ro-badge{padding:6px 8px;border-radius:999px;background:#244d4a;color:#c8fff0;font-size:12px}.rail-observe .ro-badge.locked{background:rgba(255,255,255,.07);color:#8d98a8}.rail-observe .ro-route{display:grid;gap:5px;padding:9px;border-left:3px solid #345c88;background:rgba(12,27,43,.45);border-radius:7px}.rail-observe .ro-route small{display:flex;justify-content:space-between;gap:8px}
 @media(max-width:560px){.rail-observe{font-size:14px}.rail-observe .ro-grid{grid-template-columns:1fr}}
 `;
 
@@ -55,11 +55,23 @@ export function openRailObservation(options = {}, cd = {}) {
     element('b', choices, tr('다음 목적지 선택'));
     const choiceGrid = element('div', choices, null, 'ro-grid');
     for (const option of current.destinations) button(choiceGrid, `${option.station} · ${option.direction === 'next' ? tr('다음') : tr('이전')}`, () => { obs.chooseDestination(selected, option.id); save(); render(option.station); });
+    const missed = obs.missedStations();
+    const revisit = element('section', root);
+    element('b', revisit, tr('놓친 단서 다시 찾기'));
+    element('small', revisit, missed.length ? tr('이미 방문한 역을 다시 열어 남은 현장 단서를 수집하세요.') : tr('현재 놓친 단서가 없습니다.'));
+    if (missed.length) {
+      const missedGrid = element('div', revisit, null, 'ro-grid');
+      for (const item of missed) button(missedGrid, `${item.station.name} · ${item.clues.length}${tr('개 단서 남음')}`, () => render(item.station.name));
+    }
     const badges = element('section', root);
     element('b', badges, tr('철도 여행 배지와 도감'));
     const badgeGrid = element('div', badges, null, 'ro-badges');
     const earned = new Set(Object.values(obs.saved.badges).map(b => b.name));
-    for (const name of earned) element('span', badgeGrid, `✓ ${name}`, 'ro-badge');
+    for (const route of obs.compendium()) {
+      const card = element('div', badgeGrid, null, 'ro-route');
+      element('b', card, `${route.earned ? '✓' : '○'} ${route.badge}`, `ro-badge${route.earned ? '' : ' locked'}`);
+      element('small', card, `${route.name} · ${route.stations}/${route.totalStations}역 · ${route.clues}/${route.totalClues}단서`);
+    }
     if (!earned.size) element('small', badgeGrid, tr('코스 전체를 방문하면 배지가 기록됩니다.'));
     root.focus({ preventScroll: true });
   };

@@ -49,6 +49,22 @@ test('코스 전체 방문은 배지를 주고 중복 방문으로 배지를 중
   assert.equal(o.progress().badges, 1);
 });
 
+test('9개 코스 도감은 역·단서 진행률과 잠금 상태를 보존한다', () => {
+  const o = createRailObservations({
+    stations: Array.from({ length: 10 }, (_, i) => [`역${i}`, 36 + i / 10, 127 + i / 10]),
+    lines: Array.from({ length: 9 }, (_, i) => [`r${i}`, `코스 ${i + 1}`, [i, i + 1], [0, 1]]),
+  });
+  assert.equal(o.compendium().length, 9);
+  assert.equal(o.compendium()[0].totalStations, 2);
+  o.visit('역0');
+  assert.equal(o.missedStations().length, 1);
+  assert.equal(o.routeProgress(o.routes[0]).stations, 1);
+  assert.equal(o.routeProgress(o.routes[0]).earned, false);
+  assert.equal(o.compendium().filter(route => route.earned).length, 0);
+  o.observe(o.visit('역0').pending[0].id);
+  assert.equal(o.routeProgress(o.routes[0]).clues, 1);
+});
+
 test('생성된 RAIL_DATA의 역 튜플도 그대로 정규화한다', () => {
   const o = createRailObservations({ stations: [['서울역', 37.55, 126.97], ['대전역', 36.33, 127.43]], lines: [['x', '간선 기록길', [0, 1], [0, 1]]] });
   const v = o.visit('서울역');
