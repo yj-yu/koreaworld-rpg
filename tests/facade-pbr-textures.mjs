@@ -57,6 +57,12 @@ assert.equal(JSON.stringify(SH.wall).match(/surfaceRead\(tR01(?:Data|Colour),/g)
 assert.match(wallCommon,/textureGrad\(tR01At,[^;]*\.b,m,/);
 assert.match(wallCommon,/surfaceRead\(tR01At,coord,[^;]*\.rg;/);
 assert.ok(hook('wall','roughnessmap_fragment').includes('texture(tR01Data,vec3(vMapUv,2.)).g'));
+// A point on the atlas has no anisotropic footprint. Either invalid
+// sample (albedo or roughness) can black out the entire lit fragment.
+const tinted = hook('wall', 'color_fragment'), grain = hook('wall', 'roughnessmap_fragment');
+assert.match(tinted, /bool wPoint=max\(wfw\.x,wfw\.y\)<1e-5;/);
+assert.match(tinted, /if\(wPoint\)\s*\{\s*diffuseColor=vec4\(diffuse\*vColor\.rgb,opacity\)\*textureLod\(map,vMapUv,0\.\);/);
+assert.match(grain, /if\(wPoint\)wallGrain=textureLod\(tR01Data,vec3\(vMapUv,2\.\),0\.\)\.g;\s*roughnessFactor\*=wallGrain;/);
 assert.ok(hook('wall','color_fragment').includes('surfaceRead(tR01Data,vec3(probeUV,2.)'));
 assert.ok(streamer.includes('#ifndef USE_BATCHING_COLOR\\n#undef USE_BATCHING'));
 for (const [channel,section] of [['Colour','color_fragment'],['Data','normal_fragment_maps']]) {

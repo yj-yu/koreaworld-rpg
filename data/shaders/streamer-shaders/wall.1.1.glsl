@@ -22,6 +22,16 @@ float wNr=0.,wAa=0.,wRim=0.,slatN=0.,poured=0.,wKind=-1.,painted=0.;
 if(tG>.5)discard;
 #ifdef USE_MAP
 vec2 wfw=fwidth(vMapUv);\
+// Pier and coping triangles point at one texel. At zero footprint some
+// anisotropic samplers return NaN. Keep the implicit read in uniform
+// control flow for the rest of the wall, including window frames.
+bool wPoint=max(wfw.x,wfw.y)<1e-5;
+if(wPoint){
+  diffuseColor=vec4(diffuse*vColor.rgb,opacity)*textureLod(map,vMapUv,0.);
+#ifdef USE_COLOR_ALPHA
+  diffuseColor.a*=vColor.a;
+#endif
+}
 if(wFc>.01){\
 wFu=fract(vMapUv);\
 wCl=t45Cell(vMapUv);\
