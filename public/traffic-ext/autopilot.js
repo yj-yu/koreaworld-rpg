@@ -938,6 +938,11 @@ export function createAutopilot(X) {
     // --- 위치 추정: 지금 간선과 다음 간선에 투영, 다음 간선이 더 가깝고 그 위에 올라섰으면 넘어간다.
     let e = E(AP.k);
     if (!e) { set(false); return; }
+    // A scheduled work zone can activate after planning. Rebuild from the
+    // current vehicle position and keep all legal turn restrictions.
+    if (CLOSURES.isClosed(e, closureNow())) { reroute(e); return; }
+    const nextEdge = E(AP.k + 1);
+    if (nextEdge && CLOSURES.blocksTurn(e, nextEdge, closureNow())) { reroute(e); return; }
     let p = proj(e, c.pos.x, c.pos.z, OFF(AP.k));
     // 부딪혀 뒤로 밀리면 앞서 간 간선 번호를 되돌린다(안 그러면 멀리 있는 목표를 향해 꺾다 엉킨다).
     for (let g = 0; g < 3 && AP.k > 0 && p[2] > 4; g++) {
@@ -1529,5 +1534,5 @@ export function createAutopilot(X) {
     signal(e, rem, spd, dt);
     c.ai.st = steer; c.ai.a = min(1, acc); c.ai.b = brk;
   }
-  return { set, update, nbrs, X, laneRange, busOf, idle() { if (X.fleetTurn) X.fleetTurn.value = 0; if (LB?.g.visible) LB.g.visible = false; AP.sig = 0; }, get on() { return AP.on; }, AP };
+  return { set, update, nbrs, X, laneRange, busOf, idle() { if (X.fleetTurn) X.fleetTurn.value = 0; if (LB?.g.visible) LB.g.visible = false; AP.sig = 0; }, get on() { return AP.on; }, status: () => CLOSURES.status(closureNow()), snapshot: () => CLOSURES.snapshot(), restore: state => CLOSURES.restore(state), AP };
 }
