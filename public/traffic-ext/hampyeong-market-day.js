@@ -228,9 +228,87 @@ export function createHampyeongMarketDay(options = {}) {
     return true;
   }
 
+
+  // Expose the exact walk-to-departure boundary so the HUD can warn before a
+  // rider commits to a replacement stop. This is deliberately derived from
+  // the same walkingTransfer/last-bus data used by boardingDecision.
+  function walkingDeadline({ arrivalMinute = state.minute, from = state.selectedReplacement || 'hampyeong-market-east' } = {}) {
+    const transfer = walkingTransfer(from, layout.routeId);
+    const lastBusMinute = from === 'hampyeong-market-east' ? layout.lastBus.market : layout.lastBus.terminal;
+    const deadlineMinute = lastBusMinute - transfer.minutes;
+    const remainingMinutes = deadlineMinute - Number(arrivalMinute);
+    const missed = !transfer.available || remainingMinutes < 0;
+    return {
+      from,
+      available: transfer.available,
+      walkMinutes: transfer.minutes,
+      lastBusMinute,
+      deadlineMinute,
+      remainingMinutes,
+      status: missed ? 'missed' : remainingMinutes <= 5 ? 'urgent' : 'on-time',
+      canDepart: !missed
+    };
+  }
+
+  // If the market stop is missed, try the terminal-side replacement before
+  // falling back to the next service day. This makes failure recoverable and
+  // gives the player a real choice instead of a dead-end message.
+  function returnJourney({ arrivalMinute = state.minute, preferred = state.selectedReplacement || 'hampyeong-market-east' } = {}) {
+    const primary = walkingDeadline({ arrivalMinute, from: preferred });
+    if (primary.canDepart) {
+      return {
+        mode: 'market-last-bus',
+        selectedStop: preferred,
+        legs: [{ type: 'walk', to: preferred, minutes: primary.walkMinutes }, { type: 'bus', departureMinute: primary.lastBusMinute }],
+        deadline: primary
+      };
+    }
+    const terminal = walkingDeadline({ arrivalMinute, from: 'hampyeong-terminal-west' });
+    if (terminal.canDepart) {
+      return {
+        mode: 'terminal-fallback',
+        selectedStop: 'hampyeong-terminal-west',
+        reason: 'market-last-bus-missed',
+        legs: [{ type: 'walk', to: 'hampyeong-terminal-west', minutes: terminal.walkMinutes }, { type: 'bus', departureMinute: terminal.lastBusMinute }],
+        deadline: terminal,
+        primary
+      };
+    }
+    return {
+      mode: 'next-service-day',
+      selectedStop: null,
+      reason: 'all-last-buses-missed',
+      legs: [],
+      deadline: terminal,
+      primary
+    };
+  }
+
+  // The browser HUD consumes a small, stable view-model. It avoids DOM work in
+  // the simulation and remains safe to render on mobile or after a reload.
+  function hud({ arrivalMinute = state.minute } = {}) {
+    const journey = returnJourney({ arrivalMinute });
+    const deadline = journey.mode === 'market-last-bus' ? journey.deadline : journey.primary;
+    const lines = journey.mode === 'market-last-bus'
+      ? [
+          `도보 출발 마감 ${deadline.deadlineMinute}분 (${deadline.remainingMinutes}분 남음)`,
+          `막차 ${deadline.lastBusMinute}분 · ${deadline.status === 'urgent' ? '서두르세요' : '연결 가능'}`
+        ]
+      : journey.mode === 'terminal-fallback'
+        ? [
+            `함평시장 막차를 놓쳤습니다`,
+            `터미널 서편으로 ${journey.deadline.walkMinutes}분 걸으면 ${journey.deadline.lastBusMinute}분 막차 연결`
+          ]
+        : [
+            '오늘 귀가 막차가 모두 지났습니다',
+            '다음 운행일 귀가를 선택하세요'
+          ];
+    return { mode: journey.mode, status: deadline.status, lines, journey };
+  }
+
   return {
     layout, active, phase, tick, detourStops, replacements, selectReplacement,
-    walkingTransfer, lastBusConnection, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
+    walkingTransfer, lastBusConnection, walkingDeadline, returnJourney, hud, boardingDecision, awardOnce, cancelSelection, routePlan, snapshot, save, restore,
     get state() { return snapshot(); },
     get key() { return key(); }
   };
