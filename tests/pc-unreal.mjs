@@ -466,6 +466,11 @@ try {
         for (const p of n.getMesh()?.listPrimitives()??[]) {
           const m=p.getMaterial();
           const survey=m.getName().startsWith('MI_SJJ_');
+          if (!survey && !n.getName().startsWith('palace-')) {
+            const kept=p.getIndices().getArray();
+            assert.equal(new Set(kept).size,kept.length);
+            for (const attr of p.listAttributes()) assert.equal(attr.getCount(),kept.length);
+          }
           if (survey) {
             assert.ok(m.getBaseColorTexture() && m.getMetallicRoughnessTexture());
             if (m.getName()==='MI_SJJ_Lamp01a') {

@@ -225,6 +225,16 @@ export async function addSurvey(id,variants,readBase,parts,cache,readSurvey=read
     if (digest(raw)!==base.sourceHash) throw Error('Stale palace host');
     const shell=await readModel(raw,id);
     const removed=cutPalace(shell,[slot],gate??host,!!gate)+(await approach?.refine(shell,doc)??0);
+    if (procedural) {
+      // The web assembler supplied one vertex per index. Retire the
+      // unreferenced attributes left by the original draw-range cut.
+      // Never weld across normal, colour or atlas seams.
+      const {compactPrimitive}=await import('@gltf-transform/functions');
+      staticScene(shell).traverse(n=>{
+        for (const p of n.getMesh()?.listPrimitives()??[])
+          if (p.getIndices().getCount()<p.getAttribute('POSITION').getCount()) compactPrimitive(p);
+      });
+    }
     const grounds=await approach?.appendTo(shell,doc);
     const entrance=await slot.entry?.(shell);
     if (entrance && captions) entrance.captions=captions;
