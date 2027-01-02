@@ -14,6 +14,8 @@ assert.deepEqual(plan.snapshot(),{flightKey:'9/KW609/RSU',seat:'14A',companion:'
 assert.deepEqual(plan.cancelCompanion(),{cancelled:true});
 assert.equal(plan.mine.label,'14A');
 assert.equal(plan.companion,null);
+assert.ok(plan.chooseCompanion('14B','together'));
+assert.equal(plan.companion.label,'14B');
 
 const peer={id:'peer-14B',tx:seats.findIndex(s=>s.label==='14B')+1,stamp:1};
 const blocked=seatPlan({airCrew:{passengers(_,visit){visit(peer,peer.tx,peer.stamp);}}},'RSU:9',run,time);
