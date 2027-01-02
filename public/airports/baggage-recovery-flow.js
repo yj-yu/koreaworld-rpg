@@ -73,6 +73,10 @@ export function canClaimAtScene({
 export function createBaggageRecoveryFlow({
   recovery = createBaggageRecovery(),
   clock = () => Date.now(),
+  // A rendered desk is a short-lived capability. One live token per tag
+  // prevents duplicate dialogs from racing, while the TTL rejects a stale
+  // browser window that survived a save, scene unload, or long pause.
+  deskTtlMs = 30_000,
 } = {}) {
   const sessions = new Map();
   // A desk dialog can stay open while the belt, save, or another terminal
@@ -80,6 +84,8 @@ export function createBaggageRecoveryFlow({
   // the revision that was actually rendered, so a stale click cannot claim
   // or move the case through an old screen.
   const deskSessions = new Map();
+  const activeDeskByTag = new Map();
+  const deskLifetime = Number.isFinite(deskTtlMs) && deskTtlMs > 0 ? deskTtlMs : 30_000;
   let nextDeskSession = 1;
 
   function optionsFor(view, context = {}) {
@@ -279,6 +285,8 @@ export function createBaggageRecoveryFlow({
   function openDesk({ tag, now = clock(), context } = {}) {
     const screen = begin({ tag, now, returning: true, context });
     if (!screen.record) return { token: null, screen };
+    const previous = activeDeskByTag.get(tag);
+    if (previous) deskSessions.delete(previous);
     const token = `desk-${nextDeskSession++}-${String(tag)}-${screen.revision ?? 0}`;
     deskSessions.set(token, {
       tag,
@@ -286,7 +294,13 @@ export function createBaggageRecoveryFlow({
       location: screen.location,
       openedAt: now,
     });
+    activeDeskByTag.set(tag, token);
     return { token, screen };
+  }
+
+  function closeDesk(token, tag) {
+    deskSessions.delete(token);
+    if (tag != null && activeDeskByTag.get(tag) === token) activeDeskByTag.delete(tag);
   }
 
   function submitDesk(token, action, payload = {}) {
@@ -299,9 +313,20 @@ export function createBaggageRecoveryFlow({
         rewardGranted: false,
       });
     }
+    if (now - session.openedAt > deskLifetime) {
+      const current = view(session.tag, now, true);
+      closeDesk(token, session.tag);
+      return result(BAGGAGE_FLOW_STEPS.blocked, action, {
+        tag: session.tag,
+        reason: 'desk-expired',
+        record: current.record,
+        revision: current.record?.revision ?? null,
+        rewardGranted: false,
+      });
+    }
     const current = view(session.tag, now, true);
     if (!current.record) {
-      deskSessions.delete(token);
+      closeDesk(token, session.tag);
       return result(BAGGAGE_FLOW_STEPS.blocked, action, {
         tag: session.tag,
         reason: 'unknown',
@@ -309,7 +334,7 @@ export function createBaggageRecoveryFlow({
       });
     }
     if (session.revision != null && current.record.revision !== session.revision) {
-      deskSessions.delete(token);
+      closeDesk(token, session.tag);
       return result(BAGGAGE_FLOW_STEPS.blocked, action, {
         tag: session.tag,
         reason: 'stale-request',
@@ -319,7 +344,7 @@ export function createBaggageRecoveryFlow({
       });
     }
     const out = choose(session.tag, action, payload);
-    if (out.reason !== 'stale-request') deskSessions.delete(token);
+    if (out.reason !== 'stale-request') closeDesk(token, session.tag);
     return out;
   }
 

@@ -111,3 +111,18 @@ assert.equal(repeated.location, 'arrival-belt');
 assert.equal(duplicate.activeFor('player', 'GMPINTL').tag, 'KW12-DUP');
 assert.equal(duplicate.activeFor('player', 'ICN-T1'), null);
 console.log('[PASS] duplicate intake is idempotent and saved baggage is terminal-scoped');
+
+
+// A second rendered desk invalidates the first token, and a paused dialog
+// cannot submit an old claim after the short-lived capability expires.
+const sessionRecovery = createBaggageRecovery({ clock: () => now, defaultReward: 30 });
+const sessionFlow = createBaggageRecoveryFlow({ recovery: sessionRecovery, clock: () => now, deskTtlMs: 500 });
+sessionRecovery.accepted({ tag: 'KW12-DESK', ownerId: 'player', rewardAmount: 30 });
+const firstDesk = sessionFlow.openDesk({ tag: 'KW12-DESK', now });
+const secondDesk = sessionFlow.openDesk({ tag: 'KW12-DESK', now });
+assert.equal(sessionFlow.submitDesk(firstDesk.token, 'owner', { ownerId: 'player', now }).reason, 'unknown-desk-session');
+now += 501;
+const expiredDesk = sessionFlow.submitDesk(secondDesk.token, 'owner', { ownerId: 'player', now });
+assert.equal(expiredDesk.reason, 'desk-expired');
+assert.equal(sessionRecovery.rewardStatus('KW12-DESK').granted, false);
+console.log('[PASS] one active desk token per bag and expired dialog rejection');
