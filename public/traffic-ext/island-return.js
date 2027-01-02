@@ -152,7 +152,7 @@ export function createIslandReturn(config = {}) {
     if (!bus) return emit('no-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'missed-last-bus' });
     // A missed same-day connection interrupts the trip, but a resumed next-day
     // walk must be allowed to reach the stop once the clock has crossed midnight.
-    const currentDay = Math.floor(Number(at) / DAY);
+    const currentDay = (state.plan.departureDay ?? state.day ?? 0) + Math.floor(Number(at) / DAY);
     if (bus.day > currentDay) return emit('next-day-connection', { status: RETURN_STATUS.INTERRUPTED, now: at, reason: 'next-day-connection', plan: { ...state.plan, bus } });
     const next = { ...state.plan, bus };
     const result = emit('reach-stop', { status: RETURN_STATUS.BUS_WAIT, now: at, plan: next });
