@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { createRecoveryPicker } from '../public/traffic-ext/coach-recovery-picker.js';
+
+class Element {
+  constructor() { this.children = []; this.attrs = {}; this.hidden = false; }
+  append(...items) { this.children.push(...items); }
+  setAttribute(key, value) { this.attrs[key] = String(value); }
+  remove() { this.removed = true; }
+}
+const events = new Map();
+globalThis.document = {
+  head: new Element(),
+  body: new Element(),
+  createElement: () => new Element(),
+  getElementById: id => document.head.children.find(node => node.id === id),
+};
+globalThis.addEventListener = (type, fn) => {
+  if (!events.has(type)) events.set(type, new Set());
+  events.get(type).add(fn);
+};
+globalThis.removeEventListener = (type, fn) => events.get(type)?.delete(fn);
+
+const picked = [];
+const picker = createRecoveryPicker({
+  tr: text => text,
+  choose: candidate => picked.push(candidate.bus),
+});
+const list = [
+  { bus: 'CJU-2', target: '김해공항', min: 5, available: true },
+  { bus: 'CJU-3', target: '김해공항', min: 8, available: false },
+];
+picker.open(list, '김해공항');
+const dialog = document.body.children.at(-1);
+assert.equal(dialog.attrs.role, 'dialog');
+assert.equal(dialog.children[1].textContent, '{to}행 결행 대체편을 고르세요'.replace('{to}', '김해공항'));
+const rows = dialog.children[2];
+assert.equal(rows.children.length, 1, 'unavailable vehicles never enter the rebooking screen');
+const button = rows.children[0].children[0];
+assert.match(button.textContent, /CJU-2/);
+button.onclick();
+assert.deepEqual(picked, ['CJU-2']);
+assert.equal(picker.open, false);
+assert.equal(events.get('keydown').size, 0);
+assert.equal(events.get('pointerdown').size, 0);
+
+picker.open([], '김해공항');
+assert.match(document.body.children.at(-1).children[2].children[0].textContent, /선택할 수 있는/);
+picker.close();
+console.log('coach recovery picker filters unavailable alternatives, selects a vehicle and tears down listeners');

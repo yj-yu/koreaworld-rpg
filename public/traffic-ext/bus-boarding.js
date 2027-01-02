@@ -9,6 +9,7 @@ import { FLANK, FLOOR, SEE, doorOpen, doorPoint, drawDoors, gateZ, isCoach, onBu
 import { createPicker } from './coach-picker.js';
 import { atCoachPoint, coachImport, coachQuote, shortStop } from './bus-net.js';
 import { createCoachRecovery } from './coach-recovery.js';
+import { createRecoveryPicker } from './coach-recovery-picker.js';
 
 const { min, max, abs, hypot, atan2, sin, cos, ceil, floor, round, exp } = Math;
 const NEAR = 14;                  // 정류장에 서 있다고 보는 거리(m)
@@ -134,6 +135,7 @@ export function createBusBoarding(c) {
   const guided = a => !!a.yard;                    // the bus of another player of the channel, moved from their device (shared-bus.js)
   let SB = null;
   const usable = a => a.active && !a.off && !a.respawn && !a.skid && a.condition !== 0 && a !== c.rider();
+  const requiredRecoveryBus = () => recovery.status().transfer?.status === 'rebooked' ? recovery.status().transfer.rebookedAs : '';
   function guide(bus, tree) {
     const way = new Map();
     for (const [edge, link] of tree) way.set(edge, link.n);
@@ -157,7 +159,7 @@ export function createBusBoarding(c) {
     if (S && e.nbs) {
       for (const a of buses) {
         if (!usable(a) || guided(a) || a.edge === e && a.servedStop ||
-            !Object.hasOwn(e.nbs, a.krt) || !fits(a)) continue;
+            !Object.hasOwn(e.nbs, a.krt) || !fits(a) || requiredRecoveryBus() && retryId(a) !== requiredRecoveryBus()) continue;
         (active ??= new Set()).add(a.krt);
       }
       if (!active) { gap = 1; return; }
@@ -165,7 +167,7 @@ export function createBusBoarding(c) {
     const T3 = trees(e, active);
     let best = null, bd = LOOK + 4 * RED;
     for (const [k, tree] of T3) for (const a of buses) {
-      if (k >= 0 && a.krt !== k || !usable(a) || guided(a) || !fits(a) || a.edge === e && a.servedStop || recovery.blocked(retryId(a), e.sn || e.id)) continue;
+      if (k >= 0 && a.krt !== k || !usable(a) || guided(a) || !fits(a) || a.edge === e && a.servedStop || recovery.blocked(retryId(a), e.sn || e.id) || requiredRecoveryBus() && retryId(a) !== requiredRecoveryBus()) continue;
       const d = left(a, tree, e) + (tree.get(a.edge)?.q || 0) * RED;
       if (d >= 0 && d < bd && !(call?.bad === a)) { bd = d; best = [a, tree, k]; }
     }
@@ -386,6 +388,17 @@ export function createBusBoarding(c) {
     }
     view();
   } });
+  const recoveryPicker = createRecoveryPicker({ tr, choose(candidate) {
+    const rs = recovery.status();
+    if (!rs.transfer || !['missed', 'rebooked'].includes(rs.transfer.status)) return;
+    const plan = recovery.rebook([candidate], { stop: stop?.sn || stop?.id, target: rs.transfer.target || rs.target, clock: now() });
+    if (plan.status !== 'rebooked') { c.toast?.(tr('대체편을 선택할 수 없어요')); return; }
+    const S = c.service?.();
+    if (S && rs.target && !S.wish) { S.select?.(rs.target, recovery.selection?.point); if (!S.select) S.wish = rs.target; }
+    armed = true; gap = 0;
+    c.toast?.(tr('대체편을 선택했어요. 다시 승차를 기다려 주세요'));
+    view();
+  } });
   /** 탄 고속버스의 도착지: 고른 곳이 앞에 있으면 거기, 아니면 종점 */
   const goal = bus => {
     const S = c.service?.(), L = isCoach(bus) && S?.line(bus);
@@ -411,7 +424,7 @@ export function createBusBoarding(c) {
     let best = null, bd = REACH;
     if (st.mode !== 'walk' || st.bike || st.onGround === false) return null;
     for (const a of fleet()) {
-      if (!usable(a) || a.hw || !fits(a) || !a.edge || open(a) < .3 || abs(a.motion[5] - P.y) > 2) continue;
+      if (!usable(a) || a.hw || !fits(a) || requiredRecoveryBus() && retryId(a) !== requiredRecoveryBus() || !a.edge || open(a) < .3 || abs(a.motion[5] - P.y) > 2) continue;
       const [x, z] = doorPoint(a, 0, OUT), d = hypot(x - P.x, z - P.z);
       if (d < bd && onBus(a, P.x, P.z)[0] > FLANK && takes(a)) { bd = d; best = a; }
     }
@@ -593,6 +606,11 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
       e.stopPropagation(); dest.blur();
       if (c.rider()) return fly();
       // Retry expired timetable reads on an explicit open, never on HUD refresh.
+      const rs = recovery.status();
+      if (rs.transfer?.status === 'missed' || rs.transfer?.status === 'rebooked') {
+        recoveryPicker.toggle(recoveryDue(stop), rs.transfer.target || rs.target);
+        return;
+      }
       if (!picker.open) {
         if (CR) CR.sweep();
         else if (places.length) timetable.request();
@@ -640,7 +658,7 @@ body:is(.metro-inside,.ci-inside,.ui-modal) #bus-bar{display:none}`;
     }
     // 버스 안에서는 실내 막대(bus-cabin.js #bus-walk)에 단추만 보탠다. 막대가 둘이면 겹친다
     const host = bus && document.getElementById('bus-walk');
-    if (!to || bus) picker.close();
+    if (!to || bus) { picker.close(); recoveryPicker.close(); }
     else if (picker.open) picker.tick(service.minute, passengerAge(), priced);
     if (bar && host && btn.parentNode !== host) { host.append(dest, btn); shown = ''; } else if (bar && !host && btn.parentNode !== row) { row.append(dest, btn); shown = ''; }
     // A short walk across the stop may end before any notice is due.
