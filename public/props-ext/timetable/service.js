@@ -75,7 +75,7 @@ export function createService({ store = createStore(), sitesOf, platforms = () =
     chooseTransfer(option, context) { return transfer.choose(option, context); },
     restoreTransfer() { return transfer.restore(); },
     clearTransfer() { return transfer.clear(); },
-    clock, store, get list { return list; }, get min() { return min; }, get weekday() { return wd; }, get calls() { return calls; },
+    clock, store, get list() { return list; }, get min() { return min; }, get weekday() { return wd; }, get calls() { return calls; },
     setRuns(r) {
       if (!r.length) store.leave?.();
       queue.detach();
