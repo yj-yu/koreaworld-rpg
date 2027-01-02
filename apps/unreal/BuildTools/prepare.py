@@ -319,8 +319,8 @@ def check_gate_grounds(slot, grounds, parts):
 
 
 def check_garden_grounds(slot, grounds, shell):
-    ensure(slot == "seokjojeon" and isinstance(grounds, dict) and set(grounds) == {"trees", "names"},
-           "Unexpected Seokjojeon garden")
+    ensure(slot == "seokjojeon" and isinstance(grounds, dict) and
+           set(grounds) in ({"trees", "names"}, {"trees", "names", "flight"}), "Unexpected Seokjojeon garden")
     trees = grounds["trees"]
     ensure(isinstance(trees, dict) and set(trees) == {"pine", "zelk"}, "Unknown garden trees")
     for key, rows in trees.items():
@@ -335,6 +335,17 @@ def check_garden_grounds(slot, grounds, shell):
     fixtures = grounds["names"]
     rim = "palace-coping-" + slot
     court = "palace-court-" + slot
+    if "flight" in grounds:
+        flight = grounds["flight"]
+        ensure(fixtures == names + [spray, basin, rim, court] and isinstance(flight, list)
+               and 4 <= len(flight) <= 32, "Missing stair support")
+        for i, step in enumerate(flight):
+            ensure(isinstance(step, list) and len(step) == 2 and all(type(n) in (float, int) for n in step)
+                   and 1200 <= step[0] <= 2800 and 8 <= step[1] <= 400, "Invalid tread")
+            if i:
+                ensure(21 < step[0]-flight[i-1][0] < 42 and 8 < flight[i-1][1]-step[1] < 24,
+                       "Broken stair flight")
+        ensure(flight[-1][1] < 24, "Missing bottom step")
     if fixtures == names + [spray, basin, rim, court]:
         ensure(len(shell) > len(names) + 4, "Missing palace landing")
         top = shell[-1]

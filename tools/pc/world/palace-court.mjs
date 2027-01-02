@@ -14,11 +14,27 @@ const local=n=>new T.Matrix4().makeRotationY(-ry).multiply(new T.Matrix4().fromA
 // Leave every KHS vertex alone. The garden blocks tuck under its nose.
 function toe(survey) {
   let far=-Infinity,left=Infinity,right=-Infinity;
-  const p=new T.Vector3(),v=[];
+  const p=new T.Vector3(),v=[],faces=[];
   survey.getRoot().listScenes()[0].traverse(n=>{
     for (const prim of n.getMesh()?.listPrimitives()??[]) {
       if (prim.getMaterial()?.getName()!=='MI_SJJ_Stair01a') continue;
       const attr=prim.getAttribute('POSITION'),pose=local(n);
+      // Face pairs on the walking line. Ignore narrow bevels, the
+      // underside, and the returns on the other three facades.
+      const raw=prim.getIndices().getArray();
+      const a=new T.Vector3(),b=new T.Vector3();
+      for (let i=0;i<raw.length;i+=3) {
+        a.fromArray(attr.getElement(raw[i],v)).applyMatrix4(pose);
+        if (Math.abs(a.x)>2 || a.z<porS[2] || a.y<.05) continue;
+        b.fromArray(attr.getElement(raw[i+1],v)).applyMatrix4(pose);
+        p.fromArray(attr.getElement(raw[i+2],v)).applyMatrix4(pose);
+        const top=Math.max(a.y,b.y,p.y),nose=Math.max(a.z,b.z,p.z),run=nose-Math.min(a.z,b.z,p.z);
+        if (Math.min(a.x,b.x,p.x)>.05 || Math.max(a.x,b.x,p.x)<.05 ||
+            top-Math.min(a.y,b.y,p.y)>.0015 || run<.21 || run>.42) continue;
+        const tread=faces.find(r=>Math.abs(r.top-top)<.005);
+        if (tread) tread.nose=Math.max(tread.nose,nose);
+        else faces.push({nose,top});
+      }
       for (let i=0;i<attr.getCount();++i) {
         p.fromArray(attr.getElement(i,v)).applyMatrix4(pose);
         if (Math.abs(p.y)>.001 || p.z<porS[3]) continue;
@@ -29,7 +45,14 @@ function toe(survey) {
     }
   });
   if (!(Number.isFinite(far) && left<0 && right>0 && right-left<22)) throw Error('Missing survey tread');
-  return {far,left,right};
+  // Centimetres, in the seated garden frame. These samples affect
+  // only the rendered walker. Never feed them back into hallStep.
+  faces.sort((a,b)=>a.nose-b.nose);
+  const flight=faces.map(({nose,top})=>[mm(nose*100),mm(top*100)]);
+  if (flight.length<4 || flight.length>32 || Math.abs(faces.at(-1).nose-far)>.025 ||
+      faces.some(({nose,top},i)=>i && !(nose>faces[i-1].nose+.21 && nose<faces[i-1].nose+.42 &&
+        top<faces[i-1].top-.08 && top>faces[i-1].top-.24))) throw Error('Incomplete measured stair');
+  return {far,left,right,flight};
 }
 
 export function detachCourt(doc,survey) {

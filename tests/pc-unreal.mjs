@@ -487,6 +487,12 @@ try {
     const variants=[base],always={get(){}};
     const detail=await addSurvey(id,variants,()=>glb,record,always);
     const {grounds}=detail.palaceSurvey;
+    // Top of each digitised tread and its outer lip, not an even
+    // subdivision of the walker's ramp. Heights are in site cm.
+    assert.equal(grounds.flight.length,18);
+    grounds.flight.forEach(([z,y],i)=>{
+      assert.ok(Math.abs(z-(1690.4+32.33*i))<.6 && Math.abs(y-(18-i)*16.65)<.2,[z,y]);
+    });
     assert.deepEqual(grounds.names,['palace-seals-seokjojeon','palace-boxwood-seokjojeon',
       'palace-spray-seokjojeon','palace-basin-seokjojeon','palace-coping-seokjojeon','palace-court-seokjojeon']);
     const {pine,zelk}=grounds.trees;

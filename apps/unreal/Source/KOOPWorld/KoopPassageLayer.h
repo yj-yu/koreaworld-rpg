@@ -14,6 +14,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Text/STextBlock.h"
 #include "KoopLayers.h"
+#include "KoopTreads.h"
 
 // Borrow two already staged components. No extra draw of the closed door,
 // no second room, no physics scene and no changes to a team override.
@@ -28,6 +29,7 @@ struct FKoopPassageLayer
     FTransform Site;
     FVector Pin[2],Lamp;
     float Reach=0.f;
+    FKoopTreads Treads;
     FSample Previous;
     TWeakObjectPtr<UPointLightComponent> Pool;
     FObject Text;
@@ -91,10 +93,38 @@ struct FKoopPassageLayer
         }
         const double Span=FVector::Dist(Pin[0],Pin[1]);
         if (!(Span>120. && Span<500. && Pin[0].Y<Pin[1].Y && FMath::Abs(Pin[0].Z-Pin[1].Z)<.1)) return false;
+        const FObject* Grounds=nullptr;
+        if ((*Survey)->TryGetObjectField(TEXT("grounds"),Grounds) && Grounds && *Grounds &&
+            (*Grounds)->HasField(TEXT("flight")))
+        {
+            const FRows* Flight=nullptr;
+            if (!(*Grounds)->TryGetArrayField(TEXT("flight"),Flight) || !Flight ||
+                Flight->Num()>FKoopTreads::Capacity) return false;
+            for (const auto& Row:*Flight)
+            {
+                const FRows* Pair=nullptr;
+                double Edge,Height;
+                if (!Row || !Row->TryGetArray(Pair) || !Pair || Pair->Num()!=2 || !(*Pair)[0] || !(*Pair)[1] ||
+                    !(*Pair)[0]->TryGetNumber(Edge) || !(*Pair)[1]->TryGetNumber(Height) ||
+                    !Treads.Append(Edge,Height)) return false;
+            }
+            if (!Treads.Valid()) return false;
+        }
         Site=Placement;
         Reach=float(Distance);
         Text=*Lines;
         return true;
+    }
+    double Lift(const FVector& Player) const
+    {
+        if (!Treads.Valid() || !Ready()) return 0.;
+        // Undo the committed site pose, never the open leaf transform.
+        // The fitted hinge axis already includes the building rotation.
+        const auto* Batch=Leaf[0].Get();
+        const FVector P=Site.InverseTransformPosition(Batch->GetComponentTransform().InverseTransformPosition(Player));
+        const FVector Axis=(Pin[1]-Pin[0]).GetSafeNormal2D();
+        const double H=Treads.Lift(Axis.X*P.X+Axis.Y*P.Y,Axis.X*P.Y-Axis.Y*P.X,P.Z);
+        return Batch->GetComponentTransform().TransformVector(Site.TransformVector(FVector(0.,0.,H))).Z;
     }
     void Hide()
     {

@@ -1,6 +1,7 @@
 // Portable test of the negotiated native scene reader, including unaligned
 // scene data, invalid dimensions, invalid transforms, and asset truncation.
 #include "../Source/KOOPWorld/Public/KoopLayers.h"
+#include "../Source/KOOPWorld/Public/KoopTreads.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -26,6 +27,25 @@ static Bytes Corrupt(const Bytes& In,std::size_t Start)
 int main(int Argc,char** Argv)
 {
     assert(Argc>=3 && (KoopLayers::Supported(false)&KoopLayers::SceneData));
+    {
+        FKoopTreads Stair;
+        assert(!Stair.Valid() && Stair.Lift(0,2000,64)==0);
+        assert(Stair.Append(1990,64) && !Stair.Append(1990,48) && !Stair.Append(2022,68));
+        assert(Stair.Append(2022,48) && Stair.Append(2055,32) && !Stair.Valid());
+        assert(Stair.Append(2088,16) && Stair.Valid());
+        assert(Stair.Lift(0,2000,50)==-2 && Stair.Lift(0,2040,30)==2);
+        assert(Stair.Lift(0,2055,24)==0 && Stair.Lift(0,2110,23)==-23);
+        assert(Stair.Lift(0,2200,22)==0 && Stair.Lift(445,2000,50)==0 && Stair.Lift(0,2000,14)==0);
+        // No backwards pops or discontinuities through a riser.
+        double Last=48.;
+        for (int T=20100;T<=20340;++T)
+        {
+            const double H=40.+Stair.Lift(0,T*.1,40.);
+            assert(H<=Last+1e-8 && Last-H<.16);
+            Last=H;
+        }
+        assert(Last==32.);
+    }
     {
         Pose Poses[2]{};
         Poses[0].Style=Plate;

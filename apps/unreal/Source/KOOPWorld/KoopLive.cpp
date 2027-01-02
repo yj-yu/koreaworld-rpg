@@ -2321,7 +2321,9 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
 {
     CSV_SCOPED_TIMING_STAT(KOOP, ApplyActors);
     const auto& Packet=Layers.Base;
-    const auto& F = Packet.State;
+    // Local copy only. Never move the packet, the camera or the
+    // network actor onto the individual stones of a visual tier.
+    auto F = Packet.State;
     TArray<FVehicleLights,TInlineAllocator<24>> Cars;
     const double Reach = double(CarDistance.GetValueOnGameThread())*100.;
     const FVector Eye = LivePoint(F.View.Eye);
@@ -2350,6 +2352,11 @@ void FKoopLiveView::Animate(AKoopController* Owner, const KoopLayers::Frame& Lay
     const bool bHidden=(PlayerFlags&KoopScene::Hidden)!=0 ||
         (Layers.Entry.Flags&KoopLayers::Passage::Eye)!=0;
     const bool bSeated=(PlayerFlags&KoopScene::Seated)!=0;
+    if (bPassage && F.Mode==1 && !bHidden && !bSeated && (Layers.Entry.Flags&KoopLayers::Passage::Prompt))
+    {
+        if (const auto Active=Entrance.Pin())
+            F.Player.Z+=float(Active->Lift(LivePoint(F.Player)));
+    }
     if (bHidden || bSeated) Outfit.Visible(false);
     const bool bFitted=!bHidden && !bSeated && Outfit.Apply(Owner,Folder,F);
     if (F.Mode == 2)

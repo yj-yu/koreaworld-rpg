@@ -282,6 +282,9 @@
 기존 조립본에 남은 하단 다섯 단, 폭이 좁은 옆 돌, 정원 길과 화단 경계의 240개 면을 교체합니다.
 원래 길의 구획과 화단 모양은 유지하고 622개 석재를 한 묶음으로 만듭니다.
 높이는 웹 현관의 보행 함수와 최종 지형을 사용합니다. 돌 이음과 마모는 추정 표현입니다.
+계단은 실측 메시의 디딤면 18개에서 끝선과 높이를 읽어 둡니다. 현관이 실제로 로드되어
+안내가 표시될 때만 3인칭 보행 모델의 표시 높이를 조절합니다. 각 단 끝에서 앞뒤로 8cm씩
+부드럽게 연결합니다. 카메라와 양발의 개별 자세는 바꾸지 않습니다. 이전 묶음은 기존 높이를 씁니다.
 원본 계단, 지형 충돌과 저장 좌표는 수정하지 않습니다. 접근로 가운데에서 석재 밑면이 끊기거나
 계단을 다 내려온 뒤 다시 솟으면 안 됩니다.
 
@@ -871,6 +874,9 @@ Remove 240 remaining faces of the old five steps, flank stones, garden path and 
 Keep the original path sections and bed outlines. Seat 622 stones as one batch on the web hall approach
 and the final terrain. Joint layout and wear are estimates. Keep the measured stairs, collision and save
 coordinates intact. Check for continuous bedding and a clear descent all the way to the pool.
+Extract the outer edge and height of each of the 18 surveyed treads. Only while the committed entrance
+is prompting, project the third-person walker root onto these treads. Roll over the 8 cm on either side
+of a lip. Leave the camera and per-foot animation alone. Older packs use the original height.
 
 The current detail scene has 1,546,192
 triangles. Retain the 17,034 triangle base and the existing priority of custom packages.

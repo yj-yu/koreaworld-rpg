@@ -788,7 +788,17 @@ class LocalTools(unittest.TestCase):
         verify(complete, [cast, hedge, spray, water, rim])
         court = dict(rim, sourceNode="palace-court-seokjojeon", vertices=622 * 81, indices=622 * 258)
         dressed = dict(complete, names=complete["names"] + [court["sourceNode"]])
-        verify(dressed, [cast, hedge, spray, water, rim, court])
+        finished = [cast, hedge, spray, water, rim, court]
+        verify(dressed, finished)
+        flight = [[1990, 64], [2022, 48], [2055, 32], [2088, 16]]
+        verify(dict(dressed, flight=flight), finished)
+        for invalid in ([], flight[::-1], flight + flight, flight[:3] + [[2088, True]],
+                        flight[:3] + [[2056, 16]], flight[:3] + [[2088, 36]], flight[:3] + [None],
+                        [[a, b+16] for a, b in flight]):
+            with self.assertRaises(ValueError):
+                verify(dict(dressed, flight=invalid), finished)
+        with self.assertRaises(ValueError):
+            verify(dict(complete, flight=flight), finished[:-1])
         for broken in (dict(court, vertices=622 * 81 - 1), dict(court, indices=622 * 258 - 3),
                        dict(court, twoSided=False), dict(court, nanite=False), dict(court, alpha="Blend")):
             with self.assertRaises(ValueError):

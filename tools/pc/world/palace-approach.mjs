@@ -125,7 +125,7 @@ export async function fitApproach(id,obj,name) {
           mesh.geometry.dispose();
         }
         const names=await appendStream(doc,scene,name,layout,plan,survey);
-        return {...grounds,names};
+        return {...grounds,names,...(layout.court?{flight:layout.court.first.flight}:{})};
       }
     };
   } finally { map.restore(); }
