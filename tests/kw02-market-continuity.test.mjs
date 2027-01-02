@@ -57,7 +57,7 @@ test('normal-route recovery clears the handoff while the next market date remain
   service.beginWalking();
   service.completeWalking();
   assert.equal(service.awardOnce('market-transfer', { coins: 20 }).awarded, true);
-  service.tick({ day: 12, dateKey: '2027-01-12', minute: 900 });
+  service.tick({ day: 12, dateKey: '2027-01-12', minute: 1290 });
   assert.equal(service.routePlan().active, false);
   assert.equal(service.journeyStatus().nextAction, 'select-replacement');
 
