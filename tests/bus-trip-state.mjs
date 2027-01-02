@@ -13,6 +13,7 @@ assert.equal(saved.route.no, '12');
 assert.equal(S.read().alight.index, 8);
 assert.equal(S.matches(saved, { showNo:'12', showName:'서면 ~ 시청' }), true);
 assert.equal(S.matches(saved, { showNo:'7', showName:'서면 ~ 시청' }), false);
+assert.equal(S.matches(saved, { showNo:'12' }), false, 'an incomplete direction must not inherit a saved checkpoint');
 const alight = { restore(t, stops, target) { return stops.find(s => s.raw === target.raw && s.index === target.index) ? target : null; } };
 const resumed = S.restore(saved, { }, riding, [{raw:'범내골시장',index:8}], alight);
 assert.equal(resumed.resumed, true);

@@ -56,9 +56,13 @@ export function createBusTripStateStore(storage = globalThis.localStorage, key =
     const no = String(riding.showNo ?? riding.lineNo ?? '');
     const name = String(riding.showName ?? riding.lineName ?? '');
     const direction = directionOf(riding);
-    if (state.route.no && no && state.route.no !== no) return false;
-    if (state.route.name && name && state.route.name !== name) return false;
-    if (state.route.direction && direction && state.route.direction !== direction) return false;
+    // A checkpoint may only resume the exact public route identity. Treat a
+    // missing field on the new ride as unknown, not as a wildcard: otherwise
+    // an opposite-direction bus whose headsign is still loading could inherit
+    // the old passenger's stop and checkpoint.
+    if (state.route.no && state.route.no !== no) return false;
+    if (state.route.name && state.route.name !== name) return false;
+    if (state.route.direction && state.route.direction !== direction) return false;
     if (Number.isInteger(state.route.loop) && Number.isInteger(riding.loop) && state.route.loop !== riding.loop) return false;
     return true;
   };
