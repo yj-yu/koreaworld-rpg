@@ -154,3 +154,28 @@ test('authoritative control refresh removes stale works and keeps the new schedu
   assert.deepEqual(g.snapshot().controlIds, ['new-work']);
   assert.equal(g.isBlocked(incoming, edge(13, 2, 3)), true);
 });
+
+
+test('active control expires back to normal guidance even before a junction reroute', () => {
+  let now = Date.parse('2027-01-02T03:00:00Z');
+  const g = createRegionalGuidance({ now: () => now });
+  g.publish({ id: 'cold-start-work', label: '함평 공사', start: '2027-01-02T02:00:00Z', end: '2027-01-02T04:00:00Z', turns: [[11, 12]] });
+  assert.equal(g.state.controlled, true);
+  now = Date.parse('2027-01-02T04:00:00Z');
+  const restored = g.sync();
+  assert.equal(restored.activeControls.length, 0);
+  assert.equal(restored.state.phase, 'restored');
+  assert.equal(restored.messageKo, '통제 해제: 기존 안내가 복구됨');
+});
+
+test('accepted worker route identity enables first deviation recovery and survives reload', () => {
+  const store = new Map();
+  const storage = { getItem: key => store.get(key) || null, setItem: (key, value) => store.set(key, value) };
+  const g = createRegionalGuidance({ storage });
+  g.acceptRoute('route-17');
+  g.persist();
+  const fresh = createRegionalGuidance({ storage });
+  assert.equal(fresh.restore(), true);
+  assert.equal(fresh.state.routeId, 'route-17');
+  assert.equal(fresh.state.controlled, false);
+});

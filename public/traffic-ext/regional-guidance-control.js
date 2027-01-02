@@ -45,6 +45,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     recovered: false,
     phase: 'idle',
     reason: null,
+    controlled: false,
   };
 
   function temporaryPairs(time = now()) {
@@ -82,9 +83,11 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
 
   function sync(time = now()) {
     const active = activeControls(time);
-    const wasControlled = state.phase === 'rerouted' || state.phase === 'deviated' ||
+    const wasControlled = state.controlled || state.phase === 'rerouted' || state.phase === 'deviated' ||
       state.reason === 'temporary-control' || state.reason === 'route-deviation';
     if (wasControlled && active.length === 0) {
+      state.controlled = false;
+      state.controlled = false;
       state.recovered = true;
       state.phase = 'restored';
       state.reason = 'control-cleared';
@@ -153,6 +156,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     works.clear();
     for (const [id, control] of next) works.set(id, control);
     state.revision++;
+    state.controlled = [...next.values()].some(control => activeWindow(control, time));
     const snapshotNow = sync(time);
     return { accepted, rejected, removed, snapshot: snapshotNow };
   }
@@ -175,7 +179,9 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   function publish(control) {
-    works.set(control.id, normalizeControl(control));
+    const normalized = normalizeControl(control);
+    works.set(normalized.id, normalized);
+    if (activeWindow(normalized)) state.controlled = true;
     state.revision++;
     const result = snapshot();
     try { onStatus?.(result); } catch { /* UI observers must not break routing. */ }
@@ -185,7 +191,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   function remove(id) {
     const changed = works.delete(id);
     if (changed) state.revision++;
-    if (changed && activeControls().length === 0 && state.phase !== 'idle') {
+    if (changed && activeControls().length === 0 && (state.controlled || state.phase !== 'idle')) {
       state.recovered = true;
       state.phase = 'restored';
       state.reason = 'control-cleared';
@@ -202,6 +208,8 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     if (!works.size) return false;
     works.clear();
     state.revision++;
+    state.controlled = false;
+    state.controlled = false;
     state.recovered = true;
     state.phase = 'restored';
     state.reason = 'control-cleared';
@@ -307,6 +315,17 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     return { status: 'closed', ...decision, route: null, rerouted: false, restored: false, deviation, rerouteFailed: true };
   }
 
+  function acceptRoute(routeId) {
+    if (routeId == null) return snapshot();
+    state.routeId = routeId;
+    if (state.phase === 'restored') {
+      state.phase = 'guiding';
+      state.reason = null;
+      state.recovered = false;
+    }
+    return snapshot();
+  }
+
   function restore() {
     if (!storage?.getItem) return false;
     let saved;
@@ -320,6 +339,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
     state.revision = Number(saved.revision) || 0;
     state.phase = saved.phase || 'idle';
     state.reason = saved.reason || null;
+    state.controlled = Boolean(saved.controlled || [...works.values()].some(control => activeWindow(control)));
     sync();
     return true;
   }
@@ -330,6 +350,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
       revision: state.revision,
       phase: state.phase,
       reason: state.reason,
+      controlled: state.controlled,
       controls: [...works.values()].map(clone),
     }));
     return snapshot();
@@ -365,7 +386,7 @@ export function createRegionalGuidance({ graph = {}, now = () => Date.now(), rer
   }
 
   return {
-    publish, remove, clear, sync, isBlocked, legalExits, chooseRoute, decisionFor, applyControlFeed, replaceControlFeed, describeControl, recover, restore, restoreNormal, persist, snapshot,
+    publish, remove, clear, sync, isBlocked, legalExits, chooseRoute, decisionFor, applyControlFeed, replaceControlFeed, describeControl, recover, acceptRoute, restore, restoreNormal, persist, snapshot,
     get state() { return clone(state); },
   };
 }
