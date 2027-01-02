@@ -49,13 +49,41 @@ export function boardGeometry(sites, names = []) {
 }
 
 export function createBoards({ THREE, scene, service, canvas = () => Object.assign(document.createElement('canvas'), { width: PX[0], height: PX[1] }) }) {
-  let mesh = null, tex = null, ctx = null, key = '', said = '', painted = -1, told = '', named = [], stations = null, t = LOOK, since = REPAINT;
+  let mesh = null, tex = null, ctx = null, key = '', said = '', painted = -1, told = '', named = [], stations = null, t = LOOK, since = REPAINT, panel = null;
   loadStations().then(s => { stations = s; told = ''; key = ''; });
   function make() {
     const c = canvas(); ctx = c.getContext('2d'); tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); mesh.name = 'departure-boards'; scene.add(mesh);
   }
   const hide = () => { if (mesh) mesh.visible = false; key = ''; };
+  const hidePanel = () => { if (panel) panel.hidden = true; };
+  const ensurePanel = () => {
+    if (panel || typeof document === 'undefined' || !document.body?.appendChild) return panel;
+    panel = document.createElement('section'); panel.id = 'koop-late-transfer-panel'; panel.hidden = true;
+    panel.setAttribute('aria-live', 'polite');
+    Object.assign(panel.style, { position: 'fixed', left: 'max(10px, env(safe-area-inset-left))', right: 'max(10px, env(safe-area-inset-right))', bottom: 'max(10px, env(safe-area-inset-bottom))', zIndex: 30, maxWidth: '430px', margin: 'auto', padding: '12px', borderRadius: '14px', color: '#f4f7fb', background: 'rgba(10,18,28,.95)', boxShadow: '0 8px 30px rgba(0,0,0,.38)', font: '14px/1.35 system-ui,sans-serif' });
+    document.body.appendChild(panel); return panel;
+  };
+  const button = (label, fn, cls = '') => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = cls; Object.assign(b.style, { minHeight: '38px', margin: '4px 4px 0 0', padding: '8px 10px', border: '1px solid #56738d', borderRadius: '9px', color: '#fff', background: '#19344b', font: 'inherit' }); b.addEventListener('click', fn); return b; };
+  const showPanel = (st, rows) => {
+    const p = ensurePanel(); if (!p || !service.planTransfer) return;
+    p.hidden = false; p.replaceChildren();
+    const title = document.createElement('strong'); title.textContent = st.name + '역 · 막차 환승'; p.append(title);
+    const hint = document.createElement('div'); hint.textContent = '행선지를 고르면 평일·주말 시간표와 환승 여유를 계산합니다.'; hint.style.color = '#b7c8d7'; hint.style.margin = '4px 0 6px'; p.append(hint);
+    const destinations = [...new Set(rows.map(r => r.to).filter(Boolean))];
+    if (!destinations.length) { const empty = document.createElement('div'); empty.textContent = '오늘 남은 열차가 없습니다.'; p.append(empty); return; }
+    for (const dest of destinations) p.append(button(dest + ' 경로 보기', () => {
+      p.replaceChildren(); const h = document.createElement('strong'); h.textContent = st.name + ' → ' + dest; p.append(h);
+      const options = service.planTransfer(st.name, dest, { now: service.min, weekday: service.weekday, limit: 4 });
+      if (!options.length) { const miss = document.createElement('div'); miss.textContent = '이 시간 이후 연결 가능한 열차가 없습니다. 다른 행선지를 선택하세요.'; miss.style.marginTop = '6px'; p.append(miss); }
+      for (const o of options) {
+        const first = o.legs[0], last = o.legs.at(-1), label = first.departure % 1440 + ' 출발 · ' + last.arrival % 1440 + ' 도착 · ' + o.legs.length + '회';
+        p.append(button(label, () => { service.chooseTransfer?.(o, { from: st.name, to: dest }); const saved = document.createElement('div'); saved.textContent = '저장됨 · 다음 재방문 때 이어집니다.'; saved.style.color = '#8fe3a2'; saved.style.marginTop = '6px'; p.append(saved); }));
+      }
+      p.append(button('행선지 다시 선택', () => showPanel(st, rows), 'back'));
+    }));
+    const saved = service.restoreTransfer?.(); if (saved) { const note = document.createElement('div'); note.textContent = '저장된 경로: ' + saved.from + ' → ' + saved.to; note.style.color = '#8fe3a2'; note.style.marginTop = '7px'; p.append(note); }
+  };
   return {
     get mesh() { return mesh; },
     update(dt, px, pz, plats) {
@@ -63,7 +91,7 @@ export function createBoards({ THREE, scene, service, canvas = () => Object.assi
       const st = service.station(px, pz); if (!st || !Number.isFinite(service.min)) return hide();
       const sites = boardSites(plats, px, pz, st, service.store?.index?.stations); if (!sites.length) return hide();
       const rows = service.departures(st.i, ROWS); if (!rows) return hide();
-      if (!mesh) make(); mesh.visible = true;
+      if (!mesh) make(); mesh.visible = true; showPanel(st, rows);
       const k = st.i + ':' + sites.map(s => s.x.toFixed(1) + ',' + s.y.toFixed(1) + ',' + s.z.toFixed(1)).sort().join(';');
       if (k !== key) {
         key = k; named = nameSites(plats, sites, stations, st.i); told = ''; const g = boardGeometry(sites, named), G = new THREE.BufferGeometry(); mesh.geometry.dispose(); mesh.geometry = G;
@@ -77,6 +105,6 @@ export function createBoards({ THREE, scene, service, canvas = () => Object.assi
       const now = st.name + JSON.stringify(textRows(rows)); if (now === said) return;
       painted = st.i; said = now; since = 0; paint(ctx, st.name, rows); tex.needsUpdate = true;
     },
-    dispose() { if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); mesh = null; } },
+    dispose() { hidePanel(); panel?.remove?.(); panel = null; if (mesh) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); tex.dispose(); mesh = null; } },
   };
 }
