@@ -75,22 +75,24 @@ const files = dir => fs.readdirSync(dir).filter(f=>f.endsWith('.glb'));
 async function build() {
   const dir = path.join(root,'dist/models/heroes');
   if (!fs.existsSync(dir)) return;
-  const { deliveryHeroes, packHeroVertices } = await import('./lib/pack-hero-vertices.mjs');
-  let marked=0, total=0, saved=0;
+  const { deliveryHeroes, plainHeroes, packHeroVertices } = await import('./lib/pack-hero-vertices.mjs');
+  let marked=0, total=0, saved=0, packed=0, refused=0;
   for (const f of files(dir)) {
     const target=path.join(dir,f), raw=fs.readFileSync(target), model=unpack(raw);
     total++;
     if (!mark(model)) continue;
     if (!detect(model)) throw Error('Mesh mark failed: '+f);
-    // Pack selected web copies only, after the original mesh has its mark.
-    const out = deliveryHeroes.has(f) ? await packHeroVertices(raw) : raw;
-    if (out !== raw && !detect(unpack(out))) throw Error('Lost mesh mark: '+f);
+    // Pack the web copy, after the original mesh has its mark. A model the packer cannot take stays plain and is
+    // counted, unless it is one of the eight that were reviewed: those stop the build.
+    let out = raw;
+    if (!plainHeroes.has(f)) try { out = await packHeroVertices(raw); } catch (e) { if (deliveryHeroes.has(f)) throw e; refused++; }
+    if (out !== raw) { if (!detect(unpack(out))) throw Error('Lost mesh mark: '+f); packed++; }
     saved += raw.length - out.length;
     fs.writeFileSync(target,out);
     marked++;
   }
   console.log('KO-OP mesh mark',marked,'of',total);
-  if (saved) console.log('Landmark vertex bytes saved',saved);
+  if (saved) console.log('Landmark vertex bytes saved',saved,'in',packed,'models'+(refused ? ', '+refused+' kept plain after an error' : ''));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

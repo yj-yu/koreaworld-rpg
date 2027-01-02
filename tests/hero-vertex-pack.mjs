@@ -1,9 +1,10 @@
 // The distant shell and the close details share one index list.
 import { unpack, mark, detect } from '../scripts/asset-mark.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { buildGlbBuffer, parseGlbBuffer } from '../scripts/lib/glb-watermark.mjs';
-import { deliveryHeroes, packHeroVertices } from '../scripts/lib/pack-hero-vertices.mjs';
+import { deliveryHeroes, plainHeroes, packHeroVertices } from '../scripts/lib/pack-hero-vertices.mjs';
 import { MeshoptDecoder } from '../public/lib/meshopt_decoder.js';
 
 const key = 'EXT_meshopt_compression';
@@ -79,3 +80,69 @@ for (const file of deliveryHeroes) {
   deliveredBytes += delivered.length;
 }
 console.log('[PASS] Hero vertices, texture views and marked indices', deliveryHeroes.size, sourceBytes, deliveredBytes);
+// Every landmark goes the same way in the Pages build (scripts/asset-mark.mjs): marked, then packed unless it stays plain.
+// None is refused, the mark is still read from the packed file, nothing but the vertex views moves, and the bytes of
+// every view come back. The views are decoded for every seventh model and for the largest ones: the packer itself
+// decodes each view it writes and compares.
+{
+  const dir = 'public/models/heroes', names = readdirSync(dir).filter(f => f.endsWith('.glb')).sort();
+  const sizes = new Map(names.map(f => [f, readFileSync(join(dir, f)).length]));
+  const large = new Set([...sizes].sort((a, b) => b[1] - a[1]).slice(0, 24).map(e => e[0]));
+  let all = 0, delivered = 0, packed = 0, marked = 0, plain = 0, opened = 0;
+  for (const [i, file] of names.entries()) {
+    const raw = readFileSync(join(dir, file));
+    all += raw.length;
+    if (!mark(unpack(raw))) { delivered += raw.length; continue; } // compressed at the source, or no index list long enough: left as it is
+    marked++;
+    if (plainHeroes.has(file)) { plain++; delivered += raw.length; continue; }
+    const out = await packHeroVertices(raw); // a refusal fails here
+    delivered += out.length;
+    if (out === raw) continue;
+    packed++;
+    assert.ok(out.length < raw.length, file);
+    assert.ok(detect(unpack(out)), file + ': the mark is lost');
+    const source = parseGlbBuffer(raw), asset = parseGlbBuffer(out);
+    for (const k of ['accessors', 'meshes', 'nodes', 'images', 'materials', 'textures', 'samplers', 'scenes', 'animations', 'skins']) assert.deepEqual(asset.json[k], source.json[k], file + ' ' + k);
+    assert.equal(asset.json.bufferViews.length, source.json.bufferViews.length, file);
+    assert.ok(asset.json.extensionsRequired.includes(key) && asset.json.buffers.length === 2 && asset.json.buffers[1].extensions[key].fallback, file);
+    for (const [v, view] of asset.json.bufferViews.entries()) {
+      const was = source.json.bufferViews[v];
+      assert.deepEqual([view.byteLength, view.byteStride, view.target], [was.byteLength, was.byteStride, was.target], file + ' view ' + v);
+      assert.equal(view.buffer, view.extensions ? 1 : 0, file + ' view ' + v);
+    }
+    if (i % 7 && !large.has(file)) continue;
+    opened++;
+    for (const v of asset.json.bufferViews.keys()) assert.ok(decoded(asset, v).equals(decoded(source, v)), file + ' view ' + v);
+  }
+  assert.ok(names.length >= 2800 && marked >= 2400, 'the landmark models were not found: ' + names.length);
+  assert.ok(packed >= marked * .85, 'most marked models have vertex views to pack: ' + packed + ' of ' + marked);
+  assert.ok(delivered < all * .65, `the web copies take ${delivered} of ${all} bytes`);
+  assert.equal(plain, plainHeroes.size, 'a model that stays plain is gone or was renamed');
+  console.log(`[PASS] All landmarks: ${packed} of ${names.length} packed, ${(all / 1048576).toFixed(0)} MB -> ${(delivered / 1048576).toFixed(0)} MB, views of ${opened} compared byte by byte`);
+}
+// Who else opens a landmark model. The game's loader has the decoder. A module that opens one with a loader of its own
+// must set the decoder too, or the model stays plain (plainHeroes), or it is not drawn at all.
+{
+  const own = new Set(['src/landmarks/index.js', 'src/landmarks/palace-detail.js', 'public/project/model-stage.js']); // the loader with the decoder, a caller that is handed that loader, the project page's viewer
+  assert.match(readFileSync('src/landmarks/index.js', 'utf8'), /new GLTFLoader\(\)\.setMeshoptDecoder\(MeshoptDecoder\)/);
+  assert.match(readFileSync('public/project/model-stage.js', 'utf8'), /new GLTFLoader\(\)\.setMeshoptDecoder\(MeshoptDecoder\)/);
+  assert.match(readFileSync('src/landmarks/palace-detail.js', 'utf8'), /lib\.fetchModel\(loader,'models\/heroes\/palace-gate-'\+name\+'\.glb'\)/);
+  const files = [];
+  const walk = d => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) { if (!/^(?:models|chunks|korea|north|data|people-packs|population-v1|textures|music|sfx|lib)$/.test(e.name)) walk(p); } else if (/\.(?:js|mjs)$/.test(e.name)) files.push(p); } };
+  walk('src'); walk('public');
+  const others = [];
+  for (const f of files) {
+    const rel = relative('.', f).split('\\').join('/');
+    if (own.has(rel)) continue;
+    // In a string, not in a comment: an address that is asked for.
+    for (const m of readFileSync(f, 'utf8').matchAll(/['"`]([^'"`\n]*models\/heroes\/[^'"`\n]*)['"`]/g)) others.push([rel, m[1]]);
+  }
+  assert.ok(others.length >= 1, 'the scan found nothing: ' + files.length + ' files');
+  for (const [rel, address] of others) {
+    const name = /models\/heroes\/([\w.-]+\.glb)$/.exec(address)?.[1];
+    assert.ok(name && plainHeroes.has(name), `${rel} opens "${address}" with a loader of its own. Give that loader the meshopt decoder and name the module in this test, or add the model to plainHeroes in scripts/lib/pack-hero-vertices.mjs.`);
+  }
+  for (const name of plainHeroes) assert.ok(others.some(([, address]) => address.endsWith('models/heroes/' + name)), name + ' stays plain, but nothing opens it by itself any more');
+  console.log('[PASS] Other modules open', others.length, 'landmark by themselves, all kept plain');
+}
+

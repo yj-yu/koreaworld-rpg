@@ -4,8 +4,14 @@ import { MeshoptEncoder } from 'meshoptimizer';
 import { MeshoptDecoder } from '../../public/lib/meshopt_decoder.js';
 import { buildGlbBuffer, parseGlbBuffer } from './glb-watermark.mjs';
 
-// Only these reviewed landmarks use the web delivery codec. Source GLBs,
-// PC authoring inputs and the contribution checks keep their plain views.
+// Every landmark that the game's own loader opens uses the web delivery codec: the loader has the decoder
+// (src/landmarks/index.js getGltfLoader), the bytes come back exactly, and the build checks each model. On disk the
+// 2,863 models take 647 MB instead of 1,077 MB, and 308 MB instead of 343 MB as a host sends them (gzip).
+// Source GLBs, PC authoring inputs and the contribution checks keep their plain views.
+// These are also opened by a loader without the decoder, and stay plain (tests/hero-vertex-pack.mjs looks for more):
+//   busan-oryukdo-lighthouse.glb  public/coast/placed-model.js, in the scenery worker
+export const plainHeroes = new Set(['busan-oryukdo-lighthouse.glb']);
+// The first eight, compared picture by picture when the codec came. A failure on one of them stops the build.
 export const deliveryHeroes = new Set([
   'arts-daejeon-center.glb', 'arts-sejong-center.glb', 'busan-mangmi-culture-factory.glb',
   'cablecar-chuncheon-samaksan.glb', 'gunsan-wolmyeong-stadium.glb',
