@@ -72,3 +72,16 @@ assert.equal(replanned.replan(tripA, [market]), false);
 assert.equal(replanned.current(), null, 'stale route invalidates the reservation');
 assert.equal(replanned.cancel(tripA), false);
 console.log('bus journey state ok');
+
+
+const historyState = createBusJourneyState({ now: () => 3000 });
+historyState.board(tripA);
+historyState.reserve(tripA, firstVisit);
+historyState.arrive(tripA, firstVisit);
+historyState.reboard(tripA);
+historyState.reserve(tripA, repeatVisit);
+historyState.arrive(tripA, repeatVisit);
+assert.deepEqual(historyState.arrivals().map(item => item.stop.index), [3, 9], 'directed repeat visits remain in arrival history');
+const historyResume = createBusJourneyState();
+assert.deepEqual(historyResume.restore(tripA, [repeatVisit], historyState.snapshot()).action, 'restore');
+assert.deepEqual(historyResume.arrivals().map(item => item.stop.index), [3, 9], 'arrival history survives save restore');

@@ -16,13 +16,24 @@ export function ridePanel(G, toast) {
   if (panels.has(G)) return panels.get(G);
   const D = document;
   const trafficNow = () => { const t = G?.traffic; return typeof t === 'function' ? t() : t; };
-  let journey, timer, muted;
+  let journey, timer, muted, pendingSaved = null, restoredAlighted = false;
   function stop() {
     if (timer != null) clearInterval(timer);
     timer = null;
   }
   function poll() {
     const pos = G.st?.pos;
+    const activeTrip = trafficNow()?.busTrip;
+    if (activeTrip && pendingSaved) {
+      const resumed = panel.restore(pendingSaved);
+      if (resumed.ok) {
+        restoredAlighted = !!resumed.alighted;
+        pendingSaved = null;
+      } else if (resumed.action === 'different-trip' || resumed.action === 'ambiguous' || resumed.action === 'no-trip') {
+        pendingSaved = null;
+        clearPersistedJourney();
+      }
+    }
     checkBus(pos?.x,pos?.z);
     if (!trafficNow()?.busTrip) stop();
   }
@@ -31,10 +42,17 @@ export function ridePanel(G, toast) {
     start() {
       if (journey || timer != null || !trafficNow()?.busTrip) return;
       muted = readLevel() === 'off';
-      const saved = loadJourney();
-      if (saved) {
-        const resumed = panel.restore(saved);
-        if (!resumed.ok) clearPersistedJourney();
+      pendingSaved = loadJourney();
+      const activeTrip = trafficNow()?.busTrip;
+      if (activeTrip && pendingSaved) {
+        const resumed = panel.restore(pendingSaved);
+        if (resumed.ok) {
+          restoredAlighted = !!resumed.alighted;
+          pendingSaved = null;
+        } else {
+          pendingSaved = null;
+          clearPersistedJourney();
+        }
       }
       timer = setInterval(poll,500);
       poll();
@@ -145,8 +163,9 @@ export function ridePanel(G, toast) {
     let traffic, rd = null; try { traffic = trafficNow(); rd = traffic?.riding || null; } catch {}
     if (traffic?.busTrip) {
       if (journeyState.phase() === 'off') journeyState.board(traffic.busTrip);
-      else if (journeyState.phase() === 'alighted' && traffic.riding?.seq) { journeyState.reboard(traffic.busTrip); persistJourney(); }
+      else if (journeyState.phase() === 'alighted' && traffic.riding?.seq && !restoredAlighted) { journeyState.reboard(traffic.busTrip); persistJourney(); }
     }
+    if (restoredAlighted && journeyState.phase() === 'alighted' && traffic?.busTrip) restoredAlighted = false;
     const regional = journey?.step(rd,x,z,now,traffic?.busTrip);
     const passenger = rd && G?.npc?.busSeat;
     if (drop && traffic?.busTrip) drop = alight.current(traffic.busTrip) || drop;

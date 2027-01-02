@@ -29,6 +29,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
   let trip = null;
   let reservation = null;
   let lastArrival = null;
+  let arrivalHistory = [];
   let reboardCount = 0;
 
   function board(nextTrip) {
@@ -73,6 +74,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     if (!actual || !sameVisit(reservation, actual)) return { ok: false, action: 'ignored' };
     const result = { ok: true, action: 'alight', stop: { ...reservation }, at: now() };
     lastArrival = result;
+    arrivalHistory = [...arrivalHistory, { ...result, stop: { ...result.stop } }].slice(-24);
     reservation = null;
     phase = 'alighted';
     return result;
@@ -103,6 +105,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
       phase,
       reservation: reservation ? { ...reservation } : null,
       lastArrival: lastArrival ? { ...lastArrival, stop: { ...lastArrival.stop } } : null,
+      arrivalHistory: arrivalHistory.map(item => ({ ...item, stop: { ...item.stop } })),
       reboardCount,
     };
   }
@@ -114,6 +117,9 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
     phase = saved.phase === 'alighted' ? 'alighted' : 'riding';
     reservation = null;
     lastArrival = saved.lastArrival || null;
+    arrivalHistory = Array.isArray(saved.arrivalHistory)
+      ? saved.arrivalHistory.filter(item => item && item.stop).slice(-24).map(item => ({ ...item, stop: { ...item.stop } }))
+      : (lastArrival ? [{ ...lastArrival, stop: { ...lastArrival.stop } }] : []);
     reboardCount = Number.isInteger(saved.reboardCount) && saved.reboardCount >= 0 ? saved.reboardCount : 0;
     if (phase === 'alighted') return { ok: true, action: 'restore', reserved: false, alighted: true };
     if (saved.reservation) {
@@ -142,6 +148,7 @@ export function createBusJourneyState({ now = () => Date.now() } = {}) {
   return {
     board, reserve, cancel, change, arrive, reboard, end, snapshot, restore, replan,
     current: () => reservation ? { ...reservation } : null,
+    arrivals: () => arrivalHistory.map(item => ({ ...item, stop: { ...item.stop } })),
     phase: () => phase,
   };
 }
