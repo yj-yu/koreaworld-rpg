@@ -475,7 +475,7 @@ try {
             if (/Wall|Ceiling|Floor/.test(m.getName())) assert.equal(m.getEmissiveTexture(),m.getBaseColorTexture());
           }
           parts.push({name:m.getName(),sourceNode:n.getName(),indices:p.getIndices().getCount(),metal:m.getMetallicFactor(),
-                      mesh:/^palace-(spray|boxwood)-seokjojeon$/.test(n.getName())?p:null});
+                      mesh:/^palace-(spray|boxwood|seals)-seokjojeon$/.test(n.getName())?p:null});
         }
       });
       if (parts.some(p=>p.name.startsWith('MI_SJJ_')))
@@ -485,7 +485,7 @@ try {
     const variants=[base],always={get(){}};
     const detail=await addSurvey(id,variants,()=>glb,record,always);
     const {grounds}=detail.palaceSurvey;
-    assert.deepEqual(grounds.names,['palace-bronze-seokjojeon','palace-boxwood-seokjojeon','palace-spray-seokjojeon']);
+    assert.deepEqual(grounds.names,['palace-seals-seokjojeon','palace-boxwood-seokjojeon','palace-spray-seokjojeon']);
     const {pine,zelk}=grounds.trees;
     assert.equal(pine.length,8);
     assert.equal(zelk.length,8);
@@ -561,6 +561,63 @@ try {
     assert.equal(position.getCount(),15758);
     assert.equal(faces.length,81240);
     const vec=(attr,k)=>new T.Vector3().fromArray(attr.getElement(k,[]));
+    // Closed casts use the web plinths, with turned lips aligned to the
+    // eight original trajectories. Check every part after UE quantization.
+    const cast=extra[0].mesh;
+    const stone=cast.getAttribute('POSITION'),polish=cast.getAttribute('TEXCOORD_1');
+    const turn=new T.Vector3(0,1,0);
+    const castUV=cast.getAttribute('TEXCOORD_0');
+    let basinY;
+    original.getRoot().listScenes()[0].traverse(node=>{
+      for (const q of node.getMesh()?.listPrimitives()??[]) {
+        if (q.getMaterial()?.getName()!=='glass') continue;
+        const points=q.getAttribute('POSITION');
+        const corner=new T.Vector3(palaceGarden.pool[0][0],0,palaceGarden.pool[0][1])
+          .applyAxisAngle(turn,palaceGarden.ry);
+        for (let i=0;i<points.getCount();++i) {
+          const p=vec(points,i);
+          if (Math.hypot(p.x-corner.x,p.z-corner.z)<.001) basinY=p.y;
+        }
+      }
+    });
+    assert.ok(basinY<palaceGarden.poolTop);
+    const castNorm=cast.getAttribute('NORMAL'),body=cast.getIndices().getArray();
+    const rim=figures.map(j=>({tip:new T.Vector3(...j.at),
+      way:new T.Vector3(j.to[0],4*j.h,j.to[1]).normalize(),sum:new T.Vector3(),count:0}));
+    const vertices=stone.getCount(),edgesOut=new Set();
+    assert.ok(vertices>40000 && vertices<160000 && polish.getCount()===vertices);
+    for (let i=0;i<vertices;++i) {
+      const [,wear]=polish.getElement(i,[]);
+      assert.ok(wear>=0 && wear<=1);
+      assert.ok(Math.abs(castUV.getElement(i,[])[1]+basinY-stone.getElement(i,[])[1])<1e-5);
+      if (wear<.7) continue;
+      const p=vec(stone,i);
+      for (const socket of rim) {
+        a.copy(p).sub(socket.tip);
+        if (Math.abs(a.dot(socket.way))>.00005 || a.length()>.023) continue;
+        socket.sum.add(p);
+        socket.count++;
+      }
+    }
+    for (const socket of rim) {
+      assert.ok(socket.count>=16);
+      assert.ok(socket.sum.divideScalar(socket.count).distanceTo(socket.tip)<.00001);
+    }
+    const roundPoint=k=>vec(stone,k).applyAxisAngle(turn,palaceGarden.ry).multiplyScalar(3200).round();
+    function closed(i,j) {
+      const f=i*vertices+j;
+      assert.ok(i!==j && !edgesOut.has(f));
+      if (!edgesOut.delete(j*vertices+i)) edgesOut.add(f);
+    }
+    for (let i=0;i<body.length;i+=3) {
+      const x=body[i],y=body[i+1],z=body[i+2];
+      a.copy(roundPoint(x));
+      b.copy(roundPoint(y)).sub(a).cross(c.copy(roundPoint(z)).sub(a));
+      axis.copy(vec(castNorm,x)).add(vec(castNorm,y)).add(vec(castNorm,z)).applyAxisAngle(turn,palaceGarden.ry);
+      assert.ok(b.dot(axis)>0,'outward bronze faces at 1/32 cm');
+      closed(x,y);closed(y,z);closed(z,x);
+    }
+    assert.equal(edgesOut.size,0);
     let first=0;
     for (const [i,j] of sources.entries()) {
       const arch=j.kind===arc,local=i>=jets.length;

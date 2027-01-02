@@ -65,6 +65,7 @@
 #include "KoopChannelFinish.h"
 #include "KoopGardenSpray.h"
 #include "KoopBoxwood.h"
+#include "KoopGardenBronze.h"
 #include "KoopJeongjeon.h"
 #include "KoopJeongjeonRoof.h"
 #include "KoopJeongjeonFinish.h"
@@ -343,6 +344,10 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     if (Kind==TEXT("match") && Suffix==KoopSurfaces::RosterKey())
     {
         if (!KoopRosterSkin::Paint(Material)) return nullptr;
+    }
+    else if (KoopSurfaces::GardenBronze(*Part))
+    {
+        KoopGardenBronze::Paint(Material);
     }
     else if (KoopSurfaces::Boxwood(*Part))
     {
@@ -1194,7 +1199,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         KoopSurfaces::FShrineLight Fit;
         if (Group.GetStringField(TEXT("id"))!=TEXT("models/heroes/jongmyo") || !Fit.Read(*Part)) return false;
     }
-    if ((KoopSurfaces::GardenSpray(*Part) || KoopSurfaces::Boxwood(*Part)) &&
+    if ((KoopSurfaces::GardenSpray(*Part) || KoopSurfaces::Boxwood(*Part) || KoopSurfaces::GardenBronze(*Part)) &&
         Group.GetStringField(TEXT("id"))!=TEXT("models/procedural/seokjojeon")) return false;
     const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
     const FString PackageName = Name + Revision;
@@ -1305,6 +1310,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     // All dressed blocks share a 1/16 cm grid. A coarse, automatic
     // precision can collapse the narrow lips between the upper facets.
     if (Nanite.bEnabled && KoopSurfaces::PalacePaving(*Part)) Nanite.PositionPrecision=4;
+    // The smallest mouth fitting has a recess of only a few millimetres.
+    if (Nanite.bEnabled && KoopSurfaces::GardenBronze(*Part)) Nanite.PositionPrecision=5;
     if (Nanite.bEnabled && KoopSurfaces::Boxwood(*Part))
     {
         Nanite.PositionPrecision=4;

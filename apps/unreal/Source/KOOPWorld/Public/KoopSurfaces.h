@@ -340,13 +340,23 @@ inline bool BridgeFace(const FJsonObject& Part,const TCHAR* Role)
         Name==Prefix+TEXT("deoksu-bridge");
 }
 
-inline bool Boxwood(const FJsonObject& Part)
+inline bool GardenCasting(const FJsonObject& Part,const TCHAR* Label)
 {
     FString Name;
-    return Part.TryGetStringField(TEXT("sourceNode"),Name) && Name==TEXT("palace-boxwood-seokjojeon") &&
+    return Part.TryGetStringField(TEXT("sourceNode"),Name) && Name==Label &&
         Part.GetStringField(TEXT("material"))==TEXT("prop") && Part.GetBoolField(TEXT("twoSided")) &&
         Part.GetBoolField(TEXT("nanite")) && !Part.HasField(TEXT("maps")) && !Part.HasField(TEXT("alpha")) &&
         !Part.HasField(TEXT("bridgeSurface")) && !Part.HasField(TEXT("surveyPaint"));
+}
+
+inline bool GardenBronze(const FJsonObject& Part)
+{
+    return GardenCasting(Part,TEXT("palace-seals-seokjojeon"));
+}
+
+inline bool Boxwood(const FJsonObject& Part)
+{
+    return GardenCasting(Part,TEXT("palace-boxwood-seokjojeon"));
 }
 
 inline bool GardenSpray(const FJsonObject& Part)
@@ -465,6 +475,11 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
         for (const TCHAR C:CastKey) if (!FChar::IsHexDigit(C)) return FString();
         constexpr uint64 Fit=KOOP_STAND_KEY;
         return FString::Printf(TEXT("_Supporters%08X%08X_"),uint32(Fit>>32u),uint32(Fit))+CastKey+Suffix();
+    }
+    if (GardenBronze(Part))
+    {
+        constexpr uint64 Stamp=KOOP_GARDEN_BRONZE_KEY;
+        return FString::Printf(TEXT("_GardenBronze%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     if (Boxwood(Part))
     {

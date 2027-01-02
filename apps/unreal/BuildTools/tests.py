@@ -775,6 +775,13 @@ class LocalTools(unittest.TestCase):
         verify(live, [parts[0], hedge, spray])
         verify(live, [parts[0], dict(hedge, vertices=689547, indices=2215008),
                       dict(spray, vertices=16146, indices=83232)])
+        cast = dict(parts[0], sourceNode="palace-seals-seokjojeon", vertices=60440, indices=360768, metal=.68)
+        figures = dict(live, names=[cast["sourceNode"], hedge["sourceNode"], spray["sourceNode"]])
+        verify(figures, [cast, hedge, spray])
+        for broken in (parts[0], dict(cast, vertices=60439), dict(cast, indices=360765),
+                       dict(cast, metal=0), dict(cast, twoSided=False)):
+            with self.assertRaises(ValueError):
+                verify(figures, [broken, hedge, spray])
         for broken in (parts[1], dict(hedge, nanite=False), dict(hedge, vertices=32768),
                        dict(hedge, indices=2214993), dict(hedge, vertices=689543)):
             with self.assertRaises(ValueError):

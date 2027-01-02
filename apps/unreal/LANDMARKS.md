@@ -242,6 +242,21 @@
 이웃 지형의 높이를 쓰되 본관과 함께 꺼집니다. 이 건물의 소나무에만 북쪽으로 8m까지 허용합니다.
 계단 아래 경사와 분수 둘레는 공유 지면 조회와 장애물 목록을 사용합니다. 떠났다가 돌아와도 이전 목록이 남으면 안 됩니다.
 
+#### 석조전 분수의 청동 물개
+
+[정원 배치](../../public/palaces/grounds.js)의 네 받침과 몸통, 머리, 주둥이 및
+[물줄기](../../public/app-ext/fountains.js) 시작점 8개를 함께 사용합니다.
+[물개상 자료](https://www.kmib.co.kr/article/20110720500451)를 참고해
+[자세와 지느러미, 눈꺼풀, 수염 자국, 노즐](../../tools/pc/world/palace-bronze.mjs)을 추정했습니다.
+실측 자료의 범위는 본관입니다. 받침과 물개 네 마리는 Nanite 메시 하나에 삼각형 120,256개입니다.
+석조전 상세 모델은 현재 삼각형 1,400,018개입니다. 원본 17,034개와 전용 패키지 경로는 유지합니다.
+
+[청동 재질](Source/KOOPWorldEditor/KoopGardenBronze.h)의 UV0은 물개 기준 가로 위치와
+수면 위 높이(m), UV1은 깊이(m)와 마찰로 드러난 금속 비율입니다. 수면은 원본 수반의 유리 면에서 읽습니다.
+현재 가장자리보다 16cm 낮습니다. 눈은 물 위로 드러난 윗면에만 쌓이고 젖은 곳은 광택이 남습니다.
+중거리부터 잔흠과 물자국을 픽셀 크기에 맞춰 줄입니다. 노즐 목과 입술은 1/32cm 정밀도를 유지합니다.
+브라우저 배치 변경 뒤에는 `npm run test:unreal`로 여덟 노즐의 위치와 면 방향을 확인합니다.
+
 #### 석조전 화단과 잎
 
 [회양목 변환기](../../tools/pc/world/palace-boxwood.mjs)는 원래 관목 528개의 위치와 색을 읽습니다.
@@ -747,6 +762,21 @@ The [garden](../../public/palaces/grounds.js) supplies 528 shrubs and the bronze
 Reuse the eight zelkovas and eight pines. Sample the adjacent terrain for the two northern pines and retire
 them with the hall. Only this host's pines may extend 8 m beyond the north edge. Check the web landing blend
 and basin obstacles on the first visit, after leaving and on return.
+
+#### Cast seals at the Seokjojeon fountain
+
+Rebuild from the four plinths, bodies, heads and muzzles in the [shared garden layout](../../public/palaces/grounds.js)
+and eight original [jet starts](../../public/app-ext/fountains.js).
+The [sculpt](../../tools/pc/world/palace-bronze.mjs) estimates pose, fins, eyelids, whisker pores and fittings
+from the [documented subject](https://www.kmib.co.kr/article/20110720500451). The survey covers the hall.
+Plinths and figures share a single Nanite mesh of 120,256 triangles. The current detail scene has 1,400,018
+triangles. Retain the 17,034 triangle base and the existing priority of custom packages.
+
+The [bronze material](Source/KOOPWorldEditor/KoopGardenBronze.h) reads local width and height above water
+in metres from UV0, depth in metres and exposed copper fraction from UV1. Get the water level from the original
+glass triangles, currently 16 cm below the rim. Snow settles on exposed upper faces. Wet areas retain a sheen.
+Fade pits and streaks by pixel footprint. Preserve the socket lips at 1/32 cm.
+Run `npm run test:unreal` after layout edits to check all eight socket centres and face orientations.
 
 #### Seokjojeon beds and leaves
 

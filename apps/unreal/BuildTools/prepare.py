@@ -328,7 +328,8 @@ def check_garden_grounds(slot, grounds, shell):
         ensure(len(rows) == 8, "Incomplete garden planting")
     ensure(isinstance(grounds["names"], list), "Invalid planting")
     hedge = "boxwood" if "palace-boxwood-" + slot in grounds["names"] else "shrubs"
-    names = ["palace-" + key + "-" + slot for key in ("bronze", hedge)]
+    cast = "seals" if "palace-seals-" + slot in grounds["names"] else "bronze"
+    names = ["palace-" + key + "-" + slot for key in (cast, hedge)]
     spray = "palace-spray-" + slot
     if grounds["names"] == names + [spray]:
         ensure(len(shell) > len(names) + 1, "Missing fountain")
@@ -354,6 +355,15 @@ def check_garden_grounds(slot, grounds, shell):
                and part.get("nanite") is True and part["indices"] >= 1536
                and not ({"maps", "alpha", "bridgeSurface", "palaceSurface", "surveyPaint", "pond", "lampTint",
                          "vertexLight"} & part.keys()), "Unexpected garden surface")
+    if cast == "seals":
+        # The turned plinths, fittings and figures are sealed shells.
+        bronze = shell[-len(names)]
+        verts, count = bronze.get("vertices"), bronze["indices"]
+        ensure(type(verts) is int and type(count) is int and 0 < verts <= 160000,
+               "Missing fountain casting")
+        components, rem = divmod(6 * verts - count, 12)
+        ensure(not rem and 0 < components <= 1024 and bronze.get("metal") == .68,
+               "Incomplete fountain casting")
     if hedge == "boxwood":
         # Each closed ring bed has twice as many triangles as vertices.
         # A blade adds five vertices and four triangles, at most one per root.

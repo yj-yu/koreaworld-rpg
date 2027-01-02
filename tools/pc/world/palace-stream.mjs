@@ -75,7 +75,7 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
   const items=[];
   function put(kind,geometry,roughness,image,pose=group.matrixWorld) {
     const material=new T.MeshStandardMaterial({roughness,vertexColors:!image});
-    if (kind==='bronze') material.metalness=.68;
+    if (kind==='seals') material.metalness=.68;
     const mesh=new T.Mesh(geometry,material);
     mesh.name='palace-'+kind+'-'+name;
     mesh.applyMatrix4(pose);
@@ -102,10 +102,14 @@ export async function appendStream(doc,scene,name,layout,plan,survey) {
     // their plan positions but seat them just above the recessed water.
     for (const [m] of buckets.arch) m.elements[13]=plan.level-.012;
   }
-  const solids=['block','round','arch'].filter(key=>buckets[key]).map(k=>instances(k,buckets[k]));
-  if (layout.fountainSource) put('bronze',mergeGeometries(solids),.38);
-  else put(plan?'bank':'wall',mergeGeometries(solids),.82);
-  for (const g of solids) g.dispose();
+  if (layout.fountainSource) {
+    const {gardenBronze}=await import('./palace-bronze.mjs');
+    put('seals',gardenBronze(layout,scene),.38);
+  } else {
+    const solids=['block','round','arch'].filter(key=>buckets[key]).map(k=>instances(k,buckets[k]));
+    put(plan?'bank':'wall',mergeGeometries(solids),.82);
+    for (const g of solids) g.dispose();
+  }
   if (layout.indices.length) put('path',dressPath(layout),.94);
   if (buckets.shrub) {
     if (layout.fountainSource) {
