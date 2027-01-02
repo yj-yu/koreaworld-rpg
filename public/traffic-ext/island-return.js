@@ -129,6 +129,13 @@ export function createIslandReturn(config = {}) {
   };
   const snapshot = () => copy(state);
   const fail = message => { state.rewardGranted = false; config.onToast?.(message, true); return snapshot(); };
+  const hydratePlan = plan => {
+    if (!plan) return plan;
+    const baseDay = plan.baseDay ?? plan.day ?? 0;
+    const arrivalDay = plan.arrivalDay ?? (baseDay + Math.floor(Number(plan.arrival || 0) / DAY));
+    const connections = plan.connections || connectionOptions(buses, plan.busStop, Number(plan.arrival || 0), Number(plan.walkMinutes || 0), baseDay, plan.finalStop);
+    return { ...plan, baseDay, arrivalDay, connections, bus: plan.bus || connections[0] || null };
+  };
   const routePlan = input => planReturn({ routes, ports, buses, ...input });
 
   function select(input) {
@@ -218,5 +225,5 @@ export function createIslandReturn(config = {}) {
     return emit('resume', { status: next, interruptedFrom: null });
   }
   return { select, depart, arrive, reachStop, boardBus, chooseConnection, complete, cancel, interrupt, refreshConnection, resume, snapshot, label: en => labels(state.status, en), save: snapshot,
-    restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); state = { ...copy(saved), rewardGranted: false, history: Array.isArray(saved.history) ? saved.history.slice(-32) : [], completed: Array.isArray(saved.completed) ? saved.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
+    restore(saved) { if (!saved || saved.version !== 1) return fail('저장된 귀환 여정을 읽을 수 없습니다.'); const restored = copy(saved); restored.plan = hydratePlan(restored.plan); state = { ...restored, rewardGranted: false, history: Array.isArray(restored.history) ? restored.history.slice(-32) : [], completed: Array.isArray(restored.completed) ? restored.completed : [] }; config.onChange?.(snapshot()); return snapshot(); } };
 }
