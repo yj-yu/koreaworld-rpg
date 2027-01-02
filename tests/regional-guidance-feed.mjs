@@ -27,5 +27,5 @@ assert.equal(guidance.snapshot().instruction.action, 'resume');
 sync.remember({ controls: [{ id: 'manual', active: true, turns: [[11, 13]] }] });
 map.regionalControls = [{ id: 'manual', active: true, turns: [[11, 13]] }];
 assert.equal(sync({ map }).changed, false, 'manual API and map feed share one fingerprint');
-assert.deepEqual(sync.lastFeed(), [{ id: 'manual', active: true, turns: [[11, 13]] }]);
+assert.deepEqual(sync.lastFeed(), { controls: [{ id: 'manual', active: true, turns: [[11, 13]] }] });
 console.log('[PASS] regional control feed: live source sync, deduped replans, clear recovery, and persistence');
