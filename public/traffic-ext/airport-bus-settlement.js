@@ -46,7 +46,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
   const snapshot = () => {
     const at = now();
     if (clearExpired(at)) publish();
-    const transferMin = transferWindow(state.transfer);
+    const transferMin = storedTransferWindow(state.transfer);
     const transferValid = !!state.transfer && at - state.transfer.at <= transferMin * 60000;
     return {
       balance: state.balance,
@@ -74,7 +74,7 @@ export function createAirportBusSettlement(sv, save, now = () => Date.now()) {
     clearExpired(at);
     if (state.active) return { ok: false, reason: 'duplicate' };
     const fare = quote({ route, air });
-    const transfer = !!state.transfer && at - state.transfer.at <= transferWindow(state.transfer) * 60000;
+    const transfer = !!state.transfer && at - state.transfer.at <= storedTransferWindow(state.transfer) * 60000;
     const charged = transfer ? 0 : fare;
     if (state.balance < charged) return { ok: false, reason: 'insufficient', fare, balance: state.balance };
     state.balance -= charged;
