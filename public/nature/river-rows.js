@@ -103,8 +103,9 @@ const KINDS = {
     const u = sin(yaw), v = cos(yaw); for (const e of [-1, 1]) out.text('천천히', x + u * .055 * e, z + v * .055 * e, u * e, v * e, .22, y + 2.27, .15, [.08, .08, .08]);
     out.solid(x, z, .06, y + 2.5); F.at(0, 0, 0);
   },
-  poplar([x, z, , a, i], { H }, out) { // the tall narrow form. The shared tree branches high up, a poplar near the ground: its foot is sunk, so that the crown starts lower
-    const h = a / 10; out.crown('zelk', x, H(x, z) - h * .16, z, h * 1.16, .23 + .05 * hash(i, 1), hash(i, 2) * 6.3, (hash(i, 3) - .5) * .03, (hash(i, 4) - .5) * .03); out.solid(x, z, .25, H(x, z) + 4);
+  poplar([x, z, , a, i], { H, low }, out) { // the tall narrow form. The shared tree branches high up, a poplar near the ground: its foot is sunk, so that the crown starts lower
+    if (low && i & 1) return; // every other tree on low settings
+    const h = a / 10; out.crowns.reach = 45; out.crown('zelk', x, H(x, z) - h * .16, z, h * 1.16, .23 + .05 * hash(i, 1), hash(i, 2) * 6.3, (hash(i, 3) - .5) * .03, (hash(i, 4) - .5) * .03); out.solid(x, z, .25, H(x, z) + 4);
   },
 };
 function* hedge({ P, n }, { H }, out, F, col, h, w) { // clipped: sides leaning in a little, top in two tones

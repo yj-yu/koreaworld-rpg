@@ -276,13 +276,16 @@ export function createHanWater({ THREE, scene, assetUrl, getMeter }) {
       }
       let a2 = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a2 += P[j][0] * P[i][1] - P[i][0] * P[j][1];
       const sg = a2 > 0 ? -1 : 1;
+      // the rim turns the corners in one piece: its outer edge runs through the mitres O
+      const out = (a, b) => { const l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * sg, (b[0] - a[0]) / l * sg]; };
+      const O = P.map((p, i) => { const u = out(P.at(i - 1), p), v = out(p, P[(i + 1) % P.length]), k = 0.8 / max(0.4, 1 + u[0] * v[0] + u[1] * v[1]); return [p[0] + (u[0] + v[0]) * k, p[1] + (u[1] + v[1]) * k]; });
       for (let i = 0; i < P.length; i++) {
-        const A = P[i], B = P[(i + 1) % P.length], dx = B[0] - A[0], dz = B[1] - A[1], L = hypot(dx, dz);
-        if (L < 0.05) continue;
-        const nx = -dz / L * sg * 0.8, nz = dx / L * sg * 0.8, y0 = y + 0.02, y1 = y + 0.2;
-        quad(R, [A[0], y1, A[1]], [A[0] + nx, y1, A[1] + nz], [B[0] + nx, y1, B[1] + nz], [B[0], y1, B[1]], rim);
+        const j = (i + 1) % P.length, A = P[i], B = P[j], C = O[i], D = O[j];
+        if (hypot(B[0] - A[0], B[1] - A[1]) < 0.05) continue;
+        const y0 = y + 0.02, y1 = y + 0.2;
+        quad(R, [A[0], y1, A[1]], [C[0], y1, C[1]], [D[0], y1, D[1]], [B[0], y1, B[1]], rim);
         quad(R, [A[0], y0 - 0.6, A[1]], [A[0], y1, A[1]], [B[0], y1, B[1]], [B[0], y0 - 0.6, B[1]], tile);
-        quad(R, [A[0] + nx, y1, A[1] + nz], [A[0] + nx, y0 - 0.3, A[1] + nz], [B[0] + nx, y0 - 0.3, B[1] + nz], [B[0] + nx, y1, B[1] + nz], rimSide);
+        quad(R, [C[0], y1, C[1]], [C[0], y0 - 0.3, C[1]], [D[0], y0 - 0.3, D[1]], [D[0], y1, D[1]], rimSide);
       }
       pack.add({ x: P[0][0], z: P[0][1], reach: 1500, G: { ...R, s: R.p.flatMap((_, k) => k % 3 ? [] : [.85, 0]) } }); // the rims go with the piers, no draw of their own
       if (wet) { waters.push([W.p.length, W.i.length]); continue; }
