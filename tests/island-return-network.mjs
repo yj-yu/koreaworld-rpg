@@ -24,7 +24,8 @@ assert.equal(ready.status, 'ready');
 assert.equal(ready.totalLegs, 2);
 assert.equal(ready.legs[0].to, 'wando');
 assert.equal(ready.legs[1].from, 'wando');
-assert.equal(ready.legs[1].departure, 4 * 1440 + 15 * 60);
+assert.equal(ready.legs[1].departure, 15 * 60);
+assert.equal(ready.legs[1].departureDay, 4);
 assert.equal(ready.finalDay, 4);
 assert.equal(ready.legs[0].bus.busId, 'wando-transfer');
 
