@@ -28,4 +28,22 @@ test('job selection reaches the job follow-up and rewards once', () => {
   delete globalThis.localStorage;
 });
 
-console.log('[PASS] county job follow-up reaches completion and single reward');
+test('family and meal follow-ups preserve their branch endings', () => {
+  globalThis.localStorage = storage();
+  const rewards = [];
+  const life = createCountyLife({ g: { reward: value => rewards.push(value) }, data: {}, toast: () => {} });
+  assert.equal(life.start('family', { name: '순천시' }), true);
+  life.step(0); life.interact(); life.interact('family-care');
+  assert.equal(life.current().branchPath, 'family-care');
+  life.interact();
+  assert.equal(life.lastResult().outcome, 'family-care');
+  assert.equal(life.start('meal', { name: '남원시' }), true);
+  life.step(0); life.interact(); life.interact('meal-share');
+  assert.equal(life.current().branchPath, 'community-share');
+  life.interact();
+  assert.equal(life.lastResult().outcome, 'community-share');
+  assert.deepEqual(rewards.map(x => x.points), [45, 25]);
+  delete globalThis.localStorage;
+});
+
+console.log('[PASS] county job, family and meal follow-ups reach their branch endings');
