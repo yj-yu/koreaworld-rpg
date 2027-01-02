@@ -326,6 +326,70 @@ vec3 crowns(vec2 p,out vec2 pick){
   return vec3(at/max(1.,sqrt(best)),sqrt(max(0.,1.-best)));
 }
 /* /wood */
+/* far town */
+// Beyond the tiles with their own buildings only the blocks of the skyline stood on bare ground. The small buildings between them are
+// drawn into the ground here, each pixel walking its ray through a layout of lots, so they show walls, windows and a roof without a
+// single triangle. Where they stand is surveyed: red of tSeoulNight by day (textures/seoul-town.webp, scripts/bake-seoul-town.mjs).
+// Each single house, its size, 5 to 11 m of height and its colours are an estimate (추정); roof shares follow ROOF_PALETTE.
+// uTown: direction to the sun, on. uTownMask: 16 x 16 tiles from uTownAt, a bit per tile that shows its real buildings.
+uniform vec4 uTown,uTownMask[4];uniform vec2 uTownAt;
+float fcH(vec2 c){vec3 q=fract(c.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+// Height of the house at q, 0 on a street, a yard or an empty lot. box: place in the footprint and its half size in metres. turn: cos and sin of the block.
+float fcLot(vec2 q,float cover,inout float id,inout vec4 box,inout vec2 turn){
+  vec2 bc=floor(q/92.),bl=q-(bc+.5)*92.;
+  float br=fcH(bc),a=(br-.5)*1.3;
+  turn=vec2(cos(a),sin(a));id=0.;box=vec4(0.);
+  if(max(abs(bl.x),abs(bl.y))>42.)return 0.;
+  vec2 L=vec2(15.,19.),r=vec2(turn.x*bl.x-turn.y*bl.y,turn.y*bl.x+turn.x*bl.y)/L+br*7.;
+  vec2 lc=floor(r);
+  id=fcH(lc+bc*7.31);
+  box=vec4((r-lc-.5)*L,L*(.5-vec2(.09*(1.+id),.08*(1.+fract(id*5.3)))));
+  if(id>cover||abs(box.x)>box.z||abs(box.y)>box.w)return 0.;
+  return 5.+6.*fract(id*7.7);
+}
+vec3 fcTown(vec2 w,vec3 d,float cover,vec3 ground,vec3 sun){
+  // Below 11 degrees the walls are drawn shorter than they are, so that a step of the walk stays narrower than a house.
+  vec2 o=d.xz/max(.2,-d.y);
+  float px=length(fwidth(w));
+  float id=0.,H=0.,y=11.,hit=-1.;vec4 box=vec4(0.);vec2 turn=vec2(0.);
+  for(int i=0;i<6;i++){
+    H=fcLot(w-o*y,cover,id,box,turn);
+    if(H>0.&&H>=y){hit=y;break;}
+    y-=1.8334;
+  }
+  vec3 lane=ground*.74;
+  // Seen from afar the tiles with real buildings are about as bright as bare ground (measured in Gangnam and from Namsan).
+  vec3 avg=ground*mix(.76,.93,cover)*(.88+.24*fcH(floor(w/92.)));
+  float far=S(6.,18.,px);
+  if(hit<0.)return mix(lane,avg,far);
+  float lo=hit,hi=min(11.,hit+1.8334);
+  for(int i=0;i<3;i++){
+    float m=.5*(lo+hi),id2=0.;vec4 b2=vec4(0.);vec2 t2=vec2(0.);
+    float H2=fcLot(w-o*m,cover,id2,b2,t2);
+    if(H2>0.&&H2>=m){lo=m;H=H2;id=id2;box=b2;turn=t2;}else hi=m;
+  }
+  vec3 col;
+  vec2 e=box.zw-abs(box.xy);
+  if(H-lo<.75){
+    float pick=fract(id*13.7);
+    col=pick<.27?vec3(.069,.188,.133):pick<.60?vec3(.45,.455,.434):pick<.84?vec3(.254,.266,.275):pick<.93?vec3(.243,.126,.084):vec3(.107,.116,.133);
+    col*=1.-.28*(1.-S(.5,.9+px,min(e.x,e.y)));
+  }else{
+    bool fx=e.x<e.y;
+    vec2 nl=fx?vec2(sign(box.x),0.):vec2(0.,sign(box.y));
+    vec2 nw=vec2(turn.x*nl.x+turn.y*nl.y,turn.x*nl.y-turn.y*nl.x);
+    float wp=fract(id*29.3);
+    col=wp<.38?vec3(.62,.59,.53):wp<.62?vec3(.72,.71,.68):wp<.84?vec3(.33,.17,.12):vec3(.38,.38,.37);
+    vec2 f=fract(vec2((fx?box.y:box.x)/3.1,lo/2.9));
+    float pane=step(.2,f.x)*step(f.x,.8)*step(.3,f.y)*step(f.y,.78)*step(2.9,lo);
+    col=mix(col,vec3(.13,.15,.18),mix(.26,pane*.82,1.-S(1.2,3.6,px)));
+    // The ground is lit from above, a wall from its side: as much darker or brighter as the sun stands high or low.
+    col*=min(1.15,(.45+max(0.,dot(nw,sun.xz)))/(.45+max(0.,sun.y)));
+    col*=.72+.28*S(0.,7.,lo);
+  }
+  return mix(col*.73,avg,far);
+}
+/* /far town */
 /* surface scans */
 uniform sampler2D tScanTint,tScanRelief;
 uniform float uScans;

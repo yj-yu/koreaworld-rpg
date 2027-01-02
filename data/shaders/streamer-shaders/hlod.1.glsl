@@ -20,6 +20,12 @@ float hG=hEdge.x*hEdge.y,hK=mix(.3808,hG,hA)*hS;
 vec3 roofTint=clamp(diffuseColor.rgb*2.9,vec3(.44),vec3(1.38));float hL=dot(diffuseColor.rgb,vec3(.299,.587,.114));
 diffuseColor.rgb=mix(mix(vec3(hL),diffuseColor.rgb,.7),vec3(.18,.21,.25)*(1.+.34*(hR-.5)*hA)*(1.-uNight*.5),hK*.85);
 diffuseColor.rgb*=1.-.6*uNight;
+// Roofs by day in the shares of the near city (ROOF_PALETTE, estimate): green urethane on low blocks, pale coating, bare concrete, faded brown.
+// They had the colour of the walls, and the blocks were darker than the same buildings seen from near.
+float roofPick=fract(hB*7.13+.37),lowRoof=1.-smoothstep(26.,44.,vBlock.w);
+vec3 roofDay=roofPick<.27*lowRoof?vec3(.069,.188,.133):roofPick<.60?vec3(.45,.455,.434):roofPick<.84?vec3(.254,.266,.275):roofPick<.93?vec3(.243,.126,.084):vec3(.107,.116,.133);
+roofDay=mix(roofDay,vec3(.38,.39,.41),(1.-lowRoof)*.7)*(.9+.22*fract(hB*23.7));
+diffuseColor.rgb=mix(diffuseColor.rgb,roofDay,(1.-hS)*(1.-uNight));
 /* distant floors */
 vec2 roofPixel=max(fwidth(vRoof.xy),vec2(.001));
 float levelPixel=max(hFw.y,.001);
@@ -30,7 +36,7 @@ float roofEdge=min(.5-abs(vRoof.x-.5),.5-abs(vRoof.y-.5));
 float parapet=1.-smoothstep(.015,.035+max(roofPixel.x,roofPixel.y),roofEdge);
 float deck=step(.18,vRoof.x)*step(vRoof.x,.55)*step(.33,vRoof.y)*step(vRoof.y,.64);
 float roofDetail=(1.-smoothstep(.09,.28,max(roofPixel.x,roofPixel.y)))*(.18*parapet-.24*deck);
-diffuseColor.rgb*=(1.+mix(roofDetail-.13,storeys,hS)*(1.-uNight))*(.74+.26*uNight);
+diffuseColor.rgb*=(1.+mix(roofDetail-.13,storeys,hS)*(1.-uNight))*(.78+.22*uNight);
 // No shadow map reaches this far. Neighbours shade the lower floors, so walls darken towards the street.
-diffuseColor.rgb*=1.-.5*hS*(1.-uNight)*(1.-smoothstep(1.,16.+14.*hB,vBlock.z));
+diffuseColor.rgb*=1.-.42*hS*(1.-uNight)*(1.-smoothstep(1.,16.+14.*hB,vBlock.z));
 
