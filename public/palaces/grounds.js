@@ -436,7 +436,7 @@ export function surround(T,obj,name,source,surface,garden){
 
 // Infill where a shared low-detail corridor was cut at triangle centroids.
 // Only the short returns beyond the outermost columns are covered.
-export function connect(T,obj,name,ground){
+export function connect(T,obj,name,ground,draw=true){
   const wing=name==='heungnyemun'||name==='injeongmun';
   if(!wing&&name!=='deoksu-bridge')return;
   const parts=[],o=new T.Object3D();
@@ -444,6 +444,7 @@ export function connect(T,obj,name,ground){
     o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.set(angle,0,0);
     o.updateMatrix();parts.push([o.matrix.clone(),color]);
   }
+  let matrices;
   if(wing){
     const isH=name==='heungnyemun',root=new T.Group();
     if(!isH)root.rotation.y=-Math.PI/2;
@@ -510,11 +511,19 @@ export function connect(T,obj,name,ground){
       const row=Math.min(rows-1,Math.floor((Math.abs(x)-half)/length));
       const col=Math.max(0,Math.min(4,Math.round(z/width)+2));
       const i=((x<0?0:rows)+row)*5+col;
-      const m=mesh.instanceMatrix.array,k=16*i;
+      const m=matrices,k=16*i;
       return m[k+13]+m[k+5]/2+(x-m[k+12])*m[k+1]/m[k]+(z-m[k+14])*m[k+9]/m[k+10];
     };
+    // A direct session needs exactly the same float planes, without the
+    // rendered joints, GPU buffers or material.
+    if(!draw){
+      matrices=new Float32Array(16*parts.length);
+      parts.forEach(([matrix],i)=>matrix.toArray(matrices,16*i));
+      return;
+    }
   }
   const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshStandardMaterial({roughness:.91}),parts.length);
+  matrices=mesh.instanceMatrix.array;
   parts.forEach(([matrix,c],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(c));});
   mesh.name='palace-join-'+name;mesh.receiveShadow=true;mesh.castShadow=wing;obj.add(mesh);
 }

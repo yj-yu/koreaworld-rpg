@@ -41,6 +41,18 @@ export function placeHeritage(T,model,spec){
   obj.add(model);
   return obj;
 }
+// The browser and direct play query the same footprint and headroom.
+// Reuse one local vector per session for the inner walking loop.
+export function bridgeFloor(bridge,local,x,z,ceiling){
+  if(!bridge)return -Infinity;
+  const m=bridge.matrixWorld.elements;
+  if(Math.abs(x-m[12])>16||Math.abs(z-m[14])>16)return -Infinity;
+  bridge.worldToLocal(local.set(x,m[13],z));
+  const u=local.x,v=local.z;
+  if(Math.abs(u)>12.46||Math.abs(v)>3.025)return -Infinity;
+  const y=m[13]+bridge.userData.walkHeight(u,v);
+  return y<=ceiling?y:-Infinity;
+}
 // Light copies of surveyed gates inside a palace (scripts/bake-palace-gate.mjs), with their turn. They stand instead of the plain gate of the
 // palace model from COPY_NEAR metres on, until the survey itself has arrived.
 export const copies={injeongmun:.112,junghwamun:-.2486};
@@ -152,15 +164,7 @@ export function heritageStream(T,loader,free,ground,source,surface,garden,root,r
   let bridge=null;
   const local=new T.Vector3();
   function platformAt(x,z,ceiling){
-    const paving=pavingHeight(x,z,ceiling);
-    if(!bridge)return paving;
-    const m=bridge.matrixWorld.elements;
-    if(Math.abs(x-m[12])>16||Math.abs(z-m[14])>16)return paving;
-    bridge.worldToLocal(local.set(x,m[13],z));
-    const u=local.x,v=local.z;
-    if(Math.abs(u)>12.46||Math.abs(v)>3.025)return paving;
-    const y=m[13]+bridge.userData.walkHeight(u,v);
-    return y<=ceiling?Math.max(y,paving):paving;
+    return Math.max(pavingHeight(x,z,ceiling),bridgeFloor(bridge,local,x,z,ceiling));
   }
   function release(obj){
     obj.userData.releaseGrounds?.();

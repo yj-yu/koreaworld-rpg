@@ -6,7 +6,11 @@ import { ChunkCollider, createDeckSampler, decodeSurfaceTile, initTerrainOvervie
 import { deckHeightAt as hanDeck } from '../../../src/han-geo.js';
 import { cgcFloorAt } from '../../../src/cheonggyecheon.js';
 import { manifest, openMap, validTile } from './terrain.mjs';
+import { landmarks } from './landmarks.mjs';
 import { localWorker } from './local-worker.mjs';
+
+const palace=landmarks.find(r=>r.id==='palace-deoksugung');
+const palaceTile=palace?.tile.join(',');
 
 // Run once per isolated game process. The web streamer has module-level
 // tile caches. A headless session holds a separate cache of decoded cells.
@@ -15,12 +19,12 @@ export async function openGround() {
   const map = await openMap(), chunks = new Map(), tiles = new Map();
   let closed = false, locked = false, revision = 0;
   const deckHeightAt=createDeckSampler(chunks,()=>revision);
-  let contacts;
+  let contacts,foot;
   function close() {
     if (closed) return;
     closed = true;
     contacts?.();
-    contacts=undefined;
+    contacts=foot=undefined;
     map.restore();
     for (const [key,value] of Object.entries(previous)) {
       if (value === undefined) delete globalThis[key];
@@ -79,6 +83,12 @@ export async function openGround() {
           contacts=openLandmarks(north.sites).contacts(collider,north);
         }
         contacts?.(needed);
+        if (!needed.has(palaceTile)) foot=undefined;
+        else if (!foot) {
+          const {palaceContact}=await import('./palace-contact.mjs');
+          checkOpen();
+          foot=palaceContact(palace,heightAt);
+        }
         revision++;
         centre=origin;
       } finally {
@@ -97,7 +107,15 @@ export async function openGround() {
     // walking avatar. Off-screen terrain queries may use the regional DEM.
     // Player motion above always requires the detailed cell.
     const observerHeight=(x,z)=>tileAt(x,z)?heightAt(x,z):map.korea.macroHeightAt(x,z);
-    const collider=new ChunkCollider(observerHeight);
+    // Citizens use collider.surfaceAt. Keep the DEM available separately
+    // for ground cover, camera clearance and the fitting pass itself.
+    class SessionCollider extends ChunkCollider {
+      surfaceAt(x,z,y=Infinity,step=1.6) {
+        const base=super.surfaceAt(x,z,y,step);
+        return foot ? Math.max(base,foot(x,z,y+step)) : base;
+      }
+    }
+    const collider=new SessionCollider(observerHeight);
     function coverAt(x,z) {
       if (map.korea.north?.deck?.(x,z)!=null) return 0;
       const t=tileAt(x,z);
@@ -111,7 +129,8 @@ export async function openGround() {
       const ground=heightAt(x,z);
       const hit=pickY(ground,collider.roadAt(x,z,y+step,y),y);
       const road=pickY(hit,deckHeightAt(x,z,y,step),y);
-      return Math.max(ground,pickY(road,hanDeck(x,z,y,step),y));
+      const base=Math.max(ground,pickY(road,hanDeck(x,z,y,step),y));
+      return foot ? Math.max(base,foot(x,z,y+step)) : base;
     }
     const streamer={
       korea:map.korea,deckHeightAt,
