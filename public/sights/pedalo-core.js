@@ -88,7 +88,7 @@ export function fence(b, F, place, r) {
 }
 
 // ---- time trial: from buoy 1 round 2 and 3 and back to 1. A buoy counts within NEAR metres
-export const NEAR = 5;
+export const NEAR = 5, RESET_DISTANCE = NEAR + 3;
 export const trial = () => ({ next: 0, t: 0, on: false, done: 0 });
 /** ev: 'go' at buoy 1, 'mark' at 2 and 3, 'end' back at 1 (time in q.done), '' otherwise */
 export function lap(q, dt, s, a, course) {
@@ -98,7 +98,7 @@ export function lap(q, dt, s, a, course) {
   q.next++; return 'mark';
 }
 /** after a lap the boat has to leave buoy 1 before a new one can begin */
-export function rearm(q, s, a, course) { if (q.wait && hypot(s - course[0][0], a - course[0][1]) > NEAR + 3) q.wait = false; return !q.wait; }
+export function rearm(q, s, a, course) { if (q.wait && hypot(s - course[0][0], a - course[0][1]) > RESET_DISTANCE) q.wait = false; return !q.wait; }
 
 // ---- the safety boat pulls the boat to a spot in front of the berth
 export const TOW = 2.6;

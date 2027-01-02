@@ -154,25 +154,51 @@ try {
       const { api, site } = await open('pedalo');
       site.force({ month:7, hour:14, sea:0 });
       const tick = () => { clock += 50; st.seat?.(.05); scene.userData.nearby.step(.05, pos); };
-      const lap = async (fast, kayak = false) => {
+      let chip;
+      document.body.append = el => { if (el.id === 'pedalo-chip') chip = el; };
+      const steer = (mark, fast) => {
+        const { b, p, phase } = site.ride;
+        if (phase === 'free') {
+          const [u,v] = p.course[mark], goal = p.F.out(u + 2.4,v);
+          const turn = wrap(Math.atan2(goal.x - b.x, goal.z - b.z) - b.yaw);
+          g.keys.clear(); g.keys.add('KeyW');
+          if (fast) g.keys.add('ShiftLeft');
+          if (Math.abs(turn) > .14) g.keys.add(turn > 0 ? 'KeyA' : 'KeyD');
+        }
+        tick();
+      };
+      const lap = async (fast, kayak = false, retry = false) => {
         step(); notes.length = 0;
         const offer = kayak ? query(/카약 타기/) : st.activityTrip.select([query(/오리배 타기/)]);
         if (!kayak) assert.ok(offer.quick);
         await offer.run();
         assert.ok(site.ride);
-        for (let i = 0; i < 3000 && !site.ride.trial.done; i++) {
-          const { b, p, trial, phase } = site.ride;
-          if (phase === 'free') {
-            const [u,v] = p.course[trial.next % 3], goal = p.F.out(u + 2.4,v);
-            const turn = wrap(Math.atan2(goal.x - b.x, goal.z - b.z) - b.yaw);
-            g.keys.clear(); g.keys.add('KeyW');
-            if (fast) g.keys.add('ShiftLeft');
-            if (Math.abs(turn) > .14) g.keys.add(turn > 0 ? 'KeyA' : 'KeyD');
-          }
-          tick();
-        }
+        const { trial } = site.ride;
+        for (let i = 0; i < 3000 && !trial.done; i++) steer(trial.next % 3, fast);
         const t = Math.round(site.ride.trial.done * 10) / 10;
-        assert.ok(t > 0); g.keys.clear();
+        assert.ok(t > 0);
+        assert.match(chip.textContent, /1번에서 .*더 멀리/, 'the finish frame must stop pointing at the red buoy');
+        assert.ok(!notes.some(s => s.includes('지난 바퀴')), 'splits are private to one rental');
+        if (retry) {
+          const charges = payments.length;
+          for (let i = 0; i < 400; i++) steer(0);
+          assert.ok(trial.wait && !trial.on);
+          assert.match(chip.textContent, /1번에서 .*더 멀리/);
+          for (let i = 0; i < 700 && trial.wait; i++) steer(1);
+          assert.match(chip.textContent, /1번으로 돌아오면 재출발/);
+          for (let i = 0; i < 700 && !trial.on; i++) steer(0);
+          assert.ok(trial.on);
+          assert.match(chip.textContent, /2번 부표/);
+          assert.ok(notes.at(-1).includes('내 기록은 ' + t + '초'));
+          for (let i = 0; i < 3000 && trial.on; i++) steer(trial.next % 3);
+          assert.ok(trial.wait && trial.done > t);
+          const splits = notes.filter(s => s.includes('지난 바퀴'));
+          assert.equal(splits.length, 2);
+          assert.match(splits[0], /흰 부표.+느려요/);
+          assert.match(splits[1], /빨간 부표.+느려요/);
+          assert.equal(payments.length, charges);
+        }
+        g.keys.clear();
         await query(/구조정|배를 대고/).run();
         for (let i = 0; i < 2200 && st.seat; i++) tick();
         assert.ok(!st.seat);
@@ -199,7 +225,7 @@ try {
       await lap(false);
       assert.ok(notes.includes('2번 노란 부표로! 내 기록은 ' + slow + '초예요.'), 'remember the target on the next visit');
       assert.ok(notes.some(s => s.includes('내 최고 ' + slow + '초')));
-      await arriving('A'); await lap(true);
+      await arriving('A'); await lap(true, false, true);
       assert.ok(notes.some(s => s.includes('이전 ' + slow + '초')));
       assert.equal(g.life.state.pedaloBest.yeouido, fast);
       assert.deepEqual(awards,[15], 'a personal record cannot pay shared XP twice');

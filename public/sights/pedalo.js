@@ -110,7 +110,7 @@ export async function create(ctx) {
   }
   const near = r => { const f = r.p.F, [s, a] = R.BERTH[r.kind]; return hypot(f.side(r.b.x, r.b.z) - s, f.ahead(r.b.x, r.b.z) - a) < 6.5; };
   function dock() { const r = ride; if (r?.phase !== 'free') return true; r.phase = 'dock'; r.t = 0; r.o = { x: r.b.x, z: r.b.z, yaw: r.b.yaw }; const w = r.p.F.yaw; r.to = abs(R.wrap(r.b.yaw - w)) < PI / 2 ? w : R.wrap(w + PI); return true; }
-  function call(late) { const r = ride; if (r?.phase !== 'free') return true; r.phase = 'tow'; r.t = 0; hull.geometry.setDrawRange(0, Infinity); cue('boat_horn', .35); say(late ? '30분이 다 됐어요. 구조정이 선착장까지 끌어 줍니다.' : '구조정이 줄을 걸었어요. 선착장까지 끌어 줍니다.'); return true; }
+  function call(late) { const r = ride; if (r?.phase !== 'free') return true; r.phase = 'tow'; r.chipT = 0; r.t = 0; hull.geometry.setDrawRange(0, Infinity); cue('boat_horn', .35); say(late ? '30분이 다 됐어요. 구조정이 선착장까지 끌어 줍니다.' : '구조정이 줄을 걸었어요. 선착장까지 끌어 줍니다.'); return true; }
 
   const smooth = t => t * t * (3 - 2 * t);
   // walking.js calls this instead of the walk while the player is in the boat
@@ -159,7 +159,14 @@ export async function create(ctx) {
     r.sea += ((r.want || 0) - r.sea) * min(1, dt * (r.want > r.sea ? .35 : .15));
   }
   function race(r, dt) {
-    const q = r.trial, f = r.p.F, s = f.side(r.b.x, r.b.z), a = f.ahead(r.b.x, r.b.z); if (!R.rearm(q, s, a, r.p.course)) return; const ev = R.lap(q, dt, s, a, r.p.course); if (!ev) return;
+    const q = r.trial, f = r.p.F, s = f.side(r.b.x, r.b.z), a = f.ahead(r.b.x, r.b.z);
+    if (q.wait) {
+      if (!R.rearm(q, s, a, r.p.course)) return;
+      r.chipT = 0;
+    }
+    const ev = R.lap(q, dt, s, a, r.p.course);
+    if (!ev) return;
+    r.chipT = 0;
     const key = r.p.id + (r.kind === 'kayak' ? '-kayak' : '');
     if (ev === 'go') {
       const best = riderBest(key);
@@ -168,7 +175,14 @@ export async function create(ctx) {
       else say('출발! 2번 노란 부표로 가세요.');
     } else if (ev === 'mark') {
       cue('race_cp', .35);
-      say(q.next === 2 ? '2번 통과! 다음은 3번 흰 부표입니다.' : '3번 통과! 1번 빨간 부표로 돌아가면 끝입니다.');
+      // Compare the same turn on consecutive laps of this rental only.
+      // Never guess a split from a personal or shared finish time.
+      const splits = r.splits ??= [], i = q.next - 2;
+      const delta = Math.round((q.t - (splits[i] ?? q.t)) * 10) / 10;
+      splits[i] = q.t;
+      if (!delta) say(i === 0 ? '2번 통과! 다음은 3번 흰 부표입니다.' : '3번 통과! 1번 빨간 부표로 돌아가면 끝입니다.');
+      else if (i === 0) say(delta < 0 ? '3번 흰 부표로! 지난 바퀴보다 {d}초 빨라요.' : '3번 흰 부표로! 지난 바퀴보다 {d}초 느려요.', { d: abs(delta) });
+      else say(delta < 0 ? '1번 빨간 부표로! 지난 바퀴보다 {d}초 빨라요.' : '1번 빨간 부표로! 지난 바퀴보다 {d}초 느려요.', { d: abs(delta) });
     } else {
       const best = ctx.save('pedalo').best ||= {};
       const t = Math.round(q.done * 10) / 10, shared = best[key];
@@ -207,9 +221,19 @@ export async function create(ctx) {
   // ---- a small line of text: time left, next buoy
   function tellTime(r) {
     if ((r.chipT = (r.chipT || 0) - 1) > 0) return; r.chipT = 12;
-    if (!chip) { chip = document.createElement('div'); chip.id = 'pedalo-chip'; chip.setAttribute('role', 'status'); chip.style.cssText = 'position:fixed;left:50%;top:70%;transform:translateX(-50%);z-index:12;padding:5px 12px;border-radius:14px;background:rgba(18,28,36,.72);color:#fff;font:600 13px/1.35 system-ui,sans-serif;white-space:nowrap;pointer-events:none;text-align:center'; document.body.append(chip); }
-    const q = r.trial, c = r.p.course[q.next % 3], d = Math.round(hypot(r.p.F.side(r.b.x, r.b.z) - c[0], r.p.F.ahead(r.b.x, r.b.z) - c[1])), m = max(0, Math.ceil(r.left / 60));
-    const text = r.phase === 'tow' ? tr('구조정이 끌고 가는 중') : r.phase !== 'free' ? '' : q.on ? tr('{n}번 부표까지 {d} m, {t}초', { n: q.next % 3 + 1, d, t: Math.floor(q.t) }) : tr('남은 시간 {m}분, 1번 부표까지 {d} m', { m, d }); if (text !== r.text) { r.text = text; chip.textContent = text; chip.style.display = text ? '' : 'none'; }
+    if (!chip) { chip = document.createElement('div'); chip.id = 'pedalo-chip'; chip.setAttribute('role', 'status'); chip.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);z-index:12;padding:5px 12px;border-radius:14px;background:rgba(18,28,36,.72);color:#fff;font:600 13px/1.35 system-ui,sans-serif;white-space:nowrap;pointer-events:none;text-align:center'; document.body.append(chip); }
+    const q = r.trial, c = r.p.course[q.next % 3], m = max(0, Math.ceil(r.left / 60));
+    const distance = hypot(r.p.F.side(r.b.x, r.b.z) - c[0], r.p.F.ahead(r.b.x, r.b.z) - c[1]);
+    const d = Math.round(distance);
+    let text = '';
+    if (r.phase === 'tow') text = tr('구조정이 끌고 가는 중');
+    else if (r.phase === 'free') {
+      if (q.on) text = tr('{n}번 부표까지 {d} m, {t}초', { n: q.next % 3 + 1, d, t: Math.floor(q.t) });
+      else if (q.wait) text = tr('1번에서 {d} m 더 멀리, {m}분 남음', { d: Math.floor(R.RESET_DISTANCE - distance) + 1, m });
+      else if (q.done) text = tr('1번으로 돌아오면 재출발 ({d} m), {m}분 남음', { d, m });
+      else text = tr('남은 시간 {m}분, 1번 부표까지 {d} m', { m, d });
+    }
+    if (text !== r.text) { r.text = text; chip.textContent = text; chip.style.display = text ? '' : 'none'; }
   }
 
   // ---- the wake all boats share. One more boat in the list; d far away keeps it out of the engine sounds (../sfx/world-sounds.js)
