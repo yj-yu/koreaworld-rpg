@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAirportBusSettlement, TRANSFER_WINDOW_MIN } from '../public/traffic-ext/airport-bus-settlement.js';
+import { createAirportBusSettlement, TRANSFER_WINDOW_MIN, LATE_TRANSFER_WINDOW_MIN, transferWindowMinutes } from '../public/traffic-ext/airport-bus-settlement.js';
 
 const route = { kind: 'airport', name: '공항리무진 1', from: '김해국제공항', to: '동대구', km: 120 };
 const fare = n => ({ fare: () => n });
@@ -35,6 +35,21 @@ test('cancellation restores the charged balance and refundLast is time-limited',
   s.board({ route, from: '김해국제공항', to: '동대구', air: fare(9000), at: now }); s.alight({ to: '동대구', at: now });
   assert.equal(s.refundLast({ at: now + 9 * 60000 }).refunded, 9000); assert.equal(s.snapshot().balance, before);
   assert.equal(s.refundLast({ at: now + 11 * 60000 }).ok, false);
+});
+
+test('day and late-night transfer windows are time based and survive reload', () => {
+  const day = Date.parse('2027-01-02T12:00:00+09:00');
+  const late = Date.parse('2027-01-02T22:00:00+09:00');
+  assert.equal(transferWindowMinutes(day), TRANSFER_WINDOW_MIN);
+  assert.equal(transferWindowMinutes(late), LATE_TRANSFER_WINDOW_MIN);
+  const sv = {}; let now = late; const s = createAirportBusSettlement(sv, null, () => now);
+  s.board({ route, from: '김해국제공항', to: '동대구', air: fare(7000), at: now });
+  const exit = s.alight({ to: '동대구', at: now });
+  assert.equal(exit.transferWindowMin, LATE_TRANSFER_WINDOW_MIN);
+  now += (LATE_TRANSFER_WINDOW_MIN - 1) * 60000;
+  const restored = createAirportBusSettlement(sv, null, () => now);
+  assert.equal(restored.snapshot().transferWindowMin, LATE_TRANSFER_WINDOW_MIN);
+  assert.equal(restored.board({ route, from: '동대구', to: '구미', air: fare(8000), at: now }).charged, 0);
 });
 
 test('expired transfer is removed from storage and snapshots cannot mutate history', () => {
