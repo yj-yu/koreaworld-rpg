@@ -3,8 +3,8 @@
  * The domain lives in produce-shipment.js; this adapter owns persistence, plan
  * handoff and the small phone panel so it can be opened from the game shell.
  */
-import { createProduceShipmentBook, restoreProduceShipmentBook, normalizeFieldPlan, STATUS } from './produce-shipment.js';
-import { reconcileShipmentPlan } from './shipment-plan-sync.js';
+import { createProduceShipmentBook, restoreProduceShipmentBook, normalizeFieldPlan, STATUS } from './produce-shipment.js?v=kw23-24c653';
+import { reconcileShipmentPlan } from './shipment-plan-sync.js?v=kw23-24c653';
 
 const SAVE_KEY = 'seoulworld-rpg.field-shipment.v1';
 const PLAN_KEY = 'seoulworld-rpg.field-plan.v1';

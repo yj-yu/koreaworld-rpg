@@ -3,7 +3,7 @@
  * Historical market cards remain readable; open lots move to a live market when
  * capacity allows, otherwise only the undelivered remainder is returned.
  */
-import { normalizeFieldPlan, restoreProduceShipmentBook, STATUS } from './produce-shipment.js';
+import { normalizeFieldPlan, restoreProduceShipmentBook, STATUS } from './produce-shipment.js?v=kw23-24c653';
 
 const OPEN = new Set([STATUS.RESERVED, STATUS.PARTIAL]);
 
