@@ -2,6 +2,7 @@
 // midnight, 00:xx remains 1440+xx until the 03:00 service-day boundary.
 export const TRANSFER_STORE_KEY = 'koop.late-transfer.v1';
 export const DEFAULT_TRANSFER_MIN = 8;
+export const formatTransferMinute = value => { const m = ((Math.round(Number(value)) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 
 const finite = n => Number.isFinite(Number(n));
 const minute = value => {
