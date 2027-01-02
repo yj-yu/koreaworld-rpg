@@ -4,11 +4,26 @@
 import { wallClass,cladding,finish } from '../../../public/props-ext/facade-relief.js';
 import { aptWall,schemeOf } from '../../../public/structs/house-types.js';
 
-export const CURTAIN=7; // glass towers, a class of its own here
+// Class 7 with metal is a glass tower. With plain cladding it is a wall with piers.
+export const CURTAIN=7,ESTATE=8;
 export const TILE=0,STONE=1,METAL=2,PLAIN=3;
-// Five bits survive the 8-bit vertex colour of the engine. Alpha 1 means "no class".
-export const facadeCode=(kind,skin)=>(kind*4+skin+.5)/32;
-export const readFacade=a=>a>=1?null:{kind:Math.floor(a*32)>>2,skin:Math.floor(a*32)&3};
+// Keep all 32 old combinations unchanged. In an 8-bit vertex colour those
+// centres end in 3 or 4 modulo 8. Use 1 and 6 within the old tower range
+// for registered apartments. Older materials still read a tower, and 255
+// still means "no class". See estateTone in the original facade module.
+export function facadeCode(kind,skin,D=6090) {
+  if (kind!==ESTATE) return (kind*4+skin+.5)/32;
+  const plan=Math.round(D/10)%100,accent=D<6500?0:D<7500?1:2;
+  // Frames use their own wall colour. Columns and stripes have three accents.
+  const slot=plan===9?0:(plan===10?1:4)+accent;
+  return (225+8*(slot>>1)+5*(slot&1))/255;
+}
+export function readFacade(a) {
+  if (a>=1) return null;
+  const byte=Math.round(a*255),low=byte&7;
+  if (byte>=225 && byte<=249 && (low===1 || low===6)) return {kind:ESTATE,skin:PLAIN};
+  return {kind:Math.floor(a*32)>>2,skin:Math.floor(a*32)&3};
+}
 
 // Skins of the tables in facade-relief.js, by the same steps. Compare claddingOf and finishOf in the wall shader.
 const CLAD=[[-9,TILE],[.16,STONE],[.34,METAL],[.5,STONE],[.66,METAL],[.8,TILE],[.92,METAL]];
@@ -80,7 +95,7 @@ export function facadeColours(part,tags,group) {
           if (kind===0 || body.every((v,k)=>v===[r,g,b][k])) [skin,rgb]=skinned(kind,...body);
         }
         // A wall without windows is render, unless it is brick.
-        if (windowed || kind===4) alpha=facadeCode(kind,skin);
+        if (windowed || kind===4) alpha=facadeCode(kind,skin,D);
       }
     }
     for(let k=0;k<3;k++) out[i*4+k]=Math.min(1,Math.max(0,rgb[k]));

@@ -11,8 +11,10 @@ public class KOOPWorld : ModuleRules
         // Revision key for live graphs and the static meshes that bind them.
         // A checkout on Windows and a bake on Mac can share the revision.
         string Graph = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "KOOPWorldEditor", "KoopMaterials.h"));
+        string Passers = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "KOOPWorldEditor", "KoopPasserMaterial.h"));
         ExternalDependencies.Add(Graph);
-        byte[] Text = Encoding.UTF8.GetBytes(File.ReadAllText(Graph).Replace("\r\n", "\n"));
+        ExternalDependencies.Add(Passers);
+        byte[] Text = Encoding.UTF8.GetBytes((File.ReadAllText(Graph) + "\n" + File.ReadAllText(Passers)).Replace("\r\n", "\n"));
         string Digest = Convert.ToHexString(SHA256.HashData(Text));
         PublicDefinitions.Add("KOOP_SURFACE_KEY=0x" + Digest.Substring(0, 16) + "ULL");
 

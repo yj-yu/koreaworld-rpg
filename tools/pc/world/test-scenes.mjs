@@ -22,6 +22,56 @@ const linked=async (fn,values)=>fn(values);
 const slot=(doc,i)=>Array.from({length:16},(_,j)=>doc[j<4?'readUInt32LE':'readFloatLE'](16+64*i+4*j));
 const original=()=>true;
 
+// The fare hall shares one detached sheet across its signs, lockers and
+// vending machines. A similar name or an attached player canvas cannot opt in.
+async function hallPrints(game) {
+  const scene=new T.Scene(),sender=globalThis.__koopScenes;
+  game.st.metro={view:{scene}};
+  const width=1024,height=560,pixels=new Uint8ClampedArray(4*width*height);
+  pixels.set([49,75,133,255]);
+  pixels.set([22,18,12,255],pixels.length-4);
+  let reads=0;
+  const canvas={width,height,tagName:'CANVAS',isConnected:false,
+    getContext:()=>({getImageData:(x,y,w,h)=>{
+      assert.deepEqual([x,y,w,h],[0,0,width,height]);
+      reads++;
+      return {data:pixels};
+    }})};
+  function face(image,name='metro-hall-prints') {
+    const material=new T.MeshBasicMaterial({map:new T.CanvasTexture(image),toneMapped:false});
+    const mesh=new T.Mesh(new T.PlaneGeometry(2,1),material);
+    mesh.name=name;
+    scene.add(mesh);
+    return mesh;
+  }
+  const denied={...canvas,getContext:()=>assert.fail('Sampled an unrelated canvas')};
+  face(denied,'metro-hall-prints-extra');
+  face({...denied,isConnected:true});
+  face({...denied,width:height,height:width});
+  face(denied).geometry.deleteAttribute('uv');
+  face(denied).material.toneMapped=true;
+  const valid=face(canvas);
+  const {rows}=sender.sample(0,0);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0][3],3);
+  const files=new Map();
+  for (let i=0;i<2 && files.size<2;i++) {
+    for (const {id,bytes} of await unpackScenes(await sender.drain([]))) files.set(id,bytes);
+  }
+  const sheet=files.get(rows[0][2]);
+  assert.equal(sheet.toString('ascii',0,4),'KSG1');
+  assert.deepEqual(sheet.subarray(16),Buffer.from(pixels));
+  assert.equal(sender.sample(0,0).pending,false);
+  assert.equal(reads,1);
+  valid.material.map.needsUpdate=true;
+  assert.equal(sender.sample(0,0).pending,true);
+  // Same byte count, different canvas. Reject after queuing as well.
+  canvas.width=height;canvas.height=width;
+  assert.equal(await sender.drain([]),undefined);
+  assert.equal(sender.sample(0,0).rows.length,0);
+  assert.equal(reads,1);
+}
+
 // metro-tunnel.sweep uses consecutive quads for both tracks between two
 // stations. Long runs (e.g. Seongnam to Guseong) exceed one KWM1 draw.
 async function longTrack(game,count) {
@@ -389,6 +439,7 @@ async function fixture(exe) {
     await printedBoards(game);
     await longTrack(game,30724);
     await longTrack(game,240004);
+    await hallPrints(game);
   } finally {
     await files.close();
     assert.equal(files.bytes,0);

@@ -110,7 +110,7 @@ export function meshCache(out,{force=false,heroes=heroFolder,finishes=new Map()}
     if (tier==='base' && id==='models/heroes/lotte-tower' && !reuseFrames) return;
     const v=models.get(id+'/'+tier);
     if (v && v.sourceHash===entry.sha256 && v.parkCook===entry.parkCook && v.parkCut===entry.parkCut &&
-        v.gateCook===entry.gateCook &&
+        v.gateCook===entry.gateCook && v.groundHash===entry.groundHash &&
         Object.entries(v.images??{}).every(currentImage) &&
         v.parts.every(p=>check(p,false) &&
       Object.values(p.maps??{}).every(m=>check(m,true)))) {
@@ -121,7 +121,7 @@ export function meshCache(out,{force=false,heroes=heroFolder,finishes=new Map()}
   }
   function frames(id,base,casts=0) {
     const prior=models.get(id+'/detail');
-    if (!prior?.baseHash || prior.baseHash!==base.sourceHash || base.images) return;
+    if (!prior?.baseHash || prior.baseHash!==base.sourceHash || prior.groundHash!==base.groundHash || base.images) return;
     const extra=prior.parts.slice(base.parts.length);
     const seats=extra.at(-1)?.seatPlan;
     const visitor=id===hallId || base.parkCook;

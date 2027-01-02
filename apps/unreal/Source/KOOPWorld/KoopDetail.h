@@ -4,6 +4,19 @@
 // keeps the same mesh when the player rests right on a threshold.
 namespace KoopDetail
 {
+    // One-metre source models have a different apparent size at each
+    // placement. Compare projected height at the active lens rather than
+    // an arbitrary radius from the centre of a forest. The wider exit
+    // bands keep the same tree stable during small head movements.
+    constexpr unsigned char Tree(double DistanceSq,double HeightCm,double FocalPixels,unsigned char Previous)
+    {
+        const double Size=HeightCm*FocalPixels;
+        const double Near=Previous==2 ? 83. : 100.;
+        const double Middle=Previous>0 ? 30. : 36.;
+        return Size*Size>=Near*Near*DistanceSq ? 2 :
+            Size*Size>=Middle*Middle*DistanceSq ? 1 : 0;
+    }
+
     inline unsigned char Select(double Distance, unsigned char Previous, bool Detail, bool Ultra,
                                 bool Cinematic = false)
     {

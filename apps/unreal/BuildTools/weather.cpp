@@ -50,6 +50,17 @@ int main(int Argc,char** Argv)
         if (I<128) assert(KoopLayers::Supported(Rig,Faces,Phone,Flyer,Skewer,Umbrella,Cups)==Expected);
         assert(KoopLayers::Supported(Rig,Faces,Phone,Flyer,Skewer,Umbrella,Cups,(I&128)!=0)==Expected);
     }
+    const auto Extra=Read(Home+"/Support2.bin");
+    assert(Extra.size()==16*sizeof(KoopLive::U32));
+    for (int I=0;I<16;++I)
+    {
+        KoopLive::U32 Expected;
+        std::memcpy(&Expected,Extra.data()+I*sizeof(Expected),sizeof(Expected));
+        assert(!(Expected&0xffffu));
+        const auto Features=KoopLayers::SupportedExt((I&2)!=0,(I&1)!=0,(I&4)!=0,(I&8)!=0);
+        assert((Features<<KoopLayers::ExtensionShift)==Expected);
+        if (I<4) assert(KoopLayers::SupportedExt(I>=2,(I&1)!=0)==Features);
+    }
     KoopLayers::Frame Layers;
     auto Parse=[&](const Bytes& Data){return Layers.Open(Data.data(),Data.size());};
     {

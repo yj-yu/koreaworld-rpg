@@ -26,7 +26,9 @@ class PackTests(unittest.TestCase):
         self.manifest = self.folder / "Contents.json"
         self.items = {"index.html": b"<title>KO-OP</title>", "assets/game.js": b"function game(){}",
                       "chunks/manifest.json": b"{}", "music/song.ogg": bytes(range(256)),
-                      "models/bus.glb": bytes(range(50)), "assets/empty": b""}
+                      "models/bus.glb": bytes(range(50)), "assets/empty": b"",
+                      "data/parked-tiles.json": b'{"parking":"-1_0,0_1"}',
+                      "data/parking/p_-1_0.bin": b"ALPK" + bytes(4)}
         for name, data in self.items.items():
             f = self.source / name
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -108,6 +110,12 @@ class PackTests(unittest.TestCase):
                 self.assertEqual(fetch("/assets/game.js", method="HEAD")[0], b"")
                 self.assertIn("javascript", fetch("/assets/game.js")[1]["Content-Type"])
                 self.assertEqual(fetch("/assets/empty")[0], b"")
+                self.assertEqual(fetch("/data/parking/p_-1_0.bin")[0], b"ALPK" + bytes(4))
+                self.assertEqual(fetch("/data/parking/p_91_134.bin", 204)[0], b"")
+                self.assertEqual(fetch("/data/parking/p_-91_134.bin", 204, method="HEAD")[0], b"")
+                for path in ["/data/parking/p_0_1.bin", "/data/parking-kr/p_91_134.bin",
+                             "/data/parking/p_01_2.bin", "/data/parking/p_1_2.bin.bad"]:
+                    fetch(path, 404)
                 for name in ["music/song.ogg","models/bus.glb"]:
                     data = self.items[name]
                     body, headers = fetch("/"+name,206,Range="bytes=2-5")

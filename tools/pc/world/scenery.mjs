@@ -96,7 +96,7 @@ export function withScenery(queue,folder,budget,report=console.warn) {
             });
             worker.on('exit',()=>fail(Error('Landscape worker stopped')));
           }
-          worker.postMessage(target);
+          worker.postMessage([...target,frame.sky?.utcMs]);
           last=target;
         }
       } catch(e) {fail(e);}

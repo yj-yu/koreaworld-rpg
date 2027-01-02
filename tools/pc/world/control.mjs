@@ -4,11 +4,13 @@ import { randomInt } from 'node:crypto';
 import { join } from 'node:path';
 import { frameWriter } from './layers.mjs';
 import { inputState, publishFrame, readInput } from './protocol.mjs';
+import { meadowFiles } from './meadow.mjs';
 
 export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) {
   let serial=0, last, fraction=0, heartbeat=-Infinity;
   const layers=frameWriter(folder,session);
   if (play.ground?.presentHall) layers.allowPassage();
+  const meadow=meadowFiles(folder,play.ground);
   const output=join(folder,'Latest.kwf'), input=join(folder,'Keys.kwi');
   const receive=inputState(session,(key,down)=>{
     if (!down) { play.keys.delete(key); return; }
@@ -27,6 +29,8 @@ export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) 
   let sent=-Infinity;
   const write=async frame=>{
     play.outfits?.apply(frame);
+    if (play.nearby) await play.nearby.advance(frame,last,layers.canFit,!play.outfits?.busy,layers);
+    if (layers.meadow && play.ground) frame.meadow=await meadow.frame(frame);
     await publishFrame(output,layers.write(frame,++serial));
     sent=last;
     return frame;
@@ -60,6 +64,7 @@ export function control(play, folder, vehicle, session=randomInt(1,0xffffffff)) 
     return write(await play.step(count));
   }
   function release() {
+    meadow.dispose();
     fraction=0;
     heartbeat=-Infinity;
     return receive(null,Infinity,false);

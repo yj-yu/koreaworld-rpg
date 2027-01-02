@@ -15,7 +15,8 @@ import { writeCurrents } from './current.mjs';
 import { cookSkips } from './skip-table.mjs';
 import { lightsFor,stoneLight } from './world/landmark-emission.mjs';
 import { landmarkFinishes } from './world/landmark-finishes.mjs';
-import { treeKinds, treeModel } from './world/tree-art.mjs';
+import { packSeason, treeKinds, treeModel } from './world/tree-art.mjs';
+import { canopies, canopyName } from './world/canopy.mjs';
 import { wornProp } from './world/wear-art.mjs';
 import { landmarkDetail } from './world/landmark-art.mjs';
 import { lobbySurface } from './world/tower-art.mjs';
@@ -23,6 +24,20 @@ import { officeBands,paneCoordinates } from './world/landmark-panes.mjs';
 import { stadium, sangam, stadiumDetail } from './world/landmark-stands.mjs';
 import { bindSeatedFans,casts } from './world/stand-fans.mjs';
 import { domeSource } from './world/hall-inputs.mjs';
+import { heritageDetail } from './world/heritage-art.mjs';
+import { pineDetail } from './world/landmark-pines.mjs';
+import { civicDetail } from './world/civic-fronts.mjs';
+import { furnitureDetail } from './world/furniture-art.mjs';
+import { bankGroups } from './world/bank-art.mjs';
+import { windFarmGroups } from './world/wind-farms.mjs';
+import { selectedMap } from './world/map-tiles.mjs';
+import { groundcoverGroups } from './world/groundcover.mjs';
+import { buildingFixtures,cabinetDetail } from './world/wall-unit-art.mjs';
+import { northSeatArt } from './world/north-seat-art.mjs';
+import { gyeongjuAsset,gyeongjuBase } from './world/gyeongju-base.mjs';
+import { unitAsset } from './world/wall-units.mjs';
+import { bankInstances } from './world/riparian.mjs';
+import { libraryStyles,surfaceLibrary } from './world/surface-library.mjs';
 export { encodeMesh,toUE };
 
 // Count the same final variant references as the UE preflight, including
@@ -111,10 +126,15 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   };
   const product = { schema: 1, world: manifest.world, coordinates: ['north', 'east', 'up'], unit: 'cm',
     metadata: manifest.metadata, share: manifest.share, tiers: manifest.tiers, light: manifest.light, entrance: manifest.entrance,
-    groups: [], layout: JSON.parse(read(manifest.props)), days: JSON.parse(read(manifest.replay)) };
-  async function parts(id, tier, entry, category, input, prepared, lettering) {
+    groups: [], layout: JSON.parse(read(manifest.props)), days: JSON.parse(read(manifest.replay)),
+    ...await surfaceLibrary(pack) };
+  // Regional landmark footings and wall fitting depend on the same map
+  // as the walking session. Keep just its fingerprint in the local pack.
+  if (profile==='atlas') product.mapSource=selectedMap();
+  async function parts(id, tier, entry, category, input, prepared, lettering, fit) {
     const images = {};
     const doc = prepared ?? await readModel(input ?? read(entry),id,(uri,bytes)=>{ images[uri]=sha(bytes); });
+    fit?.apply(doc);
     const source = doc.getRoot();
     if (source.listScenes().length !== 1 || source.listAnimations().length) throw Error('expected a static scene');
     // The district still owns all other buildings. Match stripPark on
@@ -124,6 +144,8 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       const {appendGate,gatePaint}=await import('./world/landmark-gate.mjs');
       appendGate(doc,await gatePaint(),gate.row.light.ramp);
     }
+    if (id==='centre') product.layout.banks=bankInstances(source.listScenes()[0],
+      [...product.layout.instances,...product.layout.trees]);
     const parts = [], nodes = [];
     source.listScenes()[0].traverse(node => { nodes.push(node); });
     const lamps=category==='prop'?lightsFor(nodes):null;
@@ -192,6 +214,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
           roughness: mat?.getRoughnessFactor() ?? 0.8, metal: mat?.getMetallicFactor() ?? 0,
           specular, emission: (mat?.getEmissiveFactor() ?? [0, 0, 0]).map(v => v * strength), twoSided: mat?.getDoubleSided() ?? false,
           nanite: !lettering && material !== 'water' && alpha !== 'BLEND' && indexCount >= 1536 };
+        if (libraryStyles.has(material)) part.libraryKey=product.libraryKey;
         if (lamps?.has(mat)) Object.assign(part,lamps.get(mat));
         if (stoneLight(id,tier,node,prim)) part.vertexLight='always';
         if ((generated.has(id) || entry.parkCook || entry.gateCook) && mat?.getExtras().lampRamp) {
@@ -209,6 +232,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
     return { tier, sourceHash: entry.sha256, ...(Object.keys(images).length ? { images } : {}),
       ...(entry.parkCut ? {parkCut:entry.parkCut} : {}), ...(entry.parkCook ? {parkCook:entry.parkCook} : {}),
       ...(entry.gateCook ? {gateCook:entry.gateCook} : {}),
+      ...(entry.groundHash && {groundHash:entry.groundHash}),
       credit: entry.credit ?? 'KO-OP', license: entry.license ?? 'Review LICENSE-DATA.md', parts };
   }
   function saveMesh(part, bytes) {
@@ -223,15 +247,33 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   }
   const channels = writeCurrents(rivers.map(({ bytes }) => bytes));
   for (const { part, bytes } of rivers) saveMesh(part, bytes);
+  product.groups.push(...await bankGroups(parts));
+  product.groups.push(...await groundcoverGroups(parts));
+  if (national) {
+    product.groups.push(...await buildingFixtures(parts));
+    product.groups.push(...await northSeatArt(parts));
+  }
+  product.groups.push(...await windFarmGroups(parts));
+  const season=packSeason();
+  const fits=sites.length ? await (await import('./world/landmark-fit.mjs'))
+    .landmarkFits(sites,id=>read(manifest.assets[id].base)) : new Map();
   console.log('Estimated surface drift, connected reaches:', channels);
   const writePlan=(id,data)=>writeChanged(join(geom,id+'.kst'),data);
   const fields=parks.length ? await (await import('./world/landmark-parks.mjs'))
     .cookParks(parks,parts,cache,writePlan) : new Map();
   for (const [id, assets] of Object.entries(manifest.assets)) {
     const variants = [];
+    const fit=fits.get(id);
     const rules = art[id] ?? {};
     const field=fields.get(id);
     if (Object.keys(rules).some(k => !['detail', 'ultra'].includes(k))) throw Error('unknown native art tier for ' + id);
+    // The tower has two verified GLBs. Bind each to the same terrain
+    // before cache lookup. Check ownership across the full catalogue even
+    // when this cook selected only a single inspection tile.
+    const tower=id===gyeongjuAsset && !fit && !generated.has(id) && assets.base &&
+      !assets.ultra && !Object.keys(rules).length && sites.some(s=>s.row.asset===id)
+      ? {base:read(assets.base),detail:assets.detail && read(assets.detail)} : undefined;
+    const podium=tower && await gyeongjuBase(national.locations,tower);
     for (const tier of manifest.tiers) {
       if (field && tier==='base') {
         if (!variants.some(v=>v.tier==='detail')) variants.push(field.detail);
@@ -241,14 +283,16 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
       if (rules[tier]) variants.push(await authoredVariant(rules[tier], tier, generated.get(id) ?? read(assets.base),id));
       if (assets[tier]) {
         try {
-          const cached=cache.get(id,tier,assets[tier]);
-          variants.push(cached ?? await parts(id,tier,assets[tier],'prop',generated.get(id)));
+          const tierFit=podium?.get(tier) ?? (tier==='base' ? fit : undefined);
+          const entry=tierFit ? {...assets[tier],groundHash:tierFit.hash} : assets[tier];
+          const cached=cache.get(id,tier,entry);
+          variants.push(cached ?? await parts(id,tier,entry,'prop',tower?.[tier] ?? generated.get(id),undefined,undefined,tierFit));
         }
         catch (error) { throw Error('Could not convert ' + id + ' ' + tier,{ cause:error }); }
       }
     }
-    // Authored detail wins. A generated landmark tier reuses the exact base
-    // parts without a second model or placement.
+    // Only additive overlays reuse the base. Heritage models, street
+    // furniture and terrain-fitted replacements own their complete mesh.
     if (yards.has(id)) {
       try {
         const {addYardFinish}=await import('./world/yard-finish.mjs');
@@ -267,13 +311,13 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
         await addPavilion(id,generated.get(id),variants,parts,cache);
       } catch (error) { console.warn('Keeping the original pavilion',id,error.message); }
     }
-    if (id !== manifest.light && !assets.base?.parkCut && !generated.has(id) && !variants.some(v => v.tier === 'detail')) {
+    if (id !== manifest.light && !assets.base?.parkCut && !generated.has(id) && !podium?.size && !variants.some(v => v.tier === 'detail')) {
       try {
         const hero=id.startsWith('models/heroes/');
         const at = variants.findIndex(v => v.tier === 'base');
         const fanCasts=national && id===stadium ? casts : 0;
-        const overlay=hero && cache.frames(id,variants[at],fanCasts);
-        let detail=overlay, cached=overlay;
+        const overlay=hero && at>=0 && cache.frames(id,variants[at],fanCasts);
+        let detail=overlay, cached=overlay, replacement=false;
         if (!detail && (id===stadium || id===sangam)) {
           const {doc,bytes,fans}=stadiumDetail(id,fanCasts>0);
           const seatPlan=sha(bytes);
@@ -295,23 +339,58 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
           detail.sourceHash=sha([assets.base.sha256,seatPlan,...(fans?[fans]:[]),...detail.parts.map(p=>p.hash)].join('/'));
           writeChanged(join(geom,seatPlan+'.kst'),bytes);
         } else if (!detail) {
-          const made=hero ? await landmarkDetail(id,read(assets.base)) :
-            treeKinds[id] ? await treeModel(id) : await wornProp(id,read(assets.base));
+          const original=hero ? read(assets.base) : null;
+          const street=hero && id.endsWith('-street') ? sites.find(s=>s.row.asset===id)?.row : null;
+          const made = hero ? await heritageDetail(id,original,fit) ??
+            (street && await furnitureDetail(id,original,street,season,fit)) ?? await landmarkDetail(id,original) ??
+            await pineDetail(id,original,fit,season) :
+            treeKinds[id] ? await treeModel(id,season) :
+            id===unitAsset ? await cabinetDetail(read(assets.base)) : await wornProp(id,read(assets.base));
           if (made) {
-            cached=cache.get(id,'detail',made.entry);
-            detail=cached ?? await parts(id,'detail',made.entry,'prop',made.glb);
+            const entry=fit ? {...made.entry,groundHash:fit.hash} : made.entry;
+            cached=cache.get(id,'detail',entry);
+            detail=cached ?? await parts(id,'detail',entry,'prop',made.glb);
+            replacement=made.replacement;
           }
         }
         if (detail) {
           const base=variants[at];
-          if (!cached && hero) {
+          if (!cached && hero && !replacement) {
             detail.baseHash=base.sourceHash;
             detail.parts.unshift(...base.parts);
           }
+          // Only the generated avenue tree has the normalized pivot and
+          // paired bark/crown expected by the optional wind material.
+          if (treeKinds[id]) for (const part of detail.parts) part.treeWind=true;
           variants.splice(at,0,detail);
+          if (national && treeKinds[id] && !variants.some(v=>v.tier==='ultra')) {
+            // The two cheaper models belong to this exact generated tree
+            // and season. They are never additional world placements.
+            const levels=[];
+            const palettes=treeKinds[id]==='pine' ? [season] : canopies;
+            for (const palette of palettes) {
+              const home=canopyName(palette)===canopyName(season);
+              const trunk=home?id:id+'-'+canopyName(palette);
+              for (const level of home?['block','far']:['avenue','block','far']) {
+                const key=level==='avenue'?trunk:trunk+'-'+level;
+                const model=await treeModel(id,palette,level);
+                const reused=cache.get(key,'base',model.entry);
+                const item=reused ?? await parts(key,'base',model.entry,'prop',model.glb);
+                if (level==='avenue') for (const part of item.parts) part.treeWind=true;
+                levels.push({id:key,category:'prop',variants:[item]});
+              }
+            }
+            product.groups.push(...levels);
+          }
+        }
+        if (hero && at>=0) {
+          const front=civicDetail(id,variants[at],product.libraryKey,
+            p=>readInput(join(geom,p.name+'.kwm')),saveMesh);
+          if (front) variants.splice(at,detail?1:0,front);
         }
       } catch (error) { console.warn('기본 모델 사용 / Keeping the plain model',id,error.message); }
     }
+    if (id===unitAsset) for (const model of variants) for (const part of model.parts) part.fixtureTint=true;
     const finish=bindings.get(id);
     if (finish) await finish(id,variants,()=>read(assets.base));
     const group={ id, category: id === manifest.light ? 'studio' : 'prop', variants };
@@ -422,6 +501,7 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   }
   const skips = cookSkips(product.metadata.shore);
   product.skipTable = sha(skips);
+  if (profile==='atlas' && product.mapSource!==selectedMap()) throw Error('Map changed during PC artwork export');
   writeFileSync(join(pack, 'Skips.kws'), skips);
   writeChanged(join(pack, 'World.json'), JSON.stringify(product));
   const {hit,miss}=cache.finish();

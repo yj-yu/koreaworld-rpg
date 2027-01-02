@@ -52,5 +52,6 @@ export async function localWorker(manifest,receive) {
   // A nearby shop-sign pass needs the same community, faces and wall
   // tables. Share them only after the worker has finished its initialisation.
   receive?.(props);
-  return send;
+  // The browser keeps the sign indexes beside the worker, outside chunk messages.
+  return Object.assign(send,{commSigns:props.commSigns,signFaces:props.signFaces});
 }

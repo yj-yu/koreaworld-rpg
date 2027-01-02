@@ -1,7 +1,8 @@
 // Facial motion is evaluated locally. The fitted identity, controls and
 // gameplay never depend on the frequency at which the view is drawn.
 
-export const channels=Object.freeze(['LidHalf','Blink','Look','Joy','BrowUp']);
+import { channels } from './person-format.mjs';
+export { channels };
 const clamp=x=>Math.max(0,Math.min(1,x));
 const ease=x=>clamp(x)**2*(3-2*clamp(x));
 

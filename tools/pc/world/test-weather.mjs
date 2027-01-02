@@ -16,7 +16,7 @@ import { poolCatalogue,poolSeason } from './pool-catalogue.mjs';
 import { poolFull } from '../../../public/hanriver/pool-season.js';
 import { waveK } from '../../../src/tree-wind.js';
 import { encodeFrame } from './protocol.mjs';
-import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities,sessionFeatures,crowdTables } from './layers.mjs';
+import { frameWriter,skyBlock,pavementBlock,withLayers,capabilities,capabilitiesExt,extensionShift,sessionFeatures,crowdTables } from './layers.mjs';
 import { checkStars } from './test-stars.mjs';
 import { checkMoon } from './test-moon.mjs';
 import { pavement } from '../../../public/winter/pavement.js';
@@ -379,6 +379,14 @@ try {
     support.writeUInt32LE((all & ~missing)>>>0,4*i);
   }
   writeFileSync(join(dir,'Support.bin'),support);
+  const ext=Buffer.alloc(16*4);
+  for (let i=0;i<16;i++) {
+    const {sky,turbines,meadow,vehicleTint,walks,compact}=capabilitiesExt;
+    const optional=(i&2) && (i&4) ? walks : 0;
+    const clothes=(i&3)===3 && (i&8) ? compact : 0;
+    ext.writeUInt32LE((sky|turbines|meadow|vehicleTint|optional|clothes)<<extensionShift,i*4);
+  }
+  writeFileSync(join(dir,'Support2.bin'),ext);
   const cpp=fileURLToPath(new URL('../../../apps/unreal/BuildTools/weather.cpp',import.meta.url));
   const flags=process.argv.includes('--sanitize') ?
     ['-O1','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer']:['-O3'];

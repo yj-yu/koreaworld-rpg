@@ -21,6 +21,8 @@
 #include "KoopSeatPlan.h"
 #include "KoopSkips.h"
 #include "KoopMesh.h"
+#include "KoopRoad.h"
+#include <type_traits>
 #include "KwtReader.h"
 #include "KoopEditorInput.h"
 #include "KoopLettering.h"
@@ -87,6 +89,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonSerializer.h"
 #include "StaticMeshAttributes.h"
+#include "UObject/GarbageCollection.h"
 #include "UObject/SavePackage.h"
 
 namespace
@@ -206,6 +209,28 @@ UTexture2D* BakeTexture(const FString& Directory, const TSharedPtr<FJsonObject>&
     return SaveGenerated(Texture) ? Texture : nullptr;
 }
 
+// The default texture establishes the linear R8 sampler for cooked shaders.
+// A live region supplies its own sheet of type. No fonts go into the bake.
+UTexture2D* LetteringDefault()
+{
+    const FString Name=TEXT("T_KSG2_White");
+    const FString Path=ContentRoot+Name;
+    if (FPackageName::DoesPackageExist(Path))
+        return LoadObject<UTexture2D>(nullptr,*(Path+TEXT(".")+Name));
+    auto* Texture=NewObject<UTexture2D>(CreatePackage(*Path),*Name,RF_Public|RF_Standalone);
+    uint8 Pixels[64*64];
+    FMemory::Memset(Pixels,255,sizeof(Pixels));
+    Texture->PreEditChange(nullptr);
+    Texture->Source.Init(64,64,1,1,TSF_G8,Pixels);
+    Texture->SRGB=false;
+    Texture->CompressionSettings=TC_Grayscale;
+    Texture->AddressX=TA_Clamp;
+    Texture->AddressY=TA_Clamp;
+    Texture->PostEditChange();
+    FAssetCompilingManager::Get().FinishAllCompilation();
+    return SaveGenerated(Texture) ? Texture : nullptr;
+}
+
 // These are linear signed slopes, coverage and colour variation.
 // Preserve the source masks in every mip. The same two textures serve
 // every field with no extra runtime mesh, tick or download.
@@ -280,12 +305,36 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         return LoadObject<UMaterial>(nullptr, *(Path + TEXT(".") + Name));
     TMap<FString, KoopMaterials::FLayer> Layers;
     const bool bLettering=KoopSurfaces::Lettering(*Part);
+    if (Kind==TEXT("sign1"))
+    {
+        UTexture2D* Sheet=LetteringDefault();
+        if (!Sheet) return nullptr;
+        Layers.Add(TEXT("lettering"),KoopMaterials::FLayer{Sheet,0,SAMPLERTYPE_LinearGrayscale});
+    }
+    const TSharedPtr<FJsonObject>* Shared=nullptr;
+    if (Part->TryGetObjectField(TEXT("surfaceLibrary"),Shared) && Shared)
+    {
+        // The name of a shader input is fixed by the module. A data pack
+        // may only supply the matching content-addressed KWT payload.
+        for (const TCHAR* NameKey : {TEXT("ScanTint"),TEXT("ScanRelief"),TEXT("Turf"),
+            TEXT("StreetGrain"),TEXT("StreetPBR"),TEXT("StreetWear"),TEXT("RoadAge"),
+            TEXT("ShopRooms"),TEXT("ExteriorFinish")})
+        {
+            const FString Slot=NameKey;
+            const bool bColour=Slot==TEXT("ShopRooms");
+            const TSharedPtr<FJsonObject>* Map=nullptr;
+            if (!(*Shared)->TryGetObjectField(Slot,Map) || !Map) return nullptr;
+            auto* Texture=BakeTexture(Directory,*Map,bColour ? 0 : 1);
+            if (!Texture) return nullptr;
+            Layers.Add(Slot,KoopMaterials::FLayer{Texture,0,bColour ? SAMPLERTYPE_Color : SAMPLERTYPE_Masks});
+        }
+    }
     if (Part->HasField(TEXT("maps")))
     {
         const auto Maps = Part->GetObjectField(TEXT("maps"));
         for (const auto& Pair : Maps->Values)
         {
-            const FString& Slot = Pair.Key;
+            const FString Slot(Pair.Key.Len(), *Pair.Key);
             const bool bColour = Slot == TEXT("albedo") || Slot == TEXT("glow");
             const bool bNormal = Slot == TEXT("normal");
             if (!bColour && !bNormal && Slot != TEXT("ao") && Slot != TEXT("orm")) return nullptr;
@@ -364,14 +413,15 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     }
     else if (KoopSurfaces::Fans(*Part))
     {
-        const auto* Sheet=Layers.Find(TEXT("albedo"));
-        if (!Sheet || Layers.Num()!=1 || Sheet->UV || Alpha!=TEXT("Mask360000")) return nullptr;
-        KoopSupportMould::Paint(Material,*Sheet);
+        const auto* FanSheet=Layers.Find(TEXT("albedo"));
+        if (!FanSheet || Layers.Num()!=1 || FanSheet->UV || Alpha!=TEXT("Mask360000")) return nullptr;
+        KoopSupportMould::Paint(Material,*FanSheet);
     }
     else KoopMaterials::Create(Material, Style, DoubleSided, Layers, Alpha, Part->HasField(TEXT("paneGrid")),
                           Part->HasField(TEXT("seatPlan")),bOffice ? Sheet.Rows : nullptr,KoopSurfaces::Lobby(*Part),
                           Finish==KoopSurfaces::EFinish::Plaza ? Palette : nullptr,
-                          Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr);
+                          Finish==KoopSurfaces::EFinish::GateTimber ? Palette : nullptr,
+                          KoopSurfaces::IsWindTree(*Part), Kind==TEXT("prop") && Part->HasField(TEXT("fixtureTint")));
     if (Kind==TEXT("water") && Suffix==KoopSurfaces::LakeKey() && !KoopLakeFinish::Bind(Material))
         return nullptr;
     const bool bObservatory=Finish==KoopSurfaces::EFinish::Observatory;
@@ -439,13 +489,22 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
     return SaveGenerated(Material) ? Material : nullptr;
 }
 
+// MeshBuilder encodes corrected linear RGB with ToFColor(true). The local
+// and Nanite vertex factories then expose the byte values as linear. Invert
+// just that encoding here so KWM and the live mesh agree, including alpha.
+static FVector4f StaticTint(const FLinearColor& Linear)
+{
+    const FLinearColor Input(Linear.ToFColor(false));
+    return FVector4f(Input.R,Input.G,Input.B,Input.A);
+}
+
 // All imported sizes use the exact same material slot and vertex basis.
 // Each level is the original model, with no second reduction pass.
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
               bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bLocalCm=false,
               const KoopLettering::Frame* Letters=nullptr,bool bTowerLight=false,bool bStone=false,bool bGarden=false,
-              const KoopSurveyGrain::Table* Boards=nullptr)
+              const KoopSurveyGrain::Table* Boards=nullptr,bool bStreet=false)
 {
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
@@ -455,7 +514,8 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
     auto Colours = Attr.GetVertexInstanceColors();
     auto UVs = Attr.GetVertexInstanceUVs();
     if (Boards && (Boards->Chart.size()!=size_t(Reader.Vertices) || Letters || bTowerLight || bStone)) return false;
-    UVs.SetNumChannels((Letters || bTowerLight || bStone || Boards) ? 3 : 2);
+    if (bStreet && (Letters || bTowerLight || bStone || Boards || bGarden || bLocalCm || LocalProfile)) return false;
+    UVs.SetNumChannels(bStreet ? 4 : (Letters || bTowerLight || bStone || Boards) ? 3 : 2);
     TArray<KoopTowerLight::UV> Light;
     if (bTowerLight) Light.Reserve(Reader.Vertices);
     Desc.ReserveNewVertices(Reader.Vertices);
@@ -486,7 +546,7 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             const auto Corner = Desc.CreateVertexInstance(Vertices[I]);
             Corners[K] = Corner;
             Normals[Corner] = FVector3f(V.N[0], V.N[1], V.N[2]);
-            Colours[Corner] = FVector4f(V.Colour[0], V.Colour[1], V.Colour[2], V.Colour[3]);
+            FLinearColor Tint(V.Colour[0],V.Colour[1],V.Colour[2],V.Colour[3]);
             // Preserve the precision of the local position through world
             // rebasing. Only untextured yard and shop fixtures opt in.
             UVs.Set(Corner,0,LocalProfile ? FVector2f(V.P[0]*.01f,V.P[1]*.01f) : FVector2f(V.UV[0],V.UV[1]));
@@ -494,6 +554,19 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             // channel carries centimetres unaffected by a world rebase.
             UVs.Set(Corner,1,bLocalCm ? FVector2f(V.P[0],V.P[1]) :
                 LocalProfile ? FVector2f(V.P[2]*.01f,float(LocalProfile)) : FVector2f(V.Tags[0],V.Tags[1]));
+            if constexpr (std::is_same_v<ReaderType,KoopGeometry::View>)
+            {
+                if (bStreet)
+                {
+                    const KoopRoad::Survey Lane(V);
+                    if (KoopRoad::IsWaterWalk(V.Tags[0]))
+                        UVs.Set(Corner,0,FVector2f(V.UV[0],KoopRoad::WalkHigh(V.UV[1])));
+                    Tint=FLinearColor(Lane.R,Lane.G,Lane.B,1.f);
+                    UVs.Set(Corner,2,FVector2f(Lane.LineX,Lane.LineY));
+                    UVs.Set(Corner,3,FVector2f(Lane.MarkX,Lane.MarkY));
+                }
+            }
+            Colours[Corner]=StaticTint(Tint);
             if (bGarden) UVs.Set(Corner,1,KoopGardenFinish::Chart(V));
             if (Boards)
             {
@@ -829,7 +902,7 @@ bool BakeRelief(const FString& Directory,const TSharedPtr<FJsonObject>& Part,Koo
     const bool bBeacon=Finish==KoopSurfaces::EFinish::Lighthouse;
     // Untextured landmarks share a material per finish.
     const FString Graph=(bSteel || bGallery) ? FString() :
-        (bShrineTimber || bShrineRoof) ? KoopSurfaces::MeshRevision(*Part,FString())+KoopSurfaces::ReliefSuffix(Finish,*Part) :
+        (bShrineTimber || bShrineRoof) ? KoopSurfaces::MaterialRevision(*Part,FString())+KoopSurfaces::ReliefSuffix(Finish,*Part) :
         (bBeacon || bObservatory || bPaving) ? KoopSurfaces::ReliefSuffix(Finish,*Part) :
         TEXT("_P")+Part->GetStringField(TEXT("surfaceKey"))+KoopSurfaces::ReliefSuffix(Finish,*Part);
     KoopGeometry::View Input;
@@ -1211,8 +1284,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
          KoopSurfaces::GardenBronze(*Part) || KoopSurfaces::GardenBasin(*Part) ||
          KoopSurfaces::GardenCoping(*Part)) &&
         Group.GetStringField(TEXT("id"))!=TEXT("models/procedural/seokjojeon")) return false;
-    const FString Revision = KoopSurfaces::MeshRevision(*Part,Seats);
-    const FString PackageName = Name + Revision;
+    const FString Revision = KoopSurfaces::MaterialRevision(*Part,Seats);
+    const FString PackageName = Name + KoopSurfaces::StaticRevision + Revision;
     const FString Path = ContentRoot + PackageName;
     if (FPackageName::DoesPackageExist(Path))
         return LoadObject<UStaticMesh>(nullptr, *(Path + TEXT(".") + PackageName)) != nullptr;
@@ -1309,7 +1382,7 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     }
     else if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,
                   Shop ? Shop : Yard,bWindbreak || KoopSurfaces::Turf(*Part),bLettering ? &Letters : nullptr,
-                  false,false,false,Boards.Chart.empty() ? nullptr : &Boards))
+                  false,false,false,Boards.Chart.empty() ? nullptr : &Boards,Kind==TEXT("road")))
         return false;
     // A rigid shared mould throughout the stands. Let ISM choose one
     // authored size per chair by projected diameter, including telephoto views.
@@ -1326,7 +1399,15 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
     if (Nanite.bEnabled && KoopSurfaces::Boxwood(*Part))
     {
         Nanite.PositionPrecision=4;
-        Nanite.bPreserveArea=true;
+        // The foliage option became a choice of preservation methods.
+        // Retain the same surface-area heuristic across engine versions.
+        [](auto& Settings)
+        {
+            if constexpr (requires { Settings.ShapePreservation; })
+                Settings.ShapePreservation=decltype(Settings.ShapePreservation)::PreserveArea;
+            else
+                Settings.bPreserveArea=true;
+        }(Nanite);
     }
     if (bCarved)
     {
@@ -1357,6 +1438,18 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
     const TStrongObjectPtr<UKoopBakeCommandlet> KeepAlive(this);
     const auto StartMemory=FPlatformMemory::GetStats();
     BakeMemory.Begin(StartMemory.TotalPhysical,StartMemory.UsedPhysical);
+    for (int32 I=0;I<256;++I)
+    {
+        const float Value=float(I)/255.f;
+        const FLinearColor Test(Value,1.f-Value,.5f,Value);
+        const auto V=StaticTint(Test);
+        if (FLinearColor(V.X,V.Y,V.Z,V.W).ToFColor(true)!=Test.ToFColor(false))
+        {
+            UE_LOG(LogTemp,Error,TEXT("KOOP_BAKE bad vertex colour round trip for %d"),I);
+            return 1;
+        }
+    }
+    UE_LOG(LogTemp,Display,TEXT("KOOP_BAKE linear vertex colours verified across 256 levels"));
     FString Source, Text;
     TSharedPtr<FJsonObject> World;
     // The launcher uses the subprocess environment to preserve spaces on every OS.
@@ -1384,6 +1477,9 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
             if (!BakeMaterial(Source,Roof,Giwa.Suffix())) return 2;
         }
     }
+    const TSharedPtr<FJsonObject>* Library=nullptr;
+    const FString LibraryRevision=KoopSurfaces::LibraryRevision(*World);
+    if (World->TryGetObjectField(TEXT("surfaceLibrary"),Library) != !LibraryRevision.IsEmpty()) return 2;
     const TArray<TSharedPtr<FJsonValue>>* Paints=nullptr;
     if (World->TryGetArrayField(TEXT("liveries"),Paints) && Paints)
     {
@@ -1436,8 +1532,8 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
     }
     // A fitted character uses vertex colour plus roughness in the alpha
     // channel. No user data or local models enter cooked content.
-    if (World->GetArrayField(TEXT("groups")).ContainsByPredicate([](const auto& Value)
-        { return Value->AsObject()->GetStringField(TEXT("id")) == TEXT("crowd/kr-youth-m_16"); }))
+    // Both inspection packs and live scenes need the shared materials,
+    // even when the initial tile has no fitted crowd model.
     {
         auto Character = MakeShared<FJsonObject>();
         Character->SetStringField(TEXT("material"),TEXT("portrait1"));
@@ -1450,6 +1546,27 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         Rail->SetStringField(TEXT("material"),TEXT("rail"));
         Rail->SetBoolField(TEXT("twoSided"),false);
         if (!BakeMaterial(Source,Rail,Revision)) return 2;
+        for (bool Both:{false,true})
+        {
+            auto Site=MakeShared<FJsonObject>();
+            Site->SetStringField(TEXT("material"),TEXT("localSite"));
+            Site->SetBoolField(TEXT("twoSided"),Both);
+            if (!BakeMaterial(Source,Site,Revision)) return 2;
+            Site->SetStringField(TEXT("material"),TEXT("siteMask"));
+            Site->SetStringField(TEXT("alpha"),TEXT("Mask500000"));
+            if (!BakeMaterial(Source,Site,Revision)) return 2;
+        }
+        auto Decor=MakeShared<FJsonObject>();
+        Decor->SetBoolField(TEXT("twoSided"),true);
+        for (const TCHAR* Finish:{TEXT("vehicleTint"),TEXT("passers"),TEXT("windTurbine"),TEXT("meadow"),TEXT("turf"),
+                                  TEXT("siteRoof"),TEXT("powerWire"),TEXT("beacon")})
+        {
+            Decor->SetStringField(TEXT("material"),Finish);
+            if (FCString::Strcmp(Finish,TEXT("siteRoof"))==0 || FCString::Strcmp(Finish,TEXT("powerWire"))==0 ||
+                FCString::Strcmp(Finish,TEXT("beacon"))==0)
+                Decor->SetStringField(TEXT("alpha"),TEXT("Blend"));
+            if (!BakeMaterial(Source,Decor,Revision)) return 2;
+        }
         Character->SetStringField(TEXT("material"),TEXT("portrait2"));
         if (!BakeMaterial(Source,Character,Revision)) return 2;
         auto Weather=MakeShared<FJsonObject>();
@@ -1470,6 +1587,19 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         Match->SetBoolField(TEXT("twoSided"),true);
         if (!BakeMaterial(Source,Match,Revision) || !BakeMaterial(Source,Match,KoopSurfaces::ClubKey()) ||
             !BakeMaterial(Source,Match,KoopSurfaces::RosterKey())) return 2;
+        auto Sign=MakeShared<FJsonObject>();
+        Sign->SetStringField(TEXT("material"),TEXT("sign1"));
+        Sign->SetBoolField(TEXT("twoSided"),true);
+        Sign->SetStringField(TEXT("alpha"),TEXT("Mask500000"));
+        if (!BakeMaterial(Source,Sign,TEXT("_Mask500000")+Revision)) return 2;
+        for (const auto* SkyStyle:{TEXT("nightSky"),TEXT("star")})
+        {
+            auto Sky=MakeShared<FJsonObject>();
+            Sky->SetStringField(TEXT("material"),SkyStyle);
+            Sky->SetBoolField(TEXT("twoSided"),true);
+            if (FCString::Strcmp(SkyStyle,TEXT("star"))==0) Sky->SetStringField(TEXT("alpha"),TEXT("Blend"));
+            if (!BakeMaterial(Source,Sky,Revision)) return 2;
+        }
         for (const auto* Style:KoopSurfaces::SceneStyles)
         {
             auto Surface=MakeShared<FJsonObject>();
@@ -1486,6 +1616,12 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
             Surface->SetStringField(TEXT("material"),Style);
             Surface->SetBoolField(TEXT("twoSided"),false);
             if (!BakeMaterial(Source,Surface,Revision)) return 2;
+            const bool bLibrary=Library && FCString::Strcmp(Style,TEXT("water"))!=0;
+            if (bLibrary)
+            {
+                Surface->SetObjectField(TEXT("surfaceLibrary"),*Library);
+                if (!BakeMaterial(Source,Surface,Revision+LibraryRevision)) return 2;
+            }
             if (FCString::Strcmp(Style,TEXT("water"))==0 && !BakeMaterial(Source,Surface,KoopSurfaces::LakeKey()))
                 UE_LOG(LogTemp,Warning,TEXT("KOOP_LAKE could not save Single Layer Water. Using the standard water material."));
         }
@@ -1497,6 +1633,11 @@ int32 UKoopBakeCommandlet::Main(const FString& Params)
         for (const auto& Variant : Group->AsObject()->GetArrayField(TEXT("variants")))
             for (const auto& Part : Variant->AsObject()->GetArrayField(TEXT("parts")))
             {
+                if (Part->AsObject()->HasField(TEXT("libraryKey")))
+                {
+                    if (!Library || KoopSurfaces::LibraryRevision(*Part->AsObject())!=LibraryRevision) return 2;
+                    Part->AsObject()->SetObjectField(TEXT("surfaceLibrary"),*Library);
+                }
                 if (!BakePart(Source, Part->AsObject(), *Group->AsObject()))
                 {
                     UE_LOG(LogTemp, Error, TEXT("KO-OP failed to bake %s"), *Group->AsObject()->GetStringField(TEXT("id")));

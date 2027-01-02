@@ -15,8 +15,10 @@ import { createBody } from '../../../public/people/pose.js';
 import { createMoves } from '../../../public/people/faces.js';
 import { patternTone,PATTERNS } from '../../../public/people/props.js';
 import { openMotion } from '../../../public/avatar/motion-clips.js';
+import { recordings } from './walk-clips.mjs';
+import { walkingPhone } from './handsets.mjs';
 import { MeshoptSimplifier } from '../../../public/lib/meshopt_simplifier.js';
-import { channels } from './expression.mjs';
+import { channels } from './person-format.mjs';
 import { armRoom,backDepths,coverWrists,fitCuffs,measureRoom } from './arm-room.mjs';
 import { fitWaist } from './waist.mjs';
 
@@ -255,13 +257,31 @@ async function open() {
     }));
     return small.get(name);
   };
-  const parts=createParts({base:packs,pack:createStore(packs,read,{shelf}),simplifier:MeshoptSimplifier,pixels,bank});
+  // The browser caches these hands for distant crowds. The desktop uses
+  // the same source mesh up close, where individual fingers grip a prop.
+  // Reserve 280 skin triangles below the far head in that pass only. Keep
+  // the original attribute weights, locks, garment and face budgets.
+  const streetSkin=new WeakSet();
+  const simplifier={...MeshoptSimplifier,
+    simplifyWithAttributes(index,position,stride,attributes,width,weights,lock,target,...options) {
+      if (lock && streetSkin.has(position)) target=Math.min(index.length,Math.max(target,280*3));
+      return MeshoptSimplifier.simplifyWithAttributes(index,position,stride,attributes,width,weights,lock,target,...options);
+    }
+  };
+  const parts=createParts({base:packs,pack:createStore(packs,read,{shelf}),simplifier,pixels,bank});
+  async function street(h,sex) {
+    streetSkin.add(h.kinds.skin.position);
+    try { return await parts.far(h,sex); }
+    finally { streetSkin.delete(h.kinds.skin.position); }
+  }
   let rigs;
-  return {bank,parts,rigs:()=>rigs??=parts.start()};
+  return {bank,parts,street,rigs:()=>rigs??=parts.start()};
 }
 const triple=(a,i)=>[a[i*3],a[i*3+1],a[i*3+2]];
 
-export async function fitPerson(raw,level='full',social=false) {
+export async function fitPerson(raw,level='full',social=false,walk=0) {
+  // A numbered source clip and the social pose bank are independent.
+  if (typeof social==='number') {walk=social;social=false;}
   const look=checkPerson(structuredClone(raw)),detail=DETAIL[level];
   if (!detail) throw Error('Realistic people need a detailed level');
   const {bank,parts}=await kit();
@@ -439,6 +459,7 @@ export async function fitPerson(raw,level='full',social=false) {
   const actor=createBody(THREE,bank,h);
   const rest=detail.headOnly || social ? measureRoom(actor,h,bank.clips.get('stand')) : undefined;
   if (detail.headOnly) return {rest,head:rigid.map(l=>({name:l.name,index:l.index,colours:l.colours,
+    moves:Object.fromEntries((l.mesh.geometry.morphAttributes.position??[]).map(a=>[a.name,a.array])),
     position:l.mesh.geometry.attributes.position.array,normal:l.mesh.geometry.attributes.normal.array,
     motion:social?l.mesh.geometry.morphAttributes:undefined})),h,skin:plain.a['skin.t'],from:plain.a['skin.from']};
 
@@ -518,6 +539,8 @@ export async function fitPerson(raw,level='full',social=false) {
   const clips={walk:kid?'kid':old?'old':female?'plain2':'plain',run:kid?'runKid':'jog',idle:'stand'};
   const back=social?new Float32Array(64).fill(Infinity):undefined;
   let backRow=-1;
+  if (walk && bank.clips.has(recordings[walk-1])) clips.walk=recordings[walk-1];
+  const phone=walk ? walkingPhone(bank,walk,h.bones,actor,scale) : undefined;
   function pose(kind,phase) {
     if (back) backRow=kind==='run'?-1:(kind==='idle'?16:0)+Math.round(16*phase)%16;
     const clip=bank.clips.get(clips[kind]);
@@ -549,5 +572,8 @@ export async function fitPerson(raw,level='full',social=false) {
   // The fingers' resting curl varies with build and age. The solver must
   // subtract the same resting hand that is baked into this wardrobe.
   const motion=social?{bones:h.bones,leg:h.leg,bodyY:h.bodyY,seed:h.seed,age:h.age,scale,clips,rest,back}:undefined;
-  return {body,rigid,pose,place,motion,bones:h.bones,dispose(){ for (const l of rigid) l.mesh.geometry.dispose(); }};
+  return {body,rigid,pose,place,joints,phone,motion,bones:h.bones,dispose(){
+    phone?.dispose();
+    for (const l of rigid) l.mesh.geometry.dispose();
+  }};
 }

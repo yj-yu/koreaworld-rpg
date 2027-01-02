@@ -21,15 +21,23 @@ VERTEX = {"Road strokes", "Road controls", "Road interruptions", "Road surveys",
 VERTEX_STAGE = VERTEX | {"Fountain pressure", "Star motion", "Skyline motion", "Weather motion", "Windbreak shear", "Windbreak normals",
                          "Bridge spread", "Banpo launch", "Sports motion", "Sports normals",
                          "Sports body", "Sports facing"}
+MOTION = {"Bank wind", "Meadow wind", "Weather motion", "Tree wind", "Wire view", "Passer pigment", "Passer pose",
+          "Turbine motion", "Turbine normal", "Turf motion", "Turf pigment"}
+LIBRARY = {"ScanTint", "ScanRelief", "Turf", "StreetGrain", "StreetPBR",
+           "StreetWear", "RoadAge", "ShopRooms", "ExteriorFinish"}
+VERTEX_STAGE |= MOTION
 STRIP = {"Metric":"float2", "Eye":"float3", "Ribbon":"float2", "RoadTag":"float2", "PixelSpread":"float"}
-PACKED = {"Bronze patina", "Boxwood cuticle", "Fountain droplets", "Channel masonry", "Garden waterline", "Gyeonghoeru rain", "Lunar disc", "Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Facade normal", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
+PACKED = {"Bronze patina", "Boxwood cuticle", "Fountain droplets", "Channel masonry", "Garden waterline", "Gyeonghoeru rain", "Lunar disc", "Supporter atlas", "Bridge light", "Banpo veil", "Facade", "Sign ink", "Coastal relief", "Rain film", "Pane sampling", "Pane depth", "Pane finish", "Seat mould", "Windbreak weather",
           "Lobby trace", "Office trace", "Office horizontal", "Office vertical",
           "Turned grain", "Turned pigment", "Turned finish",
           "Shop weather", "Shop pigment", "Shop finish",
           "Unsealed ribbon",
           "Giwa relief", "Giwa gradients", "Giwa pigment", "Giwa finish",
           "Yard deposits", "Yard pigment", "Yard finish", "Brook current", "Paper fibres"}
-FACADE = {"Eye": "float3", "ClassCode": "float"}
+FACADE = {"Eye": "float3", "ClassCode": "float", "ShopDetail":"float", "PaneDetail":"float", "SashDetail":"float"}
+COAST = {"SurfDepth":"float2", "Beach":"float2", "SeaBed":"float3", "SeaAir":"float3",
+         "LandCover":"float", "CoverSeason":"float3", "SurfaceNormal":"float3", "GroundEye":"float3"}
+TURBINE = {"RotorA":"float3", "RotorB":"float3", "RotorC":"float3", "RotorPhase":"float", "RotorClass":"float"}
 EXTRA = {
     "Hangang basins": {"DeckUV":"float2", "DeckTag":"float2", "DeckInk":"float3", "EyeTS":"float3",
                        "DeckTime":"float", "DeckNight":"float", "DeckSnow":"float", "DeckWet":"float",
@@ -117,7 +125,38 @@ EXTRA = {
     "Paper transmission": {"Sheet":"float4", "Light":"float3"},
     "Weather motion": {name: "float3" for name in ("NearPhase","FarPhase","Breeze","ViewRay","ViewRise","Fall")},
     "Weather opacity": {"Fall":"float3","Visibility":"float"},
-    "Portrait polish": {"SourceFinish": "float"},
+    "Landmark frontage": {"FrontEye":"float3","Outward":"float3","SourceLight":"float3","Dry":"float"},
+    "Sky access": {"CanopyAnchor":"float3", "CanopyAmount":"float"},
+    "Turf motion": {"TurfEye":"float3", "TurfLocal":"float3", "TurfLimit":"float",
+                    "PlantScale":"float", "TurfPhase":"float", "PlantKind":"float"},
+    "Turf pigment": {"PlantKind":"float", "TurfPhase":"float"},
+    "Passer pigment": {"Tint":"float3"} | {"Pass"+v:"float" for v in ("Top","Legs","Skin","Hair","Flags","Count")},
+    "Passer pose": {"PassLocal":"float3"} | {"Pass"+v:"float" for v in
+                    ("Flags","Count","Yaw","Bind","Row","Old","Mix","Sin","Cos","Scale","Width","Fade")},
+    "Turbine motion": TURBINE | {"TurbineLocal":"float3", "TurbineEye":"float3", "RotorLight":"float",
+                                 "BladeRadius":"float", "HubHeight":"float", "Offshore":"float"},
+    "Turbine normal": TURBINE | {"TurbineFace":"float3"},
+    "Turbine beacon": {"RotorLight":"float"},
+    "Wire view": {"WireEye":"float3", "WireAxis":"float3", "WireViewport":"float2", "WireTan":"float2"},
+    "Wire opacity": {"WireEye":"float3"},
+    "Meadow wind": {"Phase":"float2", "MeadowEye":"float3"},
+    "Traffic paint": {"PaintR":"float", "PaintG":"float", "PaintB":"float"},
+    "Regional finish": {"SiteEye":"float3", "SiteOutward":"float3", "SiteFacing":"float", "RailDelta":"float2"},
+    "Railway finish": {"SiteEye":"float3", "SiteOutward":"float3", "SiteFacing":"float", "RailDelta":"float2",
+                       "RailFocus":"float3", "RailEye":"float3", "RailRadius":"float", "RailHeight":"float"},
+    "Tree wind": {"TreeLocal":"float3", "TreeEye":"float3", "TreeSpan":"float", "TreePhase":"float",
+                  "TreeNorth":"float", "TreeEast":"float", "TreeLens":"float"},
+    "Night horizon": {k:"float3" for k in ("ToEye", "Scattered", "MoonRay", "SunRay", "SkyState")} |
+                     {"City":"float", "Darkness":"float"},
+    "Visible stars": {"Phase":"float2", "Visibility":"float"},
+    "Sign ink": {"SignBH": "float2"},
+    "Sign finish": {"Ink": "float4", "SignRG": "float2", "SignBH": "float2", "Face": "float3", "Eye": "float3"},
+    "Bank roughness": {"Dry":"float"},
+    "Bank normal": {"BankOutward":"float3", "BankSide":"float"},
+    "Portrait pigment": {"SourceFinish":"float", "Outward":"float3", "ToViewer":"float3"},
+    "Alluvial bank": COAST | {"SeaDeep":"float3", "SeaFade":"float3"},
+    "Coastal relief": COAST | {"RainRate":"float"},
+    "Tree transmission": {"LeafColour":"float3", "LeafAlpha":"float", "DrySpecular":"float", "LeafSun":"float3"},
     "Seat enamel": {name: "float" for name in ("SeatR", "SeatG", "SeatB", "Plate", "ChairWidth")},
     "Supporter atlas": {"Tint":"float3", "RoadTag":"float2", "Ribbon":"float2", "SeatU":"float", "SeatV":"float", "HeightRatio":"float"},
     "Supporter colours": {name: "float" for name in ("SeatR", "SeatG", "SeatB")},
@@ -142,18 +181,18 @@ EXTRA = {
     "Giwa relief": {"Eye":"float3"},
     "Giwa pigment": {"Paint":"float3", "Deposit":"float"},
     "Giwa finish": {"Relief":"float3", "Powder":"float", "Finish":"float", "NMap":"float3"},
-    "Facade": FACADE | {"SunRay": "float3"}, "Facade normal": FACADE | {"WallNormal": "float3"},
-    "Evening windows": FACADE | {name: "float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
+    "Facade": FACADE | {"SunRay":"float3", "WallNormal":"float3"} |
+              {name:"float" for name in ("HomeBase","HomeSpread","OfficeRate","RetailRate")},
     "Pavement sample": {"Centre":"float3", "Enabled":"float"},
     "Unsealed ribbon": {"TileKm":"float3"},
-    "Rain film": {"RainRate":"float", "SurfaceNormal":"float3", "HighDetail":"float", "LocalSnow":"float3", "Track":"float4"},
+    "Rain film": {"Control":"float4", "RoadFinish":"float3", "RainRate":"float", "SurfaceNormal":"float3", "HighDetail":"float", "LocalSnow":"float3", "Track":"float4"},
     "Ui Stream bed": {"LakeOrigin":"float3"},
     "Moving ripple normal": {f"Hit{i}": "float3" for i in range(6)} | {"RainRate":"float", "LakeOrigin":"float3"},
     "Lake optics": {"BedColour":"float3", "Clarity":"float", "WaveNormal":"float3", "WaterDepth":"float2",
                     "Flow":"float2", "RainRate":"float"},
     "Lane and crossing paint": {name: "float4" for name in ("Stroke", "Control", "Breaks", "Survey", "Track")} | {"LocalSnow":"float3"},
     "Street light pools": {"Paint": "float3", "HighDetail": "float"},
-    "Lens": {"LensR": "float", "LensG": "float", "LensB": "float", "VertexLight": "float"},
+    "Lens": {"LensR": "float", "LensG": "float", "LensB": "float", "VertexLight": "float", "LensOff": "float"},
     "District stone": {"Paint": "float3"},
     "District lights": {"Windows": "float3", "Levels": "float3", "TrimR": "float", "TrimG": "float", "TrimB": "float"},
     "District roughness": {"Stone": "float", "Trim": "float"},
@@ -165,8 +204,8 @@ EXTRA = {
     "Occlusion": {"OcclusionMap": "float3", "Amount": "float"},
     "Emission": {"LensRGB": "float3", "GlowMap": "float3"},
 }
-SCALAR = {"Bronze conductivity", "District roughness", "District metal", "Weather opacity", "Roughness", "Metalness", "Occlusion", "Wet gravel", "Water roughness",
-          "Portrait polish", "Portrait reflection", "Portrait jewellery", "Station roughness", "Station metal",
+SCALAR = {"Bronze conductivity", "District roughness", "District metal", "Weather opacity", "Roughness", "Metalness", "Occlusion", "Wire opacity", "Arcade sheet", "Bank roughness", "Sky access", "Water roughness",
+          "Station roughness", "Station metal",
           "Passenger contact", "Seat hardware", "Picnic occupancy"}
 
 
@@ -323,12 +362,16 @@ def expressions(header=HEADER):
     text += header.with_name("KoopTowerLightMaterial.h").read_text(encoding="utf-8")
     text += header.with_name("KoopRosterSkin.h").read_text(encoding="utf-8")
     text += header.with_name("KoopSupportMould.h").read_text(encoding="utf-8")
+    text += header.with_name("KoopPasserMaterial.h").read_text(encoding="utf-8")
     strings = r'\s*((?:"(?:[^"\\]|\\.)*"\s*)+)'
     def decode(literal):
         return ast.literal_eval("(" + literal + ")")
     blocks = {k: decode(s) for k, s in re.findall(r'const FString (\w+) = TEXT\(' + strings + r'\);', text)}
     blocks.update(lettering_sources(header))
     blocks.update(han_sources(header))
+    # Only the two-sided masked rail material receives the lens inputs.
+    masks = r'const FString (\w+)\s*=\s*bRailMask\s*\?\s*TEXT\(' + strings + r'\)\s*:\s*TEXT\(""\);'
+    blocks.update({k: decode(s) for k, s in re.findall(masks, text)})
     calls = r'Custom\(TEXT\("([^"]+)"\),\s*((?:\w+\s*\+\s*)*)TEXT\(' + strings + r'\),'
     shaders = {k: "".join(blocks[key] for key in re.findall(r'\w+',prefix)) + decode(s) for k, prefix, s in re.findall(calls, text)}
     if not shaders or len(shaders) != text.count("Custom(TEXT(") or not (set(EXTRA) | VERTEX) <= shaders.keys():
@@ -346,8 +389,51 @@ def expressions(header=HEADER):
             if not pins or any(int(x) >= 1024 or int(y) >= 1024 for key, x, y in pins):
                 raise ValueError("Invalid timber palette")
             args.update({key: "float4" for key, _, _ in pins})
+        if name.startswith("Passer "):
+            args = {"Ribbon":"float2","RoadTag":"float2"} | EXTRA[name]
+        maps = sorted(slot for slot in LIBRARY if re.search(r"\b" + slot + r"\b", body))
+        if maps:
+            args = args | {"LibraryReady":"float"}
+        if name == "Sign ink":
+            maps.append("Lettering")
+        if name == "Passer pose":
+            maps.append("WalkLibrary")
+        if name == "Sky access":
+            maps.append("CanopyData")
+        globals_hlsl = "\n".join(f"Texture2D {key}; SamplerState {key}Sampler;" for key in maps)
         params = ", ".join(ty + " " + key for key, ty in args.items())
         inputs = ", ".join(ty + " " + key + f": TEXCOORD{i}" for i, (key, ty) in enumerate(args.items()))
+        init, outputs, combine = "", "", ""
+        if name == "Tree transmission":
+            params += ", inout float LeafSpecular"
+            init = "float LeafSpecular=0.; "
+            outputs, combine = ", LeafSpecular", " + LeafSpecular"
+        if name == "Lane and crossing paint":
+            params += ", inout float3 RoadFinish"
+            init = "float3 RoadFinish=0.; "
+            outputs, combine = ", RoadFinish", " + RoadFinish"
+        if name == "Alluvial bank":
+            params += ", inout float ShoreFilm, inout float ShoreFoam"
+            init = "float ShoreFilm=0., ShoreFoam=0.; "
+            outputs, combine = ", ShoreFilm, ShoreFoam", " + ShoreFilm + ShoreFoam"
+        if name in ("Sign finish", "Portrait pigment", "Regional finish", "Railway finish", "Facade", "Landmark frontage"):
+            if name == "Sign finish":
+                globals_hlsl += blocks["SignNoise"]
+            method = {"Sign finish":"SignPort", "Portrait pigment":"Pin", "Regional finish":"SiteOutput",
+                      "Railway finish":"SiteOutput", "Landmark frontage":"OutputFront",
+                      "Facade":"SurfacePort"}[name]
+            for key, size in re.findall(r'\b' + method + r'\(TEXT\("(\w+)"\),CMOT_Float([13])\);', text):
+                ty = "float3" if size == "3" else "float"
+                params += f", inout {ty} {key}"
+                init += f"{ty} {key}=0.; "
+                outputs += ", " + key
+                combine += f" + float4({key},0.f)" if name in PACKED and size == "3" else " + " + key
+        if name == "Railway finish":
+            globals_hlsl += "\nstruct PixelParams { float4 SvPosition; };\n"
+            params += ", PixelParams Parameters"
+            inputs += ", float4 pixel : SV_Position"
+            init += "PixelParams Parameters; Parameters.SvPosition = pixel; "
+            outputs += ", Parameters"
         ret = "float4" if name in VERTEX | PACKED else "float" if name in SCALAR else "float3"
         if name in ("Windbreak atlas", "Jamsil room"):
             ret = "float2"
@@ -426,7 +512,11 @@ def expressions(header=HEADER):
                      "float4(result + WaveNormal + WaveScatter + WaveLoss, WaveRough + WaveOpacity)" if code == "Tide" else
                      "float4(result + SpanNormal + SpanGlow, SpanAO + SpanRough + SpanMetal)" if code == "Crossing" else
                      "float4(result + FoldNormal + FoldGlow, FoldAO + FoldRough + FoldMetal)")
-        yield name, f"""
+        source = f"""
+#define KOOP_SHOP_PASS 1
+#define Texture2DSampleGrad(tex,samp,uv,dx,dy) tex.SampleGrad(samp,uv,dx,dy)
+#define Texture2DSampleLevel(tex,samp,uv,lod) tex.SampleLevel(samp,uv,lod)
+{globals_hlsl}
 {resources}
 {ret} Expression({params})
 {{
@@ -434,10 +524,13 @@ def expressions(header=HEADER):
 }}
 float4 main({inputs}) : {output}
 {{
-    {declarations}{ret} result = Expression({arguments});
+    {declarations}{init}{ret} result = Expression({arguments}{outputs}){combine};
     return {pixel};
 }}
 """
+        yield name, source
+        if name == "Railway finish":
+            yield "Railway shadow", "#define SHADOW_DEPTH_SHADER 1\n" + source
 
 
 NUMBER = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")

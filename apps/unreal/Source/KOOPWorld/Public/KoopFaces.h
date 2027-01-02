@@ -1,6 +1,7 @@
 #pragma once
 
 #include "KoopCrowd.h"
+#include "KoopPalette.h"
 #include <algorithm>
 
 // Use the same procedural eyes, mouth, mask, glasses and material classes
@@ -9,6 +10,53 @@ namespace KoopCrowd
 {
 using KoopLayers::Face;
 inline constexpr U32 FaceBudget=2*1024*1024;
+
+// KGC1 UV1 is optional. A negative integer identifies the same finish as
+// the fitted KWP1 palette. Old data has two zeroes. KGF1 uses positive
+// expression tags and a separate dye class, independent of that finish.
+inline bool TaggedSurface(float Tag)
+{
+    return Tag<=-1.f && Tag>=-float(KoopPalette::Surface::Count) && Tag==std::floor(Tag);
+}
+
+// Cloth in the street mesh stores the folds in RGB. Its occlusion byte is
+// normally white. Measure the two garments independently before a solid
+// wardrobe colour replaces them. Keep the original paint for undyed actors.
+inline void ClothingShade(Rig& R,U32 Base)
+{
+    float Sum[2]{};
+    U32 Count[2]{};
+    float HairSum=0;
+    U32 HairCount=0;
+    const auto HairTag=-1.f-float(KoopPalette::Surface::Hair);
+    auto Light=[](const Vertex& V)
+    {
+        return .2126f*V.Colour[0]+.7152f*V.Colour[1]+.0722f*V.Colour[2];
+    };
+    for (U32 I=0;I<Base;++I)
+    {
+        const Vertex& V=R.Rest[I];
+        const U32 Kind=U32(V.Tags[1]);
+        if (Kind==2 && V.Tags[0]==HairTag)
+        {
+            HairSum+=V.Colour[3];
+            ++HairCount;
+        }
+        if ((Kind!=3 && Kind!=4) || !TaggedSurface(V.Tags[0])) continue;
+        Sum[Kind-3]+=Light(V);
+        ++Count[Kind-3];
+    }
+    R.HairMean=HairCount ? HairSum/float(HairCount) : 1.f;
+    for (U32 I=0;I<Base;++I)
+    {
+        auto& V=R.Rest[I];
+        const U32 Kind=U32(V.Tags[1]);
+        if ((Kind!=3 && Kind!=4) || !TaggedSurface(V.Tags[0])) continue;
+        if (Sum[Kind-3]<=.0001f) continue;
+        const float Ratio=Light(V)*float(Count[Kind-3])/Sum[Kind-3];
+        if (Ratio<1) V.Colour[3]*=.35f+.65f*Ratio;
+    }
+}
 
 inline bool AddFaces(const Collection& Source,const Byte* P,std::size_t Size,Collection& Output)
 {
@@ -36,6 +84,7 @@ inline bool AddFaces(const Collection& Source,const Byte* P,std::size_t Size,Col
         R.HeadX=Pivot[0]*100;
         R.HeadZ=Pivot[1]*100;
         R.Waist=Pivot[2]*100;
+        R.Look.Read(R.Rows,Pivot[0],Pivot[1]);
         R.ShortCuff=K==3 || K==4 || K>5;
         R.AllowTint=K!=4 && K!=7;
         R.Detailed=true;
@@ -74,9 +123,21 @@ inline bool AddFaces(const Collection& Source,const Byte* P,std::size_t Size,Col
             const Byte Class=P[At++];
             // drawn brows take the colour of the hair
             if (I<Base ? Class>4 : (Class && Class!=2 && (Class<5 || Class>8))) return false;
-            if (I<Base) R.Rest[I].Tags[0]=0;
+            if (I<Base)
+            {
+                auto& V=R.Rest[I];
+                FaceDelta Move;
+                if (!Class && Move.Read(I,V)) R.Expressions.push_back(Move);
+                FingerDelta Finger;
+                if (!Class && Finger.Read(I,V))
+                    ((U32(V.UV[0])>>8)==9 ? R.LeftGrip : R.RightGrip).push_back(Finger);
+                if (TaggedSurface(V.Tags[0]) && KoopLive::Level(V.Tags[1]))
+                    V.Colour[3]=V.Tags[1]; // retain source occlusion under a new dye
+                else V.Tags[0]=0;
+            }
             R.Rest[I].Tags[1]=float(Class);
         }
+        ClothingShade(R,Base);
     }
     if (At!=Size) return false;
     Output=std::move(Result);
@@ -149,7 +210,7 @@ inline bool AddMotion(Collection& C,const Byte* Data,std::size_t Size)
         for (U32 J=0;J<N;++J)
         {
             const auto& V=R.Rest[First+J];
-            if (V.UV[0]!=5*257 || V.Tags[0]!=0) return false;
+            if (V.UV[0]!=5*257 || (V.Tags[0]!=0 && !TaggedSurface(V.Tags[0]))) return false;
             const auto Track=KoopOutfit::Read<Morph>(Data+At);
             for (const auto& Row:Track.D) for (const auto X:Row)
                 if (std::abs(int(X))>4*4096) return false;
@@ -168,6 +229,79 @@ inline bool AddMotion(Collection& C,const Byte* Data,std::size_t Size)
     }
     return true;
 }
+
+
+// FAC1 holds the display palette of avatar/look.js. The head already
+// includes the lighting correction of people/wardrobe.js and the painted
+// features. Transfer only the actor's colour difference, once per change
+// of clothes. Reference is the linear byte triple for Lab(62.7+SHOW_L,
+// 11.6,17.8). The gain approximates the relative skinTone() response
+// across the source skin range without converting per-vertex Lab.
+struct Complexion
+{
+    bool Active=false;
+    float Gain[3]{1.f,1.f,1.f};
+    explicit Complexion(const Face& F,bool Enabled=true) : Active(Enabled && F.Skin!=0)
+    {
+        if (!Active) return;
+        constexpr float Reference[3]{186.f,118.f,86.f};
+        for (int I=0;I<3;++I)
+        {
+            const float Channel=float((F.Skin>>(16-I*8))&255);
+            Gain[I]=std::clamp(1.f+.84f*(Channel/Reference[I]-1.f),.55f,1.55f);
+        }
+    }
+};
+
+// Never replace an undyed, painted feature with the shirt colour. The
+// KGC rig already contains the authored skin, lip, iris and brow colours.
+struct Pigment
+{
+    using Finish=KoopPalette::Surface;
+    Finish Kind=Finish::Base;
+    float Linear[3]{};
+    float Roughness=.72f;
+
+    Pigment(const Rig& R,const Vertex& V,const Face& F) : Pigment(R,V,F,Complexion(F)) {}
+    Pigment(const Rig& R,const Vertex& V,const Face& F,const Complexion& Tone)
+    {
+        const bool Label=TaggedSurface(V.Tags[0]);
+        if (Label) Kind=Finish(U32(-V.Tags[0])-1);
+        if (!R.Detailed)
+        {
+            for (int I=0;I<3;++I) Linear[I]=V.Colour[I];
+            return;
+        }
+        const U32 Dye=U32(V.Tags[1]),Joint=U32(V.UV[0])>>8;
+        const bool Covered=Sleeve(R,V,F) || (Dye==1 && (F.Flags&Winter) &&
+            (Joint==14 || Joint==15 || Joint==17 || Joint==18));
+        if (Covered || Dye==3 || Dye==4 || Dye==8) Kind=Finish::Fabric;
+        else if (Dye==7) Kind=Finish::Metal;
+        else if (V.Tags[0]>15) Kind=Finish::Lips;
+        else if (V.Tags[0]>5) Kind=Finish::Eyes;
+        else if (Dye==2) Kind=Finish::Hair;
+        else if (Dye==1 || Dye==5 || Dye==6) Kind=Finish::Skin;
+        if (Kind==Finish::Fabric) Roughness=Dye==8 ? .84f : .76f;
+        if (Kind==Finish::Metal) Roughness=.31f;
+        Tint(R,V,F,Linear);
+        if (Label && Tone.Active && Kind==Finish::Skin && Dye<=1)
+        {
+            // The source skin already carries cheek, wrist and arm shade.
+            // Keep sleeves and tights under the existing fabric path.
+            for (int I=0;I<3;++I) Linear[I]=std::min(1.f,V.Colour[I]*Tone.Gain[I]);
+            return;
+        }
+        if (Label && Tone.Active && Kind==Finish::Hair && Dye==2)
+        {
+            // Recover contrast lost when averaging locks over the shell.
+            // A legacy uniform shell retains the actor's exact dye.
+            const float Light=std::clamp(1.f+3.6f*(V.Colour[3]-R.HairMean),.64f,1.36f);
+            for (float& C:Linear) C=std::min(1.f,C*Light);
+        }
+        if (Label && F.Skin && (Dye==1 || Dye==3 || Dye==4))
+            for (float& C:Linear) C*=V.Colour[3];
+    }
+};
 
 // Evaluate facial motion once per actor. Blink timing stays with the
 // session-local actor through changes of instance slot and render distance.
@@ -228,7 +362,8 @@ struct Expression
         void Set(float Angle) { C=std::cos(Angle); S=std::sin(Angle); }
     };
     Rotation Head,Spine[4];
-    float Openness=1,Gaze=0,Bend=0,Jaw=0,Frown=0;
+    bool Turned=false;
+    float Openness=1,Gaze=0,Bend=0,Lid=0,Sink=0,Joy=0,Jaw=0,Frown=0;
     KoopExpression::Weights Curves{};
     static float Fract(float X) { return X-std::floor(X); }
     static float Close(float X,float W)
@@ -253,17 +388,18 @@ struct Expression
         }
         Blink=std::max(Blink,Closed);
         Openness=1-.92f*Blink;
+        Joy=std::max(0.f,F.Smile);
+        Lid=std::clamp(Blink+.105f*Joy*(1.f-Blink),0.f,1.f);
+        Sink=std::max(0.f,2.f*Lid-1.f);
         // Small saccades between glances, as in npc-geo.js.
         // Ease through centre. A tiny change in the sign of the head
         // angle must not move the pupils from one side to the other.
         const float Idle=(Fract(std::sin(std::floor(F.Time/(1.3f+Seed*1.7f))*7.13f+Seed*31)*4375)-.5f)*.4f;
         const float Focus=Close(F.Yaw,.32f);
         Gaze=(Idle*Focus+(F.Yaw>0 ? .45f : -.45f)*(1-Focus))*(1-Closed);
-        const float Joy=F.Smile>0 ? F.Smile : 0;
-        const float Raw=Blink+.105f*Joy*(1-Blink);
-        const float Lid=Raw>1 ? 1 : (Raw<0 ? 0 : Raw);
         const bool Masked=(F.Flags&FaceMask)!=0;
-        Curves={{1-std::abs(2*Lid-1),Lid>.5f ? 2*Lid-1 : 0,Gaze,Masked?0:Joy,Cue?Cue->H.Brow:0}};
+        if (Masked) Joy=0;
+        Curves={{1-std::abs(2*Lid-1),Sink,Gaze,Joy,Cue?Cue->H.Brow:0}};
         Jaw=Cue && !Masked?Cue->H.Jaw:0;
         Frown=F.Smile<0 && !Masked?-F.Smile:0;
     }
@@ -290,9 +426,11 @@ struct Expression
         if (Joint==4 || Joint==5) return 3;
         return Joint>1 && Joint<14 ? 2 : 0;
     }
-    Vertex Skin(const Rig& R,const Vertex& Input,const Pose& P,U32 Row,const Gait& G,const Face& F) const
+    Vertex Skin(const Rig& R,const Vertex& Input,const Pose& P,U32 Row,const Gait& G,const Face& F,
+        const FaceDelta* Move=nullptr) const
     {
         Vertex V=Input;
+        if (Move) Move->Apply(V,Lid,Sink,Gaze,Joy);
         const auto Packed=U32(V.UV[0]);
         const U32 A=Packed>>8,B=Packed&255;
         const float Weight=V.UV[1];
@@ -304,8 +442,8 @@ struct Expression
         }
         else if (Tag>5)
         {
-            const float Lid=(Tag-10)*100;
-            V.P[2]=Lid+(V.P[2]-Lid)*Openness;
+            const float LidCentre=(Tag-10)*100;
+            V.P[2]=LidCentre+(V.P[2]-LidCentre)*Openness;
             V.P[1]+=Gaze;
         }
         else if ((F.Flags&(Winter|Midseason)) && (V.Tags[1]==3 || Sleeve(R,V,F)))
@@ -313,7 +451,7 @@ struct Expression
             const float Volume=(F.Flags&Winter) ? 2.2f : .6f;
             for (int I=0;I<3;++I) V.P[I]+=V.N[I]*Volume;
         }
-        if (A==5 || B==5)
+        if (!Turned && (A==5 || B==5))
         {
             const float W=A==5 ? Weight : 1-Weight;
             Rotation Y=Head;

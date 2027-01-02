@@ -54,7 +54,7 @@ async function paintYard(id) {
 
 async function layout(row) {
   const {id,x,z}=row;
-  const map=await openGround();
+  const map=await openGround({yardLayout:true});
   try {
     await map.load(x,z);
     map.collider.addExtra(yardWalls(row,locations));

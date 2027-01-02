@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { leaveHall } from '../../../src/hall.js';
 import { createWalking } from '../../../src/walking.js';
+import { createWalkCamera } from '../../../public/structs/walk-camera.js';
+import { streetSearch } from './street-reach.mjs';
 import { createFlightStep,createAutoFly,FLY_MAX } from '../../../src/autofly.js';
 import { axes, fmt, getSh, makeGeo, setStreamerShaders, KOREA_WORLD_BOUNDS as WB } from '../../../src/streamer.js';
 import { FleetSpecs, FLEET_ORDER, setFleetSpecs } from '../../../src/fleet/specs.js';
@@ -29,7 +31,7 @@ import { fleetStorage } from './energy.mjs';
 const { Object3D, Group, Mesh, Vector3, Scene, PerspectiveCamera } = THREE;
 const config=JSON.parse(readFileSync(new URL('../../../public/data/streamer-shaders.json',import.meta.url)));
 const {origin}=manifest, pi=Math.PI;
-const {normalTempC}=makeWeather({THREE,SEOUL_ORIGIN:origin});
+const {normalTempC,createWeatherSystem}=makeWeather({THREE,SEOUL_ORIGIN:origin});
 const gps=(x,z)=>[origin.lat-z/origin.kz, origin.lon+x/origin.kx];
 
 function fleetAdapter(pack,context) {
@@ -70,11 +72,12 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
   const refs=await driverReferences();
   const pack=await loadFleetPack('models/fleet-pack.fmb');
   const ground=await openGround(), { collider:coll,heightAt,surfaceAt }=ground;
-  let fleet, residents, detach, closed=false;
+  let fleet, residents, detach, atmosphere, closed=false;
   const close=()=>{
     if (closed) return;
     closed=true;
     try { try { residents?.close(); } finally { fleet?.dispose(); } } finally {
+      atmosphere?.dispose();
       detach?.();
       ground.close();
       delete globalThis.__game;
@@ -90,7 +93,7 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
     // street can be across a wall and the pond bed can be metres below.
     if (onFoot) pos.y=surfaceAt(pos.x,pos.z);
     if (street) {
-      const road=ground.streamer.nearestRoad(x,z,240);
+      const road=ground.streamer.nearestRoad(x,z,streetSearch);
       if (road) {
         const offset=road.w*.5+1,heading=Math.atan2(-road.dx,-road.dz);
         pos.set(road.x+Math.cos(heading)*offset,0,road.z-Math.sin(heading)*offset);
@@ -98,7 +101,12 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
         yaw=heading+pi;
       }
       pos.y=surfaceAt(pos.x,pos.z,heightAt(pos.x,pos.z));
-      coll.push(pos,.35,pos.y+.5);
+      // The same source outlines may put a street arrival outside the
+      // footprint. Resolve the walking surface at that final position.
+      if (coll.push(pos,.35,pos.y+.5)) {
+        await ground.load(pos.x,pos.z);
+        pos.y=surfaceAt(pos.x,pos.z,heightAt(pos.x,pos.z));
+      }
     }
     const car={pos:pos.clone(), yaw, id:'sedan_c', speed:0,steer:0,pitch:0,roll:0,vy:0};
     detach=energy.attach(car);
@@ -127,12 +135,17 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
     const alerts=[];
     const toast=msg=>{ if (alerts.length>=32) alerts.shift(); alerts.push(String(msg)); };
     const scene=new Scene();
+    // Replays keep the recorded thermometer and sky. Evaluate the game's
+    // actual terrain and altitude corrected wind for the KWF4 camera.
+    atmosphere=createWeatherSystem({scene,origin,autoFetch:false});
+    Object.assign(atmosphere.liveData,{windSpeedMs:speed,windDirDeg:from});
     // Only a possessed citizen uses the game day. Keep the ordinary
     // developer clock for unbound sessions and the player's own avatar.
     const life=body?.person && {simClockH:seoulHour(utcMs)};
     let midnight=life && Math.round(utcMs-life.simClockH*36e5);
     const clockH=()=>life?.simClockH??seoulHour(utcMs);
     const game={ manifest,st,keys,camera,worldFrames:1,env:{},residentBody:body,clockH,
+      weather:{getWindVector:atmosphere.getWindVector},
       get hour(){return clockH();},get weekday(){return new Date(utcMs+32400000).getUTCDay();} };
     // The browser's own suit pose and flight camera, without its dust or sound.
     const feel=createFlightFeel(THREE);
@@ -238,8 +251,8 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
       st.mode='walk';
       st.onGround=true;
     }
-    let nextRegion=0,sido;
-    function frame() {
+    let nextRegion=0,sido,walkCamera,walkSeconds=0;
+    function frame({probe=false}={}) {
       if(closed) throw Error('Session closed');
       const [lat,lon]=gps(pos.x,pos.z);
       const sun=sunPosition(utcMs,lat,lon);
@@ -261,9 +274,19 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
         camera.position.copy(target).add(new Vector3(Math.sin(a)*reach,distance*Math.sin(st.camPitch),Math.cos(a)*reach));
         const c=camera.position;
         if (ground.ready(c.x,c.z)) c.y=Math.max(c.y,surfaceAt(c.x,c.z,pos.y,1.5)+.8);
+        // A probe fits each alternative independently. Live frames share
+        // the original camera spring, advancing only on simulation steps.
+        if (!driving && !probe) {
+          walkCamera??=createWalkCamera(coll);
+          walkCamera(c,target,walkSeconds,game.busStops?.stops);
+          walkSeconds=0;
+        }
         camera.lookAt(target);
       }
-      const snapshot=worldFrame(game);
+      // NPCs have already stepped against their original camera. A turn
+      // or a new chase position affects only this outgoing presentation.
+      const streetCrowd=probe?game.streetCrowd:residents?.streetView(camera);
+      const snapshot=worldFrame(streetCrowd && streetCrowd!==game.streetCrowd ? {...game,streetCrowd} : game);
       if (snapshot) {
         // Physics supplies a real calendar instant, not a weekday override.
         snapshot.sky.utcMs=utcMs;
@@ -321,6 +344,8 @@ export async function openPhysics({ x,z,yaw=pi,utcMs,weather='clear',street=fals
       if (![pos.x,pos.y,pos.z,st.yaw,car.fuel??0,car.batt??0,car.speed].every(Number.isFinite))
         throw Error('Non-finite motion');
       chase(dt);
+      if (st.mode==='walk') walkSeconds+=dt;
+      else { walkCamera=undefined;walkSeconds=0; }
       game.worldFrames++;
       if (life) {
         const previous=life.simClockH;

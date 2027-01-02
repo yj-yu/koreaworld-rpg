@@ -21,6 +21,7 @@ import review
 import shaders
 import starter
 import starter_source
+import visits
 
 
 def chunk(kind, data):
@@ -238,6 +239,26 @@ class LocalTools(unittest.TestCase):
             with self.assertRaises(ValueError):
                 live_stats.summarize(capture)
 
+    def test_sign_sheet(self):
+        sheet = self.path / "2_3.ksg"
+        self.assertIsNone(visits.check_signs(sheet, None, [2, 3]))
+        pixels = bytearray(64*4096)
+        pixels[32*4096+32] = 255
+        quad = struct.pack("<12h4b4H4e", *([0]*12), 127, 0, 0, 0, 0, 0, 1023, 1023, .5, 1, .2, -1)
+        body = struct.pack("<iiiI", -3100, 5400, 2800, 1) + quad + pixels
+        header = struct.pack("<4sii5I", b"KSG2", 2, 3, 1, 1, 64, len(body), zlib.crc32(body))
+        def check(data, tile=(2, 3)):
+            sheet.write_bytes(data)
+            return visits.check_signs(sheet, hashlib.sha256(data).hexdigest(), list(tile))
+        good = header + zlib.compress(body)
+        self.assertEqual(check(good), sheet)
+        with self.assertRaises(ValueError):
+            check(good, (3, 2))
+        for damaged in (good[:-1], good + b"extra", header + zlib.compress(body+body),
+                        header + zlib.compress(body[:-1]+b"x"), good[:20]+bytes(4)+good[24:]):
+            with self.assertRaises(ValueError):
+                check(damaged)
+
     def test_presentation(self):
         mini, full, movie = map(prepare.presentation, ("mini", "full", "cinematic"))
         self.assertIn("-KoopCentre", mini)
@@ -283,15 +304,64 @@ class LocalTools(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "viewport"):
             prepare.read_graphics("")
 
+    def test_balanced(self):
+        args = prepare.presentation("balanced")
+        self.assertIn("-KoopCinematic", args)
+        commands, = [arg.split("=", 1)[1] for arg in args if arg.startswith("-ExecCmds=")]
+        values = dict(item.split() for item in commands.split(","))
+        self.assertEqual(len(values), len(commands.split(",")))
+        self.assertEqual(values["sg.GlobalIlluminationQuality"], "3")
+        self.assertEqual(values["sg.TextureQuality"], "4")
+        self.assertEqual(values["r.ScreenPercentage"], "75")
+        self.assertEqual(values["r.VolumetricRenderTarget.Mode"], "0")
+        self.assertEqual(values["r.VolumetricCloud.ShadowMap.MaxResolution"], "128")
+        self.assertEqual(values["r.VolumetricCloud.ShadowMap.RaySampleMaxCount"], "16")
+        # Keep the default weight. Reusing shadow history across distant
+        # scene changes can invalidate its Metal render target in UE 5.9.
+        self.assertEqual(values.get("r.VolumetricCloud.ShadowMap.TemporalFiltering.NewFrameWeight", "1"), "1")
+        self.assertEqual(values["t.MaxFPS"], "0")
+        code = (prepare.PROJECT / "Source/KOOPWorld/KoopGameMode.cpp").read_text(encoding="utf-8")
+        for key in values:
+            self.assertIn(f'TEXT("{key}")', code)
+        log = "KOOP_VIEWPORT 1600x900\n" + "".join(f"KOOP_CVAR {key}={val}\n" for key, val in values.items())
+        with patch("builtins.print") as warnings:
+            self.assertEqual(len(prepare.read_graphics(log, "balanced")), len(values)+2)
+            warnings.assert_not_called()
+
     def test_scene_materials(self):
         # A stale shader can leave valid World.json and mesh files behind.
         table = self.path / "Source/KOOPWorld/Public/KoopSurfaces.h"
         graph = self.path / "Source/KOOPWorldEditor/KoopMaterials.h"
-        for target in (table, graph):
+        passer = graph.with_name("KoopPasserMaterial.h")
+        for target in (table, graph, passer):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((prepare.PROJECT / target.relative_to(self.path)).read_bytes())
         paths = prepare.scene_materials(self.path)
-        self.assertEqual(len(paths), 7)
+        self.assertEqual(len(set(paths)), 22)
+        self.assertEqual(len(paths), 22)
+        runtime = self.path / "Content/KOOP/Runtime/World.json"
+        runtime.parent.mkdir(parents=True)
+        key = "ab" * 12
+        runtime.write_text(json.dumps({"libraryKey": key}))
+        library = set(prepare.scene_materials(self.path)) - set(paths)
+        self.assertEqual(len(library), 5)
+        self.assertEqual({p.name.split("_")[2] for p in library}, {"terrain", "road", "wall", "shop", "glass"})
+        self.assertTrue(all(p.name.endswith("_L" + key + ".uasset") for p in library))
+        for bad in (key.upper(), key[:-1], 42):
+            runtime.write_text(json.dumps({"libraryKey": bad}))
+            with self.assertRaisesRegex(ValueError, "surface key"):
+                prepare.scene_materials(self.path)
+        runtime.unlink()
+        source = passer.read_bytes()
+        passer.write_bytes(source + b"// changed walk shader\n")
+        self.assertTrue(set(paths).isdisjoint(prepare.scene_materials(self.path)))
+        passer.write_bytes(source)
+        for style in ("siteRoof", "vehicleTint", "meadow", "powerWire", "localSite", "siteMask", "beacon",
+                      "passers", "windTurbine", "turf"):
+            self.assertTrue(any(f"{style}_Both" in p.name for p in paths))
+        self.assertTrue(any("siteMask_Front" in p.name for p in paths))
+        self.assertTrue(any("localSite_Front" in p.name for p in paths))
+        self.assertTrue(any("sign1_Both_Mask500000" in p.name for p in paths))
         self.assertIn("match_Both_G", paths[-1].name)
         self.assertTrue(any("footshade" in p.name for p in paths))
         with self.assertRaisesRegex(ValueError, "bake"):

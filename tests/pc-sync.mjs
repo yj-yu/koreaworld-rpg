@@ -111,6 +111,19 @@ try {
   const local=liveArt(folder);
   put('public/props-ext/trains.js','new engine');
   assert.notEqual(liveArt(folder),local);
+  for(const path of ['public/props-ext/cafe-terraces.js','public/props-ext/street-planters.js',
+    'public/lib/meshopt_simplifier.js','public/people/props.js','public/people/hands.js',
+    'tools/pc/world/person-format.mjs','tools/pc/world/handsets.mjs','tools/pc/world/garment-edges.mjs',
+    'tools/pc/world/crowd-grip.mjs','tools/pc/world/crowd-motion.mjs','tools/pc/world/passer-surface.mjs',
+    'public/chunks/s_1_-1.json','public/korea/m_11_16.bin','public/app-ext/meadow.js',
+    'public/nature/wind-farms.js','public/nature/kit.js','public/data/nature/wind-farms.json']) {
+    const before=liveArt(folder);
+    put(path,'new art input');
+    assert.notEqual(liveArt(folder),before,path);
+  }
+  const stable=liveArt(folder);
+  put('public/korea/r_11_16.bin','road widths');
+  assert.equal(liveArt(folder),stable);
   const glazing=liveArt(folder);
   put('src/landmarks/glow.js','export const warmGlow=0xffd28a;');
   assert.notEqual(liveArt(folder),glazing);

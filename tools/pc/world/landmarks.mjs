@@ -81,7 +81,7 @@ export function placements(tx,tz,terrain) {
 
 export const propIds = [
   ...data('data/rooftop-props-meta.json').files.map(file => 'models/' + file),
-  'models/tree-pine','models/tree-zelkova','models/tree-ginkgo',
+  'models/tree-pine','models/tree-zelkova','models/tree-ginkgo','models/wall-ac-unit',
 ];
 export function selectedSites(profile, extraTiles=[]) {
   const tiles = new Set(extraTiles.map(t => t.join('_')));

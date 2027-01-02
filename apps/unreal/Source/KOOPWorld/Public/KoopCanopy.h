@@ -46,12 +46,12 @@ struct Cell
 
 // Called by the editor only, never on a live frame. Weight by the
 // measured emitting area. The pink and ivory strings share each cell.
-inline bool Add(std::vector<Cell>& Cells,double X,double Y,double Z,double Radius,bool Rose)
+inline bool Add(std::vector<Cell>& Cells,double X,double Y,double Z,double BulbRadius,bool Rose)
 {
     if (!(std::abs(X)<50000. && std::abs(Y)<50000. && std::abs(Z)<100000. &&
-        Radius>5. && Radius<=60.)) return false;
+        BulbRadius>5. && BulbRadius<=60.)) return false;
     const int I=int(std::floor(X/Step+.5)),J=int(std::floor(Y/Step+.5));
-    const double A=Radius*Radius/400.;
+    const double A=BulbRadius*BulbRadius/400.;
     for (auto& C:Cells)
     {
         if (C.I!=I || C.J!=J) continue;

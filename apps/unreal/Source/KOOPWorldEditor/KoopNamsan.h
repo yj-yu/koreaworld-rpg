@@ -529,7 +529,9 @@ public:
             const Vec A=Position(Input.At(Input.Index(I)));
             const Vec R=Position(Input.At(Input.Index(I+1)));
             const Vec C=Position(Input.At(Input.Index(I+2)));
-            if (Length(Cross(Delta(R,A),Delta(C,A)))>0.)
+            // Reject identical endpoints first. A fused multiply-add can
+            // leave a tiny nonzero cross product for two identical vectors.
+            if (A!=R && R!=C && C!=A && Length(Cross(Delta(R,A),Delta(C,A)))>0.)
             {
                 const Id First=Original(I),Second=Original(I+1),Third=Original(I+2);
                 Face(First,Second,Third);

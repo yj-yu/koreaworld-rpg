@@ -16,6 +16,7 @@ import { streetBlock } from './street.mjs';
 import { capabilities,frameWriter,withLayers,crowdTables } from './layers.mjs';
 import { encodeFrame } from './protocol.mjs';
 import { worldFrame } from './frame.mjs';
+import { nightSky } from './night-sky.mjs';
 import { compile } from '../../../scripts/lib/cxx.mjs';
 
 const folder=mkdtempSync(join(tmpdir(),'koop-street-'));
@@ -86,10 +87,19 @@ async function glyphs(stops,scene,base,street) {
     await prior.prepare();
     assert.deepEqual(prior.write(live,1),base);
     save(manual);
-    // Reserve all eleven layer slots. Unknown additions remain skippable.
+    // The reader skips unknown tags but reserves the twelfth slot for
+    // a sky packet. Exercise the exact limit both with and without it.
     const extra=Object.fromEntries(Array.from({length:9},(_,i)=>['AUX'+i,Buffer.of(i)]));
-    save(withLayers(base,{...extra,SGN1:labels,STR1:street}));
-    assert.throws(()=>withLayers(base,{...extra,SGN1:labels,STR1:street,AUX9:Buffer.of(1)}));
+    const full={...extra,SGN1:labels,STR1:street};
+    save(withLayers(base,full));
+    assert.throws(()=>withLayers(base,{...full,AUX9:Buffer.of(1)}),/Invalid frame base/);
+    const dark={...first,sky:{...first.sky,hour:1,altitude:-35,utcMs:Date.UTC(2026,8,12,16)}};
+    const sky=nightSky(),SKY1=sky(dark);
+    assert.ok(SKY1?.length>16);
+    const night=encodeFrame(dark,126,1);
+    save(withLayers(night,{...full,SKY1}));
+    assert.throws(()=>withLayers(night,{...full,SKY1,AUX9:Buffer.of(1)}),/Invalid frame base/);
+    assert.equal(sky(first),undefined);
     const control=worldFrame();
     assert.equal(control.boards.pending,false);
     assert.deepEqual(files.frame(control.boards),labels);

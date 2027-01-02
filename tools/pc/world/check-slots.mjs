@@ -28,6 +28,19 @@ import { JOURNEY,FLIGHT } from './progress.mjs';
 import { REWARD } from '../../../public/journey/city-discovery.js';
 
 const local=()=>playGame({pack:process.env.KOOP_TEST_PACK,built:process.argv.includes('--built')});
+// Each fixture names the expected stamp independently of the discovery code.
+// Choose an adult at home within that site's radius, never move the household.
+const destinations={
+  busan:['부산','해운대구 우동',0,'부산 해운대해수욕장'],
+  // This household is 23.46 m from a Banwoldang entrance. The original
+  // 30 m walking rule awards one stamp, including at a two-line transfer.
+  daegu:['대구','중구 동성로',1,'대구 동성로',{metro:'daegu/반월당'}],
+  // The KTX discovery and the rail traveller's 250 m stamp are independent.
+  daejeon:['대전','동구 대전역',0,'대전역 KTX',{rail:'대전역'}]
+};
+const arg=process.argv.indexOf('--place'),place=arg<0?'busan':process.argv[arg+1];
+assert.ok(Object.hasOwn(destinations,place),'--place '+Object.keys(destinations).join('|'));
+const [city,district,index,spot,{metro,rail}={}]=destinations[place];
 const root=mkdtempSync(join(tmpdir(),'KO-OP handoff '));
 const storage=values=>({
   getItem:k=>values[k]??null,
@@ -38,10 +51,11 @@ const now=Date.now();
 // Both the work and rest plans of the Busan host have a long stay at
 // home here. Starting at 12:30 can roll past a missed 12:45 lunch on
 // the return trip and correctly debit 3000 won for a meal at home.
-const startHour=16.5;
+const startHour=place==='busan'?16.5:12.5;
 const parkKeys=['seoulworld-rpg:rides-pass','seoulworld-rpg:neungdong-rides-pass'], parkDay=new Date(now+9*36e5).toISOString().slice(0,10);
-const host=residents(regions.find(r=>r.sido==='부산').key,now)
-  .find(n=>n.age>25 && n.age<50 && n.anchors?.home && n.plan?.length);
+const host=residents(regions.find(r=>r.sido===city && r.district===district).key,now)
+  .filter(n=>n.age>25 && n.age<50 && n.anchors?.home && n.plan?.length)[index];
+assert.ok(host,'Missing resident at '+district);
 // The same destination separates rewards for the journey from actor identity.
 // One case starts far from the worker's household, the other from a different
 // regional street cast than the nationwide picker.
@@ -71,15 +85,17 @@ const {lat:homeLat,lon:homeLon}=host.anchors.home;
 const lat=+(homeLat-.000009).toFixed(6),lon=+homeLon.toFixed(6);
 let payment,order;
 const activation=JSON.parse(readFileSync(new URL('../../../public/data/phone.json',import.meta.url))).fare.gift;
-let expectedWon=432100+REWARD.arrive[1]+REWARD.spot[1];
-// At home the host can finish one actual schedule slot on arrival.
+const station=metro?REWARD.metro:rail?REWARD.rail:[0,0];
+let expectedWon=432100+REWARD.arrive[1]+REWARD.spot[1]+station[1];
+// A workday at home can finish an actual schedule slot on arrival.
 const block=planAt(resident,startHour);
-if (kind==='national') {
+if (kind==='national' && place==='busan') {
   assert.deepEqual(block.slice(2,4),['home_rest','home']);
   assert.ok(block[1]-startHour>=1,'leave time for both visits before the next activity');
 }
-const homeXp=kind==='national'?slotReward(block[2]).xp:0;
-const expectedXp=123+REWARD.arrive[0]+REWARD.spot[0]+homeXp;
+const homeXp=kind==='national' && block[2]==='home_rest' && block[3]==='home'?slotReward(block[2]).xp:0;
+const shopping=block[2]==='errand_shop';
+let expectedXp=123+REWARD.arrive[0]+REWARD.spot[0]+station[0]+homeXp;
 let firstStamp,native,hover,portrait,miracle;
 initial.setItem(RESUME,JSON.stringify({u:resident.uuid,nm:resident.displayName,
   pl:host.district,h:startHour,t:now,lat,lon,cell}));
@@ -167,18 +183,21 @@ async function visit(slot,byTab) {
     });
     // Observe the first airborne frame. By the time the identity and
     // portrait checks finish, the simulation has already moved on.
-    if (hover) await page.evaluate(()=>{
+    // Other pedestrians can move an idle player. Sample the same instant as
+    // the body flush, including pagehide after a real tab close. Keep this
+    // independent observation on the disposable origin only.
+    await page.evaluate(airborne=>{
       const g=window.__game, {st,manifest:{origin:o}}=g;
       const fix=()=>({lat:o.lat-st.pos.z/o.kz,lon:o.lon+st.pos.x/o.kx,alt:st.pos.y});
       const first=()=>{
         if (st.mode!=='fly') return requestAnimationFrame(first);
         window.firstFlightFix={mode:st.mode,...fix(),speed:st.flyVel.length(),yaw:st.yaw};
       };
-      requestAnimationFrame(first);
+      if (airborne) requestAnimationFrame(first);
       addEventListener('koop:body-save',()=>{
-        sessionStorage.setItem('test-flight-fix',JSON.stringify(fix()));
+        localStorage.setItem('test-body-fix',JSON.stringify({mode:st.mode,...fix()}));
       },{capture:true});
-    });
+    },!!hover);
     await page.click('#start');
     await page.waitForFunction(()=>window.__game.worldFrames>1 &&
       getComputedStyle(document.querySelector('#loading')).display==='none');
@@ -203,10 +222,10 @@ async function visit(slot,byTab) {
       assert.ok(Math.hypot((pose.lat-native.lat)*111000,(pose.lon-native.lon)*91000)<.1);
       assert.ok(Math.abs(pose.alt-hover.alt)<.01 && pose.speed<.01);
       assert.ok(Math.abs(pose.yaw-hover.yaw)<.001);
-      console.log('Resumed above Busan',pose.alt,'m, speed',pose.speed);
+      console.log('Resumed above',place,pose.alt,'m, speed',pose.speed);
     }
     await page.waitForFunction(key=>window.__game.quests?.state?.xp>=key,expectedXp);
-    await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)||'{}').cities?.['부산'],JOURNEY);
+    await page.waitForFunction(([key,id])=>JSON.parse(localStorage.getItem(key)||'{}').cities?.[id],[JOURNEY,city]);
     // A regenerated arrival might otherwise be queued just after checking
     // the restored wallet. Exercise the game's real discovery tick.
     await page.evaluate(async()=>{
@@ -227,11 +246,22 @@ async function visit(slot,byTab) {
     assert.equal(info.balance,expectedWon);
     assert.equal(info.live,expectedWon);
     assert.equal(info.xp,expectedXp);
-    console.log('Resumed in Busan',kind,info,byTab?'close tab':'close sidecar');
+    console.log('Resumed in',place,kind,info,byTab?'close tab':'close sidecar');
     if (!payment) {
       payment=await page.evaluate(purchase,{quest:QUEST});
       expectedWon-=payment.amount;
       assert.equal(payment.balance,expectedWon);
+      // The paid convenience store purchase can complete a scheduled errand.
+      // A cancelled selection and the second confirm must leave it paid once.
+      if (shopping) {
+        assert.equal(payment.receipt[3],payment.amount);
+        const reward=slotReward(block[2],{manual:true,price:payment.amount});
+        assert.equal(reward.won,0);
+        expectedXp+=reward.xp;
+        await page.waitForFunction(xp=>window.__game.quests.state.xp>=xp,expectedXp);
+        assert.equal(await page.evaluate(()=>window.__game.quests.state.xp),expectedXp);
+        console.log('Paid convenience store errand',reward.xp,'XP');
+      }
       console.log('Cancelled one selection and confirmed twice, one receipt',payment.amount);
     } else {
       const restored=await page.evaluate(({key,monthKey})=>({
@@ -293,7 +323,7 @@ async function visit(slot,byTab) {
     assert.deepEqual(JSON.parse(rows[SPEND.key])[0],payment.receipt);
     assert.deepEqual(JSON.parse(rows[SPEND.monthKey]),payment.month);
     assert.deepEqual(paidIv('day-test',storage(rows)),[[8,9]]);
-    if (homeXp) {
+    if (homeXp || shopping) {
       const progress=JSON.parse(rows['seoulworld-rpg.life.v1']).autoOrders;
       assert.equal(progress.uuid,resident.uuid);
       assert.equal(progress.slots.filter(s=>s===JSON.stringify(block.slice(0,4))).length,1);
@@ -301,16 +331,25 @@ async function visit(slot,byTab) {
     assert.equal(rows.unrelated,undefined);
     assert.equal(JSON.parse(rows[QUEST]).xp,expectedXp);
     const ledger=JSON.parse(rows[JOURNEY]);
-    const stamps=[ledger.cities['부산'],ledger.spots['부산/부산 해운대해수욕장']];
+    const stamps=[ledger.cities[city],ledger.spots[city+'/'+spot]];
+    assert.deepEqual(Object.keys(ledger.metro??{}),metro?[metro]:[]);
+    assert.deepEqual(Object.keys(ledger.rail??{}),rail?[rail]:[]);
+    if (metro) stamps.push(ledger.metro[metro]);
+    if (rail) stamps.push(ledger.rail[rail]);
     assert.ok(stamps.every(Number.isFinite));
     if (byTab) firstStamp=stamps;
     else assert.deepEqual(stamps,firstStamp);
     const delta=JSON.parse(rows[RESUME]);
+    const [reader]=page.context().pages();
+    const saved=await reader.evaluate(()=>JSON.parse(localStorage.getItem('test-body-fix')));
+    assert.equal(rows['test-body-fix'],undefined);
+    assert.equal(saved?.mode,native?'fly':'walk');
+    const error=Math.hypot((delta.lat-saved.lat)*111000,(delta.lon-saved.lon)*91000);
+    console.log(saved.mode,'movement',Math.hypot((saved.lat-origin.lat)*111000,(saved.lon-origin.lon)*91000),'m, save error',error,'m');
+    assert.ok(error<.1);
+    assert.equal(delta.lat,+saved.lat.toFixed(6));
+    assert.equal(delta.lon,+saved.lon.toFixed(6));
     if (native) {
-      const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('test-flight-fix')));
-      const error=Math.hypot((delta.lat-saved.lat)*111000,(delta.lon-saved.lon)*91000);
-      console.log('Flight movement',Math.hypot((saved.lat-native.lat)*111000,(saved.lon-native.lon)*91000),'m, save error',error,'m');
-      assert.ok(error<.1);
       const airborne=JSON.parse(rows[FLIGHT]);
       assert.ok(Math.abs(airborne.alt-saved.alt)<.01);
     } else {
@@ -356,7 +395,7 @@ try {
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,
     args:['--use-gl=angle','--use-angle=swiftshader-webgl','--enable-unsafe-swiftshader']});
   const across=process.argv.includes('--motion');
-  const open=device=>openPlaySlot('부산',root,join(root,device));
+  const open=device=>openPlaySlot(city,root,join(root,device));
   const left=across?await open('web'):await openSlot('web',root);
   const vehicles={[FUEL.keyBy]:JSON.stringify({sedan_c:17.456789}),
     [BATT.keyBy]:JSON.stringify({suv_ev:42.2026})};
@@ -366,6 +405,7 @@ try {
     assert.equal(await left.finishExchange(),'published');
     const right=await open('pc');
     assert.equal(right.exchangeOnOpen,'received');
+    assert.equal(right.rows[RESUME],left.rows[RESUME]);
     const {travel}=await import('./test-trip.mjs');
     const trip=await travel(right,root,Date.now());
     assert.deepEqual([trip.won,trip.xp],[0,0]);
@@ -376,10 +416,12 @@ try {
     assert.equal(await right.finishExchange(),'published');
     const home=await open('web');
     assert.equal(home.revision,right.revision);
+    assert.equal(home.rows[RESUME],right.rows[RESUME]);
     await visit(home,false);
     assert.equal(await home.finishExchange(),'published');
     const pc=await open('pc');
     assert.equal(home.revision,pc.revision);
+    assert.equal(pc.rows[RESUME],home.rows[RESUME]);
     for (const key of parkKeys) assert.equal(pc.rows[key],parkDay);
     // The PC must receive exactly the pose that the browser just saved.
     assert.equal(pc.rows[FLIGHT],home.rows[FLIGHT]);
@@ -390,9 +432,11 @@ try {
     left.exportTo(go);
     const right=await openSlot('pc',root);
     await right.importFrom(go);
+    assert.equal(right.rows[RESUME],left.rows[RESUME]);
     await visit(right,false);
     right.exportTo(back);
     await left.importFrom(back);
+    assert.equal(left.rows[RESUME],right.rows[RESUME]);
     assert.equal(left.revision,right.revision);
     await refusePartialSnapshot(left);
   }

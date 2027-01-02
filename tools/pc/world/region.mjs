@@ -3,7 +3,7 @@
 import { Document,NodeIO } from '@gltf-transform/core';
 import { Worker } from 'node:worker_threads';
 import * as modules from 'node:module';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { locate, validTile } from './terrain.mjs';
@@ -11,6 +11,7 @@ import { encodeMesh } from '../ue-mesh.mjs';
 import { writeCurrents } from '../current.mjs';
 import { publish } from './protocol.mjs';
 import { toEditor } from '../layout.mjs';
+import { tileCanopy } from './canopy.mjs';
 
 export const surfaces = ['terrain','water','road','wall','glass','shop','det','prop'];
 export const directory = fileURLToPath(new URL('../../../out/pc-world/Regions/', import.meta.url));
@@ -46,23 +47,29 @@ export async function packageRegion(glb, meta) {
   });
   if (parts.filter(p => p.kind === 'terrain').length !== (meta.neighbours ? 9 : 1)) throw Error('Missing terrain');
   const water = parts.filter(p => p.kind === 'water');
-  if (water.length) writeCurrents(water.map(p => p.bytes));
+  if (water.length) writeCurrents(water.map(p => p.bytes),{streamed:!!meta.mapSource});
   return bundle(x,z,parts);
 }
 
-export function publishRegion(x,z,folder,result) {
-  const { packed, meta, trees, landmarks, lighting } = result;
+export function publishRegion(x,z,folder,result,utc) {
+  const { packed, meta, trees, landmarks, banks=[], street=[], cover=[], lighting } = result;
   if (String(meta.tile) !== String([x,z])) throw Error('Wrong tile in worker response');
   const name = join(folder, x + '_' + z);
   const rows = new URL('../../../public/chunks/bake_' + x + '_' + z + '.json', import.meta.url);
-  const props = toEditor(existsSync(rows) ? JSON.parse(readFileSync(rows)) : [],x,z).instances;
+  const props = result.props ?? toEditor(existsSync(rows) ? JSON.parse(readFileSync(rows)) : [],x,z).instances;
+  const height=trees.length ? trees.reduce((sum,item)=>sum+item.location[2],0)/trees.length/100 : undefined;
+  const canopy=tileCanopy(utc,meta.origin,z,height);
   mkdirSync(folder, { recursive: true });
   publish(name + '.json', JSON.stringify({ ...meta,
-    layout: { axes: ['north','east','up'], units: 'cm', lights:lighting.lights,
-      instances: [...props,...trees,...landmarks,...lighting.instances] } }) + '\n');
+    layout: { axes: ['north','east','up'], units: 'cm', lights:lighting.lights,canopy,ocean:result.ocean,seaLights:result.seaLights,
+      windFarms:result.windFarms,turf:result.turf,parkLawn:result.lawn,
+      instances: [...props,...trees,...landmarks,...lighting.instances,...banks,...cover,...street] } }) + '\n');
+  // KWR is the ready marker. Retire a former sign sheet on an empty tile.
+  if (result.lettering) publish(name + '.ksg',result.lettering);
+  else rmSync(name + '.ksg',{force:true});
   publish(name + '.kwr', packed);
   const inputs=result.inputs?.concat('public/chunks/bake_'+x+'_'+z+'.json');
-  return { tile: [x,z], props: props.length, trees: trees.length, landmarks: landmarks.length,
+  return { tile: [x,z], props: props.length, street:street.length, cover:cover.length, trees: trees.length, landmarks: landmarks.length,
     lights:lighting.lights.length,districts:meta.districts?.length??0,bytes: packed.length,inputs };
 }
 
@@ -74,7 +81,7 @@ export function liveRegions() {
     if (pending) pending.reject(error);
     pending=undefined;
   }
-  function build(x,z,folder=directory) {
+  function build(x,z,folder=directory,utc) {
     if (closed || pending || !validTile(x,z) || (root && root!==folder))
       throw Error('Invalid region request');
     if (!worker) {
@@ -99,7 +106,7 @@ export function liveRegions() {
     }
     return new Promise((resolve,reject)=>{
       pending={resolve,reject,key:x+','+z};
-      worker.postMessage([x,z]);
+      worker.postMessage([x,z,utc]);
     });
   }
   return {build,async stop() {
@@ -108,12 +115,12 @@ export function liveRegions() {
   }};
 }
 
-export function buildRegion(x,z,folder = directory,inspection = false) {
+export function buildRegion(x,z,folder = directory,inspection = false,signBook,utc,focus) {
   if (!validTile(x,z)) throw Error('Outside the Korea atlas');
   const capture=inspection && typeof modules.registerHooks==='function';
   const source = new URL(capture?'./compile-region.mjs':'../tile.mjs', import.meta.url);
   const worker = new Worker(source, { argv: [String(x), String(z), inspection ? '--visit' : '--korea'],
-    workerData:{capture},execArgv: [] });
+    workerData:{capture,signBook,utc,focus:inspection && focus ? {x:focus.x,z:focus.z} : undefined},execArgv: [] });
   return new Promise((ok, fail) => {
     let result;
     worker.once('message', packet => { result = packet; });
@@ -121,7 +128,7 @@ export function buildRegion(x,z,folder = directory,inspection = false) {
     worker.once('exit', code => {
       if (code || !result) return fail(Error('No geometry for tile ' + x + ',' + z));
       try {
-        ok(publishRegion(x,z,folder,result));
+        ok(publishRegion(x,z,folder,result,utc));
       } catch (e) { fail(e); }
     });
   });

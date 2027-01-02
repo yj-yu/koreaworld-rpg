@@ -40,6 +40,48 @@ inline FString Suffix()
     return FString::Printf(TEXT("_G%08X%08X"),uint32(Key>>32u),uint32(Key));
 }
 
+inline bool IsWindTree(const FJsonObject& Item)
+{
+    bool Enabled=false;
+    return Item.TryGetBoolField(TEXT("treeWind"),Enabled) && Enabled;
+}
+
+// Map layers and fitted landmark panels share the PC texture library.
+// Keep each texture revision beside the previous one for older local bakes.
+inline FString LibraryRevision(const FJsonObject& Item)
+{
+    // The avenue and block trees share the same texture keys. The latter
+    // must keep the ordinary static shader and its cached meshes.
+    if (IsWindTree(Item)) return TEXT("_W1")+Suffix();
+    FString Key;
+    if (!Item.TryGetStringField(TEXT("libraryKey"),Key) || Key.Len()!=24) return FString();
+    for (const TCHAR C:Key) if (!FChar::IsHexDigit(C)) return FString();
+    return TEXT("_L")+Key;
+}
+
+// Only the cooked vertex colour encoding changed. Keep old bakes and
+// their unmodified KWM files readable without duplicating the materials.
+inline constexpr const TCHAR* StaticRevision=TEXT("_C1");
+
+// A static mesh retains a reference to its original material. Change
+// both package names together, keeping the input KWM and logical ID intact.
+inline FString MeshRevision(const FString& Kind, bool bBucket, bool bBoth=false)
+{
+    if (bBucket || (bBoth && Kind==TEXT("det"))) return Suffix();
+    for (const auto* Style : Styles) if (Kind == Style) return Suffix();
+    return FString();
+}
+
+inline FString PartRevision(const FJsonObject& Part)
+{
+    const FString Kind=Part.GetStringField(TEXT("material"));
+    if (Kind==TEXT("prop") && Part.HasField(TEXT("fixtureTint"))) return TEXT("_U1")+Suffix();
+    const bool bFront=Kind==TEXT("prop") && Part.HasField(TEXT("libraryKey"));
+    return (bFront ? TEXT("_F1")+Suffix() : MeshRevision(Kind,Part.HasField(TEXT("lampRamp")),
+        Part.GetBoolField(TEXT("twoSided")))) + LibraryRevision(Part);
+}
+
+
 inline FString LakeKey()
 {
     constexpr uint64 Key=KOOP_LAKE_KEY;
@@ -483,7 +525,7 @@ inline uint32 SeasonBit(const FJsonObject& Part)
     return 0;
 }
 
-inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
+inline FString MaterialRevision(const FJsonObject& Part,const FString& Seats)
 {
     if (OutdoorPool(Part))
     {
@@ -591,10 +633,14 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
         if (Sheet.Read(Part)) return FString::Printf(TEXT("_Office%08X"),Sheet.Revision)+Suffix();
     }
     if (Part.HasField(TEXT("paneGrid"))) return TEXT("_Pane")+Suffix();
-    if (Part.HasField(TEXT("lampRamp"))) return Suffix();
-    const FString Kind=Part.GetStringField(TEXT("material"));
-    for (const auto* Style : Styles) if (Kind == Style) return Suffix();
-    return FString();
+    return PartRevision(Part);
+}
+
+// Cooked mesh colour bytes and the material they refer to have separate
+// revisions. Relief copies, the editor and live lookups must all agree.
+inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
+{
+    return StaticRevision+MaterialRevision(Part,Seats);
 }
 
 // These two named sheets come from the temple builder. Never infer a
@@ -932,6 +978,34 @@ inline FString ReliefSuffix(EFinish Finish,const FJsonObject& Part)
         return FString::Printf(TEXT("_DDP%08X%08X"),uint32(Stamp>>32u),uint32(Stamp))+Suffix();
     }
     return FString();
+}
+
+template <class T> inline void BankDistances(T* Component, const FString& Id)
+{
+    const int32 End=Id==TEXT("nature/lawn") ? 800 : Id==TEXT("nature/hill-grass") ? 20000 :
+        Id==TEXT("nature/willow") ? 64000 : Id==TEXT("nature/gravel") ? 16000 : 23000;
+    Component->SetCullDistances(End*3/4,End);
+}
+
+// Thousands of identical frames can share the existing high detail bench.
+// Keep a city block in view and avoid submitting distant castings to VSM.
+template <class T> inline void FurnitureDistances(T* Component, const FString& Id)
+{
+    if (Id==TEXT("models/wall-ac-unit") || Id==TEXT("fixtures/window-bars") ||
+        Id==TEXT("fixtures/wall-unit-pipes") || Id==TEXT("fixtures/wall-unit-hoses"))
+    {
+        // Keep the original near radius. The tiny grilles and pipes still
+        // receive shadows but do not invalidate the shadow cache per villa.
+        const int32 End=Id==TEXT("models/wall-ac-unit") ? 17000 : 9600;
+        Component->SetCullDistances(End*3/4,End);
+        Component->SetCastShadow(false);
+        Component->SetVisibleInRayTracing(false);
+    }
+    if (Id==TEXT("models/park-bench-illustrative-front-stretcher-gussets-vc") ||
+        Id==TEXT("models/seoul-park-seat-block-illustrative-tapered-supports"))
+        Component->SetCullDistances(14000,19000);
+    if (Id==TEXT("fixtures/kp-park-bench") || Id==TEXT("fixtures/kp-park-bin"))
+        Component->SetCullDistances(17000,22000);
 }
 
 FString PartPackage(const FJsonObject& Part,EFinish Finish=EFinish::Original);

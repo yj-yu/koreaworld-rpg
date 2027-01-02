@@ -115,6 +115,99 @@ bool Check(const Site& Source)
     }
     return true;
 }
+
+// Exercise the same split and reveal code with a deterministic game clock.
+// Include a hidden section and the wider original wire bounds. The longest
+// street uploads in a moving survey had five or six geometry components.
+struct MockMesh
+{
+    std::array<bool,3> Visible{true,false,true};
+    float BoundsScale=1.05f;
+    int Adds=0,Refreshes=0;
+    bool bExposed=false,bProxy=true;
+    int GetNumSections() const { return int(Visible.size()); }
+    bool IsMeshSectionVisible(int I) const { return Visible[I]; }
+    void SetMeshSectionVisible(int I,bool Show) { Visible[I]=Show; }
+    void SetBoundsScale(float Scale) { BoundsScale=Scale; }
+    void RegisterComponent()
+    {
+        ++Adds;
+        bExposed=Visible[0] || Visible[1] || Visible[2];
+    }
+    bool IsRegistered() const { return Adds!=0; }
+    bool GetSceneProxy() const { return bProxy; }
+    void InvalidateLumenSurfaceCache() { ++Refreshes; }
+};
+
+bool RegistrationCheck()
+{
+    using namespace KoopScenery;
+    using Step=Registration::Result;
+    if (!Registration::Eligible(2.,Streets,Vista,false,false,5) ||
+        !Registration::Eligible(2.,Streets,District,false,false,6) ||
+        Registration::Eligible(0.,Streets,Vista,false,false,5) ||
+        Registration::Eligible(2.,Streets,Empty,false,false,5) ||
+        Registration::Eligible(2.,Streets,Streets,false,false,5) ||
+        Registration::Eligible(2.,District,Vista,false,false,5) ||
+        Registration::Eligible(2.,Streets,Vista,true,false,5) ||
+        Registration::Eligible(2.,Streets,Vista,false,true,5) ||
+        Registration::Eligible(2.,Streets,Vista,false,false,1)) return false;
+
+    for (int Count:{2,5,6,80}) for (int Cancel:{0,1,3,4}) for (double Use:{.0001,.003,.120})
+    {
+        Registration Stage;
+        for (int Visit=0;Visit<2;++Visit)
+        {
+            Stage={};
+            std::vector<MockMesh> Meshes(Count);
+            auto Get=[&](int I){return &Meshes[I];};
+            bool Previous=true;
+            double Now=0.;
+            for (int Tick=0;Tick<5;++Tick)
+            {
+                const auto Result=Stage.Advance(Count,2.,Now+.002,Get,[&](){return Now+=Use;});
+                if (Result==Step::Failed || Stage.Deferrals>4) return false;
+                for (const auto& Mesh:Meshes) if (Mesh.IsRegistered())
+                    if (Mesh.bExposed || Mesh.Visible!=std::array<bool,3>{false,false,false} ||
+                        Mesh.BoundsScale<=1.05f || Mesh.Refreshes) return false;
+                if (Result==Step::Pending)
+                {
+                    if (!Previous || Tick==4 || (Use>.100 && Tick>0)) return false;
+                    if (!Visit && Tick+1==Cancel) break;
+                    Now+=.016;
+                    continue;
+                }
+                Stage.Reveal(Get);
+                Previous=false;
+                for (const auto& Mesh:Meshes)
+                    if (Mesh.Adds!=1 || Mesh.Visible!=MockMesh{}.Visible ||
+                        Mesh.BoundsScale!=1.05f || Mesh.Refreshes!=1) return false;
+                break;
+            }
+            if (Visit && Previous) return false;
+        }
+    }
+    // Lost handles, a missing proxy or an externally modified section each
+    // leave the entire replacement unrevealed. Disabling while in flight
+    // must finish the already registered set without registering it twice.
+    for (int Fault:{0,1,2,3})
+    {
+        Registration Stage;
+        MockMesh Meshes[3];
+        int Lost=-1;
+        auto Get=[&](int I){return I==Lost?nullptr:&Meshes[I];};
+        auto Clock=[](){return 0.;};
+        if (Stage.Advance(3,1.,0.,Get,Clock)!=Step::Pending || Stage.Parts.size()!=1) return false;
+        if (Fault==1) Lost=0;
+        if (Fault==2) Meshes[2].bProxy=false;
+        if (Fault==3) Meshes[0].Visible[1]=true;
+        if (Stage.Advance(3,0.,0.,Get,Clock)!=(Fault?Step::Failed:Step::Ready)) return false;
+        if (!Fault) Stage.Reveal(Get);
+        for (const auto& Mesh:Meshes)
+            if (Mesh.Adds!=1 || Mesh.Refreshes!=(Fault?0:1) || Mesh.Visible[0]!=(!Fault)) return false;
+    }
+    return true;
+}
 }
 
 int main(int Argc,char** Argv)
@@ -139,6 +232,7 @@ int main(int Argc,char** Argv)
         ValidDisplay({0.,0.,-100000.,0.,0.}) ||
         ValidDisplay({0.,0.,0.,100000.,0.}) ||
         ValidDisplay({0.,0.,0.,0.,std::numeric_limits<double>::quiet_NaN()})) return 1;
+    if (!RegistrationCheck()) return 14;
     constexpr Range Shared{},Mini{1,2,4},Ultra{1,5,12},Inspect{0,0,0};
     // Same palace tile on the horizon, on approach, at the gates and
     // when backing out. The far group keeps its water and silhouette.
@@ -218,6 +312,24 @@ int main(int Argc,char** Argv)
     if (!Mini.Offer(6,-8,5,-8,Streets,District) || Mini.Offer(183,267,5,-8,Streets,Empty)) return 19;
     for (int I=0; I<3; ++I) if (Advance()) return 20;
     if (!Advance() || Added!=7) return 21;
+    // Compilation can outlive a completed package request. A cancelled
+    // visit gets no credit or stale deferral on the next upload.
+    for (int Limit : {-1,0,1,2,12}) for (int Busy : {0,1,2,20})
+    {
+        CompileBudget Gate;
+        UploadCursor Cursor;
+        int Parts=0,Props=0;
+        const int Wait=std::min(std::clamp(Limit,0,2),Busy);
+        for (int Tick=0;Tick<=Wait;++Tick)
+        {
+            const bool Ready=Gate.Ready(Tick<Busy,Limit,Tick*.010);
+            const bool Complete=Cursor.Advance(3,2,Ready,[&](int){++Parts;},[&](int){++Props;},[](){return false;});
+            if (Parts!=3 || Props!=(Ready?2:0) || Complete!=(Tick==Wait)) return 11;
+        }
+        if (!Gate.Ready(true,2,.030) || Gate.Deferred!=Wait) return 12;
+        Gate={};
+        if (Gate.Ready(true,2,1.) || !Gate.Ready(true,2,1.040) || Gate.Deferred!=1) return 13;
+    }
     // Asset I/O may finish before, during or after a multi-frame upload.
     // Dropping an in-flight tile must reset both cursors on the next visit.
     for (int Delay : {0,1,5,50}) for (int Allowance : {1,2,8,100})

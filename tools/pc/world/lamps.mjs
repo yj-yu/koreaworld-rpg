@@ -165,7 +165,8 @@ export async function fixtureGroup(id,parts,overrides,art) {
 }
 
 export function roadLighting(manifest,region,tx,tz,source) {
-  const ground=decodeSurfaceTile(source),coll=new ChunkCollider(),roads=[];
+  const ground=decodeSurfaceTile(source),coll=new ChunkCollider(),roads=[],pages=[],shops=new Map();
+  const roadsByChunk=new Map();
   if (ground.tx!==tx || ground.tz!==tz) throw Error('Wrong light placement tile');
   const ox=tx*size,oz=tz*size;
   const inside=(x,z)=>x>=ox && x<ox+size && z>=oz && z<oz+size;
@@ -183,6 +184,9 @@ export function roadLighting(manifest,region,tx,tz,source) {
     coll.setChunk(key,reply.coll,reply.bounds);
     coll.setRoad(key,reply.road,reply.roadSegs);
     roads.push(...(reply.roadSegs || []));
+    if (reply.roadSegs?.length) roadsByChunk.set(key,reply.roadSegs);
+    pages.push({shop:reply.shop?.pos,road:reply.road});
+    if (reply.shop) shops.set(key,reply.shop);
   }
   function finish() {
     const list=placeStreetlights({roads,cx:ox+size/2,cz:oz+size/2,R:size*Math.SQRT1_2+10,
@@ -210,5 +214,9 @@ export function roadLighting(manifest,region,tx,tz,source) {
     }
     return {instances,lights};
   }
-  return {include,finish};
+  async function furnish(lamps,trees,signs) {
+    const {streetFurniture}=await import('./street-furniture.mjs');
+    return streetFurniture({tx,tz,coll,roads,pages,manifest,region,blocked,inside,coverAt,heightAt,lamps,trees,signs});
+  }
+  return {include,finish,furnish,coll,roads,roadsByChunk,shops};
 }

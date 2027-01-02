@@ -10,12 +10,14 @@ import { parseArgs } from 'node:util';
 import { packSeason } from './world/tree-art.mjs';
 import { hallInputs } from './world/hall-inputs.mjs';
 import { yardFiles,yards,yardRows,yardTiles } from './world/yard-sites.mjs';
+import { selectedMap } from './world/map-tiles.mjs';
 import { python } from '../../scripts/lib/python.mjs';
 import { runtimeFiles } from './runtime-index.mjs';
 import { districtInputs } from './world/district-paint.mjs';
 import { displayInputs } from './world/display-sites.mjs';
 import { boardInputs,boardKey } from './world/board-inputs.mjs';
 import { paintModules,transportInputs,canPaint } from './world/transport-paint.mjs';
+import { landmarkFitInputs } from './world/landmark-fit-inputs.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const shared=['src','public','data','world.json','package.json','package-lock.json','scripts/lib'];
@@ -85,7 +87,11 @@ function sources(folder,name,cache) {
   const inputs=record(folder,[...shared,...targets[name].extra],cache,
     separate?new Set([...liveTools,...separate]):null);
   // The leaves of the trees turn with the date in Seoul.
-  if (name==='unreal') { inputs.vehiclePaint=String(canPaint());inputs.season=JSON.stringify(packSeason()); }
+  if (name==='unreal') {
+    inputs.vehiclePaint=String(canPaint());
+    inputs.season=JSON.stringify(packSeason());
+    inputs.mapSource=selectedMap(process.env.KOOP_MAP_PACK,join(folder,'out/pc-sync/maps'))??'bundled';
+  }
   // A new import can point at an unchanged source file which was absent
   // in the previous pack. Refresh the roster on additions and removals.
   if (modules) inputs.modules=createHash('sha256').update(JSON.stringify(modules)).digest('hex');
@@ -111,8 +117,35 @@ function yardInputs(folder) {
   return yardRows(map.origin).flatMap(({row})=>yardTiles(row,map));
 }
 
-// Only these assets are baked for the live UE viewport. Other road and
-// terrain data is read from source when the session runs.
+// Planters and cafe terraces use the original shop category within 12 m.
+// Track the sparse lists separately so unrelated traffic and terrain
+// updates do not invalidate the static models.
+function frontageInputs(folder) {
+  const inputs=['public/props-ext/street-planters.js','public/props-ext/cafe-terraces.js',
+    'public/props/shop-alley-kit.js','public/props/shop-alley-shapes.js','public/props/prop-dress.js',
+    'public/props/parked-scooter.js','public/app-ext/prop-wear.js','public/lib/tree-season.js',
+    'src/worker-init-data.js','src/korea-stream.js','public/app-ext/korea-stream.js',
+    'public/data/community.json','public/data/korea-atlas.json','public/chunks/manifest.json'];
+  // furniture-art only opens local signs referenced by the manifest.
+  // Surveyed boards outside this pass have their own boardKey receipt.
+  if (!inputs.slice(0,2).every(path=>existsSync(join(folder,path)))) return inputs;
+  const file=join(folder,'public/chunks/manifest.json');
+  const chunks=existsSync(file) && !lstatSync(file).isSymbolicLink()
+    ? JSON.parse(readFileSync(file)).chunks : undefined;
+  const signs=chunks && new Set(Object.values(chunks).map(c=>c.sFile));
+  for(const [area,pattern] of [['chunks',/^s_-?\d+_-?\d+\.json$/],['korea',/^m_-?\d+_-?\d+\.bin$/]]) {
+    const path=join(folder,'public',area);
+    const dir=lstatSync(path,{throwIfNoEntry:false});
+    if(!dir) continue;
+    if(!dir.isDirectory()) throw Error('Unexpected frontage directory '+area);
+    for(const file of readdirSync(path).sort())
+      if(pattern.test(file) && (area!=='chunks' || !signs || signs.has(file))) inputs.push('public/'+area+'/'+file);
+  }
+  return inputs;
+}
+
+// Only these assets are baked for the live UE viewport. World rules,
+// roads and tile layout are loaded from source when the session runs.
 // Explicit release sync still checks every source and archive in full.
 export function liveArt(folder=root,boards=boardInputs(folder)) {
   // Post, glass and cable are cooked. Moving survey points and changing
@@ -122,9 +155,10 @@ export function liveArt(folder=root,boards=boardInputs(folder)) {
   const optics=lamps.every(k=>existsSync(join(dir,k))) ? paintModules(dir,lamps,'street lamp') : lamps;
   const inputs=['world.json','package-lock.json','public/models','public/chunks/bake_5_-8.json',
     'public/data/landmarks-meta.json','public/data/world-static.json','src/landmarks/glow.js','src/fleet','src/suit.js',
-    'public/npc/gait.js',
+    'public/npc/gait.js','public/hanriver/banks.js','public/structs/footways/worker.js','public/structs/footways/match.js',
     // the crowd is made of the realistic people (world/passer.mjs)
     'public/people','public/people-packs','public/avatar/look.js','public/avatar/motion-clips.js','public/avatar-assets/motion.bin',
+    'public/lib/meshopt_simplifier.js',
     // the trees are grown from the browser's (world/tree-art.mjs)
     'src/season.js','public/props-ext/tree-grow.js','public/props-ext/street-trees.js','public/props-ext/street-tree-work.js','public/textures',
     // The live UE bake also runs the browser's procedural building modules.
@@ -135,12 +169,17 @@ export function liveArt(folder=root,boards=boardInputs(folder)) {
     'public/sites/namsan-tower-build.js','public/sites/namsan-tower-rules.js',
     'public/places/sites.js','src/streamer.js',...new Set([...yards.flatMap(s=>yardFiles(s.id)),...yardInputs(folder)]),
     ...new Set([...optics.map(n=>'public/'+n),...districtInputs(folder),...transportInputs(folder),...displayInputs(folder)]),
+    'public/props/hill-cover.js','public/app-ext/meadow.js','public/nature/wind-farms.js',
+    'public/props/wall-units.js',
+    'public/app-ext/north-seats.js','public/app-ext/north-world.js','public/north/park-seats.bin',
+    'public/nature/kit.js','public/data/nature/wind-farms.json',...frontageInputs(folder),...landmarkFitInputs(folder),
     ...art];
   // Explicit inputs such as glow.js are already fingerprinted on their own.
   // Don't read them again while walking a parent model directory.
   const separate=new Set([...liveTools,...inputs]);
   return createHash('sha256').update(JSON.stringify([process.versions.node,process.platform,process.arch,canPaint(),packSeason(),
-    boards.length ? boardKey(boards,folder) : null,record(folder,inputs,new Map(),separate)])).digest('hex');
+    selectedMap(process.env.KOOP_MAP_PACK,join(folder,'out/pc-sync/maps')),
+    boards.length ? boardKey(boards,folder) : null,record(folder,[...new Set(inputs)],new Map(),separate)])).digest('hex');
 }
 function receipt(folder,name) {
   return join(folder,'out','pc-sync',name+'.json');

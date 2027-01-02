@@ -1,4 +1,4 @@
-// Only used for offline 3x3 inspection scenes. The actual bake always
+// Only used for offline inspection scenes. The actual bake always
 // consumes the complete source. Never narrow the atlas or the live loader.
 import { TERRAIN_TILE_SIZE as size } from '../../../src/chunk-format.js';
 import { SEOUL_ORIGIN,heroLandmarkExclusion } from '../../../src/districts.js';
@@ -30,14 +30,14 @@ export function projectMaps(world,models,trees,manifest) {
     if (![e.x,e.z,e.r,e.margin,row.x,row.z].every(Number.isFinite) || e.r<0) continue;
     eligible.push({id,e,row});
   }
-  return stem=>{
+  return (stem,reach=2)=>{
     if (!/^-?\d+_-?\d+$/.test(stem)) return;
     const [tx,tz]=stem.split('_').map(Number);
     if (![tx,tz].every(Number.isSafeInteger)) return;
     // One whole extra tile outside the panorama covers neighbouring road
     // and lamp queries. Preserve tangencies, including on negative tiles.
-    const far=(px,pz,r)=>px<(tx-2)*size-r || px>(tx+3)*size+r ||
-      pz<(tz-2)*size-r || pz>(tz+3)*size+r;
+    const far=(px,pz,r)=>px<(tx-reach)*size-r || px>(tx+reach+1)*size+r ||
+      pz<(tz-reach)*size-r || pz>(tz+reach+1)*size+r;
     const remote=new Set();
     for (const {id,e,row} of eligible) {
       if (far(e.x,e.z,e.r+Math.abs(e.margin)) && far(row.x,row.z,0)) remote.add(id);

@@ -10,11 +10,17 @@ import { towerBlock,windowBlock } from './windows.mjs';
 import { riverBlock } from './han-state.mjs';
 import { poolCatalogue,poolSeason } from './pool-catalogue.mjs';
 import { matchBlock } from './match-source.mjs';
+import { windBlock } from './wind-block.mjs';
+import { nightSky } from './night-sky.mjs';
+import { vehicleTintBlock } from './vehicle-tint.mjs';
 import { faceBlock,faceTable } from './faces.mjs';
 import { passerFace } from './passer.mjs';
 import { kit } from './person.mjs';
 import { armJoints,stanceJoints,gestureBlock } from './social-motion.mjs';
 import { handsetTable,satchels } from './handset.mjs';
+import { encodeRig } from './crowd-motion.mjs';
+import { walkBlock } from './walk-clips.mjs';
+import { walkRows,walkTable } from './walk-table.mjs';
 import { writeFade } from '../../../public/npc/gait.js';
 import { encodeFrame,publish } from './protocol.mjs';
 import { toUE } from '../ue-mesh.mjs';
@@ -44,6 +50,11 @@ export function sessionFeatures(mask) {
     (mask&(1<<22)?capabilities.hall:0);
 }
 
+// Offline KXA1 survey bits predate the shared live reader. On the
+// live link use the second word (KXB1 bits 16..21) exclusively.
+export const capabilitiesExt=Object.freeze({sky:16384,meadow:32768,vehicleTint:65536,
+  walks:131072,compact:262144,turbines:524288});
+export const extensionShift=2;
 export const maxResidents=4;
 export function nearBlock(frame) {
   if (!frame.near?.length) return;
@@ -63,7 +74,7 @@ export function nearBlock(frame) {
   return out;
 }
 const rowBytes=48*20*12*2;
-export async function rigTable(session,faces,rigs,tracks) {
+export async function rigTable(session,faces,rigs,tracks,walks) {
   const [{citizenRigs},{encodeMesh}]=await Promise.all([import('./models.mjs'),import('../ue-mesh.mjs')]);
   const head=Buffer.alloc(16),records=[head],names=new Set();
   head.write('KGC1');
@@ -74,19 +85,23 @@ export async function rigTable(session,faces,rigs,tracks) {
         bones.quantScale!==2048 || node.getWorldMatrix().some((v,i)=>v!==Number(i%5===0)))
       throw Error('Unexpected crowd rig');
     names.add(body.id);
-    const mesh=encodeMesh(node,prim),key=Buffer.alloc(40);
+    const mesh=encodeRig(encodeMesh,node,prim,person),key=Buffer.alloc(40);
     key.write(body.id);
     key.writeUInt32LE(mesh.length,32);
     // The last word marks a bag held at the wrist. These people hang theirs
     // on the body, so it stays zero.
     records.push(key,mesh,poses.subarray(index*rowBytes,(index+1)*rowBytes));
+    if (walks && walks.length===index) {
+      try {walks.push(walkRows(body.id,person));}
+      catch (error) {console.warn('기본 보행 유지 / Keeping the source walk',error.message);}
+    }
     if (faces && faces.length===index) {
       try {
         if (bones.boneNames?.[5]!=='Head') throw Error('Unexpected head joint');
         faces.push(passerFace(body.id,person));
         if (rigs && armJoints.every((name,i)=>bones.boneNames[6+i]===name)) {
           const stance=stanceJoints.every((name,i)=>bones.boneNames[i<6?i:i+8]===name);
-          rigs.set(body.id,{...person.motion,stance,pivot:person.pivot});
+          rigs.set(body.id,{...person.socialMotion,stance,pivot:person.pivot});
         }
         if (tracks?.length===index) {
           try { tracks.push(person.faceMotion()); }
@@ -297,10 +312,13 @@ export function yardBlock({player,yards}) {
   return data;
 }
 
-export function withLayers(base,blocks) {
+export function withLayers(base,blocks,flags=0) {
   const list=Object.entries(blocks).filter(([,data])=>data?.length);
   if (!list.length) return base;
-  const limit=11+Number(blocks.PLS1?.length===16)+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
+  const extra=(flags&capabilitiesExt.turbines) && blocks.WND1?.length ? 6 :
+    (flags&(capabilitiesExt.meadow|capabilitiesExt.vehicleTint|capabilitiesExt.walks)) &&
+      (blocks.MEA1?.length || blocks.VTC1?.length || blocks.WLK1?.length) ? 5 : Number(!!blocks.SKY1?.length);
+  const limit=11+extra+Number(blocks.PLS1?.length===16)+Number(blocks.VWR1?.length===4)+Number(!!blocks.YRD1?.length)+
     Number(!!blocks.SHP1?.length)+Number(!!blocks.WBR1?.length)+Number(blocks.HAN1?.length===20 || blocks.HAN2?.length===28)+
     Number(!!blocks.MCH1?.length)+Number(!!blocks.ONS1?.length)+Number(!!blocks.JNT1?.length)+
     Number(blocks.NSL1?.length===12)+Number(!!blocks.HRO1?.length)+Number(!!blocks.NDS1?.length)+
@@ -322,12 +340,13 @@ export function withLayers(base,blocks) {
   return Buffer.concat(parts);
 }
 
-// Reuse immutable source tables between views of one session. Opt in to
-// the additional motion data only when a view can actually use it.
-export async function crowdTables(session,social=false) {
-  const faces=[],rigs=new Map(),tracks=[];
-  const table=await rigTable(session,faces,social?rigs:null,social?tracks:null);
-  return {table,faces,rigs,tracks};
+// Share immutable tables across views, keeping the session and stream
+// flags independent. Old readers can still use the original poses.
+export async function crowdTables(session,social=false,styles=true) {
+  const faces=[],rigs=new Map(),tracks=[],rows=styles?[]:undefined;
+  const table=await rigTable(session,faces,social?rigs:null,social?tracks:null,rows);
+  const walks=rows?.length===table.readUInt32LE(8)?walkTable(session,rows):undefined;
+  return {table,faces,rigs,tracks,walks};
 }
 
 export function seasonBlock(state) {
@@ -356,21 +375,31 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   // request the windbreak rows and sessionFeatures remaps old requests.
   const wantsTrees=()=>!!((advertised&capabilities.viewer) && (advertised&capabilities.windbreaks));
   let enabled=0,advertised=0,next=0,bank,rigs;
+  const catalogue=nightSky();
+  let enabledExt=0,advertisedExt=0;
   async function prepare(shared) {
     enabled|=capabilities.windows|capabilities.atmosphere|capabilities.pavement|capabilities.hall|capabilities.viewer|capabilities.yards|capabilities.transport|capabilities.paint|
       capabilities.activities|capabilities.districts|capabilities.landmarks|capabilities.scene|capabilities.street|capabilities.flight|
       capabilities.pose|capabilities.shops|capabilities.skyline|capabilities.windbreaks|capabilities.river;
+    enabledExt|=capabilitiesExt.sky|capabilitiesExt.meadow|capabilitiesExt.vehicleTint|capabilitiesExt.turbines;
     try {
       const data=shared??await crowdTables(session,social);
-      const {table,faces,tracks}=data;
+      const {table,faces,tracks,walks}=data;
       if (table.readUInt32LE(4)!==session) throw Error('Crowd session mismatch');
       rigs=social?data.rigs:null;
       publish(join(folder,'Citizens.kgc'),table);
       enabled|=capabilities.gait;
+      if (walks && walks.readUInt32LE(4)===session) {
+        try {
+          publish(join(folder,'Walks.kgw'),walks);
+          enabledExt|=capabilitiesExt.walks;
+        } catch (error) { console.warn('기본 보행 유지 / Keeping the source walk',error.message); }
+      }
       if (faces.length===table.readUInt32LE(8)) {
         try {
           publish(join(folder,'Faces.kgf'),faceTable(session,faces));
           enabled|=capabilities.faces|capabilities.near;
+          enabledExt|=capabilitiesExt.compact;
           if (rigs?.size===faces.length) {
             bank=(await kit()).bank;
             enabled|=capabilities.social;
@@ -416,17 +445,18 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
   function write(frame,serial,readFit) {
     const base=encodeFrame(frame,session,serial);
     if (!enabled) return base;
-    if (!advertised && now()>=next) {
+    if (!advertised && !advertisedExt && now()>=next) {
       next=now()+250;
       try {
         if (statSync(ready).size===12) {
           const ack=readFileSync(ready);
-          if (ack.length===12 && ack.toString('latin1',0,4)==='KXA1' && ack.readUInt32LE(4)===session)
-            advertised=(sessionFeatures(ack.readUInt32LE(8))&enabled)>>>0;
-          if (advertised && statSync(extension,{throwIfNoEntry:false})?.size===12) {
+          const valid=ack.length===12 && ack.toString('latin1',0,4)==='KXA1' && ack.readUInt32LE(4)===session;
+          if (valid) advertised=(sessionFeatures(ack.readUInt32LE(8))&enabled)>>>0;
+          if (valid && statSync(extension,{throwIfNoEntry:false})?.size===12) {
             const extra=readFileSync(extension);
             if (extra.length===12 && extra.toString('latin1',0,4)==='KXB1' && extra.readUInt32LE(4)===session) {
               const features=extra.readUInt32LE(8);
+              advertisedExt=(features>>>extensionShift)&enabledExt;
               sports=!!((advertised&capabilities.scene) && (features&1));
               supporters=sports && !!(features&2);
               badges=sports && !!(features&32);
@@ -451,9 +481,10 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
         }
       } catch (e) {if (!['ENOENT','EBUSY','EPERM','EACCES'].includes(e.code)) throw e;}
     }
-    if (!advertised) return base;
+    if (!advertised && !advertisedExt) return base;
     const blocks={};
     if ((advertised&capabilities.gait) && frame.gait?.length && frame.actors.length) blocks.GAI1=gaitBlock(frame);
+    if ((advertisedExt&capabilitiesExt.walks) && blocks.GAI1) blocks.WLK1=walkBlock(frame);
     if ((advertised&capabilities.faces) && blocks.GAI1 && !frame.player.inside) blocks.FAC1=faceBlock(frame);
     if ((advertised&capabilities.near) && blocks.FAC1) blocks.NAR1=nearBlock(frame);
     if ((advertised&capabilities.social) && blocks.FAC1 && frame.gestures) {
@@ -526,13 +557,17 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     if (outside && (advertised&capabilities.shops) && frame.player.mode!=='fly') blocks.SHP1=stores(frame.shops);
     if (outside && wantsTrees() && frame.player.mode!=='fly') blocks.WBR1=trees(frame.windbreaks);
     if ((advertised&capabilities.transport) && outside) blocks.MOV1=frame.transport;
+    if (outside && (advertisedExt&capabilitiesExt.sky) && !blocks.AST1) blocks.SKY1=catalogue(frame);
+    if (outside && (advertisedExt&capabilitiesExt.turbines)) blocks.WND1=windBlock(frame);
     if ((advertised&capabilities.paint) && blocks.MOV1) blocks.MPT1=frame.paint;
     if ((advertised&capabilities.activities) && outside) blocks.ACT1=frame.activities;
     if ((advertised&capabilities.street) && outside) blocks.STR1=frame.street;
     if (onsong && outside) blocks.ONS1=frame.onsong;
     if (seasons && outside) blocks.NDS1=seasonBlock(frame.seasons);
     if (blocks.STR1 && (advertised&capabilities.scene)) blocks.SGN1=frame.labels;
-    return withLayers(base,blocks);
+    if ((advertisedExt&capabilitiesExt.meadow) && outside) blocks.MEA1=frame.meadow;
+    if (advertisedExt&capabilitiesExt.vehicleTint) blocks.VTC1=vehicleTintBlock(frame);
+    return withLayers(base,blocks,advertisedExt);
   }
   const required=capabilities.gait|capabilities.faces|capabilities.near;
   return {prepare,write,get canFit(){return (advertised&required)===required;},
@@ -540,7 +575,10 @@ export function frameWriter(folder,session,now=()=>performance.now(),social=fals
     get screen(){return !!(advertised&capabilities.screen && advertised&capabilities.handsets && advertised&capabilities.social);},
     get bags(){return !!(advertised&capabilities.bags && advertised&capabilities.social);},
     get stance(){return !!(advertised&capabilities.stance && advertised&capabilities.social);},
+    get walks(){return !!(advertisedExt&capabilitiesExt.walks);},
+    get compact(){return !!(advertisedExt&capabilitiesExt.compact);},
     get transport(){return !!(advertised&capabilities.transport);},
+    get meadow(){return !!(advertisedExt&capabilitiesExt.meadow);},
     get street(){return !!(advertised&capabilities.street);},
     get shops(){return !!(advertised&capabilities.shops);},
     get windbreaks(){return wantsTrees();},

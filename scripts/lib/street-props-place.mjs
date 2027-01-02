@@ -8,7 +8,7 @@ import { stairEntryFits } from './entry-fit.mjs';
 import { totemFits } from './totem-fit.mjs';
 import { assetUrl, pointInPoly, coverAt as streamerCoverAt } from '../../src/streamer.js';
 import { loadGlbGeometries } from '../../src/glb-lite.js';
-import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../../src/districts.js';
+import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex } from '../../src/districts.js';
 const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, round: Mround, sin: Msin, cos: Mcos, atan2: Matan2 } = Math; // [BLDG-A36b*A39 atan2 추가] Math 별칭(같은 내장 함수,상수, 출력 동일, gzip 절감)
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -31,7 +31,7 @@ const inRect = (P, cx, cz, ux, uz, hx, hz, edge) => {
 export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSpec, coverAt = streamerCoverAt, cap = 200, bk0 = [] }) {
   const { lat, lon, kx, kz } = manifest.origin;
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
-  const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
+  const inLm = heroExclusionIndex(SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ)));
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
   const subXY = [], streams = [], gInfo = []; // 안내표지판 글자는 런타임(bake 갠트리 행에서 gInfo)
 
@@ -131,7 +131,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     const sg = []; // 실제 상호 간판(1~2층) 자리 [x, z, 반폭]
     for (const g of streamer.root?.children || []) for (const c of g.children) c.userData.spots && sg.push(c.userData.spots);
     const rd = (x, z, s) => segD(x, z, s.ax, s.az, s.bx, s.bz) - s.w * .5;
-    const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zones.some(p => pointInPoly(x, z, p));
+    const blk = (x, z, r = 8) => inLm(x, z, r) || zones.some(p => pointInPoly(x, z, p));
     const allSegs = streamer.roadSegsAround?.(px, pz, 460, 5) || [];
     // 방향별 차도 짝: 새 OSM 도로망(221fe97e)은 간선(c<=3)을 방향별 일방 차도 둘로 나눠(폭 7~14m) 옛 합친 폭 문턱(>=14,16m)이 도로변 소품을 끊음.
     //   같은 등급,반대 방향(cos < -.94) 나란한 차도가 분리대 틈 -1.5~14m 안에 있으면 짝, 실데이터(청크 1/7 표본) c1 짝 69km 중 같은 방향은 5km뿐.

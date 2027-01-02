@@ -319,6 +319,27 @@ try {
     symlinkSync(fixture('index.html'),fixture(hero));
     assert.throws(scan,/linked/);
   }
+  // Classifying a key for a disposable trace must never enable save transfer.
+  const deviceOnly={
+    device:['koop.run.last','koop.sw.off','koop.sw.try'],
+    interface:['koopMessages'],
+    localplay:['koop.sites','seoulworld-rpg.ci.bowl',
+      'seoulworld-rpg.haebangchon.v1','seoulworld-rpg.places.v1','seoulworld-rpg.seongsu-shoes.v1']
+  };
+  write('data/streamer-shaders.json',{ui:{npc:{id:['seoulsim.nim.key']}}});
+  for (const name of ['npc/templates','avatar-meta','quests-catalog']) write('data/'+name+'.json',{});
+  const names=Object.values(deviceOnly).flat();
+  writeFileSync(fixture('src/main.js'),[...names,'koop.future'].map(k=>'localStorage.getItem('+JSON.stringify(k)+');').join('\n'));
+  const inventory=storageIndex(testFolder,['src/main.js']);
+  for (const [owner,keys] of Object.entries(deviceOnly)) for (const key of keys) {
+    assert.ok(reviewed.includes(key) && !slotKeys.includes(key),key);
+    assert.equal(inventory.rows.find(r=>r.key===key)?.owner,owner,key);
+  }
+  assert.equal(inventory.total.device,deviceOnly.device.length+deviceOnly.interface.length);
+  assert.equal(inventory.total.localplay,deviceOnly.localplay.length);
+  assert.equal(inventory.rows.find(r=>r.key==='seoulworld-rpg.er-debt.v1')?.owner,'citizen');
+  assert.ok(slotKeys.includes('seoulworld-rpg.er-debt.v1'));
+  assert.deepEqual(inventory.rows.filter(r=>r.owner==='review').map(r=>r.key),['koop.future']);
 } finally {rmSync(testFolder,{force:true,recursive:true});}
 console.log('[PASS] Model removal, same-size routine changes, late requests and older source inventories');
 const usage={rows:[],computed:[{file:'public/menu.js',unresolved:1}]};

@@ -11,8 +11,8 @@ import { capabilities,withLayers } from './layers.mjs';
 import { encodeFrame,publish } from './protocol.mjs';
 import { windowBlock } from './windows.mjs';
 import { districtSheets } from './district-paint.mjs';
-import { PHONE,QUEST } from '../life-state.mjs';
 import { SPEND } from '../../../public/lib/spend-log.js';
+import { PHONE,QUEST } from '../life-state.mjs';
 
 const scenes=['station','outdoorRink','skatePark','electronicsHall','mansuFountainPark','okryugwan',
   'hamhungCorner','hamhungRail','pohangPlaza','hyesanStation','janggunPeak','walkway','songgyungwan','sinuiju'];
@@ -131,6 +131,7 @@ async function departure(page) {
   const read=()=>page.evaluate(snapshot,{...SPEND,phone:PHONE,quest:QUEST});
   const {rewards,...start}=await read();
   assert.equal(rewards.saved,start.won,'Saved balance before departure');
+  assert.equal(new Set(rewards.paid).size,rewards.paid.length,'Each phone award pays once');
   const pending=ach.filter(([id,,,,key,target])=>key==='gu' &&
     rewards.visitedDistricts>=target && !rewards.paid.includes(id));
   if (!pending.length) return start;

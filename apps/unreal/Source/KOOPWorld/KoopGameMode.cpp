@@ -15,8 +15,11 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -124,6 +127,14 @@ struct FKoopRealtimeView
 
 namespace
 {
+TAutoConsoleVariable<float> ClearCoverage(TEXT("r.KOOP.ClearCoverage"),.022f,
+    TEXT("Volumetric cloud coverage at the clear end of the original weather curve."));
+TAutoConsoleVariable<float> ClearDensity(TEXT("r.KOOP.ClearDensity"),.065f,
+    TEXT("Volumetric cloud density for fair weather. Storm density is independent."));
+TAutoConsoleVariable<float> ClearSkylight(TEXT("r.KOOP.ClearSkylight"),1.25f,
+    TEXT("Daylight sky capture intensity in the cinematic exterior."));
+TAutoConsoleVariable<int32> LowSunLighting(TEXT("r.KOOP.LowSunLight"),1,
+    TEXT("Keep direct sunlight until the original morning / evening solar cut-off."));
 using FKoopJson = TSharedPtr<FJsonObject>;
 const FVector LampOrigin(-50000, 36000, 220000);
 const FString AssetRoot(TEXT("/Game/KOOP/Generated/V4/"));
@@ -270,6 +281,18 @@ void AKoopController::BeginPlay()
 {
     Super::BeginPlay();
     if (!IsLocalController()) return;
+#if PLATFORM_MAC && !WITH_EDITOR && !UE_BUILD_SHIPPING
+    // On first launch macOS provisions the signed game's private container.
+    // Wait for PostEngineInit before leaving, so PCG can unregister safely.
+    const TCHAR* InitCmd=FCommandLine::Get();
+    if (FParse::Param(InitCmd,TEXT("KoopInitSession")) && FParse::Param(InitCmd,TEXT("NullRHI")) &&
+        FParse::Param(InitCmd,TEXT("unattended")) && !FParse::Param(InitCmd,TEXT("KoopLink")))
+    {
+        UE_LOG(LogTemp,Display,TEXT("KOOP_MAC_SESSION_READY"));
+        FPlatformMisc::RequestExitWithStatus(false,0);
+        return;
+    }
+#endif
     SetActorHiddenInGame(false);
     const bool bRealtime=FParse::Param(FCommandLine::Get(),TEXT("KoopRealtime"));
     bCinematic = bRealtime || FParse::Param(FCommandLine::Get(), TEXT("KoopCinematic"));
@@ -321,7 +344,9 @@ bool AKoopController::LoadWorld()
     for (const auto& V : Document->GetArrayField(TEXT("days")))
         if (!ValidDay(V->AsObject())) return false;
     const auto Layout = Document->GetObjectField(TEXT("layout"));
-    for (const auto* Field : { TEXT("instances"), TEXT("trees") })
+    for (const auto* Field : { TEXT("instances"), TEXT("trees"), TEXT("banks") })
+    {
+        if (FCString::Strcmp(Field,TEXT("banks"))==0 && !Layout->HasTypedField<EJson::Array>(Field)) continue;
         for (const auto& Value : Layout->GetArrayField(Field))
         {
             const auto Row = Value->AsObject();
@@ -330,6 +355,7 @@ bool AKoopController::LoadWorld()
                 VectorField(Row, TEXT("location")), VectorField(Row, TEXT("scale")));
             ++PlacedCount;
         }
+    }
 #if !UE_BUILD_SHIPPING
     // Set by the local launcher, never by downloaded assets, URLs or save data.
     LocalRuntime = FPlatformMisc::GetEnvironmentVariable(TEXT("KOOP_NODE"));
@@ -349,6 +375,9 @@ bool AKoopController::DrawGroups(bool bModelsOnly)
         if (Group->GetStringField(TEXT("id")) == TEXT("context") && !bContext) continue;
         if (bModelsOnly && Group->GetStringField(TEXT("category")) == TEXT("map")) continue;
         const FString ID = Group->GetStringField(TEXT("id"));
+        if (ID==TEXT("banks") && (Placements.Contains(TEXT("nature/gravel")) ||
+            Placements.Contains(TEXT("nature/silvergrass")) || Placements.Contains(TEXT("nature/sedge"))))
+            continue;
         if ((Placements.Contains(ID) || Group->GetStringField(TEXT("category")) == TEXT("map")) &&
             !DrawGroup(Group)) return false;
         if ((ID == Document->GetStringField(TEXT("light")) || ID == Document->GetStringField(TEXT("entrance"))) &&
@@ -417,8 +446,8 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
         {
             // These shapes have no static world transform. The live
             // viewer supplies one when the browser shows the object.
-            const int32 Slot=bAuthored ? 0 : KoopSurfaces::YardSlot(*Parts[I]->AsObject());
-            if (Slot>0 && Slot<=4) continue;
+            const int32 YardSlot=bAuthored ? 0 : KoopSurfaces::YardSlot(*Parts[I]->AsObject());
+            if (YardSlot>0 && YardSlot<=4) continue;
             auto* Batch = NewObject<UInstancedStaticMeshComponent>(this);
             Batch->SetMobility(EComponentMobility::Movable);
             Batch->SetStaticMesh(Meshes[I]);
@@ -471,7 +500,7 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                         FLinearColor(float(Anchor.X*.001),float(Anchor.Z*.001),0.f));
                     if (bCinematic) Mat->SetScalarParameterValue(TEXT("RoadDetail"), 1.f);
                 }
-                if (Slot==6 || (Part->HasField(TEXT("surveyPaint")) && Part->HasField(TEXT("alpha"))))
+                if (YardSlot==6 || (Part->HasField(TEXT("surveyPaint")) && Part->HasField(TEXT("alpha"))))
                     Batch->SetCastShadow(false);
                 if (KoopSurfaces::PaperKind(*Part))
                 {
@@ -508,6 +537,12 @@ bool AKoopController::DrawGroup(const FKoopJson& Group, bool bShowcase)
                 }
                 Dynamic.Add(Mat);
             }
+            if (ID.StartsWith(TEXT("nature/")))
+            {
+                Batch->ComponentTags.Add(TEXT("Banks"));
+                KoopSurfaces::BankDistances(Batch,ID);
+            }
+            else KoopSurfaces::FurnitureDistances(Batch,ID);
             if (Model) Batch->SetRemoveSwap();
             Batch->RegisterComponent();
             if (Model) Model->Batches[Level].Emplace(Batch);
@@ -594,35 +629,199 @@ void AKoopController::ToggleModels()
 
 void AKoopController::SetupLighting()
 {
+    const bool bClouds=bCinematic && !FParse::Param(FCommandLine::Get(),TEXT("KoopClearSky"));
     Sun = NewObject<UDirectionalLightComponent>(this);
     Sun->SetMobility(EComponentMobility::Movable);
     Sun->SetAtmosphereSunLight(true);
+    Sun->SetForwardShadingPriority(1);
     Sun->SetCastShadows(true);
+    Sun->ContactShadowLengthInWS = true;
+    Sun->ContactShadowLength = 28.f;
+    Sun->bCastCloudShadows=bClouds;
+    Sun->CloudShadowStrength=.47f;
+    Sun->CloudShadowOnSurfaceStrength=.58f;
     Sun->RegisterComponent();
     Moon = NewObject<UDirectionalLightComponent>(this);
     Moon->SetMobility(EComponentMobility::Movable);
     Moon->SetAtmosphereSunLight(true);
     Moon->SetAtmosphereSunLightIndex(1);
+    Moon->SetIntensity(0.f);
     Moon->SetCastShadows(bCinematic);
     Moon->SetLightColor(FLinearColor(.57f, .69f, 1.f));
     Moon->RegisterComponent();
+    // A real-time capture of a moonless atmosphere is almost black. Use
+    // soft, unshadowed bounce in addition to the measured moon direction.
+    SkyFill=NewObject<UDirectionalLightComponent>(this);
+    SkyFill->SetMobility(EComponentMobility::Movable);
+    SkyFill->SetAtmosphereSunLight(false);
+    SkyFill->SetCastShadows(false);
+    SkyFill->SetIntensity(0.f);
+    SkyFill->SetWorldRotation(FRotator(-56.,57.,0.));
+    SkyFill->SetVolumetricScatteringIntensity(.14f);
+    SkyFill->RegisterComponent();
+    const FString Name=TEXT("M_V4_nightSky_Both")+KoopSurfaces::Suffix();
+    auto* DomeBase=LoadObject<UMaterialInterface>(nullptr,*(AssetRoot+Name+TEXT(".")+Name),nullptr,LOAD_NoWarn);
+    auto* Sphere=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Sphere.Sphere"),nullptr,LOAD_NoWarn);
+    if (Sphere && DomeBase)
+    {
+        NightMaterial=UMaterialInstanceDynamic::Create(DomeBase,this);
+        NightDome=NewObject<UStaticMeshComponent>(this);
+        NightDome->SetMobility(EComponentMobility::Movable);
+        NightDome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        NightDome->SetCanEverAffectNavigation(false);
+        NightDome->SetCastShadow(false);
+        NightDome->SetAffectDistanceFieldLighting(false);
+        NightDome->SetVisibleInRayTracing(false);
+        NightDome->SetStaticMesh(Sphere);
+        NightDome->SetMaterial(0,NightMaterial);
+        NightDome->SetWorldScale3D(FVector(80000.));
+        NightDome->SetVisibility(false);
+        NightDome->RegisterComponent();
+    }
     Atmosphere = NewObject<USkyAtmosphereComponent>(this);
     Atmosphere->SetMobility(EComponentMobility::Movable);
     Atmosphere->RegisterComponent();
+    if (bClouds)
+    {
+        // Use the engine's sky asset when the platform has it. A reduced
+        // installation can still show the astronomical sky and local fog.
+        auto* Parent=LoadObject<UMaterialInterface>(nullptr,
+            TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"),
+            nullptr,LOAD_NoWarn);
+        if (Parent) CloudLayer=UMaterialInstanceDynamic::Create(Parent,this);
+        if (CloudLayer)
+        {
+            Clouds=NewObject<UVolumetricCloudComponent>(this);
+            Clouds->SetMobility(EComponentMobility::Movable);
+            Clouds->SetMaterial(CloudLayer);
+            Clouds->SetLayerBottomAltitude(1.7f);
+            Clouds->SetLayerHeight(4.2f);
+            Clouds->SetTracingMaxDistance(65.f);
+            Clouds->SetViewSampleCountScale(.66f);
+            Clouds->SetReflectionViewSampleCountScale(.26f);
+            Clouds->SetShadowViewSampleCountScale(.38f);
+            Clouds->SetShadowReflectionViewSampleCountScale(.18f);
+            Clouds->RegisterComponent();
+            UE_LOG(LogTemp,Display,TEXT("KOOP_SKY VolumetricCloud layer enabled"));
+        }
+    }
     Sky = NewObject<USkyLightComponent>(this);
     Sky->SetMobility(EComponentMobility::Movable);
     Sky->SetRealTimeCapture(true);
+    Sky->SetLowerHemisphereColor(FLinearColor(.032f,.034f,.042f));
     Sky->RegisterComponent();
     Haze = NewObject<UExponentialHeightFogComponent>(this);
     Haze->SetMobility(EComponentMobility::Movable);
     Haze->SetFogDensity(.014f);
     Haze->SetVolumetricFog(bCinematic);
+    Haze->SetStartDistance(1200.f);
+    Haze->SetFogHeightFalloff(.32f);
+    Haze->SetDirectionalInscatteringExponent(12.f);
+    Haze->SetVolumetricFogScatteringDistribution(.48f);
     Haze->RegisterComponent();
+
+    Exterior = NewObject<UPostProcessComponent>(this);
+    Exterior->bUnbound = true;
+    auto& Grade = Exterior->Settings;
+    Grade.bOverride_AutoExposureBias = true;
+    Grade.bOverride_BloomIntensity = true;
+    Grade.bOverride_BloomThreshold = true;
+    Grade.BloomThreshold = 1.1f;
+    Grade.bOverride_LensFlareIntensity = true;
+    Grade.LensFlareIntensity = 0.f;
+    Grade.bOverride_VignetteIntensity = true;
+    Grade.VignetteIntensity = .24f;
+    Grade.bOverride_AmbientOcclusionIntensity = true;
+    Grade.AmbientOcclusionIntensity = .83f;
+    Grade.bOverride_ColorSaturation = true;
+    Grade.ColorSaturation = FVector4(1.f,1.f,1.f,.96f);
+    Grade.bOverride_ColorContrast = true;
+    Grade.ColorContrast = FVector4(1.f,1.f,1.f,1.035f);
+    Exterior->RegisterComponent();
+}
+
+// Match the inspection and linked cameras. Solar elevation drives exposure
+// so a bright sign entering the frame cannot darken the whole street.
+void AKoopController::UpdateExterior(float Altitude,float Cloud,float Dust,bool bOutside,float Phase,float CityGlow)
+{
+    // Water, fog and translucent materials share one directional light.
+    // Resolve twilight after both the live and replay paths set intensity.
+    const int32 LunarPriority=Moon->Intensity>Sun->Intensity ? 2 : 0;
+    if (Moon->ForwardShadingPriority!=LunarPriority)
+        Moon->SetForwardShadingPriority(LunarPriority);
+    Exterior->BlendWeight = bOutside ? 1.f : 0.f;
+    if (Clouds && Clouds->IsVisible()!=bOutside) Clouds->SetVisibility(bOutside);
+    if (CloudLayer)
+    {
+        // A little cloud in the simulation already produces an opaque
+        // ceiling with the engine volume's linear density response.
+        const float Volume=FMath::Square(FMath::Clamp(Cloud,0.f,1.f));
+        const float Coverage=FMath::Lerp(FMath::Clamp(ClearCoverage.GetValueOnGameThread(),0.f,.85f),.85f,Volume);
+        const float Density=FMath::Lerp(FMath::Clamp(ClearDensity.GetValueOnGameThread(),0.f,1.2f),1.2f,Volume);
+        if (!FMath::IsNearlyEqual(LastCloudCover,Coverage,.002f) ||
+            !FMath::IsNearlyEqual(LastCloudDensity,Density,.002f))
+        {
+            LastCloudCover=Coverage;
+            LastCloudDensity=Density;
+            CloudLayer->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"),Coverage);
+            CloudLayer->SetScalarParameterValue(TEXT("Cloud_GlobalDensity"),Density);
+        }
+    }
+    const float Daylight = FMath::SmoothStep(-6.f, 10.f, Altitude);
+    const float Clear = 1.f - Cloud;
+    const float LowSun = Daylight * (1.f-FMath::SmoothStep(3.f,24.f,Altitude)) * Clear;
+    const float Darkness=1.f-FMath::SmoothStep(-13.f,-.8f,Altitude);
+    const float Ambient=FMath::Lerp(.112f,.275f,CityGlow)+Cloud*.053f*CityGlow;
+    SkyFill->SetLightColor(FLinearColor::LerpUsingHSV(FLinearColor(.38f,.56f,1.f),
+        FLinearColor(.71f,.77f,1.f),CityGlow));
+    SkyFill->SetIntensity(bOutside ? (1.f-Daylight)*Ambient : 0.f);
+    if (NightDome)
+    {
+        const bool bShow=bOutside && Darkness>.0001f;
+        NightDome->SetVisibility(bShow);
+        if (bShow)
+        {
+            const auto Direction=[](const UDirectionalLightComponent* Light)
+            {
+                const FVector D=-Light->GetForwardVector();
+                return FLinearColor(D.X,D.Y,D.Z);
+            };
+            NightMaterial->SetVectorParameterValue(TEXT("SunRay"),Direction(Sun));
+            NightMaterial->SetVectorParameterValue(TEXT("MoonRay"),Direction(Moon));
+            NightMaterial->SetVectorParameterValue(TEXT("SkyState"),FLinearColor(Phase,Dust,Cloud));
+            NightMaterial->SetScalarParameterValue(TEXT("City"),CityGlow);
+            NightMaterial->SetScalarParameterValue(TEXT("Darkness"),Darkness);
+        }
+    }
+    Exterior->Settings.AutoExposureBias = FMath::Lerp(1.57f-.32f*CityGlow,-.13f+.54f*Cloud,Daylight) + .51f*LowSun;
+    Exterior->Settings.BloomIntensity = FMath::Lerp(.31f,.18f,Daylight);
+    Exterior->Settings.ColorContrast=FVector4(1.,1.,1.,.93+.105*Daylight);
+    Exterior->Settings.VignetteIntensity=.15f+.09f*Daylight;
+    Sun->SetLightSourceAngle(.535f + 2.4f*Cloud);
+    const FLinearColor Air = FLinearColor(.34f,.50f,.73f) * (1.f-Dust) + FLinearColor(.72f,.56f,.35f)*Dust;
+    Haze->SetFogInscatteringColor(Air * (.044f+.035f*CityGlow+.52f*Daylight));
+    Haze->SetDirectionalInscatteringColor(FLinearColor(1.f,.52f,.24f)*(.52f*LowSun));
 }
 
 FKoopJson AKoopController::Sequence() const
 {
     return Day == 2 ? CustomDay : Document->GetArrayField(TEXT("days"))[Day]->AsObject();
+}
+
+float AKoopController::DirectLight(float Altitude) const
+{
+    if (!bCinematic || !LowSunLighting.GetValueOnGameThread())
+        return 8.f*FMath::SmoothStep(-2.f,12.f,Altitude);
+    // src/environment.js keeps the key through golden hour and fades
+    // it near the horizon. Keep the old noon calibration of this scene.
+    return 8.f*FMath::SmoothStep(-.8f,2.f,Altitude)*
+        (.60f+.40f*FMath::SmoothStep(-1.f,7.f,Altitude));
+}
+
+float AKoopController::SkyLightLevel(float Daylight,float Cloud) const
+{
+    const float Level=bCinematic ? FMath::Clamp(ClearSkylight.GetValueOnGameThread(),.45f,2.f) : .95f;
+    return FMath::Lerp(.74f,FMath::Lerp(Level,.95f,Cloud),Daylight);
 }
 
 FLinearColor AKoopController::AimSun(const FRotator& Rotation, float Intensity, bool bTurn)
@@ -648,13 +847,14 @@ void AKoopController::TimeChange()
     // The light ray travels away from the source. Engine X is true north.
     const auto Ray = AimSun(bStudio ? FRotator(-34., -25., 0.) :
         FRotator(-Altitude, Solar->GetNumberField(TEXT("az")) + 180., 0.),
-        bStudio ? 7.f : 8.f * FMath::SmoothStep(-2.f, 12.f, Altitude));
+        bStudio ? 7.f : DirectLight(Altitude));
     Moon->SetWorldRotation(FRotator(-MoonHeight, Lunar->GetNumberField(TEXT("az")) + 180., 0.));
     // Artist exposure for the preview, separate from astronomical directions.
     Sun->SetLightColor(FLinearColor::LerpUsingHSV(
         FLinearColor(1.f, .42f, .18f), FLinearColor(1.f, .93f, .78f), FMath::SmoothStep(0.f, 15.f, Altitude)));
     Moon->SetIntensity(bStudio ? 0.f : .45f * Phase * (1.f - Light) * FMath::SmoothStep(0.f, 12.f, MoonHeight));
-    Sky->SetIntensity(FMath::Lerp(.14f, .95f, Light));
+    Sky->SetIntensity(bStudio ? FMath::Lerp(.74f,.95f,Light) : SkyLightLevel(Light,0.f));
+    UpdateExterior(Altitude,0.f,0.f,!bStudio,Phase,.92f);
     for (const auto& Mat : Dynamic)
     {
         Mat->SetScalarParameterValue(TEXT("Night"), 1.f - Light);
@@ -876,6 +1076,7 @@ void AKoopController::PlayerTick(float DeltaSeconds)
         const auto* Client=GetWorld()->GetGameViewport();
         TickRealtime(Client && Client->Viewport && Client->Viewport->HasFocus(),Percent,GPU);
     }
+    if (NightDome && NightDome->IsVisible() && GetPawn()) NightDome->SetWorldLocation(GetPawn()->GetActorLocation());
     // ExecCmds and device profiles can override one another during startup.
     // Report the viewport and applied values once, after the first frames.
     if (bCinematic && PresentationFrames < 12 && ++PresentationFrames == 12)
@@ -888,6 +1089,12 @@ void AKoopController::PlayerTick(float DeltaSeconds)
              TEXT("sg.PostProcessQuality"),TEXT("sg.TextureQuality"),TEXT("sg.EffectsQuality"),
              TEXT("sg.FoliageQuality"),TEXT("sg.ShadingQuality"),TEXT("r.MaxAnisotropy"),
              TEXT("r.Nanite.MaxPixelsPerEdge"),TEXT("r.DynamicRes.OperationMode"),
+             TEXT("r.VolumetricFog"),TEXT("r.Shadow.Virtual.NonNanite.IncludeInCoarsePages"),
+             TEXT("r.Lumen.ScreenProbeGather.DownsampleFactor"),TEXT("r.VolumetricRenderTarget.Mode"),
+             TEXT("r.VolumetricCloud.ShadowMap.MaxResolution"),TEXT("r.VolumetricCloud.ShadowMap.RaySampleMaxCount"),
+             TEXT("r.VolumetricCloud.ShadowMap.TemporalFiltering.NewFrameWeight"),TEXT("r.Tonemapper.Sharpen"),
+             TEXT("r.KOOP.ClearCoverage"),TEXT("r.KOOP.ClearDensity"),TEXT("r.KOOP.ClearSkylight"),
+             TEXT("r.KOOP.LowSunLight"),TEXT("r.KOOP.SkyOcclusion"),TEXT("r.KOOP.GeometryGroups"),
              TEXT("r.ScreenPercentage"),TEXT("r.VSync"),TEXT("t.MaxFPS")})
             if (auto* Var = IConsoleManager::Get().FindConsoleVariable(Name))
                 UE_LOG(LogTemp,Display,TEXT("KOOP_CVAR %s=%.6f"),Name,Var->GetFloat());

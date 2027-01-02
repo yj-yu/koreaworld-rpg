@@ -56,6 +56,21 @@ const quad=(d,x0,x1,y0,y1,b=0)=>({
   console.log('[PASS] Han path splits, band tint and one-way tags survive the road conversion');
 }
 
+// A surveyed strip may extend past a plain row with no track. Metres must
+// survive colour quantisation and smoothly reach zero at that row.
+for (const regional of [false,true]) {
+  const walk=quad(1,0,3.5,0,14);
+  const data=[[.4,8,0],[.4,8,0],[.4,8.7,2.25],[.4,8.7,2.25]];
+  walk.col.set(data.flat());
+  const original=walk.col.slice(), {tags,color,uv}=streetChannels(walk,regional);
+  assert.deepEqual(walk.col,original);
+  assert.deepEqual(uv,walk.uv);
+  for (let i=0;i<4;i++) {
+    assert.ok(Math.abs(tags[2*i+1]-data[i][1])<1e-5);
+    assert.ok(Math.abs((tags[2*i]-1)*64-data[i][2])<1e-5);
+    assert.ok(Math.abs(color[(regional?4:3)*i+1]-.3619)<1e-5);
+  }
+}
 function area(part) {
   const {pos,idx}=part;
   let sum=0;

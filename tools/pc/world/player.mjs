@@ -10,7 +10,6 @@ import { ACTIVE } from '../life-state.mjs';
 // Full sessions with shops and menus still use link.mjs.
 import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -23,14 +22,14 @@ import { walks,startWalk } from './palace-walk.mjs';
 import { places } from './visits.mjs';
 import { landmarks } from './landmarks.mjs';
 import { locate } from './terrain.mjs';
-import { launchUnreal,unrealClient,viewBudget } from './unreal-client.mjs';
+import { launchUnreal,sessionRoot,unrealClient,viewBudget } from './unreal-client.mjs';
 
 // The local inspection renderer consumes the same KWF4 frames and KWI2
 // controls as Unreal. Never run a second player, city or save writer.
 export function previewClient({godot,editor,client,graphics,base},folder=fileURLToPath(new URL('../../../',import.meta.url))) {
   if (!godot) return;
   if (editor!==undefined || client!==undefined || graphics!==undefined)
-    throw Error('Choose --godot or Unreal, cinematic graphics require Unreal');
+    throw Error('Choose --godot or Unreal, graphics presets require Unreal');
   const pack=join(folder,'out/pc-ue/Unreal');
   if (!existsSync(join(pack,'World.json')))
     throw Error('Prepare the shared models first: npm run pc:sync -- --target unreal');
@@ -58,6 +57,13 @@ export function origin({place,lat,lon}) {
     throw Error('Unknown place');
   }
   return {x:site.x,z:site.z,street:true,faceLandmark:true};
+}
+
+// A disconnected atlas camera and an unsaved drive wear the same preset.
+export function travelClothes(utcMs,look) {
+  const month=new Date(utcMs+9*36e5).getUTCMonth()+1;
+  const {label,...outfit}=collection[Number(look??(month>=5 && month<=9?2:0))];
+  return outfit;
 }
 
 export async function drive(argv=process.argv.slice(2)) {
@@ -104,7 +110,7 @@ export async function drive(argv=process.argv.slice(2)) {
   const plan=regionPlan(budget);
   console.log('PC 정밀도 / Simulation',budget.name,'지역 작업자 상한 / Region workers',plan.workers);
   const args={...spawnAt,weather,city:!values.empty,quality:budget.name};
-  const folder=mkdtempSync(join(tmpdir(),'KO-OP-Drive-')), regions=join(folder,'Regions');
+  const folder=mkdtempSync(join(sessionRoot(target),'KO-OP-Drive-')), regions=join(folder,'Regions');
   let session,client,queue,channel,fault,lastBuild,done=false;
   function stop() { done=true; }
   function fail(error) { fault=error;stop(); }
@@ -133,10 +139,15 @@ export async function drive(argv=process.argv.slice(2)) {
     if (!preview) {
       if (budget.level>0 && !values.empty) await channel.layers.prepare();
       const outfits=session.outfits=dresser(folder,channel.session,budget.name);
-      const month=new Date(spawnAt.utcMs+9*36e5).getUTCMonth()+1;
-      const {label,...outfit}=collection[Number(values.look??(month>=5 && month<=9?2:0))];
+      const outfit=travelClothes(spawnAt.utcMs,values.look);
       const rows=save?.rows;
       outfits.set(args.body?.profile??outfit,sculpt??facialEdits(rows)[rows?.[ACTIVE]??'me']);
+      if (!values.empty && ['full','ultra'].includes(budget.name)) {
+        try {
+          const {nativeCloseups}=await import('./native-nearby.mjs');
+          session.nearby=nativeCloseups(globalThis.__game,folder,channel.session,budget.name);
+        } catch { console.warn('기본 보행자 유지 / Keeping the source walkers'); }
+      }
     }
     const frame=session.frame();
     const centre=frame.tile.join('_');
@@ -178,7 +189,7 @@ export async function drive(argv=process.argv.slice(2)) {
     process.removeListener('SIGTERM',stop);
     if (client?.exitCode===null && client.signalCode===null) client.kill();
     await channel?.release();
-    await Promise.all([session?.outfits?.close(),session?.minds?.close()]);
+    await Promise.all([session?.outfits?.close(),session?.minds?.close(),session?.nearby?.close()]);
     session?.close();
     await queue?.stop().catch(()=>{});
     rmSync(folder,{recursive:true,force:true,maxRetries:3});
