@@ -143,6 +143,21 @@ export function extend(state, id, at, days, reason) {
   return update(state, changed);
 }
 
+export function extendBundle(state, bundleId, at, days, reason) {
+  if (!state?.bundles || !nonEmpty(bundleId)) return null;
+  const bundle = state.bundles.find(row => row.id === bundleId);
+  if (!bundle || !integer(days) || days < 1 || days > MAX_EXTENSION_DAYS || !nonEmpty(reason)) return null;
+  const rows = bundle.loanIds.map(id => find(state, id));
+  if (rows.some(row => !row || !['displayed', 'extended'].includes(row.state) || !validDate(at) || at > row.dueAt ||
+      row.extensionDays + days > MAX_EXTENSION_DAYS)) return null;
+  let next = state;
+  for (const row of rows) {
+    next = extend(next, row.id, at, days, reason);
+    if (!next) return null;
+  }
+  return next;
+}
+
 export function cancel(state, id, at, reason = 'player') {
   if (!nonEmpty(reason)) return null;
   const loan = find(state, id);

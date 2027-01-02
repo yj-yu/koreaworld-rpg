@@ -1,4 +1,4 @@
-import {empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary, resumeLoanId} from './loan-relay-core.js';
+import {empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, extendBundle, cancel, returnLoan, visit, restore, summary, resumeLoanId} from './loan-relay-core.js';
 
 const DAY = 86400000;
 const number = value => Number.isFinite(Number(value)) ? Number(value) : null;
@@ -139,7 +139,7 @@ export function mount(ui) {
       } else if (['displayed', 'extended'].includes(loan.state)) {
         const days = field(controls, text('연장 일수(최대 14일)', 'Extension days (max 14)'), '3', 'number');
         const reason = field(controls, text('연장 사유', 'Extension reason'), text('지역 학교 연계 관람', 'Regional school programme'));
-        action(controls, text('기한 연장', 'Extend due date'), () => apply(extend(state, loan.id, now, Math.max(1, Math.min(14, number(days.value) || 1)), reason.value),
+        action(controls, bundle ? text('묶음 기한 연장', 'Extend bundle deadline') : text('기한 연장', 'Extend due date'), () => apply(bundle ? extendBundle(state, bundle.id, now, Math.max(1, Math.min(14, number(days.value) || 1)), reason.value) : extend(state, loan.id, now, Math.max(1, Math.min(14, number(days.value) || 1)), reason.value),
           text('반납 기한을 연장했어요.', 'The return deadline was extended.')));
         action(controls, bundle ? text('부분 반납 (묶음 유지)', 'Partial return (keep bundle)') : text('소장품 반납', 'Return collection'), () => apply(returnLoan(state, loan.id, now, 'intact'),
           text('소장품을 반납하고 운송 자원을 해제했어요.', 'The collection was returned and transport resources released.')), true);

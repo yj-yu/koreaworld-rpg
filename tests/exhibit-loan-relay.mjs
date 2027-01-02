@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, cancel, returnLoan, visit, restore, summary, bundleSummary, resumeLoanId,
+  empty, request, requestBatch, schedule, scheduleBatch, depart, display, extend, extendBundle, cancel, returnLoan, visit, restore, summary, bundleSummary, resumeLoanId,
 } from './loan-relay-core.js';
 
 const day = 86400000;
@@ -74,6 +74,9 @@ batchState = depart(batchState, 'batch-a', at(2));
 batchState = depart(batchState, 'batch-b', at(2));
 batchState = display(batchState, 'batch-a', at(3), 'regional-gallery-a');
 batchState = display(batchState, 'batch-b', at(3), 'regional-gallery-a');
+batchState = extendBundle(batchState, batchState.bundles[0].id, at(4), 2, 'regional school programme');
+assert.equal(batchState.loans[0].dueAt, at(17));
+assert.equal(batchState.loans[1].dueAt, at(17));
 batchState = returnLoan(batchState, 'batch-a', at(4), 'intact');
 assert.deepEqual(bundleSummary(batchState, batchState.bundles[0].id).states, ['returned', 'displayed'], 'partial return keeps the other bundle item on display');
 assert.equal(bundleSummary(batchState, batchState.bundles[0].id).complete, false);
