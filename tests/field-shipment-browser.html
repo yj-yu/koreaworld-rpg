@@ -35,7 +35,7 @@ try {
   click('[data-action="close"]'); shipment.open(); await wait();
   const reopened = shipment.snapshot();
   if (reopened.cash !== 36000 || !document.querySelector('#koop-field-shipment') || shipment.book.getSettlementSummary().deliveredUnsettledQuantity !== 0) throw Error('re-entry lost shipment ledger');
-  result.textContent = JSON.stringify({ ok: true, cash: reopened.cash, status: reopened.shipments[id].status, inventory: shipment.book.getConservationReport() });
+  result.textContent = JSON.stringify({ ok: true, cash: reopened.cash, status: ids.every(id => reopened.shipments[id].status === 'settled') ? 'settled' : 'unexpected', inventory: shipment.book.getConservationReport() });
 } catch (error) {
   result.textContent = JSON.stringify({ ok: false, error: error.message });
 }

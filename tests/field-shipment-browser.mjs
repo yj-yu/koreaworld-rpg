@@ -9,13 +9,13 @@ const book = createProduceShipmentBook({ plan, inventory: [{ id: 'cabbage', name
 const a = book.reserve({ marketId: 'm-05', cropId: 'cabbage', quantity: 8 });
 assert.equal(book.listMarketDays()[0].remainingCapacity, 4);
 assert.equal(book.getConservationReport()[0].conserved, 10);
-assert.equal(book.getShipmentTimeline(a.id).at(-1).type, 'cancelled');
-assert.equal(book.state.shipments[a.id].reassignments.length, 1);
 book.deliver({ shipmentId: a.id, quantity: 3 });
 book.reassign({ shipmentId: a.id, marketId: 'm-10' });
 book.cancel({ shipmentId: a.id, reason: 'rain' });
 assert.equal(book.listInventory()[0].available, 7);
 assert.equal(book.getConservationReport()[0].conserved, 10);
+assert.equal(book.getShipmentTimeline(a.id).at(-1).type, 'cancelled');
+assert.equal(book.state.shipments[a.id].reassignments.length, 1);
 const saved = restoreProduceShipmentBook(book.serialize());
 assert.equal(saved.state.shipments[a.id].status, 'cancelled');
 assert.equal(saved.state.cash, 0);
