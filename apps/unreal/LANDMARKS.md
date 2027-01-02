@@ -242,6 +242,19 @@ PC 전용 `ultra`, 팀이 등록한 `detail`, 자동 실측 `detail`, 원본 `ba
 공유 지도가 없거나 변환이 실패하면 기존 문이 통째로 남습니다. 나갔다 돌아와 처마와 출입구가 한 벌인지 확인하세요.
 지도별 원본 색과 법선, 거칠기, 차폐를 유지하고 젖은 기와와 돌계단, 처마 아래의 채색을 따로 비교하세요.
 
+### 궁궐 단청 아래의 나뭇결
+
+[에디터의 나뭇결 계산](Source/KOOPWorldEditor/KoopSurveyGrain.h)은 돈화문, 대한문과 경회루의 목재 부품에서만 실행합니다.
+인덱스로 이어진 UV 조각마다 삼각형의 실제 크기와 그림 좌표를 비교해 긴 방향을 구합니다.
+법선 때문에 나뉜 모서리는 양 끝점의 위치와 그림 좌표가 모두 같을 때만 결을 잇습니다. 꼭짓점 하나만 맞닿은 부품은 구분합니다.
+원본 색과 법선, 두 UV 채널을 유지하고 UV2에 미터 단위 길이를 씁니다.
+U의 부호로 결 방향을 표시합니다. 면적이 없거나 크기가 비정상인 조각은 0으로 남겨 원래 재질을 사용합니다.
+
+[옻칠과 결](Source/KOOPWorldEditor/KoopSurveyTimber.h)은 종묘의 소나무 지도 한 장을 공유합니다.
+제작자 그림에 결을 미세하게 더하고, 비가 오면 기복을 낮춥니다. 한 픽셀에 6~26mm가 들어올 때 서서히 사라집니다.
+보와 기둥, 공포를 번갈아 보며 결 방향, 원본 단청의 선명도, 젖은 표면의 반사와 멀어질 때의 깜빡임을 확인하세요.
+나무의 종류와 결 방향, 마모는 게임 표현을 위한 추정입니다.
+
 ### 궁궐 실측 다리
 
 [경회루와 같은 변환기](../../tools/pc/world/palace-survey.mjs)가 시네마틱 근거리에서만 기존 궁궐의 한 자리를 교체합니다. 상위 제작본이 있으면 그 모델을 먼저 씁니다. 원본과 교체본을 따로 배치하지 마세요. 국가유산청 디지털 국가유산 모델을 [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do)에 따라 게임에 맞게 변환했습니다. [출처와 가공 이력](../../docs/SEOUL-PALACE-WALKS.md)을 유지합니다. 배치, 지면 맞춤과 색 보정은 게임용 추정입니다.
@@ -671,6 +684,19 @@ Donhwamun uses 33 registered external WebP images. Their bytes participate in it
 A missing page or failed conversion keeps the complete light gate. Leave during loading and return to the same gate.
 Check the eaves and entrance for duplicates. Compare rain on roof tiles, stone steps and sheltered paint
 using the original colour, normal, roughness and occlusion maps where supplied.
+
+### Grain beneath painted palace timber
+
+[Editor fitting](Source/KOOPWorldEditor/KoopSurveyGrain.h) runs only for the timber parts of the Daehanmun,
+Donhwamun and Gyeonghoeru surveys. It fits the long direction on each connected group of indexed paint triangles
+using their positions and UVs. Edges split by sharp normals share the fit only if both endpoints match in position
+and UV. A shared corner does not join separate pieces. Preserve both original UV channels, the pigment maps and normal maps.
+The additional UV2 holds metres and the sign of U identifies the long axis. Degenerate and out-of-range charts
+stay at zero and keep the original finish.
+
+[The finish](Source/KOOPWorldEditor/KoopSurveyTimber.h) shares Jongmyo's pine atlas. Grain softens in rain and
+fades as one pixel spans 6 to 26 mm. Check purlins, columns and brackets for directional grain, clear painted motifs,
+wet reflections and stability on approach and departure. Wood species, grain direction and wear are visual estimates.
 
 ### Surveyed palace bridges
 

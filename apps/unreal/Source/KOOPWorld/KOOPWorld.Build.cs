@@ -179,6 +179,8 @@ public class KOOPWorld : ModuleRules
             EditorSource("KoopPalaceRelief.h")) + "ULL");
         string Pine = Granite + EditorSource("KoopPine.h");
         PublicDefinitions.Add("KOOP_PINE_KEY=0x" + SourceKey(Pine) + "ULL");
+        PublicDefinitions.Add("KOOP_SURVEY_PINE_KEY=0x" + SourceKey(Survey + Pine +
+            EditorSource("KoopSurveyGrain.h") + EditorSource("KoopSurveyTimber.h")) + "ULL");
         string Press = EditorSource("KoopTilePress.h");
         string Shrine = Tablet + EditorSource("KoopShrinePieces.h") + EditorSource("KoopShrineFinish.h");
         string Lap = EditorSource("KoopTileLap.h");

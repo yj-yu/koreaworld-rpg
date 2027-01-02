@@ -1,6 +1,7 @@
 // Standalone smoke test for the actual C++ reader used by the Unreal commandlet.
 #include "../Source/KOOPWorld/Public/KoopMesh.h"
 #include "../Source/KOOPWorldEditor/KwtReader.h"
+#include "../Source/KOOPWorldEditor/KoopSurveyGrain.h"
 #include "../Source/KOOPWorldEditor/KoopBakeMemory.h"
 #include "../Source/KOOPWorldEditor/KoopLettering.h"
 #include "../Source/KOOPWorldEditor/KoopChannelLetters.h"
@@ -21,6 +22,63 @@
 #include <fcntl.h>
 #include <io.h>
 #endif
+
+static bool CheckSurveyGrain()
+{
+    // The first member spans 2 m along U, the second 3 m along V.
+    // Both use 1/8 of the same atlas. An unpainted face stays flat.
+    struct Patch
+    {
+        std::uint32_t Vertices=12,Indices=18;
+        std::uint32_t Index(std::uint32_t I) const
+        {
+            constexpr unsigned T[]={0,1,2,2,1,3};
+            return I/6*4+T[I%6];
+        }
+        KoopGeometry::Vertex At(std::uint32_t I) const
+        {
+            KoopGeometry::Vertex V{};
+            const float U=float(I%2),W=float(I/2%2);
+            V.P[0]=(I<4 ? 200.f : 15.f)*U+20000.f;
+            V.P[1]=(I<4 ? 25.f : 300.f)*W-11000.f;
+            V.UV[0]=I<8 ? .25f*U-.5f : 0.f;
+            V.UV[1]=I<8 ? .5f*W+.25f : 0.f;
+            return V;
+        }
+    };
+    Patch P;
+    KoopSurveyGrain::Table Fit;
+    if (!Fit.Fit(P) || Fit.Fit(P) || Fit.Islands!=2 || Fit.Rotated!=1 ||
+        Fit.Chart.size()!=12) return false;
+    const auto& C=Fit.Chart;
+    for (unsigned I=0;I<4;++I)
+        if (C[I].U>=0 || C[4+I].U<=0 || C[8+I].U!=0 || C[8+I].V!=0) return false;
+    // Splitting the edge for a normal preserves the grain phase. A UV
+    // seam or a single shared corner (as in Patch) starts a new frame.
+    struct FaceSplit:Patch
+    {
+        FaceSplit() { Vertices=6; Indices=6; }
+        bool Seam=false;
+        std::uint32_t Index(std::uint32_t I) const { return I; }
+        KoopGeometry::Vertex At(std::uint32_t I) const
+        {
+            auto V=Patch::At(Patch::Index(I));
+            V.N[2]=I<3 ? 1.f : -1.f;
+            if (Seam && I>=3) V.UV[0]+=1.f;
+            return V;
+        }
+    };
+    FaceSplit Split;
+    KoopSurveyGrain::Table Continuous,Separate;
+    if (!Continuous.Fit(Split) || Continuous.Islands!=1 ||
+        Continuous.Chart[2].U!=Continuous.Chart[3].U || Continuous.Chart[1].V!=Continuous.Chart[4].V) return false;
+    Split.Seam=true;
+    if (!Separate.Fit(Split) || Separate.Islands!=2) return false;
+    P.Vertices=11;
+    return std::abs(C[0].U-C[3].U-2.f)<.00001f && std::abs(C[2].V-C[0].V-.25f)<.00001f &&
+        std::abs(C[5].U-C[4].U-.15f)<.00001f && std::abs(C[7].V-C[4].V-3.f)<.00001f &&
+        !KoopSurveyGrain::Table{}.Fit(P);
+}
 
 static bool CheckBakeWindow()
 {
@@ -340,6 +398,7 @@ int main(int argc, char** argv)
     if (!CheckRipples()) return 12;
     if (!CheckGround()) return 24;
     if (!CheckBakeWindow()) return 32;
+    if (!CheckSurveyGrain()) return 33;
     using KoopDetail::Select;
     if (Select(300,0,true,true) != 2 || Select(6500,2,true,true) != 1 ||
         Select(24000,1,true,true) != 0 || Select(300,0,true,false) != 1 ||

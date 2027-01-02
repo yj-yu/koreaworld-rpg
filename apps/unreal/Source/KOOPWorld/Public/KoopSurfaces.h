@@ -423,7 +423,8 @@ inline FString MeshRevision(const FJsonObject& Part,const FString& Seats)
     {
         FSurveyPaint Finish;
         if (!Finish.Read(Part)) return FString();
-        const uint64 Stamp=Finish.Kind==FSurveyPaint::EKind::Granite ? KOOP_SURVEY_GRANITE_KEY : KOOP_SURVEY_KEY;
+        const uint64 Stamp=Finish.Kind==FSurveyPaint::EKind::Granite ? KOOP_SURVEY_GRANITE_KEY :
+            Finish.Kind==FSurveyPaint::EKind::Timber ? KOOP_SURVEY_PINE_KEY : KOOP_SURVEY_KEY;
         return FString::Printf(TEXT("_KHS%08X%08X_%08X"),uint32(Stamp>>32u),uint32(Stamp),Finish.Revision)+Suffix();
     }
     if (Part.HasField(TEXT("palaceSurface")))

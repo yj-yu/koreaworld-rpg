@@ -60,6 +60,8 @@
 #include "KoopObservatoryWash.h"
 #include "KoopHallLight.h"
 #include "KoopSurveyFinish.h"
+#include "KoopSurveyGrain.h"
+#include "KoopSurveyTimber.h"
 #include "KoopChannelFinish.h"
 #include "KoopJeongjeon.h"
 #include "KoopJeongjeonRoof.h"
@@ -383,6 +385,11 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
         UTexture2D* Rock=nullptr;
         if (Paint.Kind==KoopSurfaces::FSurveyPaint::EKind::Granite)
             Rock=BakeDetailMap(TEXT("Granite"),KOOP_GRANITE_KEY,KoopGranite::Edge,true,KoopGranite::Paint);
+        if (Paint.Kind==KoopSurfaces::FSurveyPaint::EKind::Timber)
+        {
+            auto* Grain=BakeDetailMap(TEXT("Pine"),KOOP_PINE_KEY,KoopPine::Edge,true,KoopPine::Paint);
+            if (!KoopSurveyTimber::Bind(Material,Grain)) return nullptr;
+        }
         if (!KoopSurveyFinish::Bind(Material,Paint,Rock)) return nullptr;
     }
     if (Part->HasField(TEXT("shrineBounce")) && !KoopHallLight::Bind(Material,*Part)) return nullptr;
@@ -416,7 +423,8 @@ UMaterial* BakeMaterial(const FString& Directory, const TSharedPtr<FJsonObject>&
 template<class ReaderType>
 bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
               bool bRecompute,bool bTangents,float ScreenSize,int32 LocalProfile=0,bool bLocalCm=false,
-              const KoopLettering::Frame* Letters=nullptr,bool bTowerLight=false,bool bStone=false,bool bGarden=false)
+              const KoopLettering::Frame* Letters=nullptr,bool bTowerLight=false,bool bStone=false,bool bGarden=false,
+              const KoopSurveyGrain::Table* Boards=nullptr)
 {
     FMeshDescription Desc;
     FStaticMeshAttributes Attr(Desc);
@@ -425,7 +433,8 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
     auto Normals = Attr.GetVertexInstanceNormals();
     auto Colours = Attr.GetVertexInstanceColors();
     auto UVs = Attr.GetVertexInstanceUVs();
-    UVs.SetNumChannels((Letters || bTowerLight || bStone) ? 3 : 2);
+    if (Boards && (Boards->Chart.size()!=size_t(Reader.Vertices) || Letters || bTowerLight || bStone)) return false;
+    UVs.SetNumChannels((Letters || bTowerLight || bStone || Boards) ? 3 : 2);
     TArray<KoopTowerLight::UV> Light;
     if (bTowerLight) Light.Reserve(Reader.Vertices);
     Desc.ReserveNewVertices(Reader.Vertices);
@@ -465,6 +474,11 @@ bool AddLevel(UStaticMesh* Mesh,const ReaderType& Reader,int32 Level,
             UVs.Set(Corner,1,bLocalCm ? FVector2f(V.P[0],V.P[1]) :
                 LocalProfile ? FVector2f(V.P[2]*.01f,float(LocalProfile)) : FVector2f(V.Tags[0],V.Tags[1]));
             if (bGarden) UVs.Set(Corner,1,KoopGardenFinish::Chart(V));
+            if (Boards)
+            {
+                const auto& Grain=Boards->Chart[I];
+                UVs.Set(Corner,2,FVector2f(Grain.U,Grain.V));
+            }
             if (bTowerLight)
             {
                 const auto& Beam=Light[I];
@@ -1180,6 +1194,13 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         !Reader.Open(Data.GetData(), Data.Num()) ||
         Part->GetNumberField(TEXT("vertices")) != Reader.Vertices ||
         Part->GetNumberField(TEXT("indices")) != Reader.Indices) return false;
+    KoopSurveyGrain::Table Boards;
+    if (Part->HasField(TEXT("surveyPaint")))
+    {
+        KoopSurfaces::FSurveyPaint Paint;
+        if (!Paint.Read(*Part) ||
+            (Paint.Kind==KoopSurfaces::FSurveyPaint::EKind::Timber && !Boards.Fit(Reader))) return false;
+    }
     // Share one graph, with the material class in the static mesh.
     const FString Graph=Shop ? TEXT("_Frontage")+KoopSurfaces::Suffix() :
         bFans ? Suffix+FString::Printf(TEXT("_Supporters%08X%08X"),uint32(KOOP_STAND_KEY>>32u),uint32(KOOP_STAND_KEY))+KoopSurfaces::Suffix() :
@@ -1259,7 +1280,8 @@ bool BakePart(const FString& Directory, const TSharedPtr<FJsonObject>& Part,cons
         if (!Frame.Read(Reader) || !AddLevel(Mesh,Frame,0,false,false,0.f)) return false;
     }
     else if (!AddLevel(Mesh,Reader,0,Part->GetBoolField(TEXT("recalcNormals")),!Suffix.IsEmpty(),bLods ? 1.f : 0.f,
-                  Shop ? Shop : Yard,bWindbreak || KoopSurfaces::Turf(*Part),bLettering ? &Letters : nullptr))
+                  Shop ? Shop : Yard,bWindbreak || KoopSurfaces::Turf(*Part),bLettering ? &Letters : nullptr,
+                  false,false,false,Boards.Chart.empty() ? nullptr : &Boards))
         return false;
     // A rigid shared mould throughout the stands. Let ISM choose one
     // authored size per chair by projected diameter, including telephoto views.
